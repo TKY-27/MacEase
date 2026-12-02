@@ -76,7 +76,7 @@ final class MenuArrangementStoreTests: XCTestCase {
                     "video.edit", "video.convert", "video.compress", "video.resize", "video.extractAudio",
                     "video.thumbnail", "video.subtitles", "video.rotate",
                 ],
-                .more: ["video.speed", "video.removeAudio", "video.fps", "video.background"] + anyKind,
+                .more: ["video.speed", "video.removeAudio", "video.fps", "video.background", "video.frames"] + anyKind,
             ])
         XCTAssertFalse(migrated.entries.contains { $0.op == .imageConvert && $0.preset == "png" })
         XCTAssertEqual(store.menuScope(.image).section(of: convert), .more)

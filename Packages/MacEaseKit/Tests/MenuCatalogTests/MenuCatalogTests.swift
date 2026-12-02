@@ -34,6 +34,18 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
 }
 
 @Suite struct MenuFileTests {
+    @Test func frameExtractionIsInMoreForVideoSelections() {
+        let entries = menuFile().entries.filter { $0.op == .videoFrames }
+        #expect(entries.compactMap(\.preset) == ["1s", "5s", "10s"])
+        for entry in entries {
+            #expect(entry.placement == .more)
+            #expect(MenuLayout.isApplicable(entry, selection: [URL(filePath: "/clip.mov")]))
+            #expect(
+                MenuLayout.isApplicable(entry, selection: [URL(filePath: "/clip.mov"), URL(filePath: "/take.mp4")]))
+            #expect(!MenuLayout.isApplicable(entry, selection: [URL(filePath: "/photo.png")]))
+        }
+    }
+
     @Test func schemaThreeFilesAreRejected() {
         let json = Data(
             #"{"schema":3,"catalogVersion":"legacy","token":"token","hostAvailable":true,"entries":[],"kinds":{}}"#.utf8

@@ -81,12 +81,12 @@ enum PDFEditing {
 
     static func split(_ url: URL, context: ItemContext) throws -> ItemResult {
         let document = try openForCopying(url)
-        let folder = try stagingFolder(for: url, context: context)
+        let folder = try context.stagingFolder(for: url)
         for index in 0..<document.pageCount {
             try Task.checkCancellation()
             let single = PDFDocument()
             single.insert(try copy(of: index, in: document), at: 0)
-            let name = pageFileName(
+            let name = StagedFile.numberedName(
                 base: baseName(of: url), index: index, count: document.pageCount, extension: pdfExtension)
             try write(single, to: folder.appending(path: name))
             context.progress(Double(index + 1) / Double(document.pageCount))
@@ -122,20 +122,6 @@ enum PDFEditing {
 
     static func baseName(of url: URL) -> String {
         url.deletingPathExtension().lastPathComponent
-    }
-
-    static func stagingFolder(for url: URL, context: ItemContext) throws -> URL {
-        let folder = try context.stagingDirectory(for: url).appending(
-            path: baseName(of: url), directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-        return folder
-    }
-
-    /// Zero-padded so every app sorts them.
-    static func pageFileName(base: String, index: Int, count: Int, extension pathExtension: String) -> String {
-        let number = String(index + 1)
-        let padding = String(repeating: "0", count: max(0, String(count).count - number.count))
-        return "\(base) \(padding)\(number).\(pathExtension)"
     }
 
     private static func copy(of index: Int, in document: PDFDocument) throws -> PDFPage {

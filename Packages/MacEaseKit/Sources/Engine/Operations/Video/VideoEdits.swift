@@ -133,7 +133,7 @@ enum VideoEdits {
             var edit = try baked(input)
             edit.size = try resized(input.displaySize, resize)
             return try reencoded(input, source: source, edit: edit, settings: settings, audioSettings: audioSettings)
-        case .still, .gif, .apng, .webP, .gifX, .extractAudio, .extractOriginalAudio, .compress, .subtitles,
+        case .still, .frames, .gif, .apng, .webP, .gifX, .extractAudio, .extractOriginalAudio, .compress, .subtitles,
             .background, .hdrToSDR:
             throw EngineError.unexpected("not an in-place edit")
         }

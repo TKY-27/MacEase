@@ -17,11 +17,7 @@ enum VideoStills {
             return try await edited(
                 edit, outputSeconds: outputSeconds, url: url, context: context, omissions: omissions)
         }
-        let input = try await MediaInput.openWithFallback(url, context: context, enforceStreamConsent: false)
-        let metadata = try await VideoMetadata.load(from: input)
-        let losses = metadata.losses(for: nil, includingAudio: false)
-        if !losses.isEmpty { context.warn(.videoMetadataDropped(losses)) }
-        let toneMapToSDR = try await VideoProperties.toneMapsExport(input, context: context)
+        let (input, toneMapToSDR) = try await open(url, context: context)
         let time: Int64 =
             switch still {
             case .first: 0
@@ -32,19 +28,60 @@ enum VideoStills {
         let (frameSpan, spanOverflow) = input.frameDuration.multipliedReportingOverflow(by: sampledFrames)
         let (end, endOverflow) = time.addingReportingOverflow(frameSpan)
         guard !spanOverflow, !endOverflow else { throw EngineError.decodeFailed("media timestamp out of range") }
-        var stillEdit = FrameEdit(displayOrientation: try input.displayOrientation)
-        stillEdit.preservesOddDimensions = true
         let sampler = try await FrameSampler(
             input: input, frameDuration: input.frameDuration,
-            edit: stillEdit,
+            edit: try frameEdit(for: input),
             start: time, end: end, toneMapToSDR: toneMapToSDR)
         guard let frame = try await sampler.next() else { throw EngineError.decodeFailed("no frame at that time") }
         let format = context.settings.video.thumbnailFormat
-        let type: UTType = format == .png ? .png : .jpeg
         let name = url.deletingPathExtension().lastPathComponent + "." + format.rawValue
         let output = try context.stagingURL(for: url, name: name)
-        try ImageFiles.write([try CGImage.make(from: frame.image)], type: type, to: output)
+        try write(frame, format: format, to: output)
         return .derived(nextTo: url, outputs: [StagedFile(url: output, name: name, check: .image)])
+    }
+
+    static func extract(every seconds: Int, url: URL, context: ItemContext) async throws -> ItemResult {
+        guard seconds > 0 else { throw EngineError.invalidInput(.invalidNumericParameter) }
+        let interval = try Nanoseconds.from(seconds: Double(seconds))
+        let (input, toneMapToSDR) = try await open(url, context: context)
+        guard input.duration > 0 else { throw EngineError.invalidInput(.emptyInput) }
+        let sampler = try await FrameSampler(
+            input: input, frameDuration: input.frameDuration, edit: frameEdit(for: input),
+            start: 0, end: input.duration, toneMapToSDR: toneMapToSDR)
+        let count = Int((input.duration - 1) / interval) + 1
+        let folder = try context.stagingFolder(for: url)
+        let base = folder.lastPathComponent
+        let format = context.settings.video.thumbnailFormat
+        for index in 0..<count {
+            let timestamp = Int64(index) * interval
+            guard let frame = try await sampler.next(sourceTime: timestamp, timestamp: timestamp) else {
+                throw EngineError.decodeFailed("no frame at that time")
+            }
+            let name = StagedFile.numberedName(base: base, index: index, count: count, extension: format.rawValue)
+            try autoreleasepool { try write(frame, format: format, to: folder.appending(path: name)) }
+            context.progress(Double(index + 1) / Double(count))
+        }
+        return .derived(nextTo: url, outputs: [StagedFile(url: folder, name: base, check: .folder)])
+    }
+
+    private static func open(_ url: URL, context: ItemContext) async throws -> (MediaInput, Bool) {
+        let input = try await MediaInput.openWithFallback(url, context: context, enforceStreamConsent: false)
+        let metadata = try await VideoMetadata.load(from: input)
+        let losses = metadata.losses(for: nil, includingAudio: false)
+        if !losses.isEmpty { context.warn(.videoMetadataDropped(losses)) }
+        let toneMapToSDR = try await VideoProperties.toneMapsExport(input, context: context)
+        return (input, toneMapToSDR)
+    }
+
+    private static func frameEdit(for input: MediaInput) throws -> FrameEdit {
+        var edit = FrameEdit(displayOrientation: try input.displayOrientation)
+        edit.preservesOddDimensions = true
+        return edit
+    }
+
+    private static func write(_ frame: DecodedFrame, format: StillFormat, to output: URL) throws {
+        let type: UTType = format == .png ? .png : .jpeg
+        try ImageFiles.write([try CGImage.make(from: frame.image)], type: type, to: output)
     }
 
     private static func edited(

@@ -239,6 +239,7 @@ are saved in a writable format while retaining the RAW source.
 | **Resolution** | Scale by percentage or to a 2160p/1080p/720p/480p/360p short edge; **Custom Size…** fits a box |
 | **Playback Speed** | 0.5, 0.75, 1.25, 1.5, 2 and 4× presets, plus arbitrary **Custom Speed…** from 0.5–4×; preserve pitch, including batch processing |
 | **Thumbnail** | Save the first, middle, or a chosen frame as an image |
+| **Extract Frames** | Save numbered frames every 1, 5, or 10 seconds to a new folder |
 | **Subtitles** | Transcribe to SRT, WebVTT, or plain text, or export translated SRT |
 | **Rotate** | Right-angle turns and an extra editable angle; **Flip** horizontally or vertically |
 | **Extract Audio** | Copy the original soundtrack without re-encoding, or explicitly convert to M4A (AAC or ALAC), MP3, AAC, WAV, AIFF, FLAC, Ogg Vorbis, or Opus |

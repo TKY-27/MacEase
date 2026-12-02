@@ -863,7 +863,7 @@ installs. Single leaves and count constraints follow section 4.2.
 | Kind | Primary groups, in order | More groups |
 | --- | --- | --- |
 | Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Make PDF; Make Icon; Trace to SVG…; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
-| Videos | Edit Video…; Convert; Compress; Resolution; Extract Audio; Thumbnail; Subtitles | Rotate; Playback Speed; Remove Audio; Frame Rate; Background |
+| Videos | Edit Video…; Convert; Compress; Resolution; Extract Audio; Thumbnail; Subtitles | Rotate; Playback Speed; Remove Audio; Frame Rate; Background; Extract Frames |
 | Audio | Trim…; Enhance Audio…; Convert; Compress; Normalize Loudness; Subtitles | — |
 | PDFs | Edit Pages…; Merge…; Export as Images; Export as Text; Compress; Rotate; Extract Pages…; Split into Pages | Rename with Apple Intelligence… |
 | Documents / Property Lists | Convert | — |
@@ -902,6 +902,7 @@ visibility keys are discarded; a hidden `video.trim/` migrates once to
 | Make Icon | macOS Icon (.icns), iOS AppIcon Set, Windows Icon (.ico) |
 | Video Resize | 50%; 2160p (4K) (hidden), 1080p, 720p, 480p, 360p; Custom Size… |
 | Video Thumbnail | First Frame, Middle Frame; Choose Frame… |
+| Video Extract Frames | Every Second, Every 5 Seconds, Every 10 Seconds |
 | Audio and video Subtitles | SRT, WebVTT, Plain Text; Translated SRT |
 | Video Compress | Discord (20 MB), X, Instagram Reels, LINE, Email (18 MB); 10 MB, 25 MB, 50 MB, 100 MB (hidden); High Quality, Medium Quality, Low Quality; Custom Size… |
 | Video Convert | MP4, MOV, M4V (hidden), MKV, WebM, AVI (hidden), FLV (hidden); GIF, GIF for X (15 MB), Animated WebP, APNG (hidden); SDR when applicable |
@@ -1739,6 +1740,7 @@ packets for unresolved timing. Incomplete output lace groups retain at most
 | `video.toAnimatedWebP` | Animated WebP, under Convert | Derived | libwebp animation encoder using saved animation defaults |
 | `video.toAPNG` | APNG, under Convert | Derived | ImageIO APNG writer using saved animation defaults |
 | `video.thumbnail` | First Frame, Middle Frame, Choose Frame… | Derived | PNG or JPEG per Settings, with saved quality and optional width limit |
+| `video.frames` | Every Second, Every 5 Seconds, Every 10 Seconds | Derived | Numbered stills from time zero in a new folder named after the video. Uses the thumbnail format and color handling |
 | `video.extractAudio` | Original, MP3, M4A (AAC), M4A (ALAC), AAC, WAV, AIFF, FLAC, OGG, Opus | Derived | Copies the stream when the target holds the source codec, else encodes; Original ignores bitrate preferences and refuses unsupported timing; explicit formats copy with Automatic bitrate when possible, otherwise encode |
 | `video.subtitles` | SRT, VTT, TXT, Translated SRT | Derived | Speech framework `SpeechAnalyzer` with `SpeechTranscriber` and audio time ranges; language from settings or the system locale; cues split at sentence boundaries, at most 42 characters per line and 2 lines; translation with the Translation framework |
 | `video.background` | Remove, Green Screen, Blue Screen, Custom Color, Blur | Derived | Section 8.11 |

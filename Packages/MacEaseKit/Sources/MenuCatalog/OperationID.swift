@@ -29,6 +29,7 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case videoToGIF = "video.toGIF"
     case videoToAnimatedWebP = "video.toAnimatedWebP"
     case videoToAPNG = "video.toAPNG"
+    case videoFrames = "video.frames"
     case videoThumbnail = "video.thumbnail"
     case videoExtractAudio = "video.extractAudio"
     case videoSubtitles = "video.subtitles"
@@ -122,6 +123,7 @@ extension OperationID {
         case .videoSpeed: ["0.5", "0.75", "1.25", "1.5", "2", "4"]
         case .videoConvert: ["mp4", "mov", "m4v", "mkv", "webm", "avi", "flv"]
         case .videoToGIF: ["settings", "x"]
+        case .videoFrames: ["1s", "5s", "10s"]
         case .videoToAnimatedWebP: ["settings"]
         case .videoToAPNG: ["settings"]
         case .videoExtractAudio, .audioConvert: audioFormatPresets
@@ -227,7 +229,7 @@ extension OperationID {
         .imageAIRename,
         .videoEdit, .videoConvert, .videoToGIF, .videoToAnimatedWebP, .videoToAPNG, .videoHDRToSDR,
         .videoCompress, .videoResize, .videoRotate, .videoFlip, .videoSpeed, .videoRemoveAudio,
-        .videoFPS, .videoBackground, .videoThumbnail, .videoExtractAudio, .videoSubtitles,
+        .videoFPS, .videoBackground, .videoThumbnail, .videoFrames, .videoExtractAudio, .videoSubtitles,
         .audioTrim, .audioEnhance, .audioConvert, .audioCompress, .audioNormalize, .audioSubtitles,
         .pdfEditPages, .pdfMerge, .pdfToImages, .pdfToText, .pdfCompress, .pdfRotate, .pdfExtractPages, .pdfSplit,
         .pdfAIRename,

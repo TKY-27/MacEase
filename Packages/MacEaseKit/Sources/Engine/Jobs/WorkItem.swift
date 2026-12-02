@@ -60,6 +60,12 @@ public struct Batch: Sendable {
 }
 
 public struct StagedFile: Sendable {
+    static func numberedName(base: String, index: Int, count: Int, extension pathExtension: String) -> String {
+        let number = String(index + 1)
+        let padding = String(repeating: "0", count: String(count).count - number.count)
+        return "\(base) \(padding)\(number).\(pathExtension)"
+    }
+
     public let url: URL
     public let name: String
     public let check: OutputCheck
@@ -284,6 +290,13 @@ public final class ItemContext: Sendable {
         let directory = try staging.makeDirectory(for: original)
         state.withLock { $0.directories.append(directory) }
         return directory
+    }
+
+    func stagingFolder(for original: URL) throws -> URL {
+        let folder = try stagingDirectory(for: original).appending(
+            path: original.deletingPathExtension().lastPathComponent, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        return folder
     }
 
     public func stagingURL(for original: URL, name: String) throws -> URL {

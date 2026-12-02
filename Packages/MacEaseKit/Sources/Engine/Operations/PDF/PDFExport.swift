@@ -51,7 +51,7 @@ enum PDFExport {
         let document = try PDFEditing.open(url)
         guard document.allowsPrinting else { throw EngineError.invalidInput(.pdfPrintingNotAllowed) }
         let layout = context.settings.text.pdfImageLayout
-        let folder = try PDFEditing.stagingFolder(for: url, context: context)
+        let folder = try context.stagingFolder(for: url)
         let (type, pathExtension) = format == .png ? (UTType.png, "png") : (UTType.jpeg, "jpg")
         var properties: [CFString: Any] = [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi]
         if format == .jpeg {
@@ -72,7 +72,7 @@ enum PDFExport {
                         document.pageCount == 1
                         ? "\(base).\(pathExtension)" : "\(base)_p\(padding)\(number).\(pathExtension)"
                 } else {
-                    name = PDFEditing.pageFileName(
+                    name = StagedFile.numberedName(
                         base: base, index: index, count: document.pageCount, extension: pathExtension)
                 }
                 let target = folder.appending(path: name)

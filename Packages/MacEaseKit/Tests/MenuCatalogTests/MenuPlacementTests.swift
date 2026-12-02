@@ -113,7 +113,7 @@ import Testing
         }
         #expect(
             titles(overflow) == [
-                "video.rotate", "video.speed", "video.removeAudio", "video.fps", "video.background",
+                "video.rotate", "video.speed", "video.removeAudio", "video.fps", "video.background", "video.frames",
                 "files.finish", "any.share", "any.findRelated", "any.protect", "any.checksum",
             ])
         #expect(nodes.dropLast().last == .separator)
