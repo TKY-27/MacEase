@@ -51,6 +51,47 @@ private typealias Fixture = ImageFixtures
         #expect(inputs.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
     }
 
+    @Test(arguments: [10, 5, 1])
+    func makesLoopingGIFInNaturalOrderOnTheFirstCanvas(_ fps: Int) async throws {
+        let folder = try TestVolume.makeFolder()
+        let frames = [
+            ("frame1.png", 40, 24, CGColor(red: 1, green: 0, blue: 0, alpha: 1)),
+            ("frame2.png", 15, 30, CGColor(red: 0, green: 1, blue: 0, alpha: 1)),
+            ("frame10.png", 80, 24, CGColor(red: 0, green: 0, blue: 1, alpha: 1)),
+        ]
+        let inputs = try frames.map { name, width, height, color in
+            let image = try Fixture.canvas(width: width, height: height) { canvas in
+                canvas.setFillColor(color)
+                canvas.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            }
+            return try Fixture.write([image], as: .png, to: folder.appending(path: name))
+        }
+        let originals = try inputs.map { try Data(contentsOf: $0) }
+        let outcome = try await Fixture.run(.imageToGIF, preset: String(fps), inputs: Array(inputs.reversed()))
+        let output = try Fixture.output(of: outcome)
+        #expect(output.lastPathComponent == "frame1.gif")
+        let source = try Fixture.source(output)
+        #expect(CGImageSourceGetCount(source) == inputs.count)
+        let container = try #require(CGImageSourceCopyProperties(source, nil) as? [CFString: Any])
+        let animation = try #require(container[kCGImagePropertyGIFDictionary] as? [CFString: Any])
+        #expect(animation[kCGImagePropertyGIFLoopCount] as? Int == 0)
+        for index in inputs.indices {
+            let frame = try Fixture.image(output, index: index)
+            #expect(frame.width == 40 && frame.height == 24)
+            #expect(try Fixture.pixel(frame, x: 20, y: 12)[index] > 240)
+            let properties = try Fixture.properties(output, index: index)
+            let gif = try #require(properties[kCGImagePropertyGIFDictionary] as? [CFString: Any])
+            let delay = try #require(gif[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
+            #expect(abs(delay - 1 / Double(fps)) < 0.001)
+        }
+        let portrait = try Fixture.image(output, index: 1)
+        #expect(try Fixture.pixel(portrait, x: 13, y: 12)[3] == 0)
+        #expect(try Fixture.pixel(portrait, x: 14, y: 12)[3] == 255)
+        #expect(try Fixture.pixel(portrait, x: 25, y: 12)[3] == 255)
+        #expect(try Fixture.pixel(portrait, x: 26, y: 12)[3] == 0)
+        #expect(try inputs.map { try Data(contentsOf: $0) } == originals)
+    }
+
     @Test func toPDFStreamsPagesBeyondOneImageBudget() async throws {
         let folder = try TestVolume.makeFolder()
         let edge = 3_600

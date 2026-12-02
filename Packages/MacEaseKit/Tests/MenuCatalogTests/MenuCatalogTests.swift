@@ -56,6 +56,18 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
         #expect(!MenuLayout.isApplicable(entry, selection: [URL(filePath: "/photo.jpeg")]))
     }
 
+    @Test func makeGIFRequiresSeveralImages() {
+        let entries = menuFile().entries.filter { $0.op == .imageToGIF }
+        #expect(entries.compactMap(\.preset) == ["10", "5", "1"])
+        let images = [URL(filePath: "/first.png"), URL(filePath: "/second.jpg"), URL(filePath: "/third.webp")]
+        for entry in entries {
+            #expect(entry.placement == .more)
+            #expect(!MenuLayout.isApplicable(entry, selection: Array(images.prefix(1))))
+            #expect(MenuLayout.isApplicable(entry, selection: Array(images.prefix(2))))
+            #expect(MenuLayout.isApplicable(entry, selection: images))
+        }
+    }
+
     @Test func schemaThreeFilesAreRejected() {
         let json = Data(
             #"{"schema":3,"catalogVersion":"legacy","token":"token","hostAvailable":true,"entries":[],"kinds":{}}"#.utf8

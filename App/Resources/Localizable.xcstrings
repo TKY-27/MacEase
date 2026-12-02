@@ -865,6 +865,23 @@
         }
       }
     },
+    "menu.op.image.toGIF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make GIF"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GIFを作成"
+          }
+        }
+      }
+    },
     "menu.op.video.frames": {
       "extractionState": "manual",
       "localizations": {
@@ -878,6 +895,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "フレームを抽出"
+          }
+        }
+      }
+    },
+    "menu.preset.image.toGIF.1": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 fps"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 fps"
+          }
+        }
+      }
+    },
+    "menu.preset.image.toGIF.10": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 fps"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 fps"
+          }
+        }
+      }
+    },
+    "menu.preset.image.toGIF.5": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 fps"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 fps"
           }
         }
       }

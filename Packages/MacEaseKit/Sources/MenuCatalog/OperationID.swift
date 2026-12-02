@@ -13,6 +13,7 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case imageStripMetadata = "image.stripMetadata"
     case imageOCR = "image.ocr"
     case imageFrames = "image.frames"
+    case imageToGIF = "image.toGIF"
     case imageToPDF = "image.toPDF"
     case imageIconSet = "image.iconSet"
     case imageAIRename = "image.aiRename"
@@ -120,6 +121,7 @@ extension OperationID {
         case .imageStripMetadata: ["all", "gps", "settings"]
         case .imageOCR: ["copy", "save", "show"]
         case .imageIconSet: ["icns", "appiconset", "ico"]
+        case .imageToGIF: ["10", "5", "1"]
         case .videoFPS: ["24", "30", "60"]
         case .videoSpeed: ["0.5", "0.75", "1.25", "1.5", "2", "4"]
         case .videoConvert: ["mp4", "mov", "m4v", "mkv", "webm", "avi", "flv"]
@@ -226,7 +228,8 @@ extension OperationID {
     public static let menuOrder: [OperationID] = [
         .imageEdit, .imageConvert, .imageHDRToSDR, .imageCompress, .imageResize, .imageEnhance,
         .imageRotate, .imageFlip, .imageBackground,
-        .imageOCR, .imageToPDF, .imageIconSet, .imageFrames, .imageTraceSVG, .imageTrimBorders, .imageStripMetadata,
+        .imageOCR, .imageToPDF, .imageToGIF, .imageIconSet, .imageFrames, .imageTraceSVG, .imageTrimBorders,
+        .imageStripMetadata,
         .imageAIRename,
         .videoEdit, .videoConvert, .videoToGIF, .videoToAnimatedWebP, .videoToAPNG, .videoHDRToSDR,
         .videoCompress, .videoResize, .videoRotate, .videoFlip, .videoSpeed, .videoRemoveAudio,
@@ -251,7 +254,10 @@ extension OperationID {
     }
 
     public var minimumSelection: Int {
-        self == .pdfMerge ? 2 : 1
+        switch self {
+        case .pdfMerge, .imageToGIF: 2
+        default: 1
+        }
     }
 }
 
