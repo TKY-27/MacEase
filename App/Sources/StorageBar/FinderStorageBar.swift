@@ -15,7 +15,7 @@ final class FinderStorageBar {
 
     let model: FinderStorageBarModel
     private let readsStatusBar: @MainActor () -> Bool
-    private var panel: FinderStorageBarPanel?
+    private(set) var panel: FinderStorageBarPanel?
     private var window: Window?
     private var windowID: CGWindowID?
     private var refreshTimer: Timer?
@@ -132,6 +132,7 @@ final class FinderStorageBar {
 @MainActor
 final class FinderStorageBarPanel: NSPanel {
     private let container = NSView()
+    private var orderedAbove: CGWindowID?
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
@@ -169,8 +170,11 @@ final class FinderStorageBarPanel: NSPanel {
             if placement.roundsLeadingCorner { corners.insert(.layerMinXMinYCorner) }
             if placement.roundsTrailingCorner { corners.insert(.layerMaxXMinYCorner) }
             container.layer?.maskedCorners = corners
-            setFrame(placement.frame, display: true)
+            setFrame(placement.frame, display: false)
         }
-        order(.above, relativeTo: Int(windowID))
+        if !isVisible || orderedAbove != windowID {
+            order(.above, relativeTo: Int(windowID))
+            orderedAbove = windowID
+        }
     }
 }

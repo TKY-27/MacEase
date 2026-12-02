@@ -4,10 +4,6 @@ import SwiftUI
 @MainActor
 final class FinderPreviewPanel: NSPanel {
     private static let widthKey = "finderPreviewWidth"
-    private static let slideDistance: CGFloat = 20
-    private static let slideDuration: TimeInterval = 0.16
-    private static let dismissDuration: TimeInterval = 0.12
-    private static let easeOut = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
     // Measured from Finder windows on macOS 27.
     static let finderCornerRadius: CGFloat = 16
     private static let undockedSize = NSSize(width: FinderPreviewGeometry.defaultWidth, height: 600)
@@ -18,7 +14,7 @@ final class FinderPreviewPanel: NSPanel {
     private(set) var displayedWidth: CGFloat
     let isDocked: Bool
     private var dock = FinderPreviewGeometry.Dock.right
-    var resizePreview: (() -> Void)?
+    private var orderedAbove: CGWindowID?
     var closeRequested: (() -> Void)?
 
     override var canBecomeKey: Bool { true }
@@ -42,7 +38,6 @@ final class FinderPreviewPanel: NSPanel {
         // Clicks leave Finder's keyboard focus alone.
         becomesKeyOnlyIfNeeded = true
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        contentMinSize = Self.minimumSize
         container.wantsLayer = true
         container.layer?.cornerCurve = .continuous
         content.frame = container.bounds
@@ -55,6 +50,7 @@ final class FinderPreviewPanel: NSPanel {
             hasShadow = true
         } else {
             styleMask = [.titled, .closable, .resizable]
+            contentMinSize = Self.minimumSize
             setContentSize(Self.undockedSize)
             center()
         }
@@ -63,48 +59,15 @@ final class FinderPreviewPanel: NSPanel {
     func setPreviewWidth(_ width: CGFloat) {
         previewWidth = width
         defaults.set(previewWidth, forKey: Self.widthKey)
-        resizePreview?()
     }
 
-    func dock(_ placement: FinderPreviewGeometry.Placement, above windowID: CGWindowID, animate: Bool) {
+    func dock(_ placement: FinderPreviewGeometry.Placement, above windowID: CGWindowID) {
         displayedWidth = placement.frame.width
         if placement.dock != dock || container.layer?.masksToBounds != true { roundOuterCorners(placement.dock) }
-        guard animate else {
-            setFrame(placement.frame, display: true)
+        if frame != placement.frame { setFrame(placement.frame, display: false) }
+        if !isVisible || orderedAbove != windowID {
             order(.above, relativeTo: Int(windowID))
-            invalidateShadow()
-            return
-        }
-        let slides = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        alphaValue = 0
-        setFrame(slides ? placement.frame.offsetBy(dx: slideOffset, dy: 0) : placement.frame, display: true)
-        order(.above, relativeTo: Int(windowID))
-        invalidateShadow()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = Self.slideDuration
-            context.timingFunction = Self.easeOut
-            animator().setFrame(placement.frame, display: true)
-            animator().alphaValue = 1
-        }
-    }
-
-    func dismiss() {
-        guard isVisible else {
-            close()
-            return
-        }
-        let slides = isDocked && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let target = slides ? frame.offsetBy(dx: slideOffset, dy: 0) : frame
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = Self.dismissDuration
-            context.timingFunction = Self.easeOut
-            animator().setFrame(target, display: true)
-            animator().alphaValue = 0
-        } completionHandler: {
-            MainActor.assumeIsolated {
-                self.contentView = nil
-                self.close()
-            }
+            orderedAbove = windowID
         }
     }
 
@@ -116,9 +79,6 @@ final class FinderPreviewPanel: NSPanel {
         closeRequested()
         return true
     }
-
-    // Starts beside Finder, then slides outward.
-    private var slideOffset: CGFloat { dock == .right ? -Self.slideDistance : Self.slideDistance }
 
     private func roundOuterCorners(_ dock: FinderPreviewGeometry.Dock) {
         self.dock = dock
