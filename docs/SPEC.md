@@ -149,7 +149,7 @@ Menu file content:
   operation entries. Optional `leaves` list the localized choices of a command
   submenu, each with a `preset` that the request carries.
 - The host omits a command row it cannot offer: Update without a known newer
-  release, Move Here without cut items, and New File without enabled templates.
+  release and New File without enabled templates.
   The host rewrites the menu file whenever one of these conditions changes.
 - The catalog hash covers the complete ordered entries, including grouping,
   placement, parameter values, visibility, and selection constraints, plus
@@ -229,9 +229,9 @@ treats either route as a Finder command request.
 macease://<command>?t=<token>&v=<catalogVersion>[&preset=<preset>]&path=<path>…
 ```
 
-The Finder commands of section 4.5 use the hosts `newfile`, `cut`, `movehere`,
-`copypath` and `openterminal`. A command request requires exactly one token
-matching the current menu file, an available host, exactly one `v` equal to the
+The Finder commands of section 4.5 use the hosts `newfile`, `copypath` and
+`openterminal`. A command request requires exactly one token matching the
+current menu file, an available host, exactly one `v` equal to the
 current catalog version, at most one `preset`, and at least one valid `path`.
 The command and preset must be one the current menu file publishes; otherwise
 the host shows the stale-menu notification. Folder destinations are checked
@@ -392,7 +392,7 @@ colliding entry disappears. Naming traversal checks cancellation. No existence-c
 can authorize overwriting an occupied path.
 
 **Exclusive publication.** Derived outputs (single and grouped),
-different-name Replace outputs, renames, moves, new files and Undo restores
+different-name Replace outputs, renames, new files and Undo restores
 publish through one exclusive step. On volumes that support it, this is
 `renamex_np` with `RENAME_EXCL`; a cross-volume staging move (`EXDEV`) keeps its
 existing `FileManager` move without overwriting. When the volume returns
@@ -403,26 +403,6 @@ collision numbering; a failure names the destination path and removes only a
 reservation that still matches the one it created. `docs/spikes.md` records the
 remaining interval between the reservation check and the rename. Same-name
 Replace keeps its clone, Trash and `replaceItemAt` sequence.
-
-**Moves.** `files.move` publishes items the user cut (section 4.5) into a
-destination folder. Each item keeps the size, modification date and identity
-captured at cut time; a changed or missing item is skipped as
-`changedSinceScan`. A move on the same volume is one coordinated exclusive
-rename that keeps the item's file-system identity, numbers collisions and
-records an ordinary Rename entry; Undo renames it back, including when a parent
-folder is reached through a symbolic link. A move to another volume never
-removes the original. It copies the item with `copyfile` into staging on the
-destination volume without following symbolic links, keeping sparse files
-sparse where the volume supports it, then verifies kind, bytes, tree shape and
-link targets, and publishes the copy exclusively. It records one Derived entry
-and the warning that names both paths and says the original was kept. Undo
-moves an unchanged copy to the Trash and skips an edited or missing one; the
-original is unchanged in every case. Copying and verification run outside the
-naming lock and the history gate. Dataless cloud files are downloaded before
-copying. Moving a folder into itself or one of its subfolders is refused. Only
-regular files, folders and symbolic links can be moved; other file types such
-as FIFOs and sockets are refused without being opened. Trash access to the
-source is not required.
 
 **New files.** `folder.newFile` creates one file from a built-in template in
 the target folder: Text (`.txt`, empty), Markdown (`.md`, empty), Rich Text
@@ -506,7 +486,10 @@ ordinary Derived behavior. See section 8.5 and ADRs 0040 and 0083.
 - History keeps the last 100 batches in
   `~/Library/Application Support/MacEase/history.json`, with recent appends in
   the adjacent `history.journal`. Existing version-1 snapshots remain readable
-  without migration steps. Both files have owner-only permissions.
+  without migration steps. Both files have owner-only permissions. Historical
+  `files.move` batches display as **Move Items** and remain undoable through
+  their Rename and Derived entries. Undo restores a same-volume move to its
+  original path or moves an unchanged cross-volume copy to the Trash.
 - Each record holds the operation, time, and per item: original path, Trash URL
   (replace), output path, rename old and new names, and a commit-time output
   stamp. File stamps contain size and modification date. Rename stamps also
@@ -922,41 +905,21 @@ frame-rate and loudness slots are edited in the Options… sheets of Finder Menu
 
 The Commands scope holds host commands that act on the Finder selection without
 an operation entry. Its default arrangement places, in this order, Update
-Available, Finder Preview, New File, Cut, Move Here, Copy Path and Open
-Terminal Here in MacEase Menu, and yt-dlp… in Finder Menu. The user can reorder
-them, move them to Finder Menu or More, or hide them (section 4.2). Each command
-appears only for the selections listed below and runs through the request route
-of section 3.3 (ADR 0080).
+Available, Finder Preview, New File, Copy Path and Open Terminal Here in
+MacEase Menu, and yt-dlp… in Finder Menu. The user can reorder them, move them
+to Finder Menu or More, or hide them (section 4.2). Each command appears only
+for the selections listed below and runs through the request route of section
+3.3 (ADRs 0080 and 0087).
 
 | Command | Offered for | Behavior |
 | --- | --- | --- |
 | **New File ▸** Text, Markdown, Rich Text, Word | A folder background, or one selected folder that is not a package | Runs `folder.newFile` (section 3.5) through JobCenter with Activity, history and Undo, then selects the new file in Finder |
-| **Cut** | One or more selected items (not a folder background) | Records each item's stamp off the main actor and writes the file URLs to the general pasteboard |
-| **Move 1 Item Here** / **Move {n} Items Here** | A folder background, or one selected folder, while cut items exist | Runs `files.move` (section 3.5) into that folder |
 | **Copy Path ▸** Copy Path, Copy Path for Terminal | Any selection, or the folder of a background click | Copies one POSIX path per line, or space-separated paths quoted for a POSIX shell |
 | **Open Terminal Here** | One selected item, or a folder background | Opens Terminal in the folder, or in the parent of a file or package |
 
 New File lists the templates enabled in `finderCommands.newFileTemplates`;
 all four are enabled by default, and with none enabled the command is omitted.
 Template names use the localized **Untitled** (Japanese: **名称未設定**).
-
-A new Cut replaces the previous set; repeated items count once. While items are
-being recorded, Move Here is hidden and a direct request fails with an
-explanation; a newer Cut cancels an earlier recording. MacEase checks the
-pasteboard's change count every 0.5 seconds while cut items exist. When another
-application or a later copy changes the pasteboard, the cut set is cleared and
-menu.json is rewritten. Every Undo request, a quit request and termination also
-clear it; a cancelled quit keeps the commands available. Ordinary Finder Paste
-of the cut URLs copies them as Finder always does.
-
-Move Here is hidden while a move runs, so it cannot be submitted twice. Items
-moved on the same volume and items skipped because they changed since Cut leave
-the cut set. Failed items and items copied to another volume stay in it with
-their original stamps. When the whole set is done and the pasteboard still holds
-MacEase's cut, the pasteboard is cleared; after a partial move it is rewritten
-with the remaining items; content another application wrote is left alone.
-Moving to another volume copies and keeps the original (section 3.5); Activity
-details name the destination and say where the original was kept.
 
 Copy Path for Terminal leaves a path unquoted when it contains only ASCII
 letters, digits, `/`, `.`, `_` and `-`; otherwise it single-quotes the path and
@@ -4101,6 +4064,10 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-03: Remove Cut and Move Here from the Finder commands and remove
+  the `files.move` operation. Saved menu arrangements drop those commands,
+  and existing move history stays undoable (ADR 0087).
 
 - 2026-11-25: Decode local video and audio that the native engine cannot read
   through the bundled LGPL `ffmpeg` and `ffprobe` into a staged intermediate,

@@ -207,7 +207,6 @@ public final class JobEngine: Sendable {
         defer { context.removeStaging() }
         let result: ItemResult
         var commitsInPlace = false
-        var preparedMove: FileCommitter.PreparedMove?
         var inputStamps: [URL: FileStamp] = [:]
         do {
             try await gate.acquire()
@@ -247,9 +246,6 @@ public final class JobEngine: Sendable {
                         throw EngineError.unexpected("Archive fallback has no source identity")
                     }
                 }
-                if case .move(let entry, let destination) = result {
-                    preparedMove = try committer.prepareMove(entry, to: destination, context: context)
-                }
                 await gate.release()
             } catch {
                 await gate.release()
@@ -278,7 +274,7 @@ public final class JobEngine: Sendable {
             outcome = try await commit(
                 result, newFileNaming: workItem.newFileNaming, fallbackNewFileNaming: workItem.fallbackNewFileNaming,
                 inputs: workItem.inputs,
-                inputStamps: inputStamps, preparedMove: preparedMove,
+                inputStamps: inputStamps,
                 context: context, batch: batch, tracker: tracker, records: &records)
         } catch FileCommitter.Failure.changedSinceScan {
             outcome = (.skipped(.changedSinceScan), nil)
@@ -364,7 +360,7 @@ public final class JobEngine: Sendable {
         newFileNaming: NewFileNaming?,
         fallbackNewFileNaming: NewFileNaming?,
         inputs: [URL],
-        inputStamps: [URL: FileStamp], preparedMove: FileCommitter.PreparedMove?,
+        inputStamps: [URL: FileStamp],
         context: ItemContext,
         batch: Batch,
         tracker: BatchTracker,
@@ -482,19 +478,6 @@ public final class JobEngine: Sendable {
                 recordOutput(renamed.output, stamp: renamed.stamp, context: context)
                 await recordCommits(&records, batch: batch, tracker: tracker)
             }
-        case .move(let entry, let destination):
-            try await history.checkAcceptingCommits()
-            guard let preparedMove else { return (.skipped(.alreadyDone), nil) }
-            context.phase(.saving)
-            let published = try committer.move(entry, to: destination, prepared: preparedMove)
-            outputs.append(published.output)
-            recordOutput(published.output, stamp: published.stamp, context: context)
-            if preparedMove.copy == nil {
-                records.append(.renamed(from: entry.url.path, to: published.output.path, stamp: published.stamp))
-                break
-            }
-            records.append(.derived(output: published.output.path, stamp: published.stamp))
-            context.warn(.copiedAcrossVolumes(original: entry.url, destination: published.output))
         case .trash(let urls, let permanently, let condition):
             for url in urls {
                 try await history.checkAcceptingCommits()

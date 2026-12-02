@@ -428,113 +428,6 @@ struct FileCommitter: Sendable {
         }
     }
 
-    struct PreparedMove: Sendable {
-        let destinationStat: stat
-        let sourceStat: stat
-        let copy: URL?
-    }
-
-    func prepareMove(
-        _ entry: MoveItem, to destination: URL, context: ItemContext
-    ) throws -> PreparedMove? {
-        context.phase(.preparing)
-        try Task.checkCancellation()
-        guard entry.url.isFileURL, destination.isFileURL else {
-            throw EngineError.invalidInput(.malformed("Move paths must be file URLs"))
-        }
-        let destinationStat: stat
-        do { destinationStat = try Self.entryMetadata(of: destination) } catch {
-            throw EngineError.wrapping(error, path: destination.path, otherwise: EngineError.commitFailed)
-        }
-        guard destinationStat.st_mode & S_IFMT == S_IFDIR,
-            try destination.resourceValues(forKeys: [.isPackageKey]).isPackage != true
-        else { throw EngineError.invalidInput(.malformed("Move destination is not a folder")) }
-        let sourceStat: stat
-        do { sourceStat = try Self.entryMetadata(of: entry.url) } catch let error as POSIXError
-            where error.code == .ENOENT
-        {
-            throw Failure.changedSinceScan
-        }
-        guard [S_IFREG, S_IFDIR, S_IFLNK].contains(sourceStat.st_mode & S_IFMT) else {
-            throw EngineError.invalidInput(.unsupportedFileType)
-        }
-        let canonicalDestination = try Self.canonicalDirectory(destination)
-        let sourceParent = try Self.canonicalDirectory(entry.url.deletingLastPathComponent())
-        try Self.validateMoveDestination(destination, expected: destinationStat, source: sourceStat)
-        guard entry.stamp.matchesIdentity(entry.url.path) else { throw Failure.changedSinceScan }
-        let parentStat = try Self.entryMetadata(of: sourceParent)
-        let already = parentStat.st_dev == destinationStat.st_dev && parentStat.st_ino == destinationStat.st_ino
-        if already { return nil }
-        let writableDirectories =
-            sourceStat.st_dev == destinationStat.st_dev
-            ? [canonicalDestination, sourceParent] : [canonicalDestination]
-        for directory in writableDirectories {
-            guard access(directory.path, W_OK | X_OK) == 0 else {
-                throw EngineError.permissionDenied(PermissionLocation(path: directory.path))
-            }
-        }
-        var stagedCopy: URL?
-        if sourceStat.st_dev != destinationStat.st_dev {
-            let directory = try context.stagingDirectory(for: destination)
-            guard try Self.entryMetadata(of: directory).st_dev == destinationStat.st_dev else {
-                throw POSIXError(.EXDEV)
-            }
-            let copy = directory.appending(path: entry.url.lastPathComponent)
-            try MoveCopy.materialize(entry.url)
-            try coordinate(reading: entry.url, writing: copy, options: .forReplacing) { source, staged in
-                guard entry.stamp.matchesIdentity(source.path) else { throw Failure.changedSinceScan }
-                try MoveCopy.copy(source, to: staged, progress: context.progress)
-                context.phase(.verifying)
-                try MoveCopy.verify(source, copy: staged)
-                guard entry.stamp.matchesIdentity(source.path) else { throw Failure.changedSinceScan }
-            }
-            stagedCopy = copy
-        }
-        return PreparedMove(
-            destinationStat: destinationStat, sourceStat: sourceStat, copy: stagedCopy)
-    }
-
-    func move(_ entry: MoveItem, to destination: URL, prepared: PreparedMove) throws -> Committed {
-        return try Self.namingLock.withLock { _ in
-            var nextCandidate = 1
-            while true {
-                try Task.checkCancellation()
-                let target = try AvailableName.url(
-                    for: entry.url.lastPathComponent, in: destination,
-                    nextCandidate: &nextCandidate)
-                do {
-                    let publish: (URL, URL) throws -> Committed = { source, final in
-                        guard entry.stamp.matchesIdentity(source.path) else { throw Failure.changedSinceScan }
-                        try Self.validateMoveDestination(
-                            final.deletingLastPathComponent(), expected: prepared.destinationStat,
-                            source: prepared.sourceStat)
-                        try Task.checkCancellation()
-                        try publishExclusive(prepared.copy ?? source, to: final)
-                        if prepared.copy != nil { MoveCopy.preserveMetadata(source, copy: final) }
-                        return Committed(
-                            output: final, stamp: outputStamp(of: final, includingIdentity: prepared.copy == nil))
-                    }
-                    if prepared.copy != nil {
-                        return try coordinate(reading: entry.url, writing: target, options: .forReplacing, publish)
-                    }
-                    return try coordinate(replacing: entry.url, destination: target, sourceOptions: .forMoving, publish)
-                } catch Failure.destinationOccupied { continue }
-            }
-        }
-    }
-
-    private static func validateMoveDestination(_ directory: URL, expected: stat, source: stat) throws {
-        let current = try entryMetadata(of: directory)
-        guard current.st_mode & S_IFMT == S_IFDIR,
-            current.st_dev == expected.st_dev, current.st_ino == expected.st_ino
-        else { throw Failure.changedSinceScan }
-        if source.st_mode & S_IFMT == S_IFDIR,
-            try isSameOrDescendant(canonicalDirectory(directory), ofDevice: source.st_dev, inode: source.st_ino)
-        {
-            throw EngineError.invalidInput(.malformed("Cannot move a folder into itself or a subfolder"))
-        }
-    }
-
     private static func entryMetadata(of url: URL) throws -> stat {
         var metadata = stat()
         guard lstat(url.path, &metadata) == 0 else {
@@ -548,26 +441,6 @@ struct FileCommitter: Sendable {
         if lstat(path, &metadata) == 0 { return true }
         if errno == ENOENT { return false }
         throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-    }
-
-    private static func canonicalDirectory(_ url: URL) throws -> URL {
-        guard let resolved = realpath(url.path, nil) else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
-        defer { free(resolved) }
-        let path = FileManager.default.string(withFileSystemRepresentation: resolved, length: strlen(resolved))
-        return URL(fileURLWithPath: path, isDirectory: true)
-    }
-
-    private static func isSameOrDescendant(_ folder: URL, ofDevice device: dev_t, inode: UInt64) throws -> Bool {
-        var current = folder
-        while true {
-            let status = try entryMetadata(of: current)
-            if status.st_dev == device && status.st_ino == inode { return true }
-            let parent = current.deletingLastPathComponent()
-            if parent.path == current.path { return false }
-            current = parent
-        }
     }
 
     /// `nil` after a permanent delete.
@@ -742,7 +615,11 @@ struct FileCommitter: Sendable {
                             return .skipped(.undoOriginalOccupied, path: from)
                         }
                         try checkCancellation()
-                        _ = try Self.canonicalDirectory(urls[0].deletingLastPathComponent())
+                        let parent = urls[0].deletingLastPathComponent()
+                        guard let resolved = realpath(parent.path, nil) else {
+                            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                        }
+                        free(resolved)
                         if caseOnly {
                             try FileManager.default.moveItem(at: urls[1], to: urls[0])
                         } else {

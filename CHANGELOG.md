@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Finder commands **Cut** and **Move Here**. Existing move history can still be undone.
+
 ## [4.0.0] - 2026-11-26
 
 ### Added

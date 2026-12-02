@@ -160,15 +160,11 @@ The MacEase menu also offers commands for the selection itself:
 | Command | What it does |
 | --- | --- |
 | **New File** | Create an empty Text or Markdown file, or a blank Rich Text or Word document, named **Untitled**, in the folder you right-clicked; Undo removes it |
-| **Cut** / **Move Here** | Cut items, then move them into another folder; Undo moves them back |
 | **Copy Path** | Copy the paths, one per line, or **Copy Path for Terminal** with shell quoting |
 | **Open Terminal Here** | Open Terminal in the folder, or in the folder of a selected file |
 
-**Moving to another disk copies the items and keeps the originals** where they
-were; MacEase never deletes them, and Activity says where each original stayed.
-Undo then removes the copy if you haven't changed it. Like any group, these
-commands can be moved to More, into Finder's own menu, or hidden in
-**Settings > Finder Menu**.
+Like any group, these commands can be moved to More, into Finder's own menu,
+or hidden in **Settings > Finder Menu**.
 
 ### Images
 

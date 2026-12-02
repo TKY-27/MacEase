@@ -70,6 +70,48 @@ import Testing
         #expect(persisted.undone)
     }
 
+    @Test func historicalFileMoveRestoresRenamedItemsAndRemovesCopies() async throws {
+        let folder = try Self.makeFolder()
+        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
+        let original = folder.appending(path: "before.txt")
+        let moved = folder.appending(path: "moved.txt")
+        let retained = folder.appending(path: "retained.txt")
+        let copied = folder.appending(path: "copy.txt")
+        try Data("moved content".utf8).write(to: moved)
+        try Data("copied content".utf8).write(to: retained)
+        try FileManager.default.copyItem(at: retained, to: copied)
+        let id = UUID()
+        let placeholder = BatchRecord(
+            id: id, operation: .folderRename, date: Date(timeIntervalSinceReferenceDate: 1),
+            items: [
+                .renamed(from: original.path, to: moved.path, stamp: try FileStamp(of: moved, includingIdentity: true)),
+                .derived(output: copied.path, stamp: try FileStamp(of: copied)),
+            ], undone: false)
+        let entry = HistoryJournal.Entry(sequence: 1, batch: placeholder)
+        let encoded = try HistoryJournal.encoded(entry)
+        let legacy = String(decoding: encoded, as: UTF8.self).replacingOccurrences(
+            of: "folder.rename", with: "files.move")
+        try Data(legacy.utf8).write(to: folder.appending(path: "history.journal"))
+
+        let store = HistoryStore(supportDirectory: folder)
+        let loaded = try #require(await store.records.first)
+        #expect(loaded.id == id)
+        #expect(loaded.legacyOperation == "files.move")
+        #expect(loaded.operation == nil)
+        #expect(loaded.canUndo)
+        #expect(try await store.undo(id) == [.restored, .restored])
+        #expect(try String(contentsOf: original, encoding: .utf8) == "moved content")
+        #expect(try String(contentsOf: retained, encoding: .utf8) == "copied content")
+        #expect(!FileManager.default.fileExists(atPath: moved.path))
+        #expect(!FileManager.default.fileExists(atPath: copied.path))
+
+        let reopened = HistoryStore(supportDirectory: folder)
+        let persisted = try #require(await reopened.records.first)
+        #expect(persisted.id == id)
+        #expect(persisted.legacyOperation == "files.move")
+        #expect(persisted.undone)
+    }
+
     @Test func legacyRecipeSettingsSurviveHistoryCompaction() async throws {
         let folder = try Self.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }

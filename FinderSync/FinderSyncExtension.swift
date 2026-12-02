@@ -87,8 +87,7 @@ final class FinderSyncExtension: FIFinderSync {
         let menu = NSMenu(title: "")
         let submenu = NSMenu(title: "MacEase")
         if let file, file.hostAvailable, let firstTag = cache.withLock({ $0.builds.record(file) }) {
-            let tree = MenuLayout.tree(
-                for: file, selection: selection, isContainer: menuKind == .contextualMenuForContainer)
+            let tree = MenuLayout.tree(for: file, selection: selection)
             add(tree.finder, to: menu, firstTag: firstTag)
             add(tree.macEase, to: submenu, firstTag: firstTag)
         } else {

@@ -12,7 +12,6 @@ public enum OperationOptions: Codable, Hashable, Sendable {
     case checksum(ChecksumAlgorithm)
     case copyPath(PathFormat)
     case rename([RenamePlan])
-    case move(MovePlan)
     case video(VideoOperation)
     case folder(FolderOperation)
     case archive(ArchiveOperation)

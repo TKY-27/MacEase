@@ -6,7 +6,7 @@ import Testing
 @Suite struct FinderCommandMenuTests {
     private let titles = MenuTitles(operation: { $0.rawValue }, preset: { _, preset in preset }, kind: { $0.rawValue })
     private let commands: [HostCommand: String] = [
-        .newFile: "New File", .cut: "Cut", .moveHere: "Move 3 Items Here", .copyPath: "Copy Path",
+        .newFile: "New File", .copyPath: "Copy Path",
         .openTerminal: "Open Terminal Here",
     ]
     private let leaves: [HostCommand: [MenuCommandLeaf]] = [
@@ -33,17 +33,13 @@ import Testing
         }
     }
 
-    @Test func folderBackgroundAndSingleFolderOfferCreationAndDestination() {
+    @Test func singleFolderOffersNewFileAndCopyPath() {
         let folder = URL(fileURLWithPath: "/work/", isDirectory: true)
-        for container in [false, true] {
-            let tree = MenuLayout.tree(for: file(), selection: [folder], isContainer: container)
-            #expect(tree.finder.isEmpty)
-            let shown = actions(tree.macEase)
-            #expect(shown.filter { $0.command == .newFile }.map(\.preset) == ["txt", "md", "rtf", "docx"])
-            #expect(shown.contains(MenuCommandAction(command: .moveHere)))
-            #expect(shown.contains(MenuCommandAction(command: .cut)) == !container)
-            #expect(shown.filter { $0.command == .copyPath }.count == 2)
-        }
+        let tree = MenuLayout.tree(for: file(), selection: [folder])
+        #expect(tree.finder.isEmpty)
+        let shown = actions(tree.macEase)
+        #expect(shown.filter { $0.command == .newFile }.map(\.preset) == ["txt", "md", "rtf", "docx"])
+        #expect(shown.filter { $0.command == .copyPath }.count == 2)
     }
 
     @Test func filePackageAndMixedSelectionNeverOfferFolderCommands() {
@@ -55,8 +51,7 @@ import Testing
         ]
         for selection in selections {
             let shown = actions(MenuLayout.tree(for: file(), selection: selection).macEase)
-            #expect(!shown.contains { $0.command == .newFile || $0.command == .moveHere })
-            #expect(shown.contains(MenuCommandAction(command: .cut)))
+            #expect(!shown.contains { $0.command == .newFile })
             #expect(shown.contains(MenuCommandAction(command: .openTerminal)) == (selection.count == 1))
         }
         #expect(actions(MenuLayout.tree(for: file(), selection: []).macEase).isEmpty)
@@ -116,6 +111,12 @@ import Testing
         }
     }
 
+    @Test(arguments: ["cut", "movehere"])
+    func removedCommandRoutesAreRejected(host: String) throws {
+        let url = try #require(URL(string: "macease-test://\(host)?t=a&v=v&path=/work"))
+        #expect(HostCommandRequest(url: url, scheme: "macease-test") == nil)
+    }
+
     @Test func malformedCommandSelectionAndDuplicateFieldsAreRejected() throws {
         for query in [
             "t=a&t=a&v=v&path=/a", "t=a&v=v&v=v&path=/a", "t=a&v=v&path=relative",
@@ -162,7 +163,7 @@ import Testing
         }
     }
 
-    @Test func decodingLegacyMenuArrangementsPreservesUncustomizedAndCustomizedCommandsScope() throws {
+    @Test func decodingLegacyMenuArrangementsDropsRemovedCommandsAndPreservesPlacements() throws {
         let uncustomized = try JSONDecoder().decode(
             MenuArrangement.self, from: Data(#"{"version":1,"scopes":{}}"#.utf8))
         #expect(!uncustomized.isCustomized(.commands))
@@ -171,12 +172,12 @@ import Testing
         #expect(
             uncustomizedScope[.menu]
                 == [
-                    HostCommand.update, .preview, .newFile, .cut, .moveHere, .copyPath, .openTerminal,
+                    HostCommand.update, .preview, .newFile, .copyPath, .openTerminal,
                 ].map(MenuGroupID.init))
         #expect(uncustomizedScope[.more].isEmpty)
 
         let customizedJSON = Data(
-            #"{"version":1,"scopes":{"commands":{"finder":["command.preview"],"menu":["command.update"],"more":[],"hidden":["folder.downloadMedia"]}}}"#
+            #"{"version":1,"scopes":{"commands":{"finder":["command.preview","command.cut"],"menu":["command.update"],"more":["command.moveHere"],"hidden":["folder.downloadMedia"]}}}"#
                 .utf8)
         let customized = try JSONDecoder().decode(MenuArrangement.self, from: customizedJSON)
         #expect(customized.isCustomized(.commands))
@@ -186,6 +187,6 @@ import Testing
         #expect(customizedScope[.hidden] == [MenuGroupID(rawValue: "folder.downloadMedia")])
         #expect(
             customizedScope[.more]
-                == [HostCommand.newFile, .cut, .moveHere, .copyPath, .openTerminal].map(MenuGroupID.init))
+                == [HostCommand.newFile, .copyPath, .openTerminal].map(MenuGroupID.init))
     }
 }

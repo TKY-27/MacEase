@@ -98,7 +98,7 @@ import Testing
         #expect(
             commands[.menu]
                 == ids(
-                    "command.update", "command.preview", "command.newFile", "command.cut", "command.moveHere",
+                    "command.update", "command.preview", "command.newFile",
                     "command.copyPath", "command.openTerminal"))
         #expect(result.hiddenEntries.isEmpty)
     }
@@ -113,7 +113,7 @@ import Testing
                 resolved[.menu]
                     == (scope == .commands
                         ? ids(
-                            "command.update", "command.preview", "command.newFile", "command.cut", "command.moveHere",
+                            "command.update", "command.preview", "command.newFile",
                             "command.copyPath", "command.openTerminal") : []))
             #expect(resolved[.more].isEmpty)
         }

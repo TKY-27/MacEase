@@ -80,8 +80,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         jobs.showsFinished = { [weak activity] in activity?.finished($0, outcome: $1) ?? false }
         jobs.onScanEnd = { [weak activity] in activity?.scanEnded($0) }
         let finderCommands = FinderCommands(jobs: jobs, settings: settings)
-        finderCommands.onCutChange = { [weak self] in self?.refreshMenuFile() }
-        jobs.onUndo = { [weak finderCommands] in finderCommands?.clearCut() }
         self.finderCommands = finderCommands
         router = RequestRouter(
             configuration: configuration, jobs: jobs, notifier: notifier,
@@ -246,7 +244,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let jobs else { return .terminateNow }
         guard !terminationPending else { return .terminateLater }
         terminationPending = true
-        finderCommands?.clearCut()
         Task {
             do {
                 organization?.stop()
@@ -352,7 +349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             visibleOperations: inputs, hiddenEntries: settings.hiddenEntries, settings: settings.planning,
             monitoredPaths: folders.monitoredPaths, recipes: recipes, arrangement: settings.menuArrangement,
             availableVersion: updates.availableVersion, previewOpen: settings.finderPreviewEnabled,
-            cutCount: finderCommands?.cutCount ?? 0, newFileTemplates: settings.enabledNewFileTemplates
+            newFileTemplates: settings.enabledNewFileTemplates
         )
         menuInputs = inputs
     }

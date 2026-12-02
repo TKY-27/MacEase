@@ -14,14 +14,14 @@ public struct MenuTree: Equatable, Sendable {
 }
 
 public enum MenuLayout {
-    public static func tree(for file: MenuFile, selection: [URL], isContainer: Bool = false) -> MenuTree {
+    public static func tree(for file: MenuFile, selection: [URL]) -> MenuTree {
         let summary = SelectionSummary(selection)
         let commandGroups = Set(file.commands.map(\.group.rawValue))
         let indexed = Array(file.entries.enumerated())
         func commands(_ placement: MenuPlacement) -> [MenuNode] {
             file.commands.filter { $0.placement == placement }.flatMap { item -> [MenuNode] in
                 if let command = item.command {
-                    guard summary.allows(command, isContainer: isContainer) else { return [] }
+                    guard summary.allows(command) else { return [] }
                     if let leaves = item.leaves {
                         guard !leaves.isEmpty else { return [] }
                         return [
@@ -177,11 +177,10 @@ struct SelectionSummary {
 
     func count(for kind: FileKind) -> Int { counts[kind] ?? 0 }
 
-    func allows(_ command: HostCommand, isContainer: Bool) -> Bool {
+    func allows(_ command: HostCommand) -> Bool {
         switch command {
         case .update, .preview: true
-        case .newFile, .moveHere: totalCount == 1 && count(for: .folder) == 1
-        case .cut: totalCount > 0 && !isContainer
+        case .newFile: totalCount == 1 && count(for: .folder) == 1
         case .copyPath: totalCount > 0
         case .openTerminal: totalCount == 1
         }

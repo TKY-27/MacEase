@@ -10,7 +10,7 @@ struct MenuFileWriter {
     func write(
         visibleOperations: [OperationID], hiddenEntries: Set<String>, settings: Settings, monitoredPaths: [String] = [],
         recipes: [Recipe] = [], arrangement: MenuArrangement = MenuArrangement(), availableVersion: String? = nil,
-        previewOpen: Bool = false, cutCount: Int = 0,
+        previewOpen: Bool = false,
         newFileTemplates: Set<NewFileTemplate.BuiltIn> = Set(NewFileTemplate.BuiltIn.allCases)
     ) throws -> MenuFile {
         let encoder = JSONEncoder()
@@ -50,8 +50,6 @@ struct MenuFileWriter {
                 .update: availableVersion.map { String(localized: "Update Available (v\($0))") },
                 .preview: MenuStrings.previewTitle(open: previewOpen),
                 .newFile: newFileTemplates.isEmpty ? nil : MenuStrings.command(.newFile),
-                .cut: MenuStrings.command(.cut),
-                .moveHere: cutCount > 0 ? MenuStrings.moveHereTitle(count: cutCount) : nil,
                 .copyPath: MenuStrings.command(.copyPath),
                 .openTerminal: MenuStrings.command(.openTerminal),
             ].compactMapValues { $0 },

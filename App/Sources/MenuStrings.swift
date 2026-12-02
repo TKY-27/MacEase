@@ -8,7 +8,6 @@ enum MenuStrings {
     static func operation(_ op: OperationID) -> String {
         switch op {
         case .folderNewFile: String(localized: "menu.op.folder.newFile", defaultValue: "New File")
-        case .filesMove: String(localized: "menu.op.files.move", defaultValue: "Move Items")
         case .anyCopyPath: String(localized: "menu.op.any.copyPath", defaultValue: "Copy Path")
         case .imageEdit: String(localized: "menu.op.image.edit", defaultValue: "Edit Photo…")
         case .imageEnhance: String(localized: "menu.op.image.enhance", defaultValue: "Upscale Photo…")
@@ -51,7 +50,9 @@ enum MenuStrings {
 
     static func operationName(_ record: BatchRecord) -> String {
         if let operation = record.operation { return operationName(operation) }
-        // Preserves v3.1.0 text.edit history labels.
+        if record.legacyOperation == BatchRecord.legacyFilesMove {
+            return String(localized: "menu.op.files.move", defaultValue: "Move Items")
+        }
         return String(localized: "Edit Text")
     }
 
@@ -65,15 +66,9 @@ enum MenuStrings {
         case .update: String(localized: "Update Available")
         case .preview: String(localized: "Finder Preview")
         case .newFile: String(localized: "New File")
-        case .cut: String(localized: "Cut")
-        case .moveHere: String(localized: "Move Here")
         case .copyPath: String(localized: "Copy Path")
         case .openTerminal: String(localized: "Open Terminal Here")
         }
-    }
-
-    static func moveHereTitle(count: Int) -> String {
-        count == 1 ? String(localized: "Move 1 Item Here") : String(localized: "Move \(count) Items Here")
     }
 
     static func newFileTitle(_ template: NewFileTemplate.BuiltIn) -> String {

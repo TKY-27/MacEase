@@ -56,6 +56,40 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
 }
 
 @Suite(.serialized) struct CommitTests {
+    @Test func permissionErrorsUseTheFailingLocationIncludingReadOnlyVolumes() {
+        let destination = "/Volumes/MacEaseFixture/report.txt"
+        for code in [EACCES, EROFS] {
+            let failure = NSError(
+                domain: NSPOSIXErrorDomain, code: Int(code),
+                userInfo: [NSFilePathErrorKey: destination])
+            #expect(EngineError.wrapping(failure, path: "/tmp/source.txt") == .permissionDenied(.removableVolume))
+        }
+    }
+
+    @Test func folderRenameUndoResolvesSymlinkedParent() async throws {
+        let boot = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        TestTemporaryFolders.register(boot)
+        try FileManager.default.createDirectory(at: boot, withIntermediateDirectories: false)
+        let disk = try TestVolume.makeFolder()
+        let sourceDirectory = disk.appending(path: "source")
+        let alias = boot.appending(path: "alias")
+        try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: alias.path, withDestinationPath: sourceDirectory.path)
+        let folder = alias.appending(path: "old")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let batch = Batch(
+            operation: .folderRename,
+            items: [
+                WorkItem(inputs: [folder]) { _ in
+                    .rename([RenamePlan(url: folder, newName: "new")])
+                }
+            ])
+        let engine = try makeEngine()
+        let renamed = await engine.run(batch, settings: Settings()) { _ in }
+        #expect(try await engine.undo(renamed.batchID) == [.restored])
+        #expect(FileManager.default.fileExists(atPath: folder.path))
+    }
+
     @Test(arguments: ["note.txt", "note.json", "NOTE.txt"])
     func replacementSkipsOriginalEditedDuringTheJob(outputName: String) async throws {
         let folder = try makeReplacementFolder()

@@ -15,7 +15,7 @@ public struct MenuGroupID: RawRepresentable, Hashable, Codable, Sendable {
 /// Raw values are the host URL routes.
 public enum HostCommand: String, CaseIterable, Codable, Sendable {
     case update, preview
-    case newFile, cut, moveHere, copyPath, openTerminal
+    case newFile, copyPath, openTerminal
 
     fileprivate static let groupPrefix = "command."
 
@@ -29,7 +29,7 @@ public enum HostCommand: String, CaseIterable, Codable, Sendable {
     public var requiresSelection: Bool {
         switch self {
         case .update, .preview: false
-        case .newFile, .cut, .moveHere, .copyPath, .openTerminal: true
+        case .newFile, .copyPath, .openTerminal: true
         }
     }
 

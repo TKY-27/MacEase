@@ -82,7 +82,6 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case anyFindRelated = "any.findRelated"
     case anyProtect = "any.protect"
     case filesFinish = "files.finish"
-    case filesMove = "files.move"
 
     public var kind: FileKind {
         switch rawValue.prefix(while: { $0 != "." }) {
@@ -166,7 +165,7 @@ extension OperationID {
 
     public var menuEntryKeys: [String] {
         switch self {
-        case .folderNewFile, .anyCopyPath, .filesMove: []
+        case .folderNewFile, .anyCopyPath: []
         default: menuPresetIDs.isEmpty ? [menuEntryKey("")] : menuPresetIDs.map(menuEntryKey)
         }
     }

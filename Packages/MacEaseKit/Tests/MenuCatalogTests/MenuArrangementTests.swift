@@ -50,7 +50,7 @@ private func id(_ name: String) -> MenuGroupID {
         (
             .commands,
             ids(
-                "command.update", "command.preview", "command.newFile", "command.cut", "command.moveHere",
+                "command.update", "command.preview", "command.newFile",
                 "command.copyPath", "command.openTerminal")
         ),
     ])
@@ -82,7 +82,7 @@ private func id(_ name: String) -> MenuGroupID {
     }
 
     @Test func engineOnlyFinderActionsHaveNoArrangedMenuLeaves() {
-        for operation in [OperationID.folderNewFile, .anyCopyPath, .filesMove] {
+        for operation in [OperationID.folderNewFile, .anyCopyPath] {
             #expect(operation.menuEntryKeys.isEmpty)
             #expect(!OperationID.menuOrder.contains(operation))
         }

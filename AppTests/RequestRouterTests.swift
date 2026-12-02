@@ -154,7 +154,7 @@ extension RequestRouterTests {
         let notifier = BatchNotifier(settings: settings)
         let jobs = JobCenter(engine: engine, settings: settings, notifier: notifier)
         let token = String(repeating: "a", count: 64)
-        let rows = [HostCommand.newFile, .cut, .moveHere, .copyPath, .openTerminal].map { command in
+        let rows = [HostCommand.newFile, .copyPath, .openTerminal].map { command in
             MenuCommandItem(
                 group: MenuGroupID(command), title: command.rawValue, placement: .primary,
                 leaves: command == .newFile
@@ -202,7 +202,13 @@ extension RequestRouterTests {
             XCTAssertEqual(dispatched.count, initialCount + 1)
             published = catalog
         }
-        XCTAssertEqual(dispatched.count, 5)
+        XCTAssertEqual(
+            dispatched.map(\.action),
+            [
+                MenuCommandAction(command: .newFile, preset: "txt"),
+                MenuCommandAction(command: .copyPath, preset: "posix"),
+                MenuCommandAction(command: .openTerminal),
+            ])
         XCTAssertTrue(jobs.active.isEmpty)
         let records = await engine.history.records
         XCTAssertTrue(records.isEmpty)
