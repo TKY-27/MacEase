@@ -3488,32 +3488,34 @@ or selecting in text or a rendered page makes the panel key. It sits flush
 against the Finder window with the same top and height. Its content is clipped
 to Finder's 16-point continuous corner radius on the outer corners only, keeps
 the system window shadow, and draws a one-pixel separator on the joined edge.
-It orders directly above the matched Finder CGWindowID, including when another
-application is frontmost. AX focus, main-window, move, resize, destroy and
-minimize/deminimize notifications coalesce; workspace events and a half-second
-visibility check detect hiding, Spaces and z-order changes, and only a change
-re-docks the panel. Minimized, off-Space and closed windows do not leave a
-floating preview behind.
+On attachment, Accessibility identifies the focused Finder window. Its PID,
+normal window layer and bounds identify the corresponding CGWindowID. MacEase
+keeps that ID until the target changes. Both panels take their frames from
+that window's WindowServer record. A mouse press on the window or an AX move
+or resize notification starts a display link on its screen. Sampling continues
+through the drag and for 200 ms after the last motion. AX focus, destruction
+and minimization notifications, workspace events and a half-second visibility
+check cover the window lifecycle. Ordering happens on attachment, reappearance
+or when focus puts Finder in front of a panel. Frame changes have no animation.
 
-AX global top-left coordinates convert to AppKit with
-`x = ax.x; y = primaryScreen.frame.maxY - ax.maxY`, preserving width and height.
-The target screen is the one with the largest window-frame intersection. Match
-CG windows by Finder PID, normal layer and bounds within two points. Use the
-screen's visible frame for docking: right edge first, left if right does not fit,
-otherwise inset over the window's right side and clamp horizontally to the screen.
-The panel keeps the Finder window's height and top. Width defaults to 360 points
-and is clamped to 280 through half the usable screen width. The preferred width
-is saved in UserDefaults only when the user resizes the panel; clamping on a
-smaller screen changes the displayed width without overwriting it. The resize
-edge is the edge that moves when the width grows: the outer edge for right and
-left docking and the leading edge for inset docking, so it follows the pointer.
-Dragging never exceeds the room on the current side. The edge shows a resize
-cursor and a small grip on hover. On an unusually narrow screen, the half-screen
-cap takes precedence. Finder itself is never resized. The first appearance after
-the user turns the setting on fades in while sliding 20 points out of Finder over
-0.16 seconds with a strong ease-out; turning it off reverses this over 0.12
-seconds, and Reduce Motion keeps only the fade. Automatic reappearance and
-following use immediate frame updates.
+Outside native full screen, MacEase uses Accessibility to narrow Finder and put
+the pane flush against its right edge, inside the window's original footprint.
+The file list keeps at least 600 points for the sidebar and files. If the
+original window is too narrow, the pair grows onto the visible screen, on the
+side requiring the least movement of Finder. An already smaller Finder window
+can keep its width. Screen limits can reduce the displayed pane width. After a
+drag or tile leaves the pane off screen, it switches sides if there is room or
+fits the split to the available space. The display with the largest window
+intersection supplies the visible frame. Global top-left coordinates use the
+primary screen's top for conversion to AppKit.
+
+Dragging the joined edge trades width between Finder and the preview while
+keeping the outside edges fixed. Preferred pane width defaults to 360 points,
+with a usual minimum of 280 and a cap of half the usable screen width. Only a
+user adjustment saves the preference. When the preview turns off, switches
+windows or MacEase quits normally, it returns the space it took, preserving
+later moves and respecting independent Finder resizes. In native full screen
+the pane overlays the trailing edge and its divider changes only the overlay.
 
 A single compiled NSAppleScript runs on a serial background queue with at most
 one request in flight. The script reads the front-window ID and the selection
@@ -3948,7 +3950,8 @@ The strip is a borderless, nonactivating panel at normal level, ordered
 directly above the matched Finder window. It cannot become key or main, ignores
 mouse events so clicks reach Finder's own bar, is excluded from the window cycle
 and Mission Control (`transient`), and has no shadow or hover state. It uses
-Finder Preview's window tracker and the same selection poll, without a second
+Finder Preview's CGWindowID and motion display link, including when the preview
+is off. It shares the selection poll, without a second
 Apple event, and it follows the same show and hide rules, cancelling pending
 volume work while hidden. Its frame is the window's bottom edge, using the
 assumed metrics `statusBarHeight` 20 points, `bottomInset` 0, `iconSliderWidth`
@@ -3957,7 +3960,7 @@ still need calibration against a live Finder window. Its outer bottom corners us
 Finder's 16-point continuous radius. In icon view, and whenever the view mode is
 unknown, the strip leaves the trailing 149 points uncovered with a square
 trailing corner so that Finder's icon-size slider stays visible and usable;
-list, column and gallery views extend to the trailing edge. A docked inset
+list, column and gallery views extend to the trailing edge. A full-screen overlay
 preview trims the strip to the uncovered side with a square cut corner; right
 and left docking leave it whole. A strip narrower than 160 points is not shown.
 
@@ -4101,6 +4104,9 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-03: Reserve space in Finder for the preview, resize the shared
+  divider and follow both panels from the tracked WindowServer frame (ADR 0088).
 
 - 2026-11-25: Decode local video and audio that the native engine cannot read
   through the bundled LGPL `ffmpeg` and `ffprobe` into a staged intermediate,

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Finder Preview reserves room beside the file list. Drag the divider to
+  adjust the split. The preview and storage bar follow Finder at display
+  refresh during motion.
+
 ## [4.0.0] - 2026-11-26
 
 ### Added
