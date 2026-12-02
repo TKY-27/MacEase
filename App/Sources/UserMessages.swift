@@ -575,6 +575,8 @@ enum UserMessages {
             )
         case .emptyInput:
             String(localized: "Couldn’t process “\(file)”: the file is empty. Choose a file with content.")
+        case .imageNotAnimated:
+            String(localized: "This operation needs an animated image with at least two frames.")
         case .noPages:
             String(localized: "Couldn’t process “\(file)”: no pages were selected. Select at least one page.")
         case .encrypted:

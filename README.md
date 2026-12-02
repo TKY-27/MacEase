@@ -185,6 +185,7 @@ commands can be moved to More, into Finder's own menu, or hidden in
 | **Remove Metadata** | Strip all metadata, location only, or selected fields |
 | **Recognize Text** | Read text from the image, then copy it, save it as `.txt`, or show it |
 | **Make PDF** | Combine selected images into one PDF, with a page-order window for several |
+| **Extract Frames** | Save every frame of an animated GIF, APNG, WebP, or HEICS as a numbered PNG in a new folder |
 | **Make Icon** | Export a macOS `.icns`, a Windows `.ico`, or an iOS AppIcon set |
 | **Trim Borders** | Crop away uniform borders |
 

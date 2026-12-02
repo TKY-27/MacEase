@@ -12,6 +12,7 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case imageBackground = "image.background"
     case imageStripMetadata = "image.stripMetadata"
     case imageOCR = "image.ocr"
+    case imageFrames = "image.frames"
     case imageToPDF = "image.toPDF"
     case imageIconSet = "image.iconSet"
     case imageAIRename = "image.aiRename"
@@ -225,7 +226,7 @@ extension OperationID {
     public static let menuOrder: [OperationID] = [
         .imageEdit, .imageConvert, .imageHDRToSDR, .imageCompress, .imageResize, .imageEnhance,
         .imageRotate, .imageFlip, .imageBackground,
-        .imageOCR, .imageToPDF, .imageIconSet, .imageTraceSVG, .imageTrimBorders, .imageStripMetadata,
+        .imageOCR, .imageToPDF, .imageIconSet, .imageFrames, .imageTraceSVG, .imageTrimBorders, .imageStripMetadata,
         .imageAIRename,
         .videoEdit, .videoConvert, .videoToGIF, .videoToAnimatedWebP, .videoToAPNG, .videoHDRToSDR,
         .videoCompress, .videoResize, .videoRotate, .videoFlip, .videoSpeed, .videoRemoveAudio,

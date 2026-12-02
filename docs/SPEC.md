@@ -862,7 +862,7 @@ installs. Single leaves and count constraints follow section 4.2.
 
 | Kind | Primary groups, in order | More groups |
 | --- | --- | --- |
-| Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Make PDF; Make Icon; Trace to SVG…; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
+| Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Make PDF; Make Icon; Extract Frames; Trace to SVG…; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
 | Videos | Edit Video…; Convert; Compress; Resolution; Extract Audio; Thumbnail; Subtitles | Rotate; Playback Speed; Remove Audio; Frame Rate; Background; Extract Frames |
 | Audio | Trim…; Enhance Audio…; Convert; Compress; Normalize Loudness; Subtitles | — |
 | PDFs | Edit Pages…; Merge…; Export as Images; Export as Text; Compress; Rotate; Extract Pages…; Split into Pages | Rename with Apple Intelligence… |
@@ -1197,6 +1197,7 @@ network load, plus ICO and ICNS via the in-house readers when ImageIO fails.
 | `image.stripMetadata` | All, Location Only, Selected Fields | Transform | Pixels untouched for JPEG (`CGImageDestinationCopyImageSource`), PNG and TIFF (stored pixels with new metadata); HEIC re-encodes at the settings quality because macOS keeps its metadata otherwise (ADR 0010) |
 | `image.ocr` | Copy text, Save as .txt, Show | Clipboard, Derived, Report | Vision `RecognizeTextRequest` accurate, language correction on, languages from settings with automatic detection |
 | `image.toPDF` | — | Derived | One PDF from all selected images, initially in natural filename order; Page order panel when more than one image |
+| `image.frames` | — | Derived | Export every frame of a GIF, APNG, animated WebP, or HEICS image as numbered PNGs in a new folder named after the image. A still image fails with a message |
 | `image.iconSet` | macOS icon (.icns), iOS AppIcon set, Windows icon (.ico) | Derived | Non-square inputs are padded to square with transparency; AppIcon set writes `Contents.json` and the sizes Xcode 26 expects |
 | `image.aiRename` | — | Rename | Section 10 |
 

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Extract video frames every 1, 5, or 10 seconds from the Finder menu.
+- Extract every frame of an animated image as a numbered PNG in a new folder.
 
 ## [4.0.0] - 2026-11-26
 

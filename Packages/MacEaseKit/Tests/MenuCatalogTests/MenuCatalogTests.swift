@@ -46,6 +46,16 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
         }
     }
 
+    @Test func animatedImageExtractionUsesOnlyAnimationCapableFormats() throws {
+        let entry = try #require(menuFile().entries.first { $0.op == .imageFrames })
+        #expect(entry.placement == .more)
+        for pathExtension in ["gif", "apng", "png", "webp", "heics"] {
+            #expect(MenuLayout.isApplicable(entry, selection: [URL(filePath: "/animation.\(pathExtension)")]))
+        }
+        #expect(MenuLayout.isApplicable(entry, selection: [URL(filePath: "/a.gif"), URL(filePath: "/b.webp")]))
+        #expect(!MenuLayout.isApplicable(entry, selection: [URL(filePath: "/photo.jpeg")]))
+    }
+
     @Test func schemaThreeFilesAreRejected() {
         let json = Data(
             #"{"schema":3,"catalogVersion":"legacy","token":"token","hostAvailable":true,"entries":[],"kinds":{}}"#.utf8

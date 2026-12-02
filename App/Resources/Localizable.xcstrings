@@ -191,6 +191,23 @@
         }
       }
     },
+    "This operation needs an animated image with at least two frames.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This operation needs an animated image with at least two frames."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2フレーム以上のアニメーション画像を選択してください。"
+          }
+        }
+      }
+    },
     "View": {
       "localizations": {
         "ja": {
@@ -827,6 +844,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@”を保護できませんでした：空き容量が足りません。容量を確保してから再試行してください。"
+          }
+        }
+      }
+    },
+    "menu.op.image.frames": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extract Frames"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレームを抽出"
           }
         }
       }

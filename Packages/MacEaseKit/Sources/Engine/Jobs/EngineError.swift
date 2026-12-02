@@ -93,6 +93,7 @@ public enum InvalidInput: Equatable, Sendable {
     case textEncodingUndetected
     case unmappableCharacter(line: Int)
     case emptyInput
+    case imageNotAnimated
     case noPages
     case encrypted
     case pdfCopyingNotAllowed

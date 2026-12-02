@@ -16,7 +16,8 @@ public enum FileKind: String, Codable, CaseIterable, Sendable {
     private static let kindsByExtension: [String: FileKind] = {
         let table: [FileKind: [String]] = [
             .image: [
-                "jpg", "jpeg", "jpe", "png", "apng", "heic", "heif", "hif", "avif", "jxl", "webp", "gif", "tif",
+                "jpg", "jpeg", "jpe", "png", "apng", "heic", "heics", "heif", "hif", "avif", "jxl", "webp", "gif",
+                "tif",
                 "tiff", "bmp", "tga", "psd", "ico", "icns", "svg", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf",
                 "rw2",
             ],

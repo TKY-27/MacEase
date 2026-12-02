@@ -61,6 +61,7 @@ public struct MenuEntry: Codable, Hashable, Sendable {
         self.acceptedKinds = acceptedKinds ?? (op == .filesFinish ? [.image, .video, .pdf] : nil)
         switch op {
         case .imageTraceSVG: self.sourceFormats = ["png"]
+        case .imageFrames: self.sourceFormats = ["gif", "apng", "png", "webp", "heics"]
         case .archiveBrowse: self.sourceFormats = ["zip"]
         case .archiveExtract: self.sourceFormats = ["rar"]
         case .archiveHatchExtract:

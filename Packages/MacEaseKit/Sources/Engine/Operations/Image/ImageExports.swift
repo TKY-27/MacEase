@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import MenuCatalog
 
 enum ImageExports {
     static let smallestIconEdge = 16
@@ -48,6 +49,29 @@ enum ImageExports {
         }
         pdf.closePDF()
         return .derived(nextTo: first, outputs: [StagedFile(url: staged, name: name, check: .pdf)])
+    }
+
+    static func frames(from url: URL, context: ItemContext) async throws -> ItemResult {
+        let entry = MenuEntry(op: .imageFrames, preset: nil, path: [])
+        guard MenuLayout.isApplicable(entry, selection: [url]) else {
+            throw EngineError.invalidInput(.unsupportedFileType)
+        }
+        let loaded = try await ImageDocument.load(url)
+        guard loaded.isAnimated else { throw EngineError.invalidInput(.imageNotAnimated) }
+        let document = try ImageOutput.prepared(loaded, as: .png, context: context, derived: true)
+        let folder = try context.stagingFolder(for: url)
+        let base = folder.lastPathComponent
+        for index in 0..<document.frameCount {
+            try Task.checkCancellation()
+            try autoreleasepool {
+                let name = StagedFile.numberedName(
+                    base: base, index: index, count: document.frameCount, extension: "png")
+                let frame = try document.frame(at: index)
+                try ImageFiles.write([frame.image], type: .png, to: folder.appending(path: name))
+            }
+            context.progress(Double(index + 1) / Double(document.frameCount))
+        }
+        return .derived(nextTo: url, outputs: [StagedFile(url: folder, name: base, check: .folder)])
     }
 
     static func iconSet(_ url: URL, kind: IconSetKind, context: ItemContext) async throws -> ItemResult {

@@ -9,6 +9,7 @@ public enum ImagePlanner {
         case .imageHDRToSDR: return preset == nil ? .hdrToSDR : nil
         case .imageTrimBorders: return .trimBorders
         case .imageToPDF: return .toPDF
+        case .imageFrames: return preset == nil ? .frames : nil
         default: break
         }
         guard let preset else { return nil }
@@ -73,6 +74,7 @@ public enum ImagePlanner {
         case .stripMetadata(let fields): try await ImageMetadata.strip(url, fields: fields, context: context)
         case .ocr(let output): try await ImageExports.recognizeText(url, output: output, context: context)
         case .toPDF: try await ImageExports.pdf(from: [url], context: context)
+        case .frames: try await ImageExports.frames(from: url, context: context)
         case .iconSet(let kind): try await ImageExports.iconSet(url, kind: kind, context: context)
         }
     }

@@ -188,5 +188,6 @@ public enum ImageOperation: Codable, Hashable, Sendable {
     case stripMetadata(Set<MetadataField>)
     case ocr(TextOutput)
     case toPDF
+    case frames
     case iconSet(IconSetKind)
 }
