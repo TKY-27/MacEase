@@ -28,6 +28,7 @@ public enum ImagePlanner {
                 degrees: degrees, fill: settings.image.rotationFillsWithColor ? settings.image.rotationFill : nil)
         case .imageFlip: return FlipAxis(rawValue: preset).map(ImageOperation.flip)
         case .imageBackground: return background(preset, settings: settings.image).map(ImageOperation.background)
+        case .imageBackdrop: return BackdropStyle(rawValue: preset).map(ImageOperation.backdrop)
         case .imageStripMetadata:
             return strippedFields(preset, settings: settings.image).map(ImageOperation.stripMetadata)
         case .imageOCR: return ocrOutputs[preset].map(ImageOperation.ocr)
@@ -70,6 +71,7 @@ public enum ImagePlanner {
         case .flip(let axis): try await ImageEdits.flip(url, axis, context: context)
         case .trimBorders: try await ImageEdits.trimBorders(url, context: context)
         case .background(let options): try await ImageBackground.replace(url, options, context: context)
+        case .backdrop(let style): try await ImageBackdrop.render(url, style, context: context)
         case .stripMetadata(let fields): try await ImageMetadata.strip(url, fields: fields, context: context)
         case .ocr(let output): try await ImageExports.recognizeText(url, output: output, context: context)
         case .toPDF: try await ImageExports.pdf(from: [url], context: context)

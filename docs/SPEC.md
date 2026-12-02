@@ -862,7 +862,7 @@ installs. Single leaves and count constraints follow section 4.2.
 
 | Kind | Primary groups, in order | More groups |
 | --- | --- | --- |
-| Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Make PDF; Make Icon; Trace to SVG…; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
+| Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Add Backdrop; Make PDF; Make Icon; Trace to SVG…; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
 | Videos | Edit Video…; Convert; Compress; Resolution; Extract Audio; Thumbnail; Subtitles | Rotate; Playback Speed; Remove Audio; Frame Rate; Background |
 | Audio | Trim…; Enhance Audio…; Convert; Compress; Normalize Loudness; Subtitles | — |
 | PDFs | Edit Pages…; Merge…; Export as Images; Export as Text; Compress; Rotate; Extract Pages…; Split into Pages | Rename with Apple Intelligence… |
@@ -898,6 +898,7 @@ visibility keys are discarded; a hidden `video.trim/` migrates once to
 | Image Convert | PNG, JPEG, HEIC, WebP, AVIF, JPEG XL; GIF, TIFF, BMP (hidden), TGA; ICO (hidden), ICNS (hidden), SVG, PDF; SDR when applicable (section 8.12) |
 | Image and video Rotate | 90° Right, 90° Left, 180°, 45° (hidden, editable extra-angle slot); Flip Horizontal, Flip Vertical |
 | Background | Remove, Green Screen, Blue Screen, Custom Color, Blur; Color Key for images only |
+| Add Backdrop | Light, Dark, Blue Gray, Sand |
 | Remove Metadata / Recognize Text | All, Location Only, Selected Fields / Copy Text, Save as .txt, Show |
 | Make Icon | macOS Icon (.icns), iOS AppIcon Set, Windows Icon (.ico) |
 | Video Resize | 50%; 2160p (4K) (hidden), 1080p, 720p, 480p, 360p; Custom Size… |
@@ -1193,6 +1194,7 @@ network load, plus ICO and ICNS via the in-house readers when ImageIO fails.
 | `image.flip` | Horizontal, Vertical | Transform | Pixel flip, orientation reset to 1 |
 | `image.trimBorders` | — | Transform | Removes uniform borders matching the corner color within tolerance |
 | `image.background` | Remove, Green Screen, Blue Screen, Custom Color, Blur, Color Key | Transform | Subject mask from Vision `GenerateForegroundInstanceMaskRequest` (all instances), person mask option, or color key with tolerance; mask edges feathered 1 px; Remove outputs alpha and converts to PNG when the source format has no alpha (JPEG, BMP) |
+| `image.backdrop` | Light, Dark, Blue Gray, Sand | Derived | One still image becomes `<name>_backdrop.png`: the unscaled source inset by padding of 8% of its long edge on a diagonal two-tone backdrop, clipped to continuous corners of radius 1.5% and casting one black shadow (30% opacity, blur 3.5%, drop 1%); transparency inside the corners shows the backdrop; keeps the color space and pixel density but no other metadata; HDR is tone-mapped to SDR with a warning; animated and multipage inputs fail |
 | `image.stripMetadata` | All, Location Only, Selected Fields | Transform | Pixels untouched for JPEG (`CGImageDestinationCopyImageSource`), PNG and TIFF (stored pixels with new metadata); HEIC re-encodes at the settings quality because macOS keeps its metadata otherwise (ADR 0010) |
 | `image.ocr` | Copy text, Save as .txt, Show | Clipboard, Derived, Report | Vision `RecognizeTextRequest` accurate, language correction on, languages from settings with automatic detection |
 | `image.toPDF` | — | Derived | One PDF from all selected images, initially in natural filename order; Page order panel when more than one image |

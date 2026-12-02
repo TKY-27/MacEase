@@ -32,7 +32,7 @@ private func animatedGIF(in folder: URL, frames: Int = 4) throws -> URL {
 @Suite struct ImagePlanningTests {
     private let operations: [OperationID] = [
         .imageResize, .imageCompress, .imageConvert, .imageRotate, .imageFlip, .imageBackground,
-        .imageStripMetadata, .imageOCR, .imageIconSet,
+        .imageBackdrop, .imageStripMetadata, .imageOCR, .imageIconSet,
     ]
 
     @Test func everyMenuPresetMapsAndCustomAsksForAPanel() {
@@ -271,6 +271,54 @@ private func animatedGIF(in folder: URL, frames: Int = 4) throws -> URL {
         let image = try Fixture.image(try Fixture.output(of: outcome))
         #expect(try Fixture.pixel(image, x: 5, y: 5) == [0x00, 0xB1, 0x40, 255])
         #expect(try Fixture.pixel(image, x: 200, y: 200)[0] > 200)
+    }
+
+    @Test(arguments: BackdropStyle.allCases)
+    func backdropFramesAnUnscaledCopyAndKeepsTheSource(style: BackdropStyle) async throws {
+        let folder = try TestVolume.makeFolder()
+        let source = try Fixture.photo(width: 300, height: 200)
+        let input = try Fixture.write([source], as: .jpeg, to: folder.appending(path: "shot.jpg"), quality: 1)
+        let original = try Data(contentsOf: input)
+
+        let outcome = try await Fixture.run(.imageBackdrop, preset: style.rawValue, inputs: [input])
+
+        let output = try Fixture.output(of: outcome)
+        #expect(output == folder.appending(path: "shot_backdrop.png"))
+        #expect(try Data(contentsOf: input) == original)
+        let decoded = try Fixture.image(input)
+        let image = try Fixture.image(output)
+        let padding = (image.width - decoded.width) / 2
+        #expect(padding > 0 && image.width == decoded.width + 2 * padding)
+        #expect(image.height == decoded.height + 2 * padding)
+        #expect(try Fixture.pixel(image, x: padding + 150, y: padding + 100) == Fixture.pixel(decoded, x: 150, y: 100))
+        let rounded = try Fixture.pixel(image, x: padding, y: padding)
+        let corner = try Fixture.pixel(decoded, x: 0, y: 0)
+        #expect(zip(rounded, corner).contains { abs(Int($0) - Int($1)) > 16 })
+        let colors = style.colors
+        for (pixel, color) in [
+            (try Fixture.pixel(image, x: 0, y: 0), colors.top),
+            (try Fixture.pixel(image, x: image.width - 1, y: image.height - 1), colors.bottom),
+        ] {
+            let expected = [color.red, color.green, color.blue, 255]
+            #expect(zip(pixel, expected).allSatisfy { abs(Int($0) - Int($1)) <= 2 }, "\(pixel) \(expected)")
+        }
+    }
+
+    @Test func backdropRefusesAnimationAndKeepsTransparencyInsideTheCorners() async throws {
+        let folder = try TestVolume.makeFolder()
+        let animated = try await Fixture.run(
+            .imageBackdrop, preset: "dark", inputs: [try animatedGIF(in: folder)], outputMode: .newFile)
+        #expect(animated.outcomes == [.failed(.imageSequenceUnsupported)])
+        let cutout = try Fixture.write(
+            [try Fixture.disc(size: 200, background: nil)], as: .png, to: folder.appending(path: "cutout.png"))
+        let image = try Fixture.image(
+            try Fixture.output(
+                of: try await Fixture.run(
+                    .imageBackdrop, preset: "light", inputs: [cutout])))
+        let padding = (image.width - 200) / 2
+        #expect(try Fixture.pixel(image, x: padding + 100, y: padding + 100) == [217, 26, 26, 255])
+        let backdrop = try Fixture.pixel(image, x: padding + 100, y: padding + 30)
+        #expect(backdrop[3] == 255 && backdrop[0] > 200 && backdrop[1] > 200)
     }
 }
 

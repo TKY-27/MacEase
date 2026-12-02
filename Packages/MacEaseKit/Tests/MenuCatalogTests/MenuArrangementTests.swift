@@ -81,6 +81,18 @@ private func id(_ name: String) -> MenuGroupID {
         #expect(catalog.groups(in: .image).filter { $0 == id("image.convert") }.count == 1)
     }
 
+    @Test func backdropDefaultsToMoreWithItsFourStyles() {
+        #expect(
+            catalog.defaultArrangement(.image)[.more]
+                == ids(
+                    "image.enhance", "image.backdrop", "image.toPDF", "image.iconSet", "image.traceSVG",
+                    "image.trimBorders", "image.stripMetadata", "image.aiRename"))
+        #expect(
+            id("image.backdrop").entryKeys == [
+                "image.backdrop/light", "image.backdrop/dark", "image.backdrop/blue", "image.backdrop/sand",
+            ])
+    }
+
     @Test func engineOnlyFinderActionsHaveNoArrangedMenuLeaves() {
         for operation in [OperationID.folderNewFile, .anyCopyPath, .filesMove] {
             #expect(operation.menuEntryKeys.isEmpty)
