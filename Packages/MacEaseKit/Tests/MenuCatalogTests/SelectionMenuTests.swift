@@ -143,5 +143,6 @@ import Testing
         #expect(
             entries.filter { $0.op == .textLineEndings && MenuLayout.isApplicable($0, selection: selection) }.count == 2
         )
+        #expect(entries.filter { $0.op == .textLines && MenuLayout.isApplicable($0, selection: selection) }.count == 4)
     }
 }

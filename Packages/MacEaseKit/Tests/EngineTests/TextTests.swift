@@ -62,6 +62,9 @@ private let japanese = "日本語のテキストです。\n二行目"
             OperationPlanner.options(for: .textLineEndings, preset: "crlf", settings: settings)
                 == .text(.lineEndings(.crlf)))
         #expect(
+            OperationPlanner.options(for: .textLines, preset: "dedupe", settings: settings)
+                == .text(.lines(.dedupe)))
+        #expect(
             OperationPlanner.options(for: .textConvert, preset: "ini-xml", settings: settings)
                 == .text(.convert(.iniToXML)))
         #expect(OperationPlanner.options(for: .textJSON, preset: "sort", settings: settings) == .text(.json(.sortKeys)))
@@ -184,6 +187,75 @@ private let japanese = "日本語のテキストです。\n二行目"
         let url = try file("done.txt", text: "a\nb\n")
 
         let outcome = try await runText(.lineEndings(.lf), op: .textLineEndings, on: [url])
+
+        #expect(outcome.outcomes == [.skipped(.alreadyDone)])
+    }
+}
+
+@Suite(.serialized) struct LineOperationTests {
+    @Test func presetsPreserveEncodingBOMEndingsAndFinalNewline() async throws {
+        for operation in LineOperation.allCases {
+            let input: String
+            let expected: String
+            switch operation {
+            case .sort:
+                input = "file10日本\r\nfile2日本\r\n"
+                expected = "file2日本\r\nfile10日本\r\n"
+            case .dedupe:
+                input = "日本\r\na\r\n日本\r\n"
+                expected = "日本\r\na\r\n"
+            case .removeEmpty:
+                input = "日本\r\n \t\r\n\r\nb\r\n"
+                expected = "日本\r\nb\r\n"
+            case .trim:
+                input = "日本 \t\r\nb  \r\n"
+                expected = "日本\r\nb\r\n"
+            }
+            for finalNewline in [true, false] {
+                func adjusted(_ text: String) -> String {
+                    finalNewline ? text : String(decoding: text.utf16.dropLast(2), as: UTF16.self)
+                }
+                let expectedText = adjusted(expected)
+                let bom = try file(
+                    "bom-\(operation.rawValue)-\(finalNewline).txt",
+                    bytes: [0xEF, 0xBB, 0xBF] + Array(adjusted(input).utf8))
+                let shiftJIS = try file(
+                    "sjis-\(operation.rawValue)-\(finalNewline).txt", bytes: try cp932(adjusted(input)))
+
+                let outcome = try await runText(.lines(operation), op: .textLines, on: [bom, shiftJIS])
+
+                #expect(
+                    outcome.outcomes == [
+                        .succeeded(outputs: [bom], warnings: []), .succeeded(outputs: [shiftJIS], warnings: []),
+                    ])
+                #expect(try bytes(bom) == [0xEF, 0xBB, 0xBF] + Array(expectedText.utf8))
+                #expect(try bytes(shiftJIS) == cp932(expectedText))
+            }
+        }
+    }
+
+    @Test func sortUsesNumericOrder() async throws {
+        let url = try file("numbers.txt", text: "file10\nfile2\n")
+
+        let outcome = try await runText(.lines(.sort), op: .textLines, on: [url])
+
+        #expect(outcome.outcomes == [.succeeded(outputs: [url], warnings: [])])
+        #expect(try String(contentsOf: url, encoding: .utf8) == "file2\nfile10\n")
+    }
+
+    @Test func removeEmptyCanProduceEmptyText() async throws {
+        let url = try file("empty.txt", bytes: [0xEF, 0xBB, 0xBF] + Array(" \r\n\t\r\n".utf8))
+
+        let outcome = try await runText(.lines(.removeEmpty), op: .textLines, on: [url])
+
+        #expect(outcome.outcomes == [.succeeded(outputs: [url], warnings: [])])
+        #expect(try bytes(url) == [0xEF, 0xBB, 0xBF])
+    }
+
+    @Test func unchangedLinesAreSkipped() async throws {
+        let url = try file("sorted.txt", text: "a\nb\n")
+
+        let outcome = try await runText(.lines(.sort), op: .textLines, on: [url])
 
         #expect(outcome.outcomes == [.skipped(.alreadyDone)])
     }

@@ -9050,6 +9050,23 @@
         }
       }
     },
+    "menu.op.text.lines": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "行"
+          }
+        }
+      }
+    },
     "menu.op.video.background": {
       "extractionState": "manual",
       "localizations": {
@@ -11528,6 +11545,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "LF（macOS、Linux）"
+          }
+        }
+      }
+    },
+    "menu.preset.text.lines.sort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "並べ替え"
+          }
+        }
+      }
+    },
+    "menu.preset.text.lines.dedupe": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Duplicates"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重複を削除"
+          }
+        }
+      }
+    },
+    "menu.preset.text.lines.remove-empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Empty Lines"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空行を削除"
+          }
+        }
+      }
+    },
+    "menu.preset.text.lines.trim": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trim Trailing Whitespace"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "行末の空白を削除"
           }
         }
       }

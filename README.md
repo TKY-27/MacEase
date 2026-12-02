@@ -349,6 +349,7 @@ pages are removed; encrypted or permission-restricted documents may refuse editi
 | **Convert** | Export rich documents, render HTML or Markdown, and convert structured text and subtitle files (see [Conversion formats](#conversion-formats)) |
 | **Encoding** | Change to UTF-8, UTF-8 with BOM, UTF-16, or Shift_JIS |
 | **Line Endings** | Normalize to LF or CRLF |
+| **Lines** | Sort, remove duplicates or empty lines, or trim trailing whitespace while preserving encoding and line endings |
 | **Pretty Print / Minify / Sort Keys** | Format JSON. Sorting supports key comparison, direction, pinned keys, and optional sorting of primitive arrays |
 
 ### Folders
@@ -691,6 +692,7 @@ does not download or install updates automatically.
 | **JAR** | A folder of decompiled Java source |
 | Text encodings | UTF-8, UTF-8 with BOM, UTF-16, Shift_JIS |
 | Line endings | LF, CRLF |
+| Lines | Sort, deduplicate, remove empty lines, trim trailing whitespace |
 
 AIFF-C input depends on its codec. Container support does not imply support
 for every codec inside it. SDR-to-HDR conversion, WMA output, AV1 video

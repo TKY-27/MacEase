@@ -5,6 +5,7 @@ public enum TextOperation: Codable, Hashable, Sendable {
     /// `source` is the panel's choice when ambiguous.
     case encoding(TextEncodingTarget, source: SourceTextEncoding?)
     case lineEndings(LineEnding)
+    case lines(LineOperation)
     case convert(TextConversion, source: SourceTextEncoding? = nil)
     case json(JSONFormatting)
 }
@@ -28,6 +29,13 @@ public enum SourceTextEncoding: String, Codable, CaseIterable, Sendable {
 public enum LineEnding: String, Codable, CaseIterable, Sendable {
     case lf
     case crlf
+}
+
+public enum LineOperation: String, Codable, CaseIterable, Sendable {
+    case sort
+    case dedupe
+    case removeEmpty = "remove-empty"
+    case trim
 }
 
 public enum TextConversion: String, Codable, CaseIterable, Sendable {
@@ -90,6 +98,7 @@ enum TextPlanner {
         return switch op {
         case .textEncoding: TextEncodingTarget(rawValue: preset).map { .encoding($0, source: nil) }
         case .textLineEndings: LineEnding(rawValue: preset).map(TextOperation.lineEndings)
+        case .textLines: LineOperation(rawValue: preset).map(TextOperation.lines)
         case .textConvert: TextConversion(rawValue: preset).map { .convert($0) }
         case .textJSON: JSONFormatting(rawValue: preset).map(TextOperation.json)
         default: nil
@@ -128,6 +137,10 @@ enum TextPlanner {
             let staged = try context.stagingURL(for: url, name: url.lastPathComponent)
             let encoding = try StreamingText.normalize(url, to: staged, ending: ending)
             return try replacement(url, staged: staged, encoding: encoding)
+        case .lines(let operation):
+            let staged = try context.stagingURL(for: url, name: url.lastPathComponent)
+            let encoding = try StreamingText.lines(url, to: staged, operation: operation)
+            return try replacement(url, staged: staged, encoding: encoding, allowsEmpty: true)
         case .json(let formatting):
             let staged = try context.stagingURL(for: url, name: url.lastPathComponent)
             try JSONFormatter.write(url, formatting, settings: settings, to: staged)
@@ -201,10 +214,10 @@ enum TextPlanner {
     }
 
     private static func replacement(
-        _ url: URL, staged: URL, encoding: String.Encoding
+        _ url: URL, staged: URL, encoding: String.Encoding, allowsEmpty: Bool = false
     ) throws -> ItemResult {
         if try StreamingText.equalContents(url, staged) { return .skipped(.alreadyDone) }
-        return .replace(
-            original: url, output: StagedFile(url: staged, name: url.lastPathComponent, check: .text(encoding)))
+        let check: OutputCheck = allowsEmpty ? .possiblyEmptyText(encoding) : .text(encoding)
+        return .replace(original: url, output: StagedFile(url: staged, name: url.lastPathComponent, check: check))
     }
 }

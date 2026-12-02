@@ -38,7 +38,7 @@ import Testing
         #expect(video[.more] == ids("video.convert", "video.speed", "video.removeAudio", "video.background"))
         let text = result.arrangement.resolved(.text)
         #expect(text[.menu] == ids("text.convert", "text.json/pretty", "text.json/sort"))
-        #expect(text[.more] == ids("text.encoding", "text.lineEndings", "text.json/minify"))
+        #expect(text[.more] == ids("text.encoding", "text.lineEndings", "text.lines", "text.json/minify"))
         for scope in [MenuScope.any, .commands, .image, .folder] {
             #expect(!result.arrangement.isCustomized(scope))
         }

@@ -19,6 +19,16 @@ enum OutputVerifier {
                 throw EngineError.encodeFailed("expected a regular archive member")
             }
             return
+        case .possiblyEmptyText(let encoding):
+            guard values.isRegularFile == true, values.isSymbolicLink != true, values.fileSize != nil else {
+                throw EngineError.encodeFailed("expected a regular text file")
+            }
+            do {
+                try StreamingText.validate(file.url, encoding: encoding)
+            } catch EngineError.invalidInput(.textEncodingUndetected) {
+                throw EngineError.encodeFailed("output text is not valid in its encoding")
+            }
+            return
         case .archiveSelectionFolder:
             guard values.isDirectory == true, values.isSymbolicLink != true else {
                 throw EngineError.encodeFailed("expected an archive selection folder")
@@ -82,7 +92,7 @@ enum OutputVerifier {
             }
         case .folder, .archiveSelectionFolder:
             throw EngineError.encodeFailed("expected a folder")
-        case .decompressed, .archiveMember, .ageAuthenticatedPlaintext, .newFile:
+        case .decompressed, .archiveMember, .ageAuthenticatedPlaintext, .newFile, .possiblyEmptyText:
             return
         }
     }

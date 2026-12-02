@@ -63,6 +63,13 @@ enum NewFileNaming: Sendable {
                 case .shiftJIS: self = .edit("sjis")
                 }
             case .lineEndings(let ending): self = .edit(ending.rawValue)
+            case .lines(let operation):
+                switch operation {
+                case .sort: self = .edit("sorted")
+                case .dedupe: self = .edit("unique")
+                case .removeEmpty: self = .edit("nonempty")
+                case .trim: self = .edit("trimmed")
+                }
             case .json(let formatting):
                 switch formatting {
                 case .pretty: self = .edit("pretty")

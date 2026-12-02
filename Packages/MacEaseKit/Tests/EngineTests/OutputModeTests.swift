@@ -86,6 +86,10 @@ import Testing
         (.json(.pretty), .textJSON, "notes_pretty.json", "{\n  \"b\": 2,\n  \"a\": 1\n}\n", "{\"b\":2,\"a\":1}"),
         (.json(.minify), .textJSON, "notes_min.json", "{\"b\":2,\"a\":1}", "{ \"b\": 2, \"a\": 1 }"),
         (.json(.sortKeys), .textJSON, "notes_sorted.json", "{\n  \"a\": 1,\n  \"b\": 2\n}\n", "{\"b\":2,\"a\":1}"),
+        (.lines(.sort), .textLines, "notes_sorted.txt", "a\nb\n", "b\na\n"),
+        (.lines(.dedupe), .textLines, "notes_unique.txt", "a\nb\n", "a\nb\na\n"),
+        (.lines(.removeEmpty), .textLines, "notes_nonempty.txt", "a\nb\n", "a\n\n\nb\n"),
+        (.lines(.trim), .textLines, "notes_trimmed.txt", "a\n b\n", "a \n b\t\n"),
     ])
     func textEditsUseOperationSuffix(
         operation: TextOperation, op: OperationID, name: String, expected: String, original: String

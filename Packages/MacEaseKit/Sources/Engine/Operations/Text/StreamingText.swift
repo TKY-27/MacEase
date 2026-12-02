@@ -78,6 +78,107 @@ enum StreamingText {
         return detected.encoding.foundation
     }
 
+    static func lines(_ input: URL, to output: URL, operation: LineOperation) throws -> String.Encoding {
+        let detected = try identify(input, assuming: nil, allowingAmbiguity: true)
+        var lines: [String] = []
+        var current = ""
+        var firstEnding: String?
+        var pendingCarriageReturn = false
+        var endsWithNewline = false
+        var sawCharacter = false
+
+        func finishLine() {
+            lines.append(current)
+            current.removeAll(keepingCapacity: true)
+            endsWithNewline = true
+        }
+        func markEnding(_ ending: String) {
+            if firstEnding == nil { firstEnding = ending }
+        }
+        func consume(_ scalar: Unicode.Scalar) {
+            sawCharacter = true
+            if pendingCarriageReturn {
+                pendingCarriageReturn = false
+                if scalar == "\n" {
+                    markEnding("\r\n")
+                    endsWithNewline = true
+                    return
+                }
+                markEnding("\r")
+            }
+            switch scalar {
+            case "\r":
+                finishLine()
+                pendingCarriageReturn = true
+            case "\n":
+                finishLine()
+                markEnding("\n")
+            default:
+                current.unicodeScalars.append(scalar)
+                endsWithNewline = false
+            }
+        }
+
+        try chunks(input, encoding: detected.encoding.foundation, skipping: detected.prefix.count) { _, text in
+            for scalar in text.unicodeScalars { consume(scalar) }
+        }
+        if pendingCarriageReturn { markEnding("\r") }
+        if !endsWithNewline, sawCharacter { lines.append(current) }
+
+        switch operation {
+        case .sort:
+            lines.sort {
+                let order = $0.compare($1, options: .numeric, locale: nil)
+                return order == .orderedAscending
+                    || order == .orderedSame && $0.unicodeScalars.lexicographicallyPrecedes($1.unicodeScalars)
+            }
+        case .dedupe:
+            var seen = Set<String>()
+            lines = lines.filter { seen.insert($0).inserted }
+        case .removeEmpty:
+            lines = lines.filter { !$0.allSatisfy(\.isWhitespace) }
+        case .trim:
+            lines = lines.map { line in
+                var end = line.endIndex
+                while end > line.startIndex {
+                    let previous = line.index(before: end)
+                    guard line[previous].isWhitespace else { break }
+                    end = previous
+                }
+                return String(line[..<end])
+            }
+        }
+
+        try detected.prefix.write(to: output, options: .withoutOverwriting)
+        let writer = try FileHandle(forWritingTo: output)
+        try writer.seekToEnd()
+        let ending = firstEnding ?? "\n"
+        for (index, line) in lines.enumerated() {
+            try Task.checkCancellation()
+            if index > 0 { try write(ending, as: detected.encoding, to: writer) }
+            try write(line, as: detected.encoding, to: writer)
+        }
+        if endsWithNewline, !lines.isEmpty { try write(ending, as: detected.encoding, to: writer) }
+        try writer.close()
+        return detected.encoding.foundation
+    }
+
+    private static func write(_ text: String, as source: SourceTextEncoding, to writer: FileHandle) throws {
+        let bytes: Data?
+        switch source {
+        case .utf8:
+            bytes = Data(text.utf8)
+        case .utf16LittleEndian, .utf16BigEndian:
+            bytes = TextEncoding.utf16Data(text.utf16, bigEndian: source == .utf16BigEndian).dropFirst(2)
+        case .cp932:
+            bytes = text.data(using: TextEncoding.cp932)
+        case .eucJP:
+            bytes = text.data(using: .japaneseEUC)
+        }
+        guard let bytes else { throw EngineError.unexpected("source encoding did not round-trip") }
+        try writer.write(contentsOf: bytes)
+    }
+
     static func validate(_ url: URL, encoding: String.Encoding) throws {
         if encoding == .utf16 {
             let prefix = try prefix(of: url)
