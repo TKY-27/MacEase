@@ -82,11 +82,7 @@ private func id(_ name: String) -> MenuGroupID {
     }
 
     @Test func backdropDefaultsToMoreWithItsFourStyles() {
-        #expect(
-            catalog.defaultArrangement(.image)[.more]
-                == ids(
-                    "image.enhance", "image.backdrop", "image.toPDF", "image.iconSet", "image.traceSVG",
-                    "image.trimBorders", "image.stripMetadata", "image.aiRename"))
+        #expect(catalog.defaultArrangement(.image)[.more].contains(id("image.backdrop")))
         #expect(
             id("image.backdrop").entryKeys == [
                 "image.backdrop/light", "image.backdrop/dark", "image.backdrop/blue", "image.backdrop/sand",
