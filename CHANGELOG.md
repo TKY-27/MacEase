@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - PDF password addition and removal in the Finder menu’s More submenu.
+- PDF text watermarks and bottom-center or bottom-right page numbers in More.
 
 ## [4.0.0] - 2026-11-26
 

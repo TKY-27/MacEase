@@ -105,7 +105,7 @@ import Testing
     }
 
     @Test(arguments: [1, 2])
-    func pdfPasswordAppearsInMoreForSinglePDFs(count: Int) throws {
+    func pdfToolsAppearInMoreWithTheirSelectionRules(count: Int) throws {
         let file = catalog()
         let selection = (0..<count).map { source("\($0).pdf") }
         let nodes = MenuLayout.tree(for: file, selection: selection).macEase
@@ -114,8 +114,10 @@ import Testing
             return
         }
         let pdfTools = titles(overflow).filter { $0.hasPrefix("pdf.") }
-        let expected = ["pdf.aiRename"] + (count == 1 ? ["pdf.password"] : [])
+        let expected = ["pdf.aiRename"] + (count == 1 ? ["pdf.password"] : []) + ["pdf.watermark", "pdf.pageNumbers"]
         #expect(pdfTools == expected)
+        let indices = leaves(overflow).filter { file.entries[$0].op == .pdfPageNumbers }
+        #expect(indices.map { file.entries[$0].preset } == ["bottom-center", "bottom-right"])
     }
 
     @Test func moreContainsNonPrimaryAndAllFilesGroupsOnce() throws {

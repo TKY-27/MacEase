@@ -8897,6 +8897,23 @@
         }
       }
     },
+    "menu.op.pdf.pageNumbers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Numbers"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページ番号"
+          }
+        }
+      }
+    },
     "menu.op.pdf.password": {
       "extractionState": "manual",
       "localizations": {
@@ -8995,6 +9012,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "変換"
+          }
+        }
+      }
+    },
+    "menu.op.pdf.watermark": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watermark…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透かし…"
           }
         }
       }
@@ -10865,6 +10899,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "設定で選んだ項目"
+          }
+        }
+      }
+    },
+    "menu.preset.pdf.pageNumbers.bottom-center": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bottom Center"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下部中央"
+          }
+        }
+      }
+    },
+    "menu.preset.pdf.pageNumbers.bottom-right": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bottom Right"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下部右"
           }
         }
       }
@@ -18686,6 +18754,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "PDF の編集や印刷の制限を解除します。"
+          }
+        }
+      }
+    },
+    "Add Watermark": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Watermark"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透かしを追加"
+          }
+        }
+      }
+    },
+    "Watermark Text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watermark Text"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透かしのテキスト"
+          }
+        }
+      }
+    },
+    "Enter one line of watermark text.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter one line of watermark text."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透かしのテキストを1行で入力してください。"
           }
         }
       }

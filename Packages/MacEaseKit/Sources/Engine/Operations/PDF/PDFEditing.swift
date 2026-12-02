@@ -101,7 +101,7 @@ enum PDFEditing {
         return document
     }
 
-    private static func openForReplacement(_ url: URL) throws -> PDFDocument {
+    static func openForReplacement(_ url: URL) throws -> PDFDocument {
         let document = try open(url)
         guard !document.isEncrypted else { throw EngineError.invalidInput(.encrypted) }
         return document

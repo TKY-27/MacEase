@@ -25,8 +25,15 @@ public enum PDFOperation: Codable, Hashable, Sendable {
     case extractPages(IndexSet)
     case split
     case editPages(order: [Int], sourceStamp: FileStamp)
+    case watermark(text: String)
+    case pageNumbers(position: PDFPageNumberPosition)
 
     public static let defaultDPI = 144
+}
+
+public enum PDFPageNumberPosition: String, Codable, Sendable {
+    case bottomCenter = "bottom-center"
+    case bottomRight = "bottom-right"
 }
 
 enum PDFPlanner {
@@ -42,6 +49,8 @@ enum PDFPlanner {
         case (.pdfRotate, "left-90"): .rotate(degrees: 270)
         case (.pdfRotate, "180"): .rotate(degrees: 180)
         case (.pdfSplit, nil): .split
+        case (.pdfPageNumbers, let preset?):
+            PDFPageNumberPosition(rawValue: preset).map { .pageNumbers(position: $0) }
         default: nil
         }
     }
@@ -71,6 +80,17 @@ enum PDFPlanner {
             perFile = { try PDFEditing.editPages(order, sourceStamp: stamp, url: $0, context: $1) }
         case .split:
             perFile = { try PDFEditing.split($0, context: $1) }
+        case .watermark(let text):
+            perFile = { url, context in
+                guard !text.trimmingCharacters(in: .whitespaces).isEmpty, !text.contains(where: \.isNewline) else {
+                    throw EngineError.invalidInput(.malformed(String(localized: "Enter one line of watermark text.")))
+                }
+                return try PDFEditing.stamp(url, context: context) { _ in .watermark(text) }
+            }
+        case .pageNumbers(let position):
+            perFile = { url, context in
+                try PDFEditing.stamp(url, context: context) { number in .number(String(number), position) }
+            }
         }
         let items = inputs.map { url in
             OperationPlanner.validated(url, kind: .pdf) { context in try await perFile(url, context) }

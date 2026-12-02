@@ -407,14 +407,14 @@ extension OutputModeTests {
     }
 }
 
-private func navigationFixture() throws -> URL {
+private func navigationFixture(rotatedCrop: Bool = false) throws -> URL {
     let source = try TestVolume.makeFolder().appending(path: "editable.pdf")
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R /Outlines 12 0 R /AcroForm 15 0 R >>",
         "<< /Type /Pages /Count 3 /Kids [3 0 R 5 0 R 7 0 R] >>",
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 9 0 R >> >> /Contents 4 0 R >>",
         "<< /Length 36 >>\nstream\nBT /F1 24 Tf 20 40 Td (Alpha) Tj ET\nendstream",
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 9 0 R >> >> /Contents 6 0 R >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 9 0 R >> >> /Contents 6 0 R \(rotatedCrop ? "/Rotate 90 /CropBox [10 10 190 90]" : "") >>",
         "<< /Length 38 >>\nstream\nBT /F1 24 Tf 20 40 Td (Deleted) Tj ET\nendstream",
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 9 0 R >> >> /Contents 8 0 R /Annots [10 0 R 11 0 R 13 0 R] >>",
         "<< /Length 36 >>\nstream\nBT /F1 24 Tf 20 40 Td (Gamma) Tj ET\nendstream",
@@ -634,6 +634,84 @@ private func navigationFixture() throws -> URL {
         #expect(!unlocked.isEncrypted && unlocked.allowsCopying && unlocked.allowsPrinting)
         #expect(try texts(of: output) == ["Alpha", "Deleted", "Gamma"])
         try expectNavigation(in: unlocked)
+    }
+
+    @Test func stampsWatermarkTextOnEveryPageAndKeepsOriginals() async throws {
+        let inputs = try [navigationFixture(), navigationFixture()]
+        let original = try Data(contentsOf: inputs[0])
+        let stamp = "Draft 原稿"
+        let request = OperationRequest(op: .pdfWatermark, options: .pdf(.watermark(text: stamp)), inputs: inputs)
+        let settings = Settings()
+        let engine = try ImageFixtures.engine()
+        let outcome = await engine.run(OperationPlanner.batch(for: request, settings: settings), settings: settings) {
+            _ in
+        }
+        #expect(outcome.outcomes.count == 2)
+        for source in inputs {
+            let output = source.deletingLastPathComponent().appending(path: "editable_watermarked.pdf")
+            let document = try #require(PDFDocument(url: output))
+            #expect(document.pageCount == 3)
+            for (index, text) in ["Alpha", "Deleted", "Gamma"].enumerated() {
+                let page = try #require(document.page(at: index))
+                #expect(page.string?.contains(text) == true)
+                #expect(page.string?.contains(stamp) == true)
+            }
+            #expect(try Data(contentsOf: source) == original)
+            try expectNavigation(in: document)
+        }
+    }
+
+    @Test(arguments: ["bottom-center", "bottom-right"])
+    func placesNumbersAtTheVisualBottomOfACroppedRotatedPage(preset: String) async throws {
+        let source = try navigationFixture(rotatedCrop: true)
+        var settings = Settings()
+        settings.outputMode = .replace
+        let options = try #require(OperationPlanner.options(for: .pdfPageNumbers, preset: preset, settings: settings))
+        let request = OperationRequest(op: .pdfPageNumbers, options: options, inputs: [source])
+        let engine = try ImageFixtures.engine()
+        let outcome = await engine.run(OperationPlanner.batch(for: request, settings: settings), settings: settings) {
+            _ in
+        }
+        let output = try ImageFixtures.output(of: outcome)
+        #expect(output == source)
+        let document = try #require(PDFDocument(url: output))
+        #expect(document.pageCount == 3)
+        for (index, text) in ["Alpha", "Deleted", "Gamma"].enumerated() {
+            let page = try #require(document.page(at: index))
+            #expect(page.string?.contains(text) == true)
+            #expect(page.string?.contains(String(index + 1)) == true)
+        }
+        let rotated = try #require(document.page(at: 1))
+        let crop = rotated.bounds(for: .cropBox)
+        #expect(rotated.rotation == 90)
+        #expect(crop == CGRect(x: 10, y: 10, width: 180, height: 80))
+        let number = try #require(document.findString("2").first)
+        let bounds = number.bounds(for: rotated)
+        #expect(crop.contains(bounds))
+        #expect(bounds.minX > 160)
+        if preset == "bottom-center" {
+            #expect((47...53).contains(bounds.midY))
+        } else {
+            #expect(bounds.midY > 70)
+        }
+        try expectNavigation(in: document)
+    }
+
+    @Test func stampingRejectsLockedAndPermissionRestrictedPDFs() async throws {
+        let locked = try navigationFixture()
+        let restricted = try navigationFixture()
+        try #require(
+            try #require(PDFDocument(url: locked)).write(
+                to: locked, withOptions: [.ownerPasswordOption: "owner", .userPasswordOption: "reader"]))
+        try #require(
+            try #require(PDFDocument(url: restricted)).write(
+                to: restricted, withOptions: [.ownerPasswordOption: "owner", .accessPermissionsOption: 0]))
+        let watermark = try await runPDF(.watermark(text: "Draft"), op: .pdfWatermark, on: [locked, restricted])
+        let numbers = try await runPDF(
+            .pageNumbers(position: .bottomRight), op: .pdfPageNumbers, on: [locked, restricted])
+        let refusals: [ItemOutcome] = [.failed(.invalidInput(.encrypted)), .failed(.invalidInput(.encrypted))]
+        #expect(watermark.outcomes == refusals)
+        #expect(numbers.outcomes == refusals)
     }
 
     private func expectNavigation(in document: PDFDocument) throws {

@@ -338,6 +338,8 @@ these formats.
 | **Extract Pages…** | Save the pages you pick as a new PDF |
 | **Split into Pages** | Save one PDF per page |
 | **Add or Remove Password…** | Set a password using PDFKit’s 128-bit RC4 encryption, or remove a PDF password and its restrictions |
+| **Watermark…** | Place one line of translucent text diagonally across every page |
+| **Page Numbers** | Number pages in the bottom center or bottom right |
 
 PDF page editing follows the saved output mode. It verifies surviving annotations,
 form values, outlines and internal links before publishing. Destinations on deleted

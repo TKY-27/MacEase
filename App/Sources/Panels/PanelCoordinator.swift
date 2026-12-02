@@ -68,6 +68,13 @@ final class PanelCoordinator {
         case .pdfExtractPages: showPageSelect(op, file: inputs[0])
         case .pdfEditPages: showPDFEditor(inputs[0])
         case .pdfPassword: showPDFPassword(inputs[0])
+        case .pdfWatermark:
+            host.show(title: MenuStrings.operationName(.pdfWatermark)) { close in
+                PDFWatermarkPanel(close: close) { text in
+                    close()
+                    self.launch(.pdfWatermark, .pdf(.watermark(text: text)), inputs)
+                }
+            }
         case .folderRename: showRename(op, inputs)
         case .folderOrganize: organization.open(roots: inputs)
         case .imageAIRename, .pdfAIRename, .folderAIRename: showAIRename(op, inputs)
