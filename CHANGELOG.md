@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Add Backdrop** for images saves a PNG copy with padding, rounded corners
+  and a soft shadow on a light, dark, blue gray or sand backdrop, ready to
+  post. The original is never changed.
+
 ### Removed
 
 - Finder commands **Cut** and **Move Here**. Existing move history can still be undone.

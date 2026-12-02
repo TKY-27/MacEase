@@ -168,6 +168,13 @@ public struct BackgroundOptions: Codable, Hashable, Sendable {
     }
 }
 
+public enum BackdropStyle: String, Codable, CaseIterable, Sendable {
+    case light
+    case dark
+    case blue
+    case sand
+}
+
 public enum IconSetKind: String, Codable, CaseIterable, Sendable {
     case icns
     case appIconSet = "appiconset"
@@ -185,6 +192,7 @@ public enum ImageOperation: Codable, Hashable, Sendable {
     case flip(FlipAxis)
     case trimBorders
     case background(BackgroundOptions)
+    case backdrop(BackdropStyle)
     case stripMetadata(Set<MetadataField>)
     case ocr(TextOutput)
     case toPDF

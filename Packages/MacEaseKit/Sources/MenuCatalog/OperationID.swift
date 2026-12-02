@@ -10,6 +10,7 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case imageFlip = "image.flip"
     case imageTrimBorders = "image.trimBorders"
     case imageBackground = "image.background"
+    case imageBackdrop = "image.backdrop"
     case imageStripMetadata = "image.stripMetadata"
     case imageOCR = "image.ocr"
     case imageToPDF = "image.toPDF"
@@ -114,6 +115,7 @@ extension OperationID {
         case .imageRotate, .videoRotate: ["right-90", "left-90", "180"]
         case .imageFlip, .videoFlip: ["horizontal", "vertical"]
         case .imageBackground: ["remove", "green", "blue", "color", "blur", "color-key"]
+        case .imageBackdrop: ["light", "dark", "blue", "sand"]
         case .imageStripMetadata: ["all", "gps", "settings"]
         case .imageOCR: ["copy", "save", "show"]
         case .imageIconSet: ["icns", "appiconset", "ico"]
@@ -221,7 +223,7 @@ extension OperationID {
 
     public static let menuOrder: [OperationID] = [
         .imageEdit, .imageConvert, .imageHDRToSDR, .imageCompress, .imageResize, .imageEnhance,
-        .imageRotate, .imageFlip, .imageBackground,
+        .imageRotate, .imageFlip, .imageBackground, .imageBackdrop,
         .imageOCR, .imageToPDF, .imageIconSet, .imageTraceSVG, .imageTrimBorders, .imageStripMetadata,
         .imageAIRename,
         .videoEdit, .videoConvert, .videoToGIF, .videoToAnimatedWebP, .videoToAPNG, .videoHDRToSDR,

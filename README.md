@@ -178,6 +178,7 @@ or hidden in **Settings > Finder Menu**.
 | **Trace to SVG…** | Compare a static PNG with editable SVG paths; choose 1–8 colors and three detail levels, then save a new file |
 | **Rotate** | Right-angle turns and an extra editable angle; **Flip** horizontally or vertically |
 | **Background** | Remove it, or replace it with a green, blue, or custom color, or a blur |
+| **Add Backdrop** | Save a copy as a PNG with padding, rounded corners and a soft shadow on a light, dark, blue gray or sand backdrop |
 | **Remove Metadata** | Strip all metadata, location only, or selected fields |
 | **Recognize Text** | Read text from the image, then copy it, save it as `.txt`, or show it |
 | **Make PDF** | Combine selected images into one PDF, with a page-order window for several |
