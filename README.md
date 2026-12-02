@@ -186,6 +186,8 @@ or hidden in **Settings > Finder Menu**.
 | **Remove Metadata** | Strip all metadata, location only, or selected fields |
 | **Recognize Text** | Read text from the image, then copy it, save it as `.txt`, or show it |
 | **Make PDF** | Combine selected images into one PDF, with a page-order window for several |
+| **Make GIF** | Make a looping GIF from two or more still images in filename order at 10, 5, or 1 fps |
+| **Extract Frames** | Save every frame of an animated GIF, APNG, WebP, or HEICS as a numbered PNG in a new folder |
 | **Make Icon** | Export a macOS `.icns`, a Windows `.ico`, or an iOS AppIcon set |
 | **Trim Borders** | Crop away uniform borders |
 
@@ -240,6 +242,7 @@ are saved in a writable format while retaining the RAW source.
 | **Resolution** | Scale by percentage or to a 2160p/1080p/720p/480p/360p short edge; **Custom Size…** fits a box |
 | **Playback Speed** | 0.5, 0.75, 1.25, 1.5, 2 and 4× presets, plus arbitrary **Custom Speed…** from 0.5–4×; preserve pitch, including batch processing |
 | **Thumbnail** | Save the first, middle, or a chosen frame as an image |
+| **Extract Frames** | Save numbered frames every 1, 5, or 10 seconds to a new folder |
 | **Subtitles** | Transcribe to SRT, WebVTT, or plain text, or export translated SRT |
 | **Rotate** | Right-angle turns and an extra editable angle; **Flip** horizontally or vertically |
 | **Extract Audio** | Copy the original soundtrack without re-encoding, or explicitly convert to M4A (AAC or ALAC), MP3, AAC, WAV, AIFF, FLAC, Ogg Vorbis, or Opus |
@@ -353,6 +356,7 @@ pages are removed; encrypted or permission-restricted documents may refuse editi
 | **Convert** | Export rich documents, render HTML or Markdown, and convert structured text and subtitle files (see [Conversion formats](#conversion-formats)) |
 | **Encoding** | Change to UTF-8, UTF-8 with BOM, UTF-16, or Shift_JIS |
 | **Line Endings** | Normalize to LF or CRLF |
+| **Compare** | Save a unified diff for two text files. Identical files produce no output file |
 | **Pretty Print / Minify / Sort Keys** | Format JSON. Sorting supports key comparison, direction, pinned keys, and optional sorting of primitive arrays |
 
 ### Folders

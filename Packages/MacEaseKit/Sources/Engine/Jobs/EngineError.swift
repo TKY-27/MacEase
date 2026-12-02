@@ -93,6 +93,7 @@ public enum InvalidInput: Equatable, Sendable {
     case textEncodingUndetected
     case unmappableCharacter(line: Int)
     case emptyInput
+    case imageNotAnimated
     case noPages
     case encrypted
     case pdfCopyingNotAllowed
@@ -138,6 +139,7 @@ public enum SkipReason: Equatable, Sendable {
     case isDirectory
     case notADirectory
     case alreadyDone
+    case identicalFiles
     case alreadySDR
     case outputNotSmaller
     case noUpscale

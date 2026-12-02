@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import MenuCatalog
 import Testing
 import UniformTypeIdentifiers
 
@@ -12,6 +13,46 @@ import UniformTypeIdentifiers
     private static let height = 480
     private static let border = 20
     private static let lens = "Streaming Test Lens"
+
+    @Test(arguments: ["gif", "apng"])
+    func extractsEveryFrameAndRejectsStills(_ format: String) async throws {
+        let folder = try TestVolume.makeFolder()
+        let frames = try (0..<3).map { try ImageFixtures.photo(width: 32, height: 24, seed: $0) }
+        let input = try ImageFixtures.write(
+            frames, as: format == "gif" ? .gif : .png, to: folder.appending(path: "animation.\(format)"))
+        let still = try ImageFixtures.write(
+            [#require(frames.first)], as: .gif, to: folder.appending(path: "still.gif"))
+        let original = try Data(contentsOf: input)
+        let engine = try JobEngine(supportDirectory: AudioSignals.temporaryFolder(), concurrency: 1)
+        var settings = Settings()
+        settings.outputMode = .replace
+        let options = try #require(OperationPlanner.options(for: .imageFrames, preset: nil, settings: settings))
+        let batch = OperationPlanner.batch(
+            for: OperationRequest(op: .imageFrames, options: options, inputs: [input, still]), settings: settings)
+        let result = await engine.run(batch, settings: settings) { _ in }
+        guard case .succeeded(let outputs, _) = result.outcomes.first, let exported = outputs.first,
+            case .failed(.invalidInput(.imageNotAnimated)) = result.outcomes.last
+        else {
+            Issue.record("expected an extracted animation and a rejected still, got \(result.outcomes)")
+            return
+        }
+
+        #expect(exported.lastPathComponent == "animation")
+        let pngs = try FileManager.default.contentsOfDirectory(at: exported, includingPropertiesForKeys: nil)
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        #expect(pngs.map(\.lastPathComponent) == ["animation 1.png", "animation 2.png", "animation 3.png"])
+        for (index, png) in pngs.enumerated() {
+            let decoded = try ImageFixtures.image(png)
+            let expected = try ImageFixtures.image(input, index: index)
+            #expect(decoded.width == 32 && decoded.height == 24)
+            #expect(try ImageFixtures.pixel(decoded, x: 8, y: 8) == ImageFixtures.pixel(expected, x: 8, y: 8))
+        }
+        #expect(!FileManager.default.fileExists(atPath: still.deletingPathExtension().path))
+        #expect(try Data(contentsOf: input) == original)
+        let record = try #require(result.record)
+        #expect(try await engine.history.undo(record.id) == [.restored])
+        #expect(!FileManager.default.fileExists(atPath: exported.path))
+    }
 
     @Test func targetCompressionReplaysFramesAndKeepsDuration() async throws {
         let folder = try AudioSignals.temporaryFolder()

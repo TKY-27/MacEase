@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PDF password addition and removal in the Finder menu’s More submenu.
 - PDF text watermarks and bottom-center or bottom-right page numbers in More.
 
+- Extract video frames every 1, 5, or 10 seconds from the Finder menu.
+- Extract every frame of an animated image as a numbered PNG in a new folder.
+- Make a looping GIF from selected still images at 10, 5, or 1 fps.
+- Compare two text files and save a unified diff from the Finder menu.
+
 ### Changed
 
 - Finder Preview reserves room beside the file list. Drag the divider to

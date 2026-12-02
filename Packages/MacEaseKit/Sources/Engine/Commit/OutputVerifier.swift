@@ -74,6 +74,14 @@ enum OutputVerifier {
             } catch EngineError.invalidInput(.textEncodingUndetected) {
                 throw EngineError.encodeFailed("output text is not valid in its encoding")
             }
+        case .unifiedDiff:
+            let prefix = Data("--- ".utf8)
+            let reader = try FileHandle(forReadingFrom: file.url)
+            let actual = try reader.readChunk(upToCount: prefix.count)
+            try reader.close()
+            guard actual == prefix else {
+                throw EngineError.encodeFailed(String(localized: "Invalid unified diff header."))
+            }
         case .svg:
             let parser = XMLParser(contentsOf: file.url)
             parser?.shouldResolveExternalEntities = false

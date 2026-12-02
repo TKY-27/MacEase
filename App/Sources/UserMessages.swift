@@ -388,6 +388,8 @@ enum UserMessages {
             String(localized: "“\(file)” is not a folder.")
         case .alreadyDone:
             String(localized: "“\(file)” needed no change.")
+        case .identicalFiles:
+            String(localized: "The two files are identical.")
         case .alreadySDR:
             String(localized: "“\(file)” is already SDR and was kept without re-encoding.")
         case .outputNotSmaller:
@@ -573,6 +575,8 @@ enum UserMessages {
             )
         case .emptyInput:
             String(localized: "Couldn’t process “\(file)”: the file is empty. Choose a file with content.")
+        case .imageNotAnimated:
+            String(localized: "This operation needs an animated image with at least two frames.")
         case .noPages:
             String(localized: "Couldn’t process “\(file)”: no pages were selected. Select at least one page.")
         case .encrypted:

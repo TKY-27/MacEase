@@ -34,6 +34,51 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
 }
 
 @Suite struct MenuFileTests {
+    @Test func frameExtractionIsInMoreForVideoSelections() {
+        let entries = menuFile().entries.filter { $0.op == .videoFrames }
+        #expect(entries.compactMap(\.preset) == ["1s", "5s", "10s"])
+        for entry in entries {
+            #expect(entry.placement == .more)
+            #expect(MenuLayout.isApplicable(entry, selection: [URL(filePath: "/clip.mov")]))
+            #expect(
+                MenuLayout.isApplicable(entry, selection: [URL(filePath: "/clip.mov"), URL(filePath: "/take.mp4")]))
+            #expect(!MenuLayout.isApplicable(entry, selection: [URL(filePath: "/photo.png")]))
+        }
+    }
+
+    @Test func animatedImageExtractionUsesOnlyAnimationCapableFormats() throws {
+        let entry = try #require(menuFile().entries.first { $0.op == .imageFrames })
+        #expect(entry.placement == .more)
+        for pathExtension in ["gif", "apng", "webp", "heics"] {
+            #expect(MenuLayout.isApplicable(entry, selection: [URL(filePath: "/animation.\(pathExtension)")]))
+        }
+        #expect(!MenuLayout.isApplicable(entry, selection: [URL(filePath: "/screenshot.png")]))
+        #expect(MenuLayout.isApplicable(entry, selection: [URL(filePath: "/a.gif"), URL(filePath: "/b.webp")]))
+        #expect(!MenuLayout.isApplicable(entry, selection: [URL(filePath: "/photo.jpeg")]))
+    }
+
+    @Test func makeGIFRequiresSeveralImages() {
+        let entries = menuFile().entries.filter { $0.op == .imageToGIF }
+        #expect(entries.compactMap(\.preset) == ["10", "5", "1"])
+        let images = [URL(filePath: "/first.png"), URL(filePath: "/second.jpg"), URL(filePath: "/third.webp")]
+        for entry in entries {
+            #expect(entry.placement == .more)
+            #expect(!MenuLayout.isApplicable(entry, selection: Array(images.prefix(1))))
+            #expect(MenuLayout.isApplicable(entry, selection: Array(images.prefix(2))))
+            #expect(MenuLayout.isApplicable(entry, selection: images))
+        }
+    }
+
+    @Test func compareRequiresExactlyTwoTextFiles() throws {
+        let entry = try #require(menuFile().entries.first { $0.op == .textCompare })
+        #expect(entry.placement == .more)
+        let files = [URL(filePath: "/a.txt"), URL(filePath: "/b.md"), URL(filePath: "/c.swift")]
+        #expect(!MenuLayout.isApplicable(entry, selection: Array(files.prefix(1))))
+        #expect(MenuLayout.isApplicable(entry, selection: Array(files.prefix(2))))
+        #expect(!MenuLayout.isApplicable(entry, selection: files))
+        #expect(!MenuLayout.isApplicable(entry, selection: [files[0], URL(filePath: "/image.png")]))
+    }
+
     @Test func schemaThreeFilesAreRejected() {
         let json = Data(
             #"{"schema":3,"catalogVersion":"legacy","token":"token","hostAvailable":true,"entries":[],"kinds":{}}"#.utf8

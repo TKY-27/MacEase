@@ -18,7 +18,7 @@ enum NewFileNaming: Sendable {
             case .trimBorders: self = .edit("cropped")
             case .background: self = .edit("nobg")
             case .stripMetadata: self = .edit("clean")
-            case .backdrop, .ocr, .toPDF, .iconSet: return nil
+            case .backdrop, .ocr, .toPDF, .toGIF, .frames, .iconSet: return nil
             }
         case .video(let operation):
             switch operation {
@@ -35,7 +35,8 @@ enum NewFileNaming: Sendable {
                     "speed\(speed.formatted(.number.grouping(.never).locale(Locale(identifier: "en_US_POSIX"))))x")
             case .frameRate: self = .edit("fps")
             case .removeAudio: self = .edit("noaudio")
-            case .extractAudio, .extractOriginalAudio, .still, .gif, .apng, .webP, .gifX, .subtitles, .background:
+            case .extractAudio, .extractOriginalAudio, .still, .frames, .gif, .apng, .webP, .gifX, .subtitles,
+                .background:
                 return nil
             }
         case .audio(let operation):
@@ -71,7 +72,7 @@ enum NewFileNaming: Sendable {
                 case .minify: self = .edit("min")
                 case .sortKeys: self = .edit("sorted")
                 }
-            case .convert: return nil
+            case .convert, .compare: return nil
             }
         case .checksum, .copyPath, .rename, .folder, .archive, .jar, .document, .plistToJSON: return nil
         }

@@ -9,6 +9,7 @@ public enum ImagePlanner {
         case .imageHDRToSDR: return preset == nil ? .hdrToSDR : nil
         case .imageTrimBorders: return .trimBorders
         case .imageToPDF: return .toPDF
+        case .imageFrames: return preset == nil ? .frames : nil
         default: break
         }
         guard let preset else { return nil }
@@ -33,6 +34,8 @@ public enum ImagePlanner {
             return strippedFields(preset, settings: settings.image).map(ImageOperation.stripMetadata)
         case .imageOCR: return ocrOutputs[preset].map(ImageOperation.ocr)
         case .imageIconSet: return IconSetKind(rawValue: preset).map(ImageOperation.iconSet)
+        case .imageToGIF:
+            return op.presets.contains(preset) ? Int(preset).map(ImageOperation.toGIF) : nil
         default: return nil
         }
     }
@@ -51,16 +54,25 @@ public enum ImagePlanner {
             }
             return Batch(operation: request.op, items: inputs.isEmpty ? [] : [item])
         }
-        let items = inputs.map { url in
-            OperationPlanner.validated(url, kind: .image) { context in
-                try await run(operation, on: url, context: context)
+        let selections: [[URL]]
+        if case .toGIF = operation {
+            selections = [inputs]
+        } else {
+            selections = inputs.map { [$0] }
+        }
+        let items = selections.map { selection in
+            OperationPlanner.validated(selection, kind: .image) { context in
+                try await run(operation, on: selection, context: context)
             }
         }
         return Batch(operation: request.op, items: items)
     }
 
-    private static func run(_ operation: ImageOperation, on url: URL, context: ItemContext) async throws -> ItemResult {
-        switch operation {
+    private static func run(_ operation: ImageOperation, on inputs: [URL], context: ItemContext) async throws
+        -> ItemResult
+    {
+        let url = inputs[0]
+        return switch operation {
         case .edit(let edit): try await PhotoEditing.run(edit, url: url, context: context)
         case .resize(let resize): try await ImageEdits.resize(url, resize, context: context)
         case .compress(let compression): try await ImageCompressor.compress(url, compression, context: context)
@@ -75,6 +87,8 @@ public enum ImagePlanner {
         case .stripMetadata(let fields): try await ImageMetadata.strip(url, fields: fields, context: context)
         case .ocr(let output): try await ImageExports.recognizeText(url, output: output, context: context)
         case .toPDF: try await ImageExports.pdf(from: [url], context: context)
+        case .frames: try await ImageExports.frames(from: url, context: context)
+        case .toGIF(let rate): try await ImageExports.gif(from: inputs, framesPerSecond: rate, context: context)
         case .iconSet(let kind): try await ImageExports.iconSet(url, kind: kind, context: context)
         }
     }

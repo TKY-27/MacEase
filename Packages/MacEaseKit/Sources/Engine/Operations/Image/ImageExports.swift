@@ -1,5 +1,8 @@
+import AVFoundation
 import CoreGraphics
+import Formats
 import Foundation
+import MenuCatalog
 
 enum ImageExports {
     static let smallestIconEdge = 16
@@ -48,6 +51,71 @@ enum ImageExports {
         }
         pdf.closePDF()
         return .derived(nextTo: first, outputs: [StagedFile(url: staged, name: name, check: .pdf)])
+    }
+
+    static func gif(from inputs: [URL], framesPerSecond: Int, context: ItemContext) async throws -> ItemResult {
+        guard framesPerSecond > 0 else { throw EngineError.invalidInput(.invalidNumericParameter) }
+        let ordered = inputs.sorted {
+            $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+        }
+        let first = ordered[0]
+        let name = first.deletingPathExtension().lastPathComponent + ".gif"
+
+        func still(_ url: URL) async throws -> CGImage {
+            let document = try await ImageDocument.load(url)
+            guard !document.isAnimated, !document.isMultiPage else { throw EngineError.imageSequenceUnsupported }
+            return try ImageOutput.prepared(document, as: .gif, context: context, derived: true).first
+        }
+
+        let firstImage = try await still(first)
+        let width = firstImage.width
+        let height = firstImage.height
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        let output = try context.stagingURL(for: first, name: name)
+        let encoder = try GIFEncoder.Stream(
+            width: width, height: height, options: GIFOptions(paletteScope: .perFrame), to: output)
+        let duration = 1 / Double(framesPerSecond)
+        try encoder.add(GIFFrame(pixels: PixelBuffer(cgImage: firstImage), duration: duration))
+        context.progress(1 / Double(ordered.count))
+        for (index, url) in ordered.dropFirst().enumerated() {
+            try Task.checkCancellation()
+            let image = try await still(url)
+            try autoreleasepool {
+                let frame = try ImagePixels.draw(width: width, height: height, like: image, fill: nil) { canvas in
+                    canvas.draw(
+                        image,
+                        in: AVMakeRect(
+                            aspectRatio: CGSize(width: image.width, height: image.height), insideRect: bounds))
+                }
+                try encoder.add(GIFFrame(pixels: PixelBuffer(cgImage: frame), duration: duration))
+            }
+            context.progress(Double(index + 2) / Double(ordered.count))
+        }
+        try encoder.finish()
+        return .derived(nextTo: first, outputs: [StagedFile(url: output, name: name, check: .image)])
+    }
+
+    static func frames(from url: URL, context: ItemContext) async throws -> ItemResult {
+        let entry = MenuEntry(op: .imageFrames, preset: nil, path: [])
+        guard MenuLayout.isApplicable(entry, selection: [url]) else {
+            throw EngineError.invalidInput(.unsupportedFileType)
+        }
+        let loaded = try await ImageDocument.load(url)
+        guard loaded.isAnimated else { throw EngineError.invalidInput(.imageNotAnimated) }
+        let document = try ImageOutput.prepared(loaded, as: .png, context: context, derived: true)
+        let folder = try context.stagingFolder(for: url)
+        let base = folder.lastPathComponent
+        for index in 0..<document.frameCount {
+            try Task.checkCancellation()
+            try autoreleasepool {
+                let name = StagedFile.numberedName(
+                    base: base, index: index, count: document.frameCount, extension: "png")
+                let frame = try document.frame(at: index)
+                try ImageFiles.write([frame.image], type: .png, to: folder.appending(path: name))
+            }
+            context.progress(Double(index + 1) / Double(document.frameCount))
+        }
+        return .derived(nextTo: url, outputs: [StagedFile(url: folder, name: base, check: .folder)])
     }
 
     static func iconSet(_ url: URL, kind: IconSetKind, context: ItemContext) async throws -> ItemResult {

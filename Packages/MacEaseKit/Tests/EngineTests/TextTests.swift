@@ -52,6 +52,76 @@ private func utf16WithBOM(_ text: String, bigEndian: Bool = false) -> [UInt8] {
 
 private let japanese = "日本語のテキストです。\n二行目"
 
+@Suite(.serialized) struct TextComparisonTests {
+    @Test(arguments: [
+        ("", "added\n"), ("removed\n", ""), ("old", "new"), ("same\nlast", "changed\nsame\nlast"),
+        ("same\nlast\n", "same\nlast"), ("a\r\nb\r\n", "a\r\nc\r\n"), ("a\r\nb\r\n", "a\nb\n"),
+        ("old\n0\n1\n2\n3\n4\n5\n6\n7\n8\n9\nlast\n", "new\n0\n1\n2\n3\n4\n5\n6\n7\n8\n9\nend\n"),
+    ])
+    func patchAndGitApplyRecreateTheSecondFile(_ before: String, _ after: String) async throws {
+        try await patches(Array(before.utf8), to: Array(after.utf8))
+    }
+
+    @Test func preservesLegacyEncodingBytes() async throws {
+        try await patches(try cp932("最初\n髙①\n"), to: try cp932("最初\n新規①"))
+        try await patches(utf16WithBOM("最初\n次\n"), to: utf16WithBOM("最初\n変更\n"))
+    }
+
+    @Test func identicalInputsHaveNoOutput() async throws {
+        let original = try file("before.txt", text: "same\r\n")
+        let revised = try file("after.txt", text: "same\r\n")
+        let result = try await runText(.compare, op: .textCompare, on: [original, revised])
+        #expect(result.outcomes == [.skipped(.identicalFiles)])
+        let files = try FileManager.default.contentsOfDirectory(atPath: original.deletingLastPathComponent().path)
+        #expect(files == ["before.txt"])
+    }
+
+    @Test func rejectsBinaryText() async throws {
+        let original = try file("before.txt", text: "text")
+        let bad = try file("binary.txt", bytes: [0, 1, 2])
+        let result = try await runText(.compare, op: .textCompare, on: [original, bad])
+        #expect(result.outcomes == [.skipped(.kindMismatch(expected: .text))])
+    }
+
+    private func patches(_ before: [UInt8], to after: [UInt8]) async throws {
+        let firstName = "before file.txt"
+        let original = try file(firstName, bytes: before)
+        let revised = try file("after file.txt", bytes: after)
+        let operation = try #require(OperationPlanner.options(for: .textCompare, preset: nil, settings: Settings()))
+        let result = try await runText(.compare, op: .textCompare, on: [original, revised])
+        #expect(operation == .text(.compare))
+        guard case .succeeded(let outputs, _) = result.outcomes.first, let diff = outputs.first else {
+            Issue.record("expected a unified diff, got \(result.outcomes)")
+            return
+        }
+        #expect(diff.lastPathComponent == "before file vs after file.diff")
+        #expect(diff.deletingLastPathComponent() == original.deletingLastPathComponent())
+        #expect(try bytes(original) == before)
+        #expect(try bytes(revised) == after)
+        let folder = try TestVolume.makeFolder()
+        let copy = folder.appending(path: firstName)
+        for (executable, arguments) in [
+            ("/usr/bin/patch", ["-f", "-s", "-p1", "-i", diff.path]),
+            ("/usr/bin/git", ["apply", diff.path]),
+        ] {
+            try Data(before).write(to: copy)
+            let command = Process()
+            command.executableURL = URL(filePath: executable)
+            command.arguments = arguments
+            command.currentDirectoryURL = folder
+            try command.run()
+            command.waitUntilExit()
+            #expect(command.terminationStatus == 0)
+            #expect(try bytes(copy) == after)
+        }
+        if before.starts(with: "old\n0\n".utf8) {
+            let patch = try String(contentsOf: diff, encoding: .utf8)
+            #expect(patch.contains("@@ -1,4 +1,4 @@\n-old\n+new\n 0\n 1\n 2\n"))
+            #expect(patch.contains("@@ -9,4 +9,4 @@\n 7\n 8\n 9\n-last\n+end\n"))
+        }
+    }
+}
+
 @Suite(.serialized) struct TextEncodingTests {
     @Test func presetsMapToOperations() {
         let settings = Settings()

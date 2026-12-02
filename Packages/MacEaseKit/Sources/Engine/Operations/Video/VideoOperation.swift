@@ -67,6 +67,7 @@ public enum VideoOperation: Codable, Hashable, Sendable {
     case extractAudio(AudioFormat, kilobits: Int? = nil)
     case extractOriginalAudio
     case still(VideoStill)
+    case frames(every: Int)
     case gif(AnimationRendering)
     case apng(AnimationRendering)
     case webP(AnimationRendering)
@@ -131,6 +132,9 @@ enum VideoPlanner {
             }
         case .videoThumbnail:
             return ["first": VideoStill.first, "middle": .middle][preset].map(VideoOperation.still)
+        case .videoFrames:
+            guard op.presets.contains(preset), let seconds = Int(preset.dropLast()) else { return nil }
+            return .frames(every: seconds)
         case .videoToGIF:
             if preset == "x" { return .gifX }
             return animation(preset, settings: settings).map(VideoOperation.gif)
@@ -218,6 +222,7 @@ enum VideoPlanner {
                 case .extractOriginalAudio:
                     try await VideoAudio.extractOriginal(url: url, context: context)
                 case .still(let still): try await VideoStills.run(still, url: url, context: context)
+                case .frames(let seconds): try await VideoStills.extract(every: seconds, url: url, context: context)
                 case .gif(let rendering): try await VideoAnimations.gif(rendering, url: url, context: context)
                 case .apng(let rendering): try await VideoAnimations.apng(rendering, url: url, context: context)
                 case .webP(let rendering): try await VideoAnimations.webP(rendering, url: url, context: context)
@@ -236,7 +241,8 @@ enum VideoPlanner {
 extension VideoOperation {
     var usesHardwareVideo: Bool {
         switch self {
-        case .removeAudio, .still, .gif, .apng, .webP, .gifX, .extractAudio, .extractOriginalAudio, .subtitles: false
+        case .removeAudio, .still, .frames, .gif, .apng, .webP, .gifX, .extractAudio, .extractOriginalAudio, .subtitles:
+            false
         case .trim(_, _, let mode): mode == .exact
         case .convert(let container): container != .webm && container != .avi
         case .resize, .speed, .edit, .rotate, .flip, .frameRate, .compress, .background, .hdrToSDR: true

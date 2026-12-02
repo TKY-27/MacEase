@@ -4,6 +4,7 @@ import CoreVideo
 import Formats
 import Foundation
 import ImageIO
+import MenuCatalog
 import Synchronization
 import Testing
 
@@ -36,6 +37,41 @@ private final class TaskHolder: Sendable {
     private static let clipDuration = 2.0
     private static let frameWidth = 320
     private static let frameHeight = 240
+
+    @Test func extractsPaddedFramesAndUndoesTheFolderInReplaceMode() async throws {
+        let folder = try TestVolume.makeFolder()
+        let source = folder.appending(path: "clip.mov")
+        try await writeGradientVideo(to: source, width: 32, height: 32, duration: 10.25)
+        let original = try Data(contentsOf: source)
+        let engine = try JobEngine(supportDirectory: AudioSignals.temporaryFolder(), concurrency: 1)
+        var settings = Settings()
+        settings.video.thumbnailFormat = .jpeg
+        settings.outputMode = .replace
+        let options = try #require(OperationPlanner.options(for: .videoFrames, preset: "1s", settings: settings))
+        let batch = OperationPlanner.batch(
+            for: OperationRequest(op: .videoFrames, options: options, inputs: [source]), settings: settings)
+        let result = await engine.run(batch, settings: settings) { _ in }
+        guard case .succeeded(let outputs, _) = result.outcomes.first, let exported = outputs.first else {
+            Issue.record("expected extracted frames, got \(result.outcomes)")
+            return
+        }
+        #expect(exported.lastPathComponent == "clip")
+        let frames = try FileManager.default.contentsOfDirectory(at: exported, includingPropertiesForKeys: nil)
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let names = (1...11).map { "clip \(String(format: "%02d", $0)).jpeg" }
+        #expect(frames.map(\.lastPathComponent) == names)
+        for frame in frames {
+            let image = try ImageFixtures.image(frame)
+            #expect(image.width == 32 && image.height == 32)
+        }
+        let first = try ImageFixtures.image(#require(frames.first))
+        let last = try ImageFixtures.image(#require(frames.last))
+        #expect(try ImageFixtures.pixel(first, x: 16, y: 16)[0] < ImageFixtures.pixel(last, x: 16, y: 16)[0])
+        let record = try #require(result.record)
+        #expect(try await engine.history.undo(record.id) == [.restored])
+        #expect(!FileManager.default.fileExists(atPath: exported.path))
+        #expect(try Data(contentsOf: source) == original)
+    }
 
     @Test func editedStillMatchesExportedFrameWithGeometryColorOverlaysAndFade() async throws {
         let folder = try TestVolume.makeFolder()
