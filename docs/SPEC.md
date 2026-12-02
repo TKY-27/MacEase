@@ -4105,6 +4105,10 @@ Staging is removed on completion, cancellation and the next launch.
 - 2026-12-03: Reserve space in Finder for the preview, resize the shared
   divider and follow both panels from the tracked WindowServer frame (ADR 0088).
 
+- 2026-12-03: Add PDF password, watermark and page-number operations, image
+  backdrop, GIF and frame operations, video frame extraction, text line tools
+  and comparison, and Base64, all under More (ADR 0089).
+
 - 2026-11-25: Decode local video and audio that the native engine cannot read
   through the bundled LGPL `ffmpeg` and `ffprobe` into a staged intermediate,
   verified against the original by one fixed fact list, with hardened
