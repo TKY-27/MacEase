@@ -18816,6 +18816,23 @@
         }
       }
     },
+    "PDF passwords use older 128-bit RC4 encryption. For stronger protection, use Encrypt or Decrypt….": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF passwords use older 128-bit RC4 encryption. For stronger protection, use Encrypt or Decrypt…."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDFのパスワードは旧式の128ビットRC4暗号です。より強く保護するには「暗号化/復号…」を使ってください。"
+          }
+        }
+      }
+    },
     "Remove the PDF’s editing and printing restrictions.": {
       "extractionState": "manual",
       "localizations": {

@@ -48,6 +48,10 @@ struct PDFPasswordPanel: View {
                     SecureField("Confirm password", text: $confirmation)
                     Text("Use 1–32 printable ASCII characters.")
                         .foregroundStyle(.secondary)
+                    Text(
+                        "PDF passwords use older 128-bit RC4 encryption. For stronger protection, use Encrypt or Decrypt…."
+                    )
+                    .foregroundStyle(.secondary)
                 } else {
                     Text("Remove the PDF’s editing and printing restrictions.")
                 }

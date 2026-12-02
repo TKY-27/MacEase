@@ -1962,7 +1962,8 @@ protection (ADR 0010).
 
 Add or Remove Password accepts 1–32 printable ASCII characters for a new
 password. PDFKit writes standard PDF encryption using 128-bit RC4
-(`/V 2`, `/R 3`). A wrong current password leaves the panel open and writes
+(`/V 2`, `/R 3`); the panel says so and names Encrypt or Decrypt… for stronger
+protection. A wrong current password leaves the panel open and writes
 nothing. Passwords are kept out of request URLs, logs, history and Activity.
 Password removal, watermarks and page numbering retain selectable text,
 annotations, form values, outlines and links. Watermarks and page numbers are

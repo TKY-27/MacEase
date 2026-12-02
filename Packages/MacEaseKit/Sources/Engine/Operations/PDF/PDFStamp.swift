@@ -39,6 +39,16 @@ private final class PDFMarkDelegate: NSObject, PDFDocumentDelegate {
 }
 
 private final class PDFMarkPage: PDFPage {
+    // Fractions of the page's short side.
+    private static let watermarkSize: CGFloat = 0.14
+    private static let numberSize: CGFloat = 0.12
+    private static let numberMargin: CGFloat = 0.12
+    private static let watermarkDiagonalLimit: CGFloat = 0.75
+    private static let maximumNumberSize: CGFloat = 12
+    private static let maximumNumberMargin: CGFloat = 24
+    private static let watermarkGray: CGFloat = 0.35
+    private static let watermarkOpacity: CGFloat = 0.32
+    private static let numberGray: CGFloat = 0.25
     var mark: PDFMark?
     var visualBounds = CGRect.zero
     var visualToPage = CGAffineTransform.identity
@@ -55,25 +65,25 @@ private final class PDFMarkPage: PDFPage {
         let shortSide = min(visualBounds.width, visualBounds.height)
         switch mark {
         case .watermark(let text):
-            let size = shortSide * 0.14
+            let size = shortSide * Self.watermarkSize
             var line = textLine(text, size: size)
             let width = CTLineGetTypographicBounds(line, nil, nil, nil)
-            let limit = hypot(visualBounds.width, visualBounds.height) * 0.75
+            let limit = hypot(visualBounds.width, visualBounds.height) * Self.watermarkDiagonalLimit
             if width > limit { line = textLine(text, size: size * limit / width) }
             var ascent: CGFloat = 0
             var descent: CGFloat = 0
             let fittedWidth = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
             context.translateBy(x: visualBounds.midX, y: visualBounds.midY)
             context.rotate(by: atan2(visualBounds.height, visualBounds.width))
-            context.setFillColor(gray: 0.35, alpha: 0.32)
+            context.setFillColor(gray: Self.watermarkGray, alpha: Self.watermarkOpacity)
             context.textPosition = CGPoint(x: -fittedWidth / 2, y: (descent - ascent) / 2)
             CTLineDraw(line, context)
         case .number(let text, let position):
-            let margin = min(24, shortSide * 0.12)
-            let line = textLine(text, size: min(12, shortSide * 0.12))
+            let margin = min(Self.maximumNumberMargin, shortSide * Self.numberMargin)
+            let line = textLine(text, size: min(Self.maximumNumberSize, shortSide * Self.numberSize))
             let width = CTLineGetTypographicBounds(line, nil, nil, nil)
             let x = position == .bottomCenter ? visualBounds.midX - width / 2 : visualBounds.maxX - margin - width
-            context.setFillColor(gray: 0.25, alpha: 1)
+            context.setFillColor(gray: Self.numberGray, alpha: 1)
             context.textPosition = CGPoint(x: x, y: margin)
             CTLineDraw(line, context)
         }
