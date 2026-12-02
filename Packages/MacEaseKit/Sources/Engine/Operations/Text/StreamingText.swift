@@ -80,50 +80,16 @@ enum StreamingText {
 
     static func lines(_ input: URL, to output: URL, operation: LineOperation) throws -> String.Encoding {
         let detected = try identify(input, assuming: nil, allowingAmbiguity: true)
-        var lines: [String] = []
-        var current = ""
-        var firstEnding: String?
-        var pendingCarriageReturn = false
-        var endsWithNewline = false
-        var sawCharacter = false
-
-        func finishLine() {
-            lines.append(current)
-            current.removeAll(keepingCapacity: true)
-            endsWithNewline = true
+        var text = ""
+        try chunks(input, encoding: detected.encoding.foundation, skipping: detected.prefix.count) { _, part in
+            text += part
         }
-        func markEnding(_ ending: String) {
-            if firstEnding == nil { firstEnding = ending }
-        }
-        func consume(_ scalar: Unicode.Scalar) {
-            sawCharacter = true
-            if pendingCarriageReturn {
-                pendingCarriageReturn = false
-                if scalar == "\n" {
-                    markEnding("\r\n")
-                    endsWithNewline = true
-                    return
-                }
-                markEnding("\r")
-            }
-            switch scalar {
-            case "\r":
-                finishLine()
-                pendingCarriageReturn = true
-            case "\n":
-                finishLine()
-                markEnding("\n")
-            default:
-                current.unicodeScalars.append(scalar)
-                endsWithNewline = false
-            }
-        }
-
-        try chunks(input, encoding: detected.encoding.foundation, skipping: detected.prefix.count) { _, text in
-            for scalar in text.unicodeScalars { consume(scalar) }
-        }
-        if pendingCarriageReturn { markEnding("\r") }
-        if !endsWithNewline, sawCharacter { lines.append(current) }
+        let isBreak: (Character) -> Bool = { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }
+        let ending = text.first(where: isBreak).map(String.init) ?? "\n"
+        let endsWithNewline = text.last.map(isBreak) ?? false
+        var lines = text.split(omittingEmptySubsequences: false, whereSeparator: isBreak).map(String.init)
+        // A final break leaves one empty piece.
+        if endsWithNewline || text.isEmpty { lines.removeLast() }
 
         switch operation {
         case .sort:
@@ -138,21 +104,12 @@ enum StreamingText {
         case .removeEmpty:
             lines = lines.filter { !$0.allSatisfy(\.isWhitespace) }
         case .trim:
-            lines = lines.map { line in
-                var end = line.endIndex
-                while end > line.startIndex {
-                    let previous = line.index(before: end)
-                    guard line[previous].isWhitespace else { break }
-                    end = previous
-                }
-                return String(line[..<end])
-            }
+            lines = lines.map { String($0.reversed().drop(while: \.isWhitespace).reversed()) }
         }
 
         try detected.prefix.write(to: output, options: .withoutOverwriting)
         let writer = try FileHandle(forWritingTo: output)
         try writer.seekToEnd()
-        let ending = firstEnding ?? "\n"
         for (index, line) in lines.enumerated() {
             try Task.checkCancellation()
             if index > 0 { try write(ending, as: detected.encoding, to: writer) }

@@ -63,59 +63,22 @@ enum Base64 {
         let reader = try FileHandle(forReadingFrom: url)
         defer { try? reader.close() }
         let total = max(1, try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 1)
-        var accumulator = 0
-        var bits = 0
-        var padding = 0
-        var decoded = Data()
-        decoded.reserveCapacity(chunkSize)
+        var pending = Data()
+        var padded = false
         var processed = 0
-
         while let chunk = try reader.readChunk(upToCount: chunkSize), !chunk.isEmpty {
             try Task.checkCancellation()
-            for byte in chunk {
-                if byte == 0x20 || (0x09...0x0D).contains(byte) { continue }
-                if byte == 0x3D {
-                    padding += 1
-                    guard padding <= 2 else { throw invalidBase64() }
-                    continue
-                }
-                guard padding == 0, let value = value(of: byte) else { throw invalidBase64() }
-                accumulator = (accumulator << 6) | Int(value)
-                bits += 6
-                if bits >= 8 {
-                    bits -= 8
-                    decoded.append(UInt8((accumulator >> bits) & 0xFF))
-                    accumulator &= (1 << bits) - 1
-                }
-                if decoded.count == chunkSize {
-                    try writer.write(contentsOf: decoded)
-                    decoded.removeAll(keepingCapacity: true)
-                }
-            }
+            pending.append(contentsOf: chunk.filter { $0 != 0x20 && !(0x09...0x0D).contains($0) })
+            let quads = pending.prefix(pending.count / 4 * 4)
+            // Padding may only end the data.
+            guard !padded || quads.isEmpty, let decoded = Data(base64Encoded: quads) else { throw invalidBase64() }
+            padded = padded || quads.last == UInt8(ascii: "=")
+            try writer.write(contentsOf: decoded)
+            pending = Data(pending.suffix(pending.count - quads.count))
             processed += chunk.count
             progress(Double(processed) / Double(total))
         }
-
-        let validEnd =
-            switch padding {
-            case 0: bits == 0
-            case 1: bits == 2
-            case 2: bits == 4
-            default: false
-            }
-        guard validEnd, accumulator & ((1 << bits) - 1) == 0 else { throw invalidBase64() }
-        if !decoded.isEmpty { try writer.write(contentsOf: decoded) }
-    }
-
-    private static func value(of byte: UInt8) -> UInt8? {
-        switch byte {
-        case 0x41...0x5A: byte - 0x41
-        case 0x61...0x7A: byte - 0x61 + 26
-        case 0x30...0x39: byte - 0x30 + 52
-        case 0x2B: 62
-        case 0x2F: 63
-        default: nil
-        }
+        guard pending.isEmpty else { throw invalidBase64() }
     }
 
     private static func invalidBase64() -> EngineError {
