@@ -9356,6 +9356,40 @@
         }
       }
     },
+    "menu.preset.any.base64.encode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encode"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エンコード"
+          }
+        }
+      }
+    },
+    "menu.preset.any.base64.decode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decode"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デコード"
+          }
+        }
+      }
+    },
     "menu.preset.any.checksum.md5": {
       "extractionState": "manual",
       "localizations": {
@@ -20998,6 +21032,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Word"
+          }
+        }
+      }
+    },
+    "menu.op.any.base64": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base64"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base64"
           }
         }
       }

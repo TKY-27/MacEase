@@ -413,6 +413,7 @@ limited; an unattainable limit fails without publishing an incomplete package.
 | **Browse Contents…** | Search a ZIP hierarchy, preview selected files, and save selected files or folders without unpacking the whole archive |
 | **Decompile** | Turn a JAR into Java source with bundled CFR and an installed Java runtime |
 | **Checksum** | Calculate SHA-256, MD5, SHA-1, or SHA-512 for any file |
+| **Base64** | Encode files as Base64 text or decode Base64 back to bytes without replacing the source |
 | **Share with QR Code…** | Explicitly start a temporary private-LAN HTTP share for 1–20 regular files |
 | **Find Related Files…** | Read-only search for exact content and visually similar images in the chosen folder |
 | **Encrypt or Decrypt…** | Create a new standard passphrase-protected `.age` file or decrypt one, retaining the source |

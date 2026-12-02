@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Lines operations for text files: sort, remove duplicates, remove empty lines,
   and trim trailing whitespace while preserving encoding, byte order marks,
   line endings and the final newline.
+- Base64 encode and decode operations for regular files, with streamed input
+  and derived outputs that never replace decode sources.
 
 ## [4.0.0] - 2026-11-26
 

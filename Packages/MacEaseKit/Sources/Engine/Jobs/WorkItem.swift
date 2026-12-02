@@ -97,6 +97,7 @@ public enum OutputCheck: Sendable {
     case plist
     case text(String.Encoding)
     case possiblyEmptyText(String.Encoding)
+    case binary
     case svg
     case folder
     /// Its decompressor decoded it without error.

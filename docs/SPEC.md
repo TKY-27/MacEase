@@ -369,6 +369,7 @@ Flect's derive rules for corresponding operations:
 | Text encoding | `stem_utf8.ext`, `stem_utf8bom.ext`, `stem_utf16.ext`, `stem_sjis.ext` |
 | Line endings; JSON | `stem_lf.ext`, `stem_crlf.ext`; `stem_pretty.ext`, `stem_min.ext`, `stem_sorted.ext` |
 | Line operations | `stem_sorted.ext`, `stem_unique.ext`, `stem_nonempty.ext`, `stem_trimmed.ext` |
+| Base64 | Encode `name.ext.b64`; decode `name.ext` from `name.ext.b64` or `name.ext.base64`, otherwise `name.ext.decoded` |
 | PDF merge | `first-ordered-stem_merged.pdf` beside the first ordered source |
 | PDF page images | One page: `stem.png` or `stem.jpg`. Multiple pages: `stem_pN.png` or `.jpg`, with N padded to the total page-count width |
 | PDF text; archive extraction; JAR decompilation | `stem.txt`; directory `stem`; directory `stem` |
@@ -434,7 +435,8 @@ published over an existing file, folder or dangling link. Verification uses a
 separate new-file check: Text and Markdown may be empty, while RTF and DOCX
 must open as their document type, chosen by the final file name. This is the
 only template exception to the non-empty output rule. Empty results are also
-valid for line operations; other transforms, exports and reports keep it. The file is recorded as Derived; Undo moves an unchanged file to the
+valid for line operations and Base64 files; other transforms, exports and
+reports keep it. The file is recorded as Derived; Undo moves an unchanged file to the
 Trash and skips an edited one. Targets that are not folders, are packages or
 are symbolic links are skipped, and unwritable folders fail with a permission
 error.
@@ -872,7 +874,7 @@ installs. Single leaves and count constraints follow section 4.2.
 | Folders | Compress; Rename…; Organize…; Analyze…; Remove Duplicates…; Remove Empty Folders… | Folder Tree; Rename Contents with Apple Intelligence… |
 | Archives | Extract with HatchZip; Extract RAR; Browse Contents… | — |
 | JAR | — | Decompile |
-| All Files | — | Finish With Recipe…; Share with QR Code…; Find Related Files…; Encrypt or Decrypt…; Checksum |
+| All Files | — | Finish With Recipe…; Share with QR Code…; Find Related Files…; Encrypt or Decrypt…; Checksum; Base64 |
 
 Remove Duplicates omits its ellipsis under an automatic keep policy.
 Every operation absent from the primary table defaults to More, in catalog
@@ -913,6 +915,7 @@ visibility keys are discarded; a hidden `video.trim/` migrates once to
 | Encoding / Line Endings / Lines | UTF-8, UTF-8 with BOM, UTF-16, Shift_JIS / LF (macOS, Linux), CRLF (Windows) / Sort, Remove Duplicates, Remove Empty Lines, Trim Trailing Whitespace |
 | Folder Compress / Folder Tree | ZIP, 7z, TAR, tar.gz / Copy, Save as .txt, Save as .md |
 | Checksum | SHA-256, MD5, SHA-1 (hidden), SHA-512 (hidden) |
+| Base64 | Encode, Decode |
 
 Platform size labels are generated from saved preset limits, never hardcoded
 beside editable values. General percentage, pixel, angle, byte-target,
@@ -2158,6 +2161,7 @@ a visible reason. Audio/video subtitle outputs use `stem.srt`, `.vtt`, or `.txt`
 | ID | Presets | Mode | Behavior and acceptance |
 | --- | --- | --- | --- |
 | `any.checksum` | SHA-256, MD5, SHA-1, SHA-512 | Clipboard and Report | One line per file `hash  name`; Text result panel for more than one file |
+| `any.base64` | Encode, Decode | Derived | Encode appends `.b64`; decode removes a trailing `.b64` or `.base64`, otherwise appends `.decoded`; ASCII whitespace is ignored while decoding; malformed input fails without an output; decode never replaces its source |
 
 ### 8.10 Target-size compression
 

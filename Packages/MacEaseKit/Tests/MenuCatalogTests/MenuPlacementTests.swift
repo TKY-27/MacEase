@@ -114,7 +114,7 @@ import Testing
         #expect(
             titles(overflow) == [
                 "video.rotate", "video.speed", "video.removeAudio", "video.fps", "video.background",
-                "files.finish", "any.share", "any.findRelated", "any.protect", "any.checksum",
+                "files.finish", "any.share", "any.findRelated", "any.protect", "any.checksum", "any.base64",
             ])
         #expect(nodes.dropLast().last == .separator)
         let images = MenuLayout.tree(for: file, selection: [source("a.png")]).macEase

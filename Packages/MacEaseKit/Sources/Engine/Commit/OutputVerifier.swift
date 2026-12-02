@@ -19,6 +19,11 @@ enum OutputVerifier {
                 throw EngineError.encodeFailed("expected a regular archive member")
             }
             return
+        case .binary:
+            guard values.isRegularFile == true, values.isSymbolicLink != true, values.fileSize != nil else {
+                throw EngineError.encodeFailed("expected a regular file")
+            }
+            return
         case .possiblyEmptyText(let encoding):
             guard values.isRegularFile == true, values.isSymbolicLink != true, values.fileSize != nil else {
                 throw EngineError.encodeFailed("expected a regular text file")
@@ -92,7 +97,7 @@ enum OutputVerifier {
             }
         case .folder, .archiveSelectionFolder:
             throw EngineError.encodeFailed("expected a folder")
-        case .decompressed, .archiveMember, .ageAuthenticatedPlaintext, .newFile, .possiblyEmptyText:
+        case .decompressed, .archiveMember, .ageAuthenticatedPlaintext, .newFile, .possiblyEmptyText, .binary:
             return
         }
     }

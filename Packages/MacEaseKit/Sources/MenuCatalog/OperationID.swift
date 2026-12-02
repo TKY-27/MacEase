@@ -78,6 +78,7 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case jarDecompile = "jar.decompile"
 
     case anyChecksum = "any.checksum"
+    case anyBase64 = "any.base64"
     case anyCopyPath = "any.copyPath"
     case anyShare = "any.share"
     case anyFindRelated = "any.findRelated"
@@ -146,6 +147,7 @@ extension OperationID {
         case .plistConvert: ["json"]
         case .textJSON: ["pretty", "minify", "sort"]
         case .anyChecksum: ["sha256", "md5", "sha1", "sha512"]
+        case .anyBase64: ["encode", "decode"]
         default: []
         }
     }
@@ -237,7 +239,7 @@ extension OperationID {
         .folderDownloadMedia, .folderOrganize, .folderCompress, .folderRename, .folderTree, .folderAnalyze,
         .folderRemoveDuplicates,
         .folderRemoveEmpty, .folderAIRename, .archiveHatchExtract, .archiveExtract, .archiveBrowse,
-        .jarDecompile, .filesFinish, .anyShare, .anyFindRelated, .anyProtect, .anyChecksum,
+        .jarDecompile, .filesFinish, .anyShare, .anyFindRelated, .anyProtect, .anyChecksum, .anyBase64,
     ]
 
     public var requirement: OperationRequirement? {
