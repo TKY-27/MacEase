@@ -32,13 +32,6 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     // Surface transient failures after three polls.
     static let transientFailureThreshold = 3
 
-    struct TrackedWindow: Equatable {
-        let id: CGWindowID
-        let frame: CGRect
-        let screen: CGRect
-        let visible: Bool
-    }
-
     private let settings: SettingsStore
     private let staging: StagingArea
     private let isTrusted: @MainActor () -> Bool
@@ -48,7 +41,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     private let reader: FinderSelectionReader
     private let logger = Logger(category: "finder-preview")
     private var tracker: FinderWindowTracker?
-    private var trackedWindow: TrackedWindow?
+    private var trackedWindow: FinderWindowTracker.Target?
     private var panel: FinderPreviewPanel?
     private(set) var state = FinderPreviewState()
     private var pollTimer: Timer?
@@ -62,7 +55,6 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     private var placement: FinderPreviewGeometry.Placement?
     private var trusted = false
     private var trackingFailed = false
-    private var needsSlide = false
     // Consent prompts follow only a user action.
     private var mayAskConsent = false
     private var storageBarAutomationDenied = false
@@ -111,10 +103,10 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         activationObserver.map(NotificationCenter.default.removeObserver)
         activationObserver = nil
-        detach(immediately: true)
+        detach()
     }
 
-    func followTrackedWindow(_ window: TrackedWindow?, trusted: Bool = true) {
+    func followTrackedWindow(_ window: FinderWindowTracker.Target?, trusted: Bool = true) {
         self.trusted = trusted
         trackedWindow = window
         followWindow()
@@ -187,10 +179,10 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             consecutiveSelectionFailures = 0
             clearSelection()
             state.notice = nil
+            tracker?.releasePane()
             dismissPanel()
             return updateStorageBar()
         }
-        needsSlide = true
         mayAskConsent = true
         storageBarAutomationDenied = false
         consecutiveSelectionFailures = 0
@@ -234,12 +226,23 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         self.tracker = tracker
         tracker.changed = { [weak self] in
             guard let self else { return }
-            self.trackedWindow = self.tracker?.target.map {
-                TrackedWindow(id: $0.windowID, frame: $0.frame, screen: $0.screen, visible: $0.visible)
-            }
+            self.trackedWindow = self.tracker?.target
             self.followWindow()
         }
-        tracker.focused = { [weak self] in self?.readSelection(immediate: true) }
+        tracker.focused = { [weak self] in
+            guard let self else { return }
+            if self.tracker?.finderIsFrontmost == true, let id = self.trackedWindow?.id,
+                let order = NSWindow.windowNumbers(options: .allApplications),
+                let finderIndex = order.firstIndex(of: NSNumber(value: id))
+            {
+                for panel in [self.panel as NSPanel?, self.storageBar.panel].compactMap({ $0 }) where panel.isVisible {
+                    if let index = order.firstIndex(of: NSNumber(value: panel.windowNumber)), index > finderIndex {
+                        panel.order(.above, relativeTo: Int(id))
+                    }
+                }
+            }
+            self.readSelection(immediate: true)
+        }
         tracker.ended = { [weak self] in self?.finderEnded() }
         tracker.failed = { [weak self] in self?.trackingStopped() }
         if settings.finderStorageBarEnabled { storageBar.start() }
@@ -254,24 +257,20 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         }
     }
 
-    private func detach(immediately: Bool = false) {
+    private func detach() {
         stopTrustPolling()
         stopTracking()
         state.notice = nil
         mayAskConsent = false
-        dismissPanel(immediately: immediately)
+        dismissPanel()
     }
 
-    private func dismissPanel(immediately: Bool = false) {
+    private func dismissPanel() {
         guard let panel else { return }
         self.panel = nil
         panel.delegate = nil
-        if immediately {
-            panel.contentView = nil
-            panel.close()
-        } else {
-            panel.dismiss()
-        }
+        panel.contentView = nil
+        panel.close()
     }
 
     private func stopTracking() {
@@ -389,16 +388,24 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func dock() {
-        guard let target = trackedWindow else { return }
-        if !state.docked { state.notice = nil }
-        state.docked = true
+        if !state.docked {
+            state.notice = nil
+            state.docked = true
+        }
         let panel = preparedPanel(docked: true)
+        do {
+            try tracker?.reservePane(width: panel.previewWidth)
+        } catch {
+            logger.error("Could not fit Finder window: \(error.localizedDescription, privacy: .private)")
+            return trackingStopped()
+        }
+        guard let target = trackedWindow, target.visible else { return }
         let placement = FinderPreviewGeometry.placement(
-            window: target.frame, screen: target.screen, width: panel.previewWidth)
+            window: target.frame, screen: target.screen, width: panel.previewWidth,
+            dock: target.fullScreen ? .inset : tracker?.paneDock ?? .right)
         self.placement = placement
-        state.dock = placement.dock
-        panel.dock(placement, above: target.id, animate: needsSlide && !panel.isVisible)
-        needsSlide = false
+        if state.dock != placement.dock { state.dock = placement.dock }
+        panel.dock(placement, above: target.id)
     }
 
     private func preparedPanel(docked: Bool) -> FinderPreviewPanel {
@@ -413,7 +420,6 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         content.sizingOptions = []
         let panel = FinderPreviewPanel(content: content, docked: docked)
         panel.delegate = self
-        panel.resizePreview = { [weak self] in self?.followWindow() }
         panel.closeRequested = { [weak self] in self?.settings.finderPreviewEnabled = false }
         self.panel = panel
         return panel
@@ -429,10 +435,15 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func resize(by pointerDelta: CGFloat) {
-        guard let panel, let placement, let target = trackedWindow else { return }
-        panel.setPreviewWidth(
-            FinderPreviewGeometry.resizedWidth(
-                placement, pointerDelta: pointerDelta, window: target.frame, screen: target.screen))
+        guard let panel, let placement, let tracker else { return }
+        do {
+            let width = try tracker.resizePane(placement: placement, delta: pointerDelta)
+            panel.setPreviewWidth(width)
+            followWindow()
+        } catch {
+            logger.error("Could not resize Finder window: \(error.localizedDescription, privacy: .private)")
+            trackingStopped()
+        }
     }
 
     private func followWindow(forceSelectionRead: Bool = false) {

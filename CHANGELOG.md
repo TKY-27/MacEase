@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a soft shadow on a light, dark, blue gray or sand backdrop, ready to
   post. The original is never changed.
 
+### Changed
+
+- Finder Preview reserves room beside the file list. Drag the divider to
+  adjust the split. The preview and storage bar follow Finder at display
+  refresh during motion.
+
 ### Removed
 
 - Finder commands **Cut** and **Move Here**. Existing move history can still be undone.

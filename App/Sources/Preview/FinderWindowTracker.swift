@@ -6,31 +6,35 @@ import os
 @MainActor
 final class FinderWindowTracker: NSObject {
     struct Target: Equatable {
-        let element: AXUIElement
-        let windowID: CGWindowID
+        let id: CGWindowID
         let frame: CGRect
         let screen: CGRect
         let visible: Bool
-
-        static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.windowID == rhs.windowID && lhs.frame == rhs.frame && lhs.screen == rhs.screen
-                && lhs.visible == rhs.visible && CFEqual(lhs.element, rhs.element)
-        }
+        var fullScreen = false
     }
 
+    private static let motionTail: CFTimeInterval = 0.2
+    private static let resizeBorder: CGFloat = 6
     private let logger = Logger(category: "finder-preview")
     private var application: AXUIElement?
     private var observer: AXObserver?
     private var window: AXUIElement?
     private var finder: NSRunningApplication?
-    private var refreshTask: Task<Void, Never>?
+    private var displayLink: CADisplayLink?
+    private weak var motionScreen: NSScreen?
+    private var motionUntil: CFTimeInterval = 0
+    private var mouseMonitor: Any?
+    private var originalFrame: CGRect?
+    private var split: FinderPreviewGeometry.Split?
+    var paneDock: FinderPreviewGeometry.Dock { split?.dock ?? .right }
+
+    private var minimized = false
     private var visibilityTimer: Timer?
     private var lastFailure: AXError?
     private(set) var target: Target?
     var changed: (() -> Void)?
     var focused: (() -> Void)?
     private var focusPending = false
-    private var announcePending = false
     var ended: (() -> Void)?
     var failed: (() -> Void)?
 
@@ -71,18 +75,28 @@ final class FinderWindowTracker: NSObject {
             center.addObserver(self, selector: #selector(workspaceChanged), name: name, object: nil)
         }
         visibilityTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.scheduleRefresh(announce: false) }
+            Task { @MainActor in self?.refresh() }
+        }
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let target = self.target, target.visible,
+                    target.frame.insetBy(dx: -Self.resizeBorder, dy: -Self.resizeBorder).contains(NSEvent.mouseLocation)
+                else { return }
+                self.wakeMotion()
+            }
         }
         try retarget()
-        announcePending = true
         refresh()
     }
 
     func stop() {
         visibilityTimer?.invalidate()
         visibilityTimer = nil
-        refreshTask?.cancel()
-        refreshTask = nil
+        releasePane()
+        displayLink?.invalidate()
+        displayLink = nil
+        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        mouseMonitor = nil
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         if let observer {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
@@ -106,7 +120,6 @@ final class FinderWindowTracker: NSObject {
             let focused = try Self.element(application, attribute: kAXFocusedWindowAttribute)
             return CFEqual(focused, window)
         } catch TrackingError.accessibility(.noValue) {
-            scheduleRefresh(announce: false)
             return false
         } catch {
             report(error)
@@ -123,17 +136,25 @@ final class FinderWindowTracker: NSObject {
             focusPending = true
             do { try retarget() } catch { report(error) }
         }
-        scheduleRefresh(announce: true)
+        if notification == kAXMovedNotification || notification == kAXResizedNotification,
+            target?.visible == true
+        {
+            wakeMotion()
+            return
+        }
+        refresh()
     }
 
     // Another Finder window may take focus.
     private func windowClosed() {
         if let observer { removeWindowNotifications(observer) }
+        originalFrame = nil
+        split = nil
         window = nil
         target = nil
         focusPending = true
         do { try retarget() } catch { report(error) }
-        scheduleRefresh(announce: true)
+        refresh()
     }
 
     @objc private func workspaceChanged() {
@@ -145,19 +166,32 @@ final class FinderWindowTracker: NSObject {
             focusPending = true
             do { try retarget() } catch { report(error) }
         }
-        scheduleRefresh(announce: true)
+        refresh()
     }
 
-    // Unannounced refreshes report only changed targets.
-    private func scheduleRefresh(announce: Bool) {
-        announcePending = announcePending || announce
-        guard refreshTask == nil else { return }
-        refreshTask = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(30)) } catch { return }
-            guard let self else { return }
-            refreshTask = nil
-            refresh()
+    private func wakeMotion() {
+        guard let screen = motionScreen else { return }
+        motionUntil = CACurrentMediaTime() + Self.motionTail
+        guard displayLink == nil else { return }
+        let link = screen.displayLink(target: self, selector: #selector(sampleMotion))
+        displayLink = link
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func sampleMotion() {
+        guard let previous = target, previous.visible else {
+            displayLink?.invalidate()
+            displayLink = nil
+            return
         }
+        do {
+            try sample(previous.id)
+            if NSEvent.pressedMouseButtons & 1 == 0 && CACurrentMediaTime() >= motionUntil {
+                displayLink?.invalidate()
+                displayLink = nil
+                if split != nil { changed?() }
+            }
+        } catch { report(error) }
     }
 
     private func retarget() throws {
@@ -170,6 +204,7 @@ final class FinderWindowTracker: NSObject {
         }
         if let window, CFEqual(window, focused) { return }
         if let observer { removeWindowNotifications(observer) }
+        releasePane()
         window = focused
         target = nil
         for notification in Self.windowNotifications { try observe(focused, notification) }
@@ -192,51 +227,177 @@ final class FinderWindowTracker: NSObject {
     }
 
     private func refresh() {
-        let announce = announcePending
-        announcePending = false
-        guard let finder, let primary = NSScreen.screens.first else { return }
+        guard let finder else { return }
         if finder.isTerminated {
             ended?()
             return
         }
         guard let window else {
-            if announce { changed?() }
+            changed?()
             return
         }
         do {
-            let axFrame = try Self.bounds(window)
-            let frame = FinderPreviewGeometry.appKitFrame(axFrame: axFrame, primaryScreenTop: primary.frame.maxY)
-            guard
-                let screen = NSScreen.screens.max(by: {
-                    Self.overlap($0.frame, frame) < Self.overlap($1.frame, frame)
-                })
-            else { return }
-            guard let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]
-            else { throw TrackingError.invalidAttribute }
-            let matching = windows.first { record in
-                guard (record[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == finder.processIdentifier,
-                    (record[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
-                    let bounds = record[kCGWindowBounds as String] as? NSDictionary,
-                    let rect = CGRect(dictionaryRepresentation: bounds)
-                else { return false }
-                return abs(rect.minX - axFrame.minX) < 2 && abs(rect.minY - axFrame.minY) < 2
-                    && abs(rect.width - axFrame.width) < 2 && abs(rect.height - axFrame.height) < 2
+            let id: CGWindowID
+            if let target {
+                id = target.id
+            } else {
+                let bounds = try Self.bounds(window)
+                guard let records = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]
+                else { throw TrackingError.invalidAttribute }
+                let matching = records.first { record in
+                    guard (record[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == finder.processIdentifier,
+                        (record[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                        let frame = Self.rect(record)
+                    else { return false }
+                    return abs(frame.minX - bounds.minX) < 2 && abs(frame.minY - bounds.minY) < 2
+                        && abs(frame.width - bounds.width) < 2 && abs(frame.height - bounds.height) < 2
+                }
+                guard let number = matching?[kCGWindowNumber as String] as? NSNumber else {
+                    changed?()
+                    return
+                }
+                id = number.uint32Value
             }
-            let minimized = try Self.attribute(window, kAXMinimizedAttribute) as? Bool == true
-            let windowID = (matching?[kCGWindowNumber as String] as? NSNumber)?.uint32Value ?? target?.windowID
-            let previous = target
-            target = windowID.map {
-                Target(
-                    element: window, windowID: $0, frame: frame, screen: screen.visibleFrame,
-                    visible: matching != nil && !minimized && !finder.isHidden)
-            }
-            lastFailure = nil
-            if announce || target != previous { changed?() }
+            minimized = try Self.attribute(window, kAXMinimizedAttribute) as? Bool == true
+            try sample(id, fullScreen: Self.isFullScreen(window))
             if focusPending {
                 focusPending = false
                 focused?()
             }
         } catch { report(error) }
+    }
+
+    private static func rect(_ record: [String: Any]) -> CGRect? {
+        guard let bounds = record[kCGWindowBounds as String] as? NSDictionary else { return nil }
+        return CGRect(dictionaryRepresentation: bounds)
+    }
+
+    private func sample(_ id: CGWindowID, fullScreen: Bool? = nil) throws {
+        guard let window, let finder, let primary = NSScreen.screens.first else { return }
+        guard let records = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]]
+        else { throw TrackingError.invalidAttribute }
+        let record = records.first
+        let frame =
+            record.flatMap(Self.rect).map {
+                FinderPreviewGeometry.appKitFrame(axFrame: $0, primaryScreenTop: primary.frame.maxY)
+            } ?? target?.frame
+        guard let frame,
+            let screen = NSScreen.screens.max(by: {
+                Self.overlap($0.frame, frame) < Self.overlap($1.frame, frame)
+            })
+        else { return }
+        if motionScreen != screen {
+            displayLink?.invalidate()
+            displayLink = nil
+            motionScreen = screen
+        }
+        let previous = target
+        var overlay = fullScreen ?? previous?.fullScreen ?? false
+        if previous?.frame != frame {
+            wakeMotion()
+            if fullScreen == nil, frame.size != previous?.frame.size, overlay != (frame.size == screen.frame.size) {
+                overlay = try Self.isFullScreen(window)
+            }
+            if !overlay, let split, originalFrame != nil, split.finder.size != frame.size,
+                try Self.bounds(window).size != split.finder.size
+            {
+                originalFrame = nil
+            }
+        }
+        target = Target(
+            id: id, frame: frame, screen: screen.visibleFrame,
+            visible: record?[kCGWindowIsOnscreen as String] as? Bool == true && !finder.isHidden && !minimized,
+            fullScreen: overlay
+        )
+        lastFailure = nil
+        if previous != target { changed?() }
+    }
+
+    func reservePane(width: CGFloat) throws {
+        guard let window, let target, !target.fullScreen else { return }
+        if let split {
+            guard displayLink == nil else { return }
+            let frame = FinderPreviewGeometry.placement(
+                window: target.frame, screen: target.screen, width: width, dock: split.dock
+            ).frame
+            if frame.minX >= target.screen.minX && frame.maxX <= target.screen.maxX { return }
+        }
+        guard try !Self.isFullScreen(window) else { return }
+        let current = try Self.appKitBounds(window)
+        let proposed = FinderPreviewGeometry.attach(
+            window: current, screen: target.screen, width: width, currentDock: split?.dock)
+        if let originalFrame, let split {
+            self.originalFrame = split.restoring(originalFrame, current: current) ?? current
+        } else {
+            originalFrame = current
+        }
+        split = proposed
+        try Self.apply(proposed.finder, to: window, current: current)
+        split = .init(finder: try Self.appKitBounds(window), dock: proposed.dock)
+        wakeMotion()
+        if proposed.finder != current { try sample(target.id, fullScreen: false) }
+    }
+
+    func resizePane(placement: FinderPreviewGeometry.Placement, delta: CGFloat) throws -> CGFloat {
+        guard let target, let window else { throw TrackingError.invalidAttribute }
+        let current = try Self.appKitBounds(window)
+        let (finder, width) = FinderPreviewGeometry.resize(
+            window: current, placement: placement, screen: target.screen, delta: delta)
+        guard placement.dock != .inset, try !Self.isFullScreen(window) else { return width }
+        if current.size != split?.finder.size { originalFrame = nil }
+        if let split, let originalFrame {
+            self.originalFrame = originalFrame.offsetBy(
+                dx: current.minX - split.finder.minX, dy: current.minY - split.finder.minY)
+        }
+        split = .init(finder: finder, dock: placement.dock)
+        try Self.apply(finder, to: window, current: current)
+        let applied = try Self.appKitBounds(window)
+        split = .init(finder: applied, dock: placement.dock)
+        wakeMotion()
+        try sample(target.id, fullScreen: false)
+        return placement.frame.width + current.width - applied.width
+    }
+
+    func releasePane() {
+        defer {
+            split = nil
+            originalFrame = nil
+        }
+        guard let split, let originalFrame, let window else { return }
+        do {
+            guard try !Self.isFullScreen(window) else { return }
+            let current = try Self.appKitBounds(window)
+            if let restored = split.restoring(originalFrame, current: current) {
+                try Self.apply(restored, to: window, current: current)
+            }
+        } catch {
+            logger.error("Could not restore Finder window: \(error.localizedDescription, privacy: .private)")
+        }
+    }
+
+    private static func isFullScreen(_ window: AXUIElement) throws -> Bool {
+        try attribute(window, "AXFullScreen") as? Bool == true
+    }
+
+    private static func appKitBounds(_ window: AXUIElement) throws -> CGRect {
+        guard let primary = NSScreen.screens.first else { throw TrackingError.invalidAttribute }
+        return FinderPreviewGeometry.appKitFrame(axFrame: try bounds(window), primaryScreenTop: primary.frame.maxY)
+    }
+
+    private static func apply(_ frame: CGRect, to window: AXUIElement, current: CGRect) throws {
+        guard let primary = NSScreen.screens.first else { throw TrackingError.invalidAttribute }
+        var size = frame.size
+        var origin = CGPoint(x: frame.minX, y: primary.frame.maxY - frame.maxY)
+        if frame.size != current.size {
+            guard let value = AXValueCreate(.cgSize, &size) else { throw TrackingError.invalidAttribute }
+            let status = AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value)
+            guard status == .success else { throw TrackingError.accessibility(status) }
+        }
+        if frame.origin != current.origin {
+            guard let value = AXValueCreate(.cgPoint, &origin) else { throw TrackingError.invalidAttribute }
+            let status = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
+            guard status == .success else { throw TrackingError.accessibility(status) }
+        }
     }
 
     private func report(_ error: any Error) {

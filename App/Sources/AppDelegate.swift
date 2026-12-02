@@ -270,6 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        finderPreview?.stop()
         finderCommands?.prepareForTermination()
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         if let recipeObserver { NotificationCenter.default.removeObserver(recipeObserver) }

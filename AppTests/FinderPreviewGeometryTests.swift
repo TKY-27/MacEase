@@ -15,79 +15,85 @@ final class FinderPreviewGeometryTests: XCTestCase {
         }
     }
 
-    func testRightDockPreservesWindowTopAndHeight() {
-        let placement = FinderPreviewGeometry.placement(
-            window: CGRect(x: 100, y: 200, width: 900, height: 700),
-            screen: CGRect(x: 0, y: 30, width: 1600, height: 950), width: 360)
-        XCTAssertEqual(placement.dock, .right)
-        XCTAssertEqual(placement.frame, CGRect(x: 1000, y: 200, width: 360, height: 700))
+    let screen = CGRect(x: 0, y: 30, width: 1600, height: 950)
+
+    func testOpeningAndDraggingDividerKeepOriginalFootprint() {
+        let window = CGRect(x: 160, y: 80, width: 1200, height: 720)
+        let split = FinderPreviewGeometry.attach(window: window, screen: screen, width: 360)
+        XCTAssertEqual(split.finder, CGRect(x: 160, y: 80, width: 840, height: 720))
+        let pane = FinderPreviewGeometry.placement(window: split.finder, screen: screen, width: 360, dock: split.dock)
+        XCTAssertEqual(pane.frame, CGRect(x: 1000, y: 80, width: 360, height: 720))
+        let (resized, width) = FinderPreviewGeometry.resize(
+            window: split.finder, placement: pane, screen: screen, delta: -80)
+        XCTAssertEqual(resized, CGRect(x: 160, y: 80, width: 760, height: 720))
+        XCTAssertEqual(width, 440)
+        let (floor, maximum) = FinderPreviewGeometry.resize(
+            window: split.finder, placement: pane, screen: screen, delta: -800)
+        XCTAssertEqual(floor.width, 600)
+        XCTAssertEqual(maximum, 600)
     }
 
-    func testRightEdgeFallsBackToLeftOnSecondaryDisplay() {
-        let placement = FinderPreviewGeometry.placement(
-            window: CGRect(x: -1200, y: -200, width: 1100, height: 800),
-            screen: CGRect(x: -1600, y: -300, width: 1600, height: 1000), width: 360)
-        XCTAssertEqual(placement.dock, .left)
-        XCTAssertEqual(placement.frame, CGRect(x: -1560, y: -200, width: 360, height: 800))
+    func testNarrowFinderGrowsOnAvailableSideWithoutMoving() {
+        let screen = self.screen.offsetBy(dx: -1600, dy: 0)
+        for (x, dock, paneX) in [(-1550.0, FinderPreviewGeometry.Dock.right, -790.0), (-760.0, .left, -1120.0)] {
+            let window = CGRect(x: x, y: 50, width: 760, height: 820)
+            let split = FinderPreviewGeometry.attach(window: window, screen: screen, width: 360)
+            XCTAssertEqual(split.finder, window)
+            XCTAssertEqual(split.dock, dock)
+            let pane = FinderPreviewGeometry.placement(window: window, screen: screen, width: 360, dock: split.dock)
+            XCTAssertEqual(pane.frame, CGRect(x: paneX, y: 50, width: 360, height: 820))
+            if dock == .left {
+                let (resized, width) = FinderPreviewGeometry.resize(
+                    window: window, placement: pane, screen: screen, delta: 60)
+                XCTAssertEqual(resized, CGRect(x: -700, y: 50, width: 700, height: 820))
+                XCTAssertEqual(width, 420)
+            }
+        }
     }
 
-    func testFullWidthWindowUsesInsetInsteadOfLeavingScreen() {
-        let placement = FinderPreviewGeometry.placement(
-            window: CGRect(x: 0, y: 30, width: 1600, height: 950),
-            screen: CGRect(x: 0, y: 30, width: 1600, height: 950), width: 360)
-        XCTAssertEqual(placement.dock, .inset)
-        XCTAssertEqual(placement.frame, CGRect(x: 1240, y: 30, width: 360, height: 950))
+    func testGrowthMovesFinderOnlyAsFarAsScreenRequires() {
+        let screen = CGRect(x: 0, y: 30, width: 1100, height: 800)
+        let window = CGRect(x: 140, y: 50, width: 740, height: 600)
+        let split = FinderPreviewGeometry.attach(window: window, screen: screen, width: 360)
+        XCTAssertEqual(split.finder, CGRect(x: 0, y: 50, width: 740, height: 600))
+        XCTAssertEqual(split.dock, .right)
+        XCTAssertEqual(split.restoring(window, current: split.finder), window)
     }
 
-    func testWidthIsClampedBeforeChoosingDock() {
-        let screen = CGRect(x: 0, y: 0, width: 1600, height: 1000)
-        let window = CGRect(x: 100, y: 100, width: 600, height: 700)
-        let narrow = FinderPreviewGeometry.placement(window: window, screen: screen, width: 100)
-        let wide = FinderPreviewGeometry.placement(window: window, screen: screen, width: 2000)
-        XCTAssertEqual(narrow.frame.width, 280)
-        XCTAssertEqual(wide.frame.width, 800)
-        XCTAssertEqual(wide.frame.minX, 700)
+    func testSettledWindowUsesVisibleSideAfterDragAndReservesSpaceAfterZoom() {
+        let moved = CGRect(x: 760, y: 80, width: 840, height: 720)
+        let switched = FinderPreviewGeometry.attach(window: moved, screen: screen, width: 360, currentDock: .right)
+        XCTAssertEqual(switched.finder, moved)
+        XCTAssertEqual(switched.dock, .left)
+        let zoomed = FinderPreviewGeometry.attach(window: screen, screen: screen, width: 360, currentDock: .right)
+        XCTAssertEqual(zoomed.finder, CGRect(x: 0, y: 30, width: 1240, height: 950))
+        XCTAssertEqual(zoomed.restoring(screen, current: zoomed.finder), screen)
     }
 
-    func testExactRightFitDoesNotFallBackToLeft() {
-        let placement = FinderPreviewGeometry.placement(
-            window: CGRect(x: 300, y: 20, width: 940, height: 800),
-            screen: CGRect(x: 0, y: 20, width: 1600, height: 950), width: 360)
-        XCTAssertEqual(placement.dock, .right)
-        XCTAssertEqual(placement.frame.maxX, 1600)
+    func testSmallDisplayGivesFinderItsFloorAndPaneTheRemainder() {
+        let window = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let split = FinderPreviewGeometry.attach(window: window, screen: window, width: 360)
+        let pane = FinderPreviewGeometry.placement(window: split.finder, screen: window, width: 360, dock: split.dock)
+        XCTAssertEqual(split.finder.width, 600)
+        XCTAssertEqual(pane.frame, CGRect(x: 600, y: 0, width: 200, height: 600))
     }
 
-    func testDraggingTheFreeEdgeFollowsThePointer() {
-        let screen = CGRect(x: 0, y: 0, width: 1600, height: 1000)
-        let window = CGRect(x: 100, y: 100, width: 800, height: 700)
-        let right = FinderPreviewGeometry.placement(window: window, screen: screen, width: 360)
-        XCTAssertEqual(right.dock, .right)
-        XCTAssertEqual(
-            FinderPreviewGeometry.resizedWidth(right, pointerDelta: 40, window: window, screen: screen), 400)
-        let leftWindow = CGRect(x: 700, y: 100, width: 900, height: 700)
-        let left = FinderPreviewGeometry.placement(window: leftWindow, screen: screen, width: 360)
-        XCTAssertEqual(left.dock, .left)
-        XCTAssertEqual(
-            FinderPreviewGeometry.resizedWidth(left, pointerDelta: -40, window: leftWindow, screen: screen), 400)
-        let fullWindow = CGRect(x: 0, y: 0, width: 1600, height: 1000)
-        let inset = FinderPreviewGeometry.placement(window: fullWindow, screen: screen, width: 360)
-        XCTAssertEqual(inset.dock, .inset)
-        XCTAssertEqual(
-            FinderPreviewGeometry.resizedWidth(inset, pointerDelta: -40, window: fullWindow, screen: screen), 400)
+    func testRestorationPreservesDragAndLeavesUserResizeAlone() {
+        let original = CGRect(x: 100, y: 30, width: 1200, height: 800)
+        let split = FinderPreviewGeometry.attach(window: original, screen: screen, width: 360)
+        let moved = split.finder.offsetBy(dx: -60, dy: 120)
+        XCTAssertEqual(split.restoring(original, current: moved), original.offsetBy(dx: -60, dy: 120))
+        XCTAssertNil(split.restoring(original, current: moved.insetBy(dx: 0, dy: 1)))
     }
 
-    func testResizingKeepsTheCurrentDockSide() {
-        let screen = CGRect(x: 0, y: 0, width: 1600, height: 1000)
-        let window = CGRect(x: 100, y: 100, width: 1050, height: 700)
-        let right = FinderPreviewGeometry.placement(window: window, screen: screen, width: 360)
-        XCTAssertEqual(right.dock, .right)
-        XCTAssertEqual(
-            FinderPreviewGeometry.resizedWidth(right, pointerDelta: 300, window: window, screen: screen), 450)
-        XCTAssertEqual(
-            FinderPreviewGeometry.resizedWidth(right, pointerDelta: -300, window: window, screen: screen), 280)
-        let fullWindow = CGRect(x: 0, y: 0, width: 1600, height: 1000)
-        let inset = FinderPreviewGeometry.placement(window: fullWindow, screen: screen, width: 360)
-        XCTAssertEqual(
-            FinderPreviewGeometry.resizedWidth(inset, pointerDelta: -2000, window: fullWindow, screen: screen), 800)
+    func testFullScreenOverlayClampsWidthAndPreservesFinder() {
+        for (proposed, expected) in [(100.0, 280.0), (360.0, 360.0), (2000.0, 800.0)] {
+            let pane = FinderPreviewGeometry.placement(window: screen, screen: screen, width: proposed, dock: .inset)
+            XCTAssertEqual(pane.frame, CGRect(x: 1600 - expected, y: 30, width: expected, height: 950))
+            let (finder, width) = FinderPreviewGeometry.resize(
+                window: screen, placement: pane, screen: screen, delta: -60)
+            XCTAssertEqual(finder, screen)
+            XCTAssertEqual(width, min(800, expected + 60))
+        }
     }
 }

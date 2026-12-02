@@ -1067,6 +1067,34 @@ panel directly above that window in the on-screen order.
 Visual seams, full screen, Spaces, Finder tabs and keyboard focus inside the
 panel were not observed in this run.
 
+## Finder pane motion sampling (2026-12-03)
+
+On macOS 27.2.1 (26B131), a separate AppKit process moved a borderless window
+horizontally by four points per display-link callback, reversing every 50
+callbacks. A second process positioned its own NSPanel against the moving
+edge. Before each update, one on-screen CG window-list snapshot recorded both
+edges. Each run discarded 20 warm-up callbacks and recorded 300 more. The
+median callback interval was 8.33 ms. All distances below are absolute points.
+
+| Follower | Median | 95th percentile | Maximum | Behind previous sampled edge |
+| --- | ---: | ---: | ---: | ---: |
+| 30 ms coalescing | 16 | 24 | 24 | 293 / 299 intervals |
+| Single-ID display-link read | 4 | 4 | 8 | 0 / 299 intervals |
+
+The last column counts follower positions outside the interval between two
+consecutive target observations. Target bounds sometimes advanced by more
+than four points between reads. The new follower stayed within one observed
+update in this run. Both followers used public CG metadata and AppKit frame
+updates. The baseline substitutes immediate knowledge of a position change
+for AX delivery and omits the old AX/CG rematch, shadow and ordering costs.
+
+The shell reported no Accessibility trust. A Finder scripting attempt to
+create a measurement window timed out. The 600-point floor is a layout
+allowance, not a measured Finder minimum. These samples measure window bounds,
+not displayed pixels, the initial notification delay, a loaded preview or
+physical mouse drags. They do not establish a timing bound under load or verify
+Finder resizing, visibility, Spaces, native full screen or visual flicker.
+
 ## Hardened Runtime (2026-11-24)
 
 Xcode 27.2 reports `Disabling hardened runtime with ad-hoc codesigning` even

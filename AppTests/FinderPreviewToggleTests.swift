@@ -107,7 +107,7 @@ final class FinderPreviewToggleTests: XCTestCase {
         let clamped = FinderPreviewGeometry.placement(
             window: smallWindow, screen: smallScreen, width: panel.previewWidth)
         XCTAssertEqual(clamped.frame.width, 420)
-        panel.dock(clamped, above: 0, animate: false)
+        panel.dock(clamped, above: 0)
         XCTAssertEqual(panel.displayedWidth, 420)
         XCTAssertEqual(panel.previewWidth, 500)
         XCTAssertEqual(defaults.double(forKey: "finderPreviewWidth"), 500)
@@ -117,7 +117,7 @@ final class FinderPreviewToggleTests: XCTestCase {
         let restored = FinderPreviewGeometry.placement(
             window: largeWindow, screen: largeScreen, width: panel.previewWidth)
         XCTAssertEqual(restored.frame.width, 500)
-        panel.dock(restored, above: 0, animate: false)
+        panel.dock(restored, above: 0)
         XCTAssertEqual(panel.displayedWidth, 500)
         XCTAssertEqual(panel.previewWidth, 500)
     }
