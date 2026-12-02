@@ -51,6 +51,8 @@ enum NewFileNaming: Sendable {
             case .editPages: self = .edit("edited")
             case .compress: self = .edit("compressed")
             case .rotate: self = .edit("rotated")
+            case .watermark: self = .edit("watermarked")
+            case .pageNumbers: self = .edit("numbered")
             case .merge, .toImages, .toTIFF, .toText, .extractPages, .split: return nil
             }
         case .text(let operation):

@@ -104,6 +104,22 @@ import Testing
         #expect(!titles(hidden).contains("video.rotate"))
     }
 
+    @Test(arguments: [1, 2])
+    func pdfToolsAppearInMoreWithTheirSelectionRules(count: Int) throws {
+        let file = catalog()
+        let selection = (0..<count).map { source("\($0).pdf") }
+        let nodes = MenuLayout.tree(for: file, selection: selection).macEase
+        guard case .submenu("More", let overflow) = try #require(nodes.last) else {
+            Issue.record("Expected More last")
+            return
+        }
+        let pdfTools = titles(overflow).filter { $0.hasPrefix("pdf.") }
+        let expected = ["pdf.aiRename"] + (count == 1 ? ["pdf.password"] : []) + ["pdf.watermark", "pdf.pageNumbers"]
+        #expect(pdfTools == expected)
+        let indices = leaves(overflow).filter { file.entries[$0].op == .pdfPageNumbers }
+        #expect(indices.map { file.entries[$0].preset } == ["bottom-center", "bottom-right"])
+    }
+
     @Test func moreContainsNonPrimaryAndAllFilesGroupsOnce() throws {
         let file = catalog()
         let nodes = MenuLayout.tree(for: file, selection: [source("a.mov")]).macEase

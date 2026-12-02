@@ -62,6 +62,10 @@ enum OutputVerifier {
             guard let document = PDFDocument(url: file.url), document.pageCount > 0 else {
                 throw EngineError.encodeFailed("output PDF does not open")
             }
+        case .encryptedPDF:
+            guard let document = PDFDocument(url: file.url), document.isEncrypted, document.isLocked else {
+                throw EngineError.encodeFailed("output PDF is not password-protected")
+            }
         case .plist:
             _ = try PropertyListSerialization.propertyList(from: Data(contentsOf: file.url), options: [], format: nil)
         case .text(let encoding):

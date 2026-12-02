@@ -19,6 +19,10 @@ enum MenuStrings {
         case .folderDownloadMedia: String(localized: "menu.op.folder.downloadMedia", defaultValue: "yt-dlp…")
         case .folderOrganize: String(localized: "menu.op.folder.organize", defaultValue: "Organize…")
         case .pdfEditPages: String(localized: "menu.op.pdf.editPages", defaultValue: "Edit Pages…")
+        case .pdfPassword:
+            String(localized: "menu.op.pdf.password", defaultValue: "Add or Remove Password…")
+        case .pdfWatermark: String(localized: "menu.op.pdf.watermark", defaultValue: "Watermark…")
+        case .pdfPageNumbers: String(localized: "menu.op.pdf.pageNumbers", defaultValue: "Page Numbers")
         case .filesFinish: String(localized: "menu.op.files.finish", defaultValue: "Finish With Recipe…")
         case .videoSpeed: String(localized: "menu.op.video.speed", defaultValue: "Playback Speed")
         case .archiveHatchExtract:
@@ -105,6 +109,10 @@ enum MenuStrings {
             return String(localized: "menu.preset.image.convert.tga", defaultValue: "TGA")
         case (.pdfToImages, "tiff"):
             return String(localized: "menu.preset.pdf.toImages.tiff", defaultValue: "TIFF")
+        case (.pdfPageNumbers, "bottom-center"):
+            return String(localized: "menu.preset.pdf.pageNumbers.bottom-center", defaultValue: "Bottom Center")
+        case (.pdfPageNumbers, "bottom-right"):
+            return String(localized: "menu.preset.pdf.pageNumbers.bottom-right", defaultValue: "Bottom Right")
         case (.documentConvert, "pdf"), (.textConvert, "html-pdf"), (.textConvert, "md-pdf"):
             return String(localized: "menu.preset.document.convert.pdf", defaultValue: "PDF")
         case (.documentConvert, "txt"):

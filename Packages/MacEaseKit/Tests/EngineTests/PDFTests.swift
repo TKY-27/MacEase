@@ -407,45 +407,45 @@ extension OutputModeTests {
     }
 }
 
+private func navigationFixture(rotatedCrop: Bool = false) throws -> URL {
+    let source = try TestVolume.makeFolder().appending(path: "editable.pdf")
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R /Outlines 12 0 R /AcroForm 15 0 R >>",
+        "<< /Type /Pages /Count 3 /Kids [3 0 R 5 0 R 7 0 R] >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 9 0 R >> >> /Contents 4 0 R >>",
+        "<< /Length 36 >>\nstream\nBT /F1 24 Tf 20 40 Td (Alpha) Tj ET\nendstream",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 9 0 R >> >> /Contents 6 0 R \(rotatedCrop ? "/Rotate 90 /CropBox [10 10 190 90]" : "") >>",
+        "<< /Length 38 >>\nstream\nBT /F1 24 Tf 20 40 Td (Deleted) Tj ET\nendstream",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 9 0 R >> >> /Contents 8 0 R /Annots [10 0 R 11 0 R 13 0 R] >>",
+        "<< /Length 36 >>\nstream\nBT /F1 24 Tf 20 40 Td (Gamma) Tj ET\nendstream",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        "<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (Keep this note) /P 7 0 R >>",
+        "<< /Type /Annot /Subtype /Widget /FT /Tx /T (Customer) /V (Ada) /Rect [30 10 110 30] /P 7 0 R /DA (/F1 12 Tf 0 g) >>",
+        "<< /Type /Outlines /First 14 0 R /Last 14 0 R /Count 1 >>",
+        "<< /Type /Annot /Subtype /Link /Rect [10 40 90 60] /A << /S /GoTo /D [3 0 R /XYZ 20 40 0] >> >>",
+        "<< /Title (Alpha chapter) /Parent 12 0 R /Dest [3 0 R /XYZ 20 40 0] >>",
+        "<< /Fields [11 0 R] /DR << /Font << /F1 9 0 R >> >> /DA (/F1 12 Tf 0 g) >>",
+    ]
+    var bytes = Data("%PDF-1.7\n".utf8)
+    var offsets = [0]
+    for (index, object) in objects.enumerated() {
+        offsets.append(bytes.count)
+        bytes.append(Data("\(index + 1) 0 obj\n\(object)\nendobj\n".utf8))
+    }
+    let xrefOffset = bytes.count
+    bytes.append(Data("xref\n0 \(offsets.count)\n0000000000 65535 f \n".utf8))
+    for offset in offsets.dropFirst() {
+        bytes.append(Data(String(format: "%010d 00000 n \n", offset).utf8))
+    }
+    bytes.append(Data("trailer\n<< /Size \(offsets.count) /Root 1 0 R >>\nstartxref\n\(xrefOffset)\n%%EOF\n".utf8))
+    try bytes.write(to: source)
+    return source
+}
+
 @Suite(.serialized) struct PDFPageEditTests {
     private func request(_ source: URL, order: [Int], stamp: FileStamp) -> OperationRequest {
         OperationRequest(
             op: .pdfEditPages, options: .pdf(.editPages(order: order, sourceStamp: stamp)), inputs: [source])
-    }
-
-    private func navigationFixture() throws -> URL {
-        let source = try TestVolume.makeFolder().appending(path: "editable.pdf")
-        let objects = [
-            "<< /Type /Catalog /Pages 2 0 R /Outlines 12 0 R /AcroForm 15 0 R >>",
-            "<< /Type /Pages /Count 3 /Kids [3 0 R 5 0 R 7 0 R] >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 9 0 R >> >> /Contents 4 0 R >>",
-            "<< /Length 36 >>\nstream\nBT /F1 24 Tf 20 40 Td (Alpha) Tj ET\nendstream",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 9 0 R >> >> /Contents 6 0 R >>",
-            "<< /Length 38 >>\nstream\nBT /F1 24 Tf 20 40 Td (Deleted) Tj ET\nendstream",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 9 0 R >> >> /Contents 8 0 R /Annots [10 0 R 11 0 R 13 0 R] >>",
-            "<< /Length 36 >>\nstream\nBT /F1 24 Tf 20 40 Td (Gamma) Tj ET\nendstream",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-            "<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (Keep this note) /P 7 0 R >>",
-            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (Customer) /V (Ada) /Rect [30 10 110 30] /P 7 0 R /DA (/F1 12 Tf 0 g) >>",
-            "<< /Type /Outlines /First 14 0 R /Last 14 0 R /Count 1 >>",
-            "<< /Type /Annot /Subtype /Link /Rect [10 40 90 60] /A << /S /GoTo /D [3 0 R /XYZ 20 40 0] >> >>",
-            "<< /Title (Alpha chapter) /Parent 12 0 R /Dest [3 0 R /XYZ 20 40 0] >>",
-            "<< /Fields [11 0 R] /DR << /Font << /F1 9 0 R >> >> /DA (/F1 12 Tf 0 g) >>",
-        ]
-        var bytes = Data("%PDF-1.7\n".utf8)
-        var offsets = [0]
-        for (index, object) in objects.enumerated() {
-            offsets.append(bytes.count)
-            bytes.append(Data("\(index + 1) 0 obj\n\(object)\nendobj\n".utf8))
-        }
-        let xrefOffset = bytes.count
-        bytes.append(Data("xref\n0 \(offsets.count)\n0000000000 65535 f \n".utf8))
-        for offset in offsets.dropFirst() {
-            bytes.append(Data(String(format: "%010d 00000 n \n", offset).utf8))
-        }
-        bytes.append(Data("trailer\n<< /Size \(offsets.count) /Root 1 0 R >>\nstartxref\n\(xrefOffset)\n%%EOF\n".utf8))
-        try bytes.write(to: source)
-        return source
     }
 
     @Test(arguments: [Settings.OutputMode.newFile, .replace])
@@ -564,5 +564,171 @@ extension OutputModeTests {
         #expect(
             document.write(to: source, withOptions: [.ownerPasswordOption: "owner", .userPasswordOption: "reader"]))
         #expect(throws: EngineError.invalidInput(.encrypted)) { try PDFPageEditSession.open(source) }
+    }
+}
+
+@Suite(.serialized) struct PDFModificationTests {
+    @Test(arguments: [Settings.OutputMode.newFile, .replace])
+    func addsAndRemovesAPasswordWithoutLosingPDFContent(mode: Settings.OutputMode) async throws {
+        let source = try navigationFixture()
+        let original = try Data(contentsOf: source)
+        var settings = Settings()
+        settings.outputMode = mode
+        let engine = try ImageFixtures.engine()
+        let password = "PDF test passphrase"
+        let add = try PDFPasswordSession.open(source)
+        #expect(!add.isEncrypted)
+        let protected = try ImageFixtures.output(
+            of: await engine.run(try add.batch(password: password, settings: settings), settings: settings) { _ in })
+        let document = try #require(PDFDocument(url: protected))
+        #expect(document.isEncrypted && document.isLocked)
+        #expect(
+            protected
+                == (mode == .replace
+                    ? source
+                    : source.deletingLastPathComponent().appending(
+                        path: "editable_protected.pdf")))
+
+        let remove = try PDFPasswordSession.open(protected)
+        #expect(remove.isEncrypted && remove.requiresPassword)
+        let folder = source.deletingLastPathComponent()
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        let lockedBytes = try Data(contentsOf: protected)
+        #expect(throws: EngineError.protectionAuthenticationFailed) {
+            try remove.batch(password: "wrong", settings: settings)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == names)
+        #expect(try Data(contentsOf: protected) == lockedBytes)
+
+        let clear = try ImageFixtures.output(
+            of: await engine.run(try remove.batch(password: password, settings: settings), settings: settings) { _ in })
+        let unlocked = try #require(PDFDocument(url: clear))
+        #expect(!unlocked.isEncrypted && !unlocked.isLocked && unlocked.allowsCopying && unlocked.allowsPrinting)
+        #expect(try texts(of: clear) == ["Alpha", "Deleted", "Gamma"])
+        try expectNavigation(in: unlocked)
+        if mode == .newFile {
+            #expect(try Data(contentsOf: source) == original)
+            #expect(try Data(contentsOf: protected) == lockedBytes)
+        } else {
+            #expect(clear == source)
+        }
+    }
+
+    @Test func removesRestrictionsFromAPDFThatOpensWithoutAPassword() async throws {
+        let source = try navigationFixture()
+        let fixture = try #require(PDFDocument(url: source))
+        let restricted = source.deletingLastPathComponent().appending(path: "restricted.pdf")
+        try #require(
+            fixture.write(
+                to: restricted, withOptions: [.ownerPasswordOption: "owner", .accessPermissionsOption: 0]))
+        let document = try #require(PDFDocument(url: restricted))
+        #expect(!document.isLocked && !document.allowsCopying && !document.allowsPrinting)
+        let session = try PDFPasswordSession.open(restricted)
+        #expect(session.isEncrypted && !session.requiresPassword)
+
+        let engine = try ImageFixtures.engine()
+        let settings = Settings()
+        let batch = try session.batch(password: "", settings: settings)
+        let output = try ImageFixtures.output(of: await engine.run(batch, settings: settings) { _ in })
+        let unlocked = try #require(PDFDocument(url: output))
+        #expect(!unlocked.isEncrypted && unlocked.allowsCopying && unlocked.allowsPrinting)
+        #expect(try texts(of: output) == ["Alpha", "Deleted", "Gamma"])
+        try expectNavigation(in: unlocked)
+    }
+
+    @Test func stampsWatermarkTextOnEveryPageAndKeepsOriginals() async throws {
+        let inputs = try [navigationFixture(), navigationFixture()]
+        let original = try Data(contentsOf: inputs[0])
+        let stamp = "Draft 原稿"
+        let request = OperationRequest(op: .pdfWatermark, options: .pdf(.watermark(text: stamp)), inputs: inputs)
+        let settings = Settings()
+        let engine = try ImageFixtures.engine()
+        let outcome = await engine.run(OperationPlanner.batch(for: request, settings: settings), settings: settings) {
+            _ in
+        }
+        #expect(outcome.outcomes.count == 2)
+        for source in inputs {
+            let output = source.deletingLastPathComponent().appending(path: "editable_watermarked.pdf")
+            let document = try #require(PDFDocument(url: output))
+            #expect(document.pageCount == 3)
+            for (index, text) in ["Alpha", "Deleted", "Gamma"].enumerated() {
+                let page = try #require(document.page(at: index))
+                #expect(page.string?.contains(text) == true)
+                #expect(page.string?.contains(stamp) == true)
+            }
+            #expect(try Data(contentsOf: source) == original)
+            try expectNavigation(in: document)
+        }
+    }
+
+    @Test(arguments: ["bottom-center", "bottom-right"])
+    func placesNumbersAtTheVisualBottomOfACroppedRotatedPage(preset: String) async throws {
+        let source = try navigationFixture(rotatedCrop: true)
+        var settings = Settings()
+        settings.outputMode = .replace
+        let options = try #require(OperationPlanner.options(for: .pdfPageNumbers, preset: preset, settings: settings))
+        let request = OperationRequest(op: .pdfPageNumbers, options: options, inputs: [source])
+        let engine = try ImageFixtures.engine()
+        let outcome = await engine.run(OperationPlanner.batch(for: request, settings: settings), settings: settings) {
+            _ in
+        }
+        let output = try ImageFixtures.output(of: outcome)
+        #expect(output == source)
+        let document = try #require(PDFDocument(url: output))
+        #expect(document.pageCount == 3)
+        for (index, text) in ["Alpha", "Deleted", "Gamma"].enumerated() {
+            let page = try #require(document.page(at: index))
+            #expect(page.string?.contains(text) == true)
+            #expect(page.string?.contains(String(index + 1)) == true)
+        }
+        let rotated = try #require(document.page(at: 1))
+        let crop = rotated.bounds(for: .cropBox)
+        #expect(rotated.rotation == 90)
+        #expect(crop == CGRect(x: 10, y: 10, width: 180, height: 80))
+        let number = try #require(document.findString("2").first)
+        let bounds = number.bounds(for: rotated)
+        #expect(crop.contains(bounds))
+        #expect(bounds.minX > 160)
+        if preset == "bottom-center" {
+            #expect((47...53).contains(bounds.midY))
+        } else {
+            #expect(bounds.midY > 70)
+        }
+        try expectNavigation(in: document)
+    }
+
+    @Test func stampingRejectsLockedAndPermissionRestrictedPDFs() async throws {
+        let locked = try navigationFixture()
+        let restricted = try navigationFixture()
+        try #require(
+            try #require(PDFDocument(url: locked)).write(
+                to: locked, withOptions: [.ownerPasswordOption: "owner", .userPasswordOption: "reader"]))
+        try #require(
+            try #require(PDFDocument(url: restricted)).write(
+                to: restricted, withOptions: [.ownerPasswordOption: "owner", .accessPermissionsOption: 0]))
+        let watermark = try await runPDF(.watermark(text: "Draft"), op: .pdfWatermark, on: [locked, restricted])
+        let numbers = try await runPDF(
+            .pageNumbers(position: .bottomRight), op: .pdfPageNumbers, on: [locked, restricted])
+        let refusals: [ItemOutcome] = [.failed(.invalidInput(.encrypted)), .failed(.invalidInput(.encrypted))]
+        #expect(watermark.outcomes == refusals)
+        #expect(numbers.outcomes == refusals)
+    }
+
+    private func expectNavigation(in document: PDFDocument) throws {
+        let page = try #require(document.page(at: 2))
+        #expect(page.annotations.first(where: { $0.type == "Text" })?.contents == "Keep this note")
+        #expect(page.annotations.first(where: { $0.fieldName == "Customer" })?.widgetStringValue == "Ada")
+        let catalog = try #require(document.documentRef?.catalog)
+        var form: CGPDFDictionaryRef?
+        try #require(CGPDFDictionaryGetDictionary(catalog, "AcroForm", &form))
+        var fields: CGPDFArrayRef?
+        try #require(CGPDFDictionaryGetArray(try #require(form), "Fields", &fields))
+        #expect(CGPDFArrayGetCount(try #require(fields)) == 1)
+        let link = try #require(
+            (page.annotations.first(where: { $0.type == "Link" })?.action as? PDFActionGoTo)?.destination.page)
+        #expect(document.index(for: link) == 0)
+        let outline = try #require(document.outlineRoot?.child(at: 0))
+        #expect(outline.label == "Alpha chapter")
+        #expect(document.index(for: try #require(outline.destination?.page)) == 0)
     }
 }

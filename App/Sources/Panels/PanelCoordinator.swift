@@ -67,6 +67,14 @@ final class PanelCoordinator {
         case .imageToPDF, .pdfMerge: showPageOrder(op, inputs)
         case .pdfExtractPages: showPageSelect(op, file: inputs[0])
         case .pdfEditPages: showPDFEditor(inputs[0])
+        case .pdfPassword: showPDFPassword(inputs[0])
+        case .pdfWatermark:
+            host.show(title: MenuStrings.operationName(.pdfWatermark)) { close in
+                PDFWatermarkPanel(close: close) { text in
+                    close()
+                    self.launch(.pdfWatermark, .pdf(.watermark(text: text)), inputs)
+                }
+            }
         case .folderRename: showRename(op, inputs)
         case .folderOrganize: organization.open(roots: inputs)
         case .imageAIRename, .pdfAIRename, .folderAIRename: showAIRename(op, inputs)
@@ -172,6 +180,24 @@ final class PanelCoordinator {
                 }
             } catch {
                 showFailure(.pdfEditPages, error, file: source)
+            }
+        }
+    }
+
+    private func showPDFPassword(_ source: URL) {
+        Task {
+            do {
+                let session = try await offMain { try PDFPasswordSession.open(source) }
+                host.show(title: MenuStrings.operationName(.pdfPassword)) { close in
+                    PDFPasswordPanel(session: session, close: close) { password in
+                        let settings = self.store.planning
+                        let batch = try await offMain { try session.batch(password: password, settings: settings) }
+                        try Task.checkCancellation()
+                        self.jobs.run(batch: batch, settings: settings)
+                    }
+                }
+            } catch {
+                showFailure(.pdfPassword, error, file: source)
             }
         }
     }

@@ -284,7 +284,8 @@ removed `text.edit` operation from version 3.1.0 still load, display as
 compression, conversion, rotation, flip, border trimming, background editing,
 and metadata stripping; video resize, trim, compression, rotation, flip,
 frame-rate changes, remove audio, and container conversion; audio conversion,
-compression, normalization, and trim; PDF compression and rotation; text encoding,
+compression, normalization, and trim; PDF compression, rotation, password changes,
+watermarks and page numbering; text encoding,
 line endings, and JSON formatting or sorting.
 
 Exports, extracts, and reports keep their inputs regardless of the switch,
@@ -369,6 +370,8 @@ Flect's derive rules for corresponding operations:
 | Text encoding | `stem_utf8.ext`, `stem_utf8bom.ext`, `stem_utf16.ext`, `stem_sjis.ext` |
 | Line endings; JSON | `stem_lf.ext`, `stem_crlf.ext`; `stem_pretty.ext`, `stem_min.ext`, `stem_sorted.ext` |
 | PDF merge | `first-ordered-stem_merged.pdf` beside the first ordered source |
+| PDF password addition or removal | `stem_protected.pdf` or `stem_unlocked.pdf` |
+| PDF watermark or page numbering | `stem_watermarked.pdf` or `stem_numbered.pdf` |
 | PDF page images | One page: `stem.png` or `stem.jpg`. Multiple pages: `stem_pN.png` or `.jpg`, with N padded to the total page-count width |
 | PDF text; archive extraction; JAR decompilation | `stem.txt`; directory `stem`; directory `stem` |
 | Folder compression | `folder-name.zip`, `.7z`, `.tar`, or `.tar.gz`, with the folder retained as the archive root |
@@ -848,7 +851,7 @@ installs. Single leaves and count constraints follow section 4.2.
 | Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Add Backdrop; Make PDF; Make Icon; Trace to SVG…; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
 | Videos | Edit Video…; Convert; Compress; Resolution; Extract Audio; Thumbnail; Subtitles | Rotate; Playback Speed; Remove Audio; Frame Rate; Background |
 | Audio | Trim…; Enhance Audio…; Convert; Compress; Normalize Loudness; Subtitles | — |
-| PDFs | Edit Pages…; Merge…; Export as Images; Export as Text; Compress; Rotate; Extract Pages…; Split into Pages | Rename with Apple Intelligence… |
+| PDFs | Edit Pages…; Merge…; Export as Images; Export as Text; Compress; Rotate; Extract Pages…; Split into Pages | Rename with Apple Intelligence…; Add or Remove Password…; Watermark…; Page Numbers |
 | Documents / Property Lists | Convert | — |
 | Text | Convert; Pretty Print; Minify; Sort Keys | Encoding; Line Endings |
 | Folders | Compress; Rename…; Organize…; Analyze…; Remove Duplicates…; Remove Empty Folders… | Folder Tree; Rename Contents with Apple Intelligence… |
@@ -893,6 +896,7 @@ visibility keys are discarded; a hidden `video.trim/` migrates once to
 | Audio Convert | MP3, M4A (AAC), M4A (ALAC), AAC, WAV, AIFF, FLAC, OGG (Vorbis), Opus, CAF (PCM), CAF (ALAC) |
 | Audio Compress | 192 kbps, 128 kbps, 96 kbps, 64 kbps; Custom Size… |
 | Normalize Loudness / Frame Rate | −14 LUFS, −16 LUFS, −23 LUFS / 24 fps, 30 fps, 60 fps |
+| PDF Page Numbers | Bottom Center, Bottom Right |
 | Encoding / Line Endings | UTF-8, UTF-8 with BOM, UTF-16, Shift_JIS / LF (macOS, Linux), CRLF (Windows) |
 | Folder Compress / Folder Tree | ZIP, 7z, TAR, tar.gz / Copy, Save as .txt, Save as .md |
 | Checksum | SHA-256, MD5, SHA-1 (hidden), SHA-512 (hidden) |
@@ -1937,6 +1941,9 @@ unchanged.
 | `pdf.extractPages` | — (panel) | Derived | Selected pages to a new PDF |
 | `pdf.split` | — | Derived | One PDF per page in a folder |
 | `pdf.aiRename` | — | Rename | Section 10 |
+| `pdf.password` | — (panel, one PDF) | Transform | Confirm a new password, or remove an existing password and restrictions. Ask for the current password only if the document is locked |
+| `pdf.watermark` | — (one-line text panel) | Transform | Place diagonal, translucent gray text sized to each page |
+| `pdf.pageNumbers` | Bottom Center, Bottom Right | Transform | Start at 1 in each PDF and place numbers in the visual bottom margin of the crop box, accounting for page rotation |
 
 Quick Look already previews PDFs on macOS, so there is no preview operation.
 
@@ -1947,11 +1954,19 @@ Aggregate page raster storage is capped at 250 MB, including row alignment
 and per-page overhead, before any rendering allocation or output write.
 This bounded guard reuses PDFKit and ImageIO instead of adding a TIFF library.
 
-Locked PDFs are refused. Unlocked encrypted PDFs support Derived operations
+Apart from Add or Remove Password, locked PDFs are refused. Unlocked encrypted PDFs support Derived operations
 when their permissions allow them: page images require printing; text, merge,
-page extraction and split require copying. Compress and rotate refuse
+page extraction and split require copying. Compress, rotate, watermark and page numbering refuse
 encrypted inputs in either output mode because the writers cannot preserve
 protection (ADR 0010).
+
+Add or Remove Password accepts 1–32 printable ASCII characters for a new
+password. PDFKit writes standard PDF encryption using 128-bit RC4
+(`/V 2`, `/R 3`). A wrong current password leaves the panel open and writes
+nothing. Passwords are kept out of request URLs, logs, history and Activity.
+Password removal, watermarks and page numbering retain selectable text,
+annotations, form values, outlines and links. Watermarks and page numbers are
+written as vector text.
 
 ### 8.7 Text
 
@@ -2375,7 +2390,7 @@ Any unsupported mapping fails with an offending path rather than dropping values
 | --- | --- |
 | DOCX, ODT, RTF, RTFD | PDF and TXT through bounded AppKit import; always Derived. |
 | Binary/XML plist | JSON with typed dates and base64 payloads; always Derived. |
-| PDF | PNG or JPEG pages, TXT; selected pages to PDF; one PDF per page; two or more PDFs to merged PDF. Exports always derive. |
+| PDF | PNG or JPEG pages, TXT; selected pages to PDF; one PDF per page; two or more PDFs to merged PDF. Exports always derive. PDF-to-PDF transforms include compression, rotation, password changes, watermark and page numbering (section 8.6). |
 | Selected images | One PDF through Make PDF; icon files or an AppIcon set through Make Icon. These exports always derive. |
 | Selected folders | ZIP, 7z, TAR, tar.gz, one archive per root; explicit aggregate creation retains section 8.4 behavior. |
 | ZIP, 7z, TAR, GZ/TGZ/tar.gz, BZ2, XZ, RAR | Extracted tree, subject to password, path/link, quarantine, and expansion limits. No archive-to-archive menu or RAR creation. |

@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a soft shadow on a light, dark, blue gray or sand backdrop, ready to
   post. The original is never changed.
 
+- PDF password addition and removal in the Finder menu’s More submenu.
+- PDF text watermarks and bottom-center or bottom-right page numbers in More.
+
 ### Changed
 
 - Finder Preview reserves room beside the file list. Drag the divider to
