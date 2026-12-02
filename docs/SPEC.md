@@ -4073,6 +4073,7 @@ Staging is removed on completion, cancellation and the next launch.
 - 2026-12-03: Remove Cut and Move Here from the Finder commands and remove
   the `files.move` operation. Saved menu arrangements drop those commands,
   and existing move history stays undoable (ADR 0087).
+
 - 2026-12-03: Reserve space in Finder for the preview, resize the shared
   divider and follow both panels from the tracked WindowServer frame (ADR 0088).
 
