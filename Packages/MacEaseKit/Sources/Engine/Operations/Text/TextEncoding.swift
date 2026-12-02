@@ -173,8 +173,9 @@ public enum TextEncoding {
         let source: SourceTextEncoding
     }
 
-    /// Legacy encodings must be unambiguous.
-    static func decode(_ data: Data, assuming chosen: SourceTextEncoding? = nil) throws -> Decoded {
+    static func decode(
+        _ data: Data, assuming chosen: SourceTextEncoding? = nil, allowingAmbiguity: Bool = false
+    ) throws -> Decoded {
         if let (source, bomLength) = byteOrderMark(of: data) {
             return try decode(data.dropFirst(bomLength), as: source)
         }
@@ -183,7 +184,7 @@ public enum TextEncoding {
         let matches = legacyCandidates.compactMap { candidate in
             String(data: data, encoding: candidate.foundation).map { Decoded(text: $0, source: candidate) }
         }
-        guard matches.count == 1, let match = matches.first else {
+        guard allowingAmbiguity || matches.count == 1, let match = matches.first else {
             throw EngineError.invalidInput(.textEncodingUndetected)
         }
         return match

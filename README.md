@@ -352,6 +352,7 @@ pages are removed; encrypted or permission-restricted documents may refuse editi
 | **Convert** | Export rich documents, render HTML or Markdown, and convert structured text and subtitle files (see [Conversion formats](#conversion-formats)) |
 | **Encoding** | Change to UTF-8, UTF-8 with BOM, UTF-16, or Shift_JIS |
 | **Line Endings** | Normalize to LF or CRLF |
+| **Compare** | Save a unified diff for two text files. Identical files produce no output file |
 | **Pretty Print / Minify / Sort Keys** | Format JSON. Sorting supports key comparison, direction, pinned keys, and optional sorting of primitive arrays |
 
 ### Folders

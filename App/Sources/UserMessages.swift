@@ -388,6 +388,8 @@ enum UserMessages {
             String(localized: "“\(file)” is not a folder.")
         case .alreadyDone:
             String(localized: "“\(file)” needed no change.")
+        case .identicalFiles:
+            String(localized: "The two files are identical.")
         case .alreadySDR:
             String(localized: "“\(file)” is already SDR and was kept without re-encoding.")
         case .outputNotSmaller:

@@ -70,7 +70,7 @@ enum NewFileNaming: Sendable {
                 case .minify: self = .edit("min")
                 case .sortKeys: self = .edit("sorted")
                 }
-            case .convert: return nil
+            case .convert, .compare: return nil
             }
         case .checksum, .copyPath, .rename, .move, .folder, .archive, .jar, .document, .plistToJSON: return nil
         }

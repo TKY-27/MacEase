@@ -68,6 +68,16 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
         }
     }
 
+    @Test func compareRequiresExactlyTwoTextFiles() throws {
+        let entry = try #require(menuFile().entries.first { $0.op == .textCompare })
+        #expect(entry.placement == .more)
+        let files = [URL(filePath: "/a.txt"), URL(filePath: "/b.md"), URL(filePath: "/c.swift")]
+        #expect(!MenuLayout.isApplicable(entry, selection: Array(files.prefix(1))))
+        #expect(MenuLayout.isApplicable(entry, selection: Array(files.prefix(2))))
+        #expect(!MenuLayout.isApplicable(entry, selection: files))
+        #expect(!MenuLayout.isApplicable(entry, selection: [files[0], URL(filePath: "/image.png")]))
+    }
+
     @Test func schemaThreeFilesAreRejected() {
         let json = Data(
             #"{"schema":3,"catalogVersion":"legacy","token":"token","hostAvailable":true,"entries":[],"kinds":{}}"#.utf8

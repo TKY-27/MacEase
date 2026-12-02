@@ -70,6 +70,7 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case pdfAIRename = "pdf.aiRename"
 
     case textEncoding = "text.encoding"
+    case textCompare = "text.compare"
     case textLineEndings = "text.lineEndings"
     case textConvert = "text.convert"
     case textJSON = "text.json"
@@ -220,6 +221,7 @@ extension OperationID {
             .archiveBrowse, .folderDownloadMedia, .folderNewFile, .imageEnhance, .audioEnhance,
             .anyFindRelated, .anyProtect:
             1
+        case .textCompare: 2
         case .anyShare: 20
         default: nil
         }
@@ -237,7 +239,7 @@ extension OperationID {
         .audioTrim, .audioEnhance, .audioConvert, .audioCompress, .audioNormalize, .audioSubtitles,
         .pdfEditPages, .pdfMerge, .pdfToImages, .pdfToText, .pdfCompress, .pdfRotate, .pdfExtractPages, .pdfSplit,
         .pdfAIRename,
-        .documentConvert, .textConvert, .textEncoding, .textLineEndings, .textJSON, .plistConvert,
+        .documentConvert, .textConvert, .textEncoding, .textLineEndings, .textCompare, .textJSON, .plistConvert,
         .folderDownloadMedia, .folderOrganize, .folderCompress, .folderRename, .folderTree, .folderAnalyze,
         .folderRemoveDuplicates,
         .folderRemoveEmpty, .folderAIRename, .archiveHatchExtract, .archiveExtract, .archiveBrowse,
@@ -255,7 +257,7 @@ extension OperationID {
 
     public var minimumSelection: Int {
         switch self {
-        case .pdfMerge, .imageToGIF: 2
+        case .pdfMerge, .imageToGIF, .textCompare: 2
         default: 1
         }
     }

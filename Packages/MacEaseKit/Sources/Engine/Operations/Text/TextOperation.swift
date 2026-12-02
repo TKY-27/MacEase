@@ -5,6 +5,7 @@ public enum TextOperation: Codable, Hashable, Sendable {
     /// `source` is the panel's choice when ambiguous.
     case encoding(TextEncodingTarget, source: SourceTextEncoding?)
     case lineEndings(LineEnding)
+    case compare
     case convert(TextConversion, source: SourceTextEncoding? = nil)
     case json(JSONFormatting)
 }
@@ -86,6 +87,7 @@ public enum JSONKeyComparison: String, Codable, CaseIterable, Sendable {
 
 enum TextPlanner {
     static func operation(for op: OperationID, preset: String?) -> TextOperation? {
+        if op == .textCompare { return preset == nil ? .compare : nil }
         guard let preset else { return nil }
         return switch op {
         case .textEncoding: TextEncodingTarget(rawValue: preset).map { .encoding($0, source: nil) }
@@ -97,15 +99,16 @@ enum TextPlanner {
     }
 
     static func batch(_ operation: TextOperation, op: OperationID, inputs: [URL]) -> Batch {
-        let items = inputs.map { url in
-            OperationPlanner.validated(url, kind: .text) { context in
+        let selections = operation == .compare ? [inputs] : inputs.map { [$0] }
+        let items = selections.map { selection in
+            OperationPlanner.validated(selection, kind: .text) { context in
                 if case .convert(let conversion, _) = operation {
                     let entry = MenuEntry(op: .textConvert, preset: conversion.rawValue, path: [])
                     guard MenuLayout.isApplicable(entry, selection: inputs) else {
                         throw EngineError.invalidInput(.unsupportedFileType)
                     }
                 }
-                return try await run(operation, on: url, settings: context.settings.text, context: context)
+                return try await run(operation, on: selection, settings: context.settings.text, context: context)
             }
         }
         return Batch(operation: op, items: items)
@@ -113,11 +116,14 @@ enum TextPlanner {
 
     private static func run(
         _ operation: TextOperation,
-        on url: URL,
+        on inputs: [URL],
         settings: TextSettings,
         context: ItemContext
     ) async throws -> ItemResult {
+        let url = inputs[0]
         switch operation {
+        case .compare:
+            return try TextComparison.compare(url, inputs[1], context: context)
         case .encoding(let target, let source):
             let staged = try context.stagingURL(for: url, name: url.lastPathComponent)
             let result = try StreamingText.transcode(

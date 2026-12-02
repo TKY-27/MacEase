@@ -11,6 +11,23 @@
         }
       }
     },
+    "Invalid unified diff header.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid unified diff header."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "統一差分のヘッダーが無効です。"
+          }
+        }
+      }
+    },
     "Paste or drop gallery links": {
       "localizations": {
         "ja": {
@@ -187,6 +204,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "文字コードを自動判定"
+          }
+        }
+      }
+    },
+    "The two files are identical.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The two files are identical."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2つのファイルは同一です。"
           }
         }
       }
@@ -878,6 +912,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "GIFを作成"
+          }
+        }
+      }
+    },
+    "menu.op.text.compare": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比較"
           }
         }
       }

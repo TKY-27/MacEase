@@ -139,6 +139,7 @@ public enum SkipReason: Equatable, Sendable {
     case isDirectory
     case notADirectory
     case alreadyDone
+    case identicalFiles
     case alreadySDR
     case outputNotSmaller
     case noUpscale

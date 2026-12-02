@@ -867,7 +867,7 @@ installs. Single leaves and count constraints follow section 4.2.
 | Audio | Trim…; Enhance Audio…; Convert; Compress; Normalize Loudness; Subtitles | — |
 | PDFs | Edit Pages…; Merge…; Export as Images; Export as Text; Compress; Rotate; Extract Pages…; Split into Pages | Rename with Apple Intelligence… |
 | Documents / Property Lists | Convert | — |
-| Text | Convert; Pretty Print; Minify; Sort Keys | Encoding; Line Endings |
+| Text | Convert; Pretty Print; Minify; Sort Keys | Encoding; Line Endings; Compare |
 | Folders | Compress; Rename…; Organize…; Analyze…; Remove Duplicates…; Remove Empty Folders… | Folder Tree; Rename Contents with Apple Intelligence… |
 | Archives | Extract with HatchZip; Extract RAR; Browse Contents… | — |
 | JAR | — | Decompile |
@@ -1999,6 +1999,7 @@ protection (ADR 0010).
 | --- | --- | --- | --- |
 | `text.encoding` | UTF-8, UTF-8 with BOM, UTF-16, Shift_JIS | Transform | Input detection order: BOM, strict UTF-8, CP932, EUC-JP; ambiguous input asks in a panel; Shift_JIS means CP932 (`kCFStringEncodingDOSJapanese`) with the unmappable policy from settings |
 | `text.lineEndings` | LF, CRLF | Transform | Mixed endings are normalized |
+| `text.compare` | — | Derived | Compare exactly two text files. Save a unified diff with three context lines as `<first stem> vs <second stem>.diff` next to the first file. The patch applies to the first file and preserves the input bytes. Identical files produce a result message and no file |
 | `text.convert` | Source-appropriate TXT, CSV, JSON, XML, HTML, Markdown, PDF, property list, YAML, TOML, SRT, WebVTT targets (section 8.13) | Derived | CSV per RFC 4180 with delimiter detection among comma, semicolon, tab, and pipe, first row as header, strings unless type inference is on; XML→JSON maps attributes to `@name`, text to `#text`, repeated siblings to arrays; INI sections become objects and `;` and `#` start comments; JSON→CSV requires an array of flat objects and fails otherwise with the offending path |
 | `text.json` | Pretty print, Minify, Sort keys | Transform | Flat Pretty Print, Minify, Sort Keys leaves for JSON only. Deterministic sort options below; invalid JSON fails with line and column |
 
