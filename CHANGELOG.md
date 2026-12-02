@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- PDF password addition and removal in the Finder menu’s More submenu.
+
 ## [4.0.0] - 2026-11-26
 
 ### Added

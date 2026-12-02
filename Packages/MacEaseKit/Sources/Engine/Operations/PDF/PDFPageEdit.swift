@@ -125,7 +125,7 @@ private struct PDFPageNavigation {
     }
 }
 
-private struct PDFEditSnapshot: Equatable {
+struct PDFEditSnapshot: Equatable {
     let pages: [Page]
     let outline: [String]
 

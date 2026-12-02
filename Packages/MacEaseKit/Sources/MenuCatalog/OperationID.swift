@@ -65,6 +65,7 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case pdfExtractPages = "pdf.extractPages"
     case pdfSplit = "pdf.split"
     case pdfAIRename = "pdf.aiRename"
+    case pdfPassword = "pdf.password"
 
     case textEncoding = "text.encoding"
     case textLineEndings = "text.lineEndings"
@@ -211,7 +212,7 @@ extension OperationID {
 
     public var maximumSelection: Int? {
         switch self {
-        case .audioTrim, .pdfExtractPages, .pdfEditPages, .imageTraceSVG,
+        case .audioTrim, .pdfExtractPages, .pdfEditPages, .pdfPassword, .imageTraceSVG,
             .archiveBrowse, .folderDownloadMedia, .folderNewFile, .imageEnhance, .audioEnhance,
             .anyFindRelated, .anyProtect:
             1
@@ -230,7 +231,7 @@ extension OperationID {
         .videoFPS, .videoBackground, .videoThumbnail, .videoExtractAudio, .videoSubtitles,
         .audioTrim, .audioEnhance, .audioConvert, .audioCompress, .audioNormalize, .audioSubtitles,
         .pdfEditPages, .pdfMerge, .pdfToImages, .pdfToText, .pdfCompress, .pdfRotate, .pdfExtractPages, .pdfSplit,
-        .pdfAIRename,
+        .pdfAIRename, .pdfPassword,
         .documentConvert, .textConvert, .textEncoding, .textLineEndings, .textJSON, .plistConvert,
         .folderDownloadMedia, .folderOrganize, .folderCompress, .folderRename, .folderTree, .folderAnalyze,
         .folderRemoveDuplicates,

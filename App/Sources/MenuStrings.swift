@@ -20,6 +20,8 @@ enum MenuStrings {
         case .folderDownloadMedia: String(localized: "menu.op.folder.downloadMedia", defaultValue: "yt-dlp…")
         case .folderOrganize: String(localized: "menu.op.folder.organize", defaultValue: "Organize…")
         case .pdfEditPages: String(localized: "menu.op.pdf.editPages", defaultValue: "Edit Pages…")
+        case .pdfPassword:
+            String(localized: "menu.op.pdf.password", defaultValue: "Add or Remove Password…")
         case .filesFinish: String(localized: "menu.op.files.finish", defaultValue: "Finish With Recipe…")
         case .videoSpeed: String(localized: "menu.op.video.speed", defaultValue: "Playback Speed")
         case .archiveHatchExtract:

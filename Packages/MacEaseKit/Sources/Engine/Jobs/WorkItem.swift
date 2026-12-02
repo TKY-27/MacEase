@@ -94,6 +94,7 @@ public enum OutputCheck: Sendable {
     case archiveMember
     case archiveSelectionFolder
     case pdf
+    case encryptedPDF
     case plist
     case text(String.Encoding)
     case svg

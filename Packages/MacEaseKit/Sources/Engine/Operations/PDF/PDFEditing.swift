@@ -145,7 +145,7 @@ enum PDFEditing {
         return copy
     }
 
-    private static func write(
+    static func write(
         _ document: PDFDocument,
         to url: URL,
         options: [PDFDocumentWriteOption: Any] = [:]

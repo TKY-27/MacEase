@@ -104,6 +104,20 @@ import Testing
         #expect(!titles(hidden).contains("video.rotate"))
     }
 
+    @Test(arguments: [1, 2])
+    func pdfPasswordAppearsInMoreForSinglePDFs(count: Int) throws {
+        let file = catalog()
+        let selection = (0..<count).map { source("\($0).pdf") }
+        let nodes = MenuLayout.tree(for: file, selection: selection).macEase
+        guard case .submenu("More", let overflow) = try #require(nodes.last) else {
+            Issue.record("Expected More last")
+            return
+        }
+        let pdfTools = titles(overflow).filter { $0.hasPrefix("pdf.") }
+        let expected = ["pdf.aiRename"] + (count == 1 ? ["pdf.password"] : [])
+        #expect(pdfTools == expected)
+    }
+
     @Test func moreContainsNonPrimaryAndAllFilesGroupsOnce() throws {
         let file = catalog()
         let nodes = MenuLayout.tree(for: file, selection: [source("a.mov")]).macEase
