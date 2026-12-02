@@ -356,6 +356,7 @@ pages are removed; encrypted or permission-restricted documents may refuse editi
 | **Convert** | Export rich documents, render HTML or Markdown, and convert structured text and subtitle files (see [Conversion formats](#conversion-formats)) |
 | **Encoding** | Change to UTF-8, UTF-8 with BOM, UTF-16, or Shift_JIS |
 | **Line Endings** | Normalize to LF or CRLF |
+| **Lines** | Sort, remove duplicates or empty lines, or trim trailing whitespace while preserving encoding and line endings |
 | **Compare** | Save a unified diff for two text files. Identical files produce no output file |
 | **Pretty Print / Minify / Sort Keys** | Format JSON. Sorting supports key comparison, direction, pinned keys, and optional sorting of primitive arrays |
 
@@ -420,6 +421,7 @@ limited; an unattainable limit fails without publishing an incomplete package.
 | **Browse Contents…** | Search a ZIP hierarchy, preview selected files, and save selected files or folders without unpacking the whole archive |
 | **Decompile** | Turn a JAR into Java source with bundled CFR and an installed Java runtime |
 | **Checksum** | Calculate SHA-256, MD5, SHA-1, or SHA-512 for any file |
+| **Base64** | Encode files as Base64 text or decode Base64 back to bytes without replacing the source |
 | **Share with QR Code…** | Explicitly start a temporary private-LAN HTTP share for 1–20 regular files |
 | **Find Related Files…** | Read-only search for exact content and visually similar images in the chosen folder |
 | **Encrypt or Decrypt…** | Create a new standard passphrase-protected `.age` file or decrypt one, retaining the source |
@@ -699,6 +701,7 @@ does not download or install updates automatically.
 | **JAR** | A folder of decompiled Java source |
 | Text encodings | UTF-8, UTF-8 with BOM, UTF-16, Shift_JIS |
 | Line endings | LF, CRLF |
+| Lines | Sort, deduplicate, remove empty lines, trim trailing whitespace |
 
 AIFF-C input depends on its codec. Container support does not imply support
 for every codec inside it. SDR-to-HDR conversion, WMA output, AV1 video

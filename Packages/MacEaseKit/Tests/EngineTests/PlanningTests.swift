@@ -76,6 +76,89 @@ private func temporaryFolder() throws -> URL {
     }
 }
 
+@Suite struct Base64Tests {
+    private func run(
+        _ operation: Base64Operation, input: URL, outputMode: Settings.OutputMode = .newFile
+    ) async throws -> BatchOutcome {
+        let support = try temporaryFolder()
+        let engine = try JobEngine(supportDirectory: support, concurrency: 2)
+        var settings = Settings()
+        settings.outputMode = outputMode
+        let options = try #require(
+            OperationPlanner.options(for: .anyBase64, preset: operation.rawValue, settings: settings))
+        let batch = OperationPlanner.batch(
+            for: OperationRequest(op: .anyBase64, options: options, inputs: [input]), settings: settings)
+        return await engine.run(batch, settings: settings) { _ in }
+    }
+
+    @Test func roundTripsEmptyTinyAndLargeFiles() async throws {
+        for size in [0, 1, (1 << 20) + 123] {
+            let folder = try temporaryFolder()
+            let source = folder.appending(path: "payload-\(size).bin")
+            let bytes = Data((0..<size).map { UInt8($0 % 251) })
+            try bytes.write(to: source)
+            let encoded = folder.appending(path: source.lastPathComponent + ".b64")
+
+            let encodeOutcome = try await run(.encode, input: source)
+            #expect(encodeOutcome.outcomes == [.succeeded(outputs: [encoded], warnings: [])])
+            #expect(try Data(contentsOf: encoded) == bytes.base64EncodedData())
+
+            try FileManager.default.removeItem(at: source)
+            let decodeOutcome = try await run(.decode, input: encoded)
+            #expect(decodeOutcome.outcomes == [.succeeded(outputs: [source], warnings: [])])
+            #expect(try Data(contentsOf: source) == bytes)
+        }
+        #expect(OperationPlanner.options(for: .anyBase64, preset: "invalid", settings: Settings()) == nil)
+    }
+
+    @Test func decodeIgnoresASCIIWhitespaceAndUsesSourceNames() async throws {
+        let folder = try temporaryFolder()
+        let encoded = folder.appending(path: "note.txt.base64")
+        try Data("aGVs\nbG8g\td29y\r\nbGQ=".utf8).write(to: encoded)
+
+        let outcome = try await run(.decode, input: encoded)
+
+        let output = folder.appending(path: "note.txt")
+        #expect(outcome.outcomes == [.succeeded(outputs: [output], warnings: [])])
+        #expect(try Data(contentsOf: output) == Data("hello world".utf8))
+
+        let unlabeled = folder.appending(path: "payload")
+        try Data("eA==".utf8).write(to: unlabeled)
+        let unlabeledOutcome = try await run(.decode, input: unlabeled)
+        let decoded = folder.appending(path: "payload.decoded")
+        #expect(unlabeledOutcome.outcomes == [.succeeded(outputs: [decoded], warnings: [])])
+        #expect(try Data(contentsOf: decoded) == Data("x".utf8))
+    }
+
+    @Test func decodeRejectsInvalidContentAndWritesNothing() async throws {
+        let folder = try temporaryFolder()
+        let invalid = folder.appending(path: "invalid.b64")
+        try Data("not base64!".utf8).write(to: invalid)
+
+        let outcome = try await run(.decode, input: invalid)
+
+        guard case .failed(.invalidInput(.malformed(let message))) = outcome.outcomes.first else {
+            Issue.record("Expected invalid Base64 failure")
+            return
+        }
+        #expect(message == "This file is not valid Base64.")
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "invalid").path))
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "invalid.decoded").path))
+    }
+
+    @Test func decodeNeverReplacesItsSource() async throws {
+        let folder = try temporaryFolder()
+        let encoded = folder.appending(path: "payload.b64")
+        let encodedBytes = Data("eA==".utf8)
+        try encodedBytes.write(to: encoded)
+
+        let outcome = try await run(.decode, input: encoded, outputMode: .replace)
+
+        #expect(outcome.outcomes == [.succeeded(outputs: [folder.appending(path: "payload")], warnings: [])])
+        #expect(try Data(contentsOf: encoded) == encodedBytes)
+    }
+}
+
 @Suite struct SettingsTests {
     @Test func outputModeDefaultsAndMigration() throws {
         #expect(Settings().outputMode == .newFile)

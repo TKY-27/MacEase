@@ -286,7 +286,7 @@ and metadata stripping; video resize, trim, compression, rotation, flip,
 frame-rate changes, remove audio, and container conversion; audio conversion,
 compression, normalization, and trim; PDF compression, rotation, password changes,
 watermarks and page numbering; text encoding,
-line endings, and JSON formatting or sorting.
+line endings, line operations, and JSON formatting or sorting.
 
 Exports, extracts, and reports keep their inputs regardless of the switch,
 except explicitly requested HatchZip in-place extraction (section 8.5).
@@ -369,6 +369,8 @@ Flect's derive rules for corresponding operations:
 | OCR; thumbnail; subtitles | `stem_ocr.txt`; `stem_thumbnail.png` or `.jpg`; `stem.srt`, `.vtt`, or `.txt` |
 | Text encoding | `stem_utf8.ext`, `stem_utf8bom.ext`, `stem_utf16.ext`, `stem_sjis.ext` |
 | Line endings; JSON | `stem_lf.ext`, `stem_crlf.ext`; `stem_pretty.ext`, `stem_min.ext`, `stem_sorted.ext` |
+| Line operations | `stem_sorted.ext`, `stem_unique.ext`, `stem_nonempty.ext`, `stem_trimmed.ext` |
+| Base64 | Encode `name.ext.b64`; decode `name.ext` from `name.ext.b64` or `name.ext.base64`, otherwise `name.ext.decoded` |
 | PDF merge | `first-ordered-stem_merged.pdf` beside the first ordered source |
 | PDF password addition or removal | `stem_protected.pdf` or `stem_unlocked.pdf` |
 | PDF watermark or page numbering | `stem_watermarked.pdf` or `stem_numbered.pdf` |
@@ -415,8 +417,9 @@ plus the template extension, numbered like other Derived names, and is never
 published over an existing file, folder or dangling link. Verification uses a
 separate new-file check: Text and Markdown may be empty, while RTF and DOCX
 must open as their document type, chosen by the final file name. This is the
-only exception to the non-empty output rule; transforms, exports and reports
-keep it. The file is recorded as Derived; Undo moves an unchanged file to the
+only template exception to the non-empty output rule. Empty results are also
+valid for line operations and Base64 files; other transforms, exports and
+reports keep it. The file is recorded as Derived; Undo moves an unchanged file to the
 Trash and skips an edited one. Targets that are not folders, are packages or
 are symbolic links are skipped, and unwritable folders fail with a permission
 error.
@@ -853,11 +856,11 @@ installs. Single leaves and count constraints follow section 4.2.
 | Audio | Trim…; Enhance Audio…; Convert; Compress; Normalize Loudness; Subtitles | — |
 | PDFs | Edit Pages…; Merge…; Export as Images; Export as Text; Compress; Rotate; Extract Pages…; Split into Pages | Rename with Apple Intelligence…; Add or Remove Password…; Watermark…; Page Numbers |
 | Documents / Property Lists | Convert | — |
-| Text | Convert; Pretty Print; Minify; Sort Keys | Encoding; Line Endings; Compare |
+| Text | Convert; Pretty Print; Minify; Sort Keys | Encoding; Line Endings; Lines; Compare |
 | Folders | Compress; Rename…; Organize…; Analyze…; Remove Duplicates…; Remove Empty Folders… | Folder Tree; Rename Contents with Apple Intelligence… |
 | Archives | Extract with HatchZip; Extract RAR; Browse Contents… | — |
 | JAR | — | Decompile |
-| All Files | — | Finish With Recipe…; Share with QR Code…; Find Related Files…; Encrypt or Decrypt…; Checksum |
+| All Files | — | Finish With Recipe…; Share with QR Code…; Find Related Files…; Encrypt or Decrypt…; Checksum; Base64 |
 
 Remove Duplicates omits its ellipsis under an automatic keep policy.
 Every operation absent from the primary table defaults to More, in catalog
@@ -899,9 +902,10 @@ visibility keys are discarded; a hidden `video.trim/` migrates once to
 | Audio Compress | 192 kbps, 128 kbps, 96 kbps, 64 kbps; Custom Size… |
 | Normalize Loudness / Frame Rate | −14 LUFS, −16 LUFS, −23 LUFS / 24 fps, 30 fps, 60 fps |
 | PDF Page Numbers | Bottom Center, Bottom Right |
-| Encoding / Line Endings | UTF-8, UTF-8 with BOM, UTF-16, Shift_JIS / LF (macOS, Linux), CRLF (Windows) |
+| Encoding / Line Endings / Lines | UTF-8, UTF-8 with BOM, UTF-16, Shift_JIS / LF (macOS, Linux), CRLF (Windows) / Sort, Remove Duplicates, Remove Empty Lines, Trim Trailing Whitespace |
 | Folder Compress / Folder Tree | ZIP, 7z, TAR, tar.gz / Copy, Save as .txt, Save as .md |
 | Checksum | SHA-256, MD5, SHA-1 (hidden), SHA-512 (hidden) |
+| Base64 | Encode, Decode |
 
 Platform size labels are generated from saved preset limits, never hardcoded
 beside editable values. General percentage, pixel, angle, byte-target,
@@ -1980,6 +1984,7 @@ written as vector text.
 | --- | --- | --- | --- |
 | `text.encoding` | UTF-8, UTF-8 with BOM, UTF-16, Shift_JIS | Transform | Input detection order: BOM, strict UTF-8, CP932, EUC-JP; ambiguous input asks in a panel; Shift_JIS means CP932 (`kCFStringEncodingDOSJapanese`) with the unmappable policy from settings |
 | `text.lineEndings` | LF, CRLF | Transform | Mixed endings are normalized |
+| `text.lines` | Sort, Remove Duplicates, Remove Empty Lines, Trim Trailing Whitespace | Transform | Keeps encoding, BOM, line-ending style and final-newline state; mixed input uses its first ending; numeric sort is locale-independent and deterministic; duplicates keep their first occurrence; whitespace-only lines are empty; an empty result is valid |
 | `text.compare` | — | Derived | Compare exactly two text files. Save a unified diff with three context lines as `<first stem> vs <second stem>.diff` next to the first file. The patch applies to the first file and preserves the input bytes. Identical files produce a result message and no file |
 | `text.convert` | Source-appropriate TXT, CSV, JSON, XML, HTML, Markdown, PDF, property list, YAML, TOML, SRT, WebVTT targets (section 8.13) | Derived | CSV per RFC 4180 with delimiter detection among comma, semicolon, tab, and pipe, first row as header, strings unless type inference is on; XML→JSON maps attributes to `@name`, text to `#text`, repeated siblings to arrays; INI sections become objects and `;` and `#` start comments; JSON→CSV requires an array of flat objects and fails otherwise with the offending path |
 | `text.json` | Pretty print, Minify, Sort keys | Transform | Flat Pretty Print, Minify, Sort Keys leaves for JSON only. Deterministic sort options below; invalid JSON fails with line and column |
@@ -2143,6 +2148,7 @@ a visible reason. Audio/video subtitle outputs use `stem.srt`, `.vtt`, or `.txt`
 | ID | Presets | Mode | Behavior and acceptance |
 | --- | --- | --- | --- |
 | `any.checksum` | SHA-256, MD5, SHA-1, SHA-512 | Clipboard and Report | One line per file `hash  name`; Text result panel for more than one file |
+| `any.base64` | Encode, Decode | Derived | Encode appends `.b64`; decode removes a trailing `.b64` or `.base64`, otherwise appends `.decoded`; ASCII whitespace is ignored while decoding; malformed input fails without an output; decode never replaces its source |
 
 ### 8.10 Target-size compression
 

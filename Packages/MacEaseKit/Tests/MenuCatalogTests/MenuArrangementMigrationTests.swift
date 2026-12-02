@@ -40,7 +40,8 @@ import Testing
         )
         let text = result.arrangement.resolved(.text)
         #expect(text[.menu] == ids("text.convert", "text.json/pretty", "text.json/sort"))
-        #expect(text[.more] == ids("text.encoding", "text.lineEndings", "text.compare", "text.json/minify"))
+        #expect(
+            text[.more] == ids("text.encoding", "text.lineEndings", "text.lines", "text.compare", "text.json/minify"))
         for scope in [MenuScope.any, .commands, .image, .folder] {
             #expect(!result.arrangement.isCustomized(scope))
         }

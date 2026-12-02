@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Make a looping GIF from selected still images at 10, 5, or 1 fps.
 - Compare two text files and save a unified diff from the Finder menu.
 
+- Lines operations for text files: sort, remove duplicates, remove empty lines,
+  and trim trailing whitespace while preserving encoding, byte order marks,
+  line endings and the final newline.
+- Base64 encode and decode operations for regular files, with streamed input
+  and derived outputs that never replace decode sources.
+
 ### Changed
 
 - Finder Preview reserves room beside the file list. Drag the divider to

@@ -36,6 +36,7 @@ public enum OperationPlanner {
         case .any:
             switch op {
             case .anyChecksum: preset.flatMap(ChecksumAlgorithm.init(rawValue:)).map(OperationOptions.checksum)
+            case .anyBase64: preset.flatMap(Base64Operation.init(rawValue:)).map(OperationOptions.base64)
             case .anyCopyPath:
                 (preset.map(PathFormat.init(rawValue:)) ?? .posix).map(OperationOptions.copyPath)
             default: nil
@@ -133,6 +134,13 @@ public enum OperationPlanner {
                 }
             }
             return Batch(operation: request.op, items: items, reportsMultipleTexts: true)
+        case .base64(let operation):
+            let items = inputs.map { url in
+                validated(url, kind: .any) { context in
+                    try Base64.file(for: url, operation: operation, context: context)
+                }
+            }
+            return Batch(operation: request.op, items: items)
         case .copyPath(let format):
             let workItem = WorkItem(inputs: inputs, managesInputStamps: true) { _ in
                 .text(FinderPaths.copyText(for: inputs, format: format), .clipboard)

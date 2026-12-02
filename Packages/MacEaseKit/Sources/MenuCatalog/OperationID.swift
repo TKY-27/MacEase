@@ -76,6 +76,7 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case textEncoding = "text.encoding"
     case textCompare = "text.compare"
     case textLineEndings = "text.lineEndings"
+    case textLines = "text.lines"
     case textConvert = "text.convert"
     case textJSON = "text.json"
 
@@ -85,6 +86,7 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case jarDecompile = "jar.decompile"
 
     case anyChecksum = "any.checksum"
+    case anyBase64 = "any.base64"
     case anyCopyPath = "any.copyPath"
     case anyShare = "any.share"
     case anyFindRelated = "any.findRelated"
@@ -145,6 +147,7 @@ extension OperationID {
         case .pdfPageNumbers: ["bottom-center", "bottom-right"]
         case .textEncoding: ["utf-8", "utf-8-bom", "utf-16", "shift-jis"]
         case .textLineEndings: ["lf", "crlf"]
+        case .textLines: ["sort", "dedupe", "remove-empty", "trim"]
         case .textConvert:
             [
                 "csv-json", "csv-xml", "csv-html", "csv-md", "json-csv", "json-xml", "xml-json", "ini-json",
@@ -155,6 +158,7 @@ extension OperationID {
         case .plistConvert: ["json"]
         case .textJSON: ["pretty", "minify", "sort"]
         case .anyChecksum: ["sha256", "md5", "sha1", "sha512"]
+        case .anyBase64: ["encode", "decode"]
         default: []
         }
     }
@@ -244,11 +248,12 @@ extension OperationID {
         .audioTrim, .audioEnhance, .audioConvert, .audioCompress, .audioNormalize, .audioSubtitles,
         .pdfEditPages, .pdfMerge, .pdfToImages, .pdfToText, .pdfCompress, .pdfRotate, .pdfExtractPages, .pdfSplit,
         .pdfAIRename, .pdfPassword, .pdfWatermark, .pdfPageNumbers,
-        .documentConvert, .textConvert, .textEncoding, .textLineEndings, .textCompare, .textJSON, .plistConvert,
+        .documentConvert, .textConvert, .textEncoding, .textLineEndings, .textLines, .textCompare, .textJSON,
+        .plistConvert,
         .folderDownloadMedia, .folderOrganize, .folderCompress, .folderRename, .folderTree, .folderAnalyze,
         .folderRemoveDuplicates,
         .folderRemoveEmpty, .folderAIRename, .archiveHatchExtract, .archiveExtract, .archiveBrowse,
-        .jarDecompile, .filesFinish, .anyShare, .anyFindRelated, .anyProtect, .anyChecksum,
+        .jarDecompile, .filesFinish, .anyShare, .anyFindRelated, .anyProtect, .anyChecksum, .anyBase64,
     ]
 
     public var requirement: OperationRequirement? {
