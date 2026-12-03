@@ -38,24 +38,33 @@ export LDFLAGS="-arch arm64 -mmacosx-version-min=$deployment_target"
 
 field() { awk -v name="$1" -v column="$2" '$1 == name { print $column }' "$lock"; }
 
-fetch() {
-    local name="$1" url expected archive
-    url="$(field "$name" 5)"
-    expected="$(field "$name" 4)"
-    archive="$archives/$name-$(basename "$url")"
-    if [[ ! -f "$archive" ]]; then
-        curl --fail --location --connect-timeout 20 --max-time 300 --retry 3 --output "$archive.part" "$url"
-        mv "$archive.part" "$archive"
-    fi
-    [[ "$(shasum -a 256 "$archive" | cut -d' ' -f1)" == "$expected" ]] || {
-        echo "error: SHA-256 mismatch for $name" >&2; exit 1;
+fetch() (
+    local name="$1" url expected archive candidate actual
+    url="$(field "$name" 5)" || return
+    expected="$(field "$name" 4)" || return
+    [[ -n "$url" && "$expected" =~ ^[0-9a-f]{64}$ ]] || {
+        echo "error: invalid source pin for $name" >&2; return 1;
     }
-    echo "$archive"
-}
+    archive="$archives/$name-$(basename "$url")"
+    candidate="$archive"
+    if [[ ! -e "$archive" ]]; then
+        candidate="$(mktemp "$archive.XXXXXX")" || return
+        trap 'rm -f "$candidate"' EXIT
+        curl --fail --location --connect-timeout 20 --max-time 300 --retry 3 --output "$candidate" -- "$url" || return
+    fi
+    actual="$(shasum -a 256 < "$candidate")" || return
+    [[ "${actual%% *}" == "$expected" ]] || {
+        echo "error: SHA-256 mismatch for $name" >&2; return 1;
+    }
+    if [[ "$candidate" != "$archive" ]]; then
+        mv -f "$candidate" "$archive" || return
+    fi
+    printf '%s\n' "$archive"
+)
 
 unpack() {
     local name="$1" directory="$work/$1" archive license
-    archive="$(fetch "$name")"
+    archive="$(fetch "$name")" || return
     rm -rf "$directory"
     mkdir -p "$directory" "$runtime/licenses/$name"
     tar xf "$archive" -C "$directory" --strip-components 1
@@ -117,7 +126,8 @@ for package in gallery-dl requests urllib3 certifi idna charset-normalizer; do u
 cp -R "$work/gallery-dl/gallery_dl" "$work/certifi/certifi" "$work/idna/idna" "$site_packages/"
 cp -R "$work/requests/src/requests" "$work/urllib3/src/urllib3" \
     "$work/charset-normalizer/src/charset_normalizer" "$site_packages/"
-"$runtime/bin/python3" -I -B -m zipfile -e "$(fetch ejs-wheel)" "$site_packages"
+ejs_wheel="$(fetch ejs-wheel)"
+"$runtime/bin/python3" -I -B -m zipfile -e "$ejs_wheel" "$site_packages"
 "$runtime/bin/python3" -I -B -c \
     'import yt_dlp_ejs.yt.solver as solver; print(solver.lib().split("*/", 1)[0] + "*/")' \
     > "$runtime/licenses/ejs/BUNDLED_DEPENDENCIES.txt"
@@ -262,7 +272,8 @@ mkdir -p "$source_bundle/sources" "$source_bundle/scripts" "$source_bundle/Vendo
 mkdir -p "$source_bundle/scripts/entitlements"
 while read -r name _; do
     [[ -z "$name" || "$name" == \#* ]] && continue
-    cp "$(fetch "$name")" "$source_bundle/sources/"
+    archive="$(fetch "$name")"
+    cp "$archive" "$source_bundle/sources/"
 done < "$lock"
 cp "$0" "$source_bundle/scripts/"
 cp "$root/scripts/sign-bundled-code.sh" "$source_bundle/scripts/"
