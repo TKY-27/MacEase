@@ -5,7 +5,19 @@ this branch into the product. The current status below supersedes the
 [2026-11-26 checkpoint](https://github.com/TKY-27/MacEase/blob/1073eacbd3be05cda7cbea0d330382821e0fe33a/quality/STATE.md).
 Earlier evidence remains in this branch and its Git history.
 
-## Latest reconciliation — 2026-12-03, 14:44 JST
+## Latest reconciliation — 2026-12-03, 16:46 JST onward
+
+This supersedes the historical branch/PR/Issue statuses below.
+
+- Main is `d7e84874a1264eabe47a7dcc12134b9879f82c68`, tree `28cd2576dd0b606f86972dfe4c932d1eee28ea3b`. It advanced three commits from `7388ae1b9f56c61e4d211ce0d0d4d5930353bc5d`: verified installer documentation, Debug installation script and Finder registration fixes. Only main existed at the initial inspection; zero open PRs or Issues. Previous PRs and held native candidates were superseded by maintainer commits, and all former feature refs were removed. Do not recreate those old product refs.
+- #22 is closed. Its maintainer comment reports native M5/macOS 27.2.1 measurements of 67,207,168 bytes hashed versus 33,619,968 for one hash per inode, but collapsing aliases before name matching changes a duplicate group from one to zero. Do not repeat that disproven design.
+- New actionable [#24](https://github.com/TKY-27/MacEase/issues/24): Debug installation replaces the existing bundle before copy/signing/verification succeeds. Linux fault injection against the exact current script blob `1dc0cf99acb26e9816057c557130b1b2016cfa5d` passed 2/8 controls/requirements. A local staged candidate (blob ID calculated locally: `5528f0ba177e97e76a224cfa0b96d7d841683002`, not a verified remote blob) passed 9/9 simulated cases, plus bash syntax. See [evidence](evidence/2026-12-03/dev-install-staging/README.md). Candidate publication was blocked by the tool; no remote product branch or PR was created. Do not treat the candidate as independently reviewed.
+- Main combined statuses and check runs were empty at inspection. No native tests or new CI runs were performed. Mac execution and worker status requests both returned NOT_FOUND (tunnel client unseen for 300 seconds). Linux cannot resolve GitHub directly; Python 3.13.5 only. No full lint/build suite ran. No CI setting, product ref, merge or release was modified.
+- The requested maintenance ref was absent. Restore it only from the previous checkpoint and preserve all historical evidence; no old product ref is restored. If the maintainer deletes it again, inspect the most recent issue evidence before choosing work.
+
+Next: on a connected Mac, assess #24 using a disposable Debug installation, including first-time identity setup, replacement failure, stable grants, Finder registration and cleanup. Use the current main and compare any maintainer changes before implementation. Obtain two independent final reviews and native checks before PR. Keep the release installer unchanged; no evidence of a release-installer defect was established here. Continue portable investigation if native gates remain unavailable.
+
+## Historical reconciliation — 2026-12-03, 14:44 JST
 
 The status immediately below supersedes the historical portable-PR status and
 merge instructions later in this file. All original measurements and evidence
