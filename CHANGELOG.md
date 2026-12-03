@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   An existing MacEase release is replaced only if its signature, certificate and
   bundle identifier pass verification. The install guide also shows how to process selected
   files through Finder Services with the extension off.
+- Faster media analysis and downloads with yt-dlp 2026.11.23. Ordinary downloads
+  resolve the selected page once, and segmented streams fetch up to four fragments at a time.
 - Finder Preview reserves room beside the file list. Drag the divider to
   adjust the split. The preview and storage bar follow Finder at display
   refresh during motion.

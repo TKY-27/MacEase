@@ -48,6 +48,8 @@ import Testing
         let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
         #expect(arguments.contains("bestvideo[height=720]+bestaudio/best[height=720]"))
         #expect(arguments.contains("--abort-on-unavailable-fragments"))
+        let calls = try String(contentsOf: fixture.root.appending(path: "calls"), encoding: .utf8)
+        #expect(calls.split(separator: "\n").count == 2)
     }
 
     @Test(arguments: [
@@ -342,6 +344,22 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
     }
 
+    @Test func matchingExtractorIDOnAnotherPageCannotCommit() async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let analysis = try await downloader.analyze(urls: [page])
+        let selected = try #require(analysis.sources.first)
+        let changed = #"{"id":"fixture","title":"Other page","webpage_url":"https://example.com/elsewhere"}"#
+        try Data(changed.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let request = MediaDownloadRequest(destination: fixture.destination, selections: [.init(source: selected)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        #expect(outcome.outcomes == [.failed(.decodeFailed("The selected media is no longer available"))])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
+    }
+
     @Test func rejectsSymlinkOutputBeforeCommit() async throws {
         let fixture = try DownloadFixture()
         defer { fixture.remove() }
@@ -502,11 +520,19 @@ private struct DownloadFixture {
             #!/bin/sh
             fixture='\(self.root.path)'
             printf '%s\\n' "$@" > "$fixture/arguments"
+            echo call >> "$fixture/calls"
             case "$*" in
               *example.com/fail*) printf 'HTTP 403 https://private.example/?secret=private' >&2; exit 1;;
               *--dump-single-json*)
                 if [ -f "$fixture/changed" ]; then printf '{"id":"different","title":"Changed"}'; else cat "$fixture/metadata"; fi
                 exit 0;;
+            esac
+            if [ -f "$fixture/changed" ]; then exit 0; fi
+            case "$*" in
+              *--playlist-items*)
+                while [ "$1" != "--playlist-items" ]; do shift; done
+                /usr/bin/plutil -extract "entries.$(($2 - 1))" json -o selected.json "$fixture/metadata" || exit 1;;
+              *) cp "$fixture/metadata" selected.json || exit 1;;
             esac
             if [ -f "$fixture/symlink" ]; then ln -s /etc/hosts download.mp4; else printf fixture-media > download.mp4; fi
             case "$*" in

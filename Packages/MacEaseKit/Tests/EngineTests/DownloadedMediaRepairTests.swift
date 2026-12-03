@@ -66,7 +66,9 @@ import Testing
                 "-c:a", "aac", "-f", "hls", "-hls_time", "1", "-hls_list_size", "0",
                 folder.appending(path: "playlist.m3u8").path,
             ], directory: folder, tools: tools, captureOutput: false)
-        try FileManager.default.removeItem(at: folder.appending(path: "playlist1.ts"))
+        let missing = folder.appending(path: "playlist1.ts")
+        let fragment = try Data(contentsOf: missing)
+        try FileManager.default.removeItem(at: missing)
         let server = Process()
         let endpoint = Pipe()
         server.executableURL = tools.python
@@ -88,7 +90,9 @@ import Testing
         try server.run()
         var failure: (any Error)?
         do {
-            try await verifyIncompleteDownload(endpoint: endpoint, folder: folder, tools: tools)
+            try await verifyIncompleteDownload(endpoint: endpoint, folder: folder, tools: tools) {
+                try fragment.write(to: missing)
+            }
         } catch {
             failure = error
         }
@@ -99,7 +103,9 @@ import Testing
         if let failure { throw failure }
     }
 
-    private func verifyIncompleteDownload(endpoint: Pipe, folder: URL, tools: MediaDownloadTools) async throws {
+    private func verifyIncompleteDownload(
+        endpoint: Pipe, folder: URL, tools: MediaDownloadTools, restoreFragment: () throws -> Void
+    ) async throws {
         let port = String(decoding: endpoint.fileHandleForReading.availableData, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let page = try #require(URL(string: "http://127.0.0.1:\(port)/playlist.m3u8"))
@@ -118,6 +124,16 @@ import Testing
         }
         #expect(outcome.record == nil)
         #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty)
+
+        try restoreFragment()
+        let retry = try #require(request.retryingFailed(outcome))
+        let complete = await engine.run(try downloader.makeBatch(retry), settings: Settings()) { _ in }
+        guard case .succeeded(let outputs, _) = complete.outcomes.first else {
+            Issue.record("Restored HLS stream failed: \(complete.outcomes)")
+            return
+        }
+        #expect(outputs.count == 1)
+        #expect(complete.record?.outputPaths == outputs.map(\.path))
     }
 
     private func packetSignatures(_ output: URL, tools: MediaDownloadTools) async throws -> [String] {

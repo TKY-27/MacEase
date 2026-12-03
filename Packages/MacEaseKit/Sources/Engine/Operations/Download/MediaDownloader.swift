@@ -15,6 +15,8 @@ public struct MediaDownloader: Sendable {
         static let titleBytes = 16_384
         static let maximumResolution = 16_384.0
         static let thumbnailURLBytes = 2_048
+        static let receiptBytes = 256 * 1_024
+        static let fragmentWorkers = 4
     }
     private enum ConversionQuality {
         static let h264 = "65"
@@ -186,27 +188,43 @@ public struct MediaDownloader: Sendable {
             return try await GalleryDownloader(tools: tools).download(
                 selection.source, destination: destination, context: context)
         }
-        let fresh = try await metadata(selection.source.webpageURL)
-        guard let source = fresh.first(where: { $0.id == selection.source.id }) else {
-            throw EngineError.decodeFailed("The selected media is no longer available")
-        }
-        if let height = selection.resolution, !source.resolutions.contains(height) {
-            throw EngineError.decodeFailed("The selected resolution is no longer available")
-        }
-        if let subtitle = selection.subtitle, !source.subtitles.contains(subtitle) {
-            throw EngineError.decodeFailed("The selected subtitles are no longer available")
+        var source = selection.source
+        // Shared pages need a fresh entry index.
+        if source.playlistIndex != nil || selection.subtitle != nil
+            || (selection.format.audioOnly && selection.resolution != nil)
+        {
+            let fresh = try await metadata(source.webpageURL)
+            guard let matched = fresh.first(where: { $0.id == source.id }) else {
+                throw EngineError.decodeFailed("The selected media is no longer available")
+            }
+            source = matched
+            if let height = selection.resolution, !source.resolutions.contains(height) {
+                throw EngineError.decodeFailed("The selected resolution is no longer available")
+            }
+            if let subtitle = selection.subtitle, !source.subtitles.contains(subtitle) {
+                throw EngineError.decodeFailed("The selected subtitles are no longer available")
+            }
         }
         let directory = try context.stagingDirectory(for: destination)
         context.phase(.downloading)
-        let identifier = String(source.id.dropFirst(source.webpageURL.absoluteString.count + 1))
+        let prefix = source.webpageURL.absoluteString + "#"
+        guard source.id.hasPrefix(prefix) else { throw EngineError.decodeFailed("Media metadata is incomplete") }
+        let identifier = String(source.id.dropFirst(prefix.count))
         let escapedID = NSRegularExpression.escapedPattern(for: identifier)
             .replacingOccurrences(of: "'", with: "\\'")
             .replacingOccurrences(of: "&", with: "\\x26")
         var arguments =
-            source.playlistIndex.map { ["--yes-playlist", "--playlist-items", String($0)] } ?? ["--no-playlist"]
+            source.playlistIndex.map { ["--yes-playlist", "--playlist-items", String($0)] } ?? [
+                "--no-playlist", "--playlist-end", String(Limits.selections),
+            ]
+        let receipt = directory.appending(path: "selected.json")
         arguments += [
-            "--match-filters", "!is_live & id ~= '^" + escapedID + "$'", "--no-simulate", "--no-overwrites",
-            "--no-continue", "--abort-on-unavailable-fragments",
+            "--match-filters",
+            "!is_live & id ~= '^" + escapedID + "$' & !has_drm & live_status!=?is_live & live_status!=?is_upcoming",
+            "--print-to-file", "after_move:{id,title,webpage_url,duration}", receipt.lastPathComponent,
+            "--no-simulate", "--no-overwrites",
+            "--no-continue", "--abort-on-unavailable-fragments", "--concurrent-fragments",
+            String(Limits.fragmentWorkers),
             "--newline", "--progress",
             "--progress-template",
             "download:MACEASE:%(info.format_id)s:%(progress.downloaded_bytes)s:%(progress.total_bytes)s",
@@ -241,6 +259,17 @@ public struct MediaDownloader: Sendable {
                 }
             }
         }
+        guard FileManager.default.fileExists(atPath: receipt.path) else {
+            throw EngineError.decodeFailed("The selected media is no longer available")
+        }
+        let attributes = try receipt.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard attributes.isRegularFile == true, attributes.isSymbolicLink == false,
+            let size = attributes.fileSize, size <= Limits.receiptBytes
+        else { throw EngineError.decodeFailed("Media metadata exceeds limit") }
+        let fetched = try JSONDecoder().decode(Metadata.self, from: Data(contentsOf: receipt))
+        guard let verified = try fetched.sources(fallback: source.webpageURL).first, verified.id == source.id else {
+            throw EngineError.decodeFailed("The selected media is no longer available")
+        }
         let downloaded = try outputs(in: directory)
         let subtitles = downloaded.filter { ["srt", "vtt"].contains($0.pathExtension) }
         let media = downloaded.filter { !["srt", "vtt"].contains($0.pathExtension) }
@@ -251,11 +280,11 @@ public struct MediaDownloader: Sendable {
             output = try await convert(output, selection: selection, directory: directory, context: context)
         }
         context.phase(.verifying)
-        let base = Self.safeName(source.title)
+        let base = Self.safeName(verified.title)
         var staged = [
             StagedFile(
                 url: output, name: base + "." + output.pathExtension,
-                check: .downloadedMedia(tools, duration: source.duration))
+                check: .downloadedMedia(tools, duration: verified.duration))
         ]
         if let requested = selection.subtitle {
             guard subtitles.count == 1 else { throw EngineError.decodeFailed("Requested subtitle was not downloaded") }
@@ -277,7 +306,7 @@ public struct MediaDownloader: Sendable {
                     url: sidecar, name: base + "." + requested.language + "." + selection.subtitleFormat.rawValue,
                     check: .text(.utf8)))
         }
-        for file in staged { try FileOrigin.record(source.webpageURL, onStagedFile: file.url) }
+        for file in staged { try FileOrigin.record(verified.webpageURL, onStagedFile: file.url) }
         return .created(in: destination, outputs: staged)
     }
 

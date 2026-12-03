@@ -516,7 +516,8 @@ Compatible streams are copied; a format with incompatible codecs requires
 re-encoding. Optional authored or automatic subtitles are saved alongside the media
 as SRT or VTT in the selected language.
 
-Two downloads run concurrently. Activity supports cancellation, retrying only failed
+Up to two downloads run concurrently. For native HLS and DASH streams, each
+download can fetch four fragments at a time. Activity supports cancellation, retrying only failed
 downloads, Show in Finder and Undo. Successful or cancelled downloads are excluded
 from retries. Downloads always create new files, number duplicate names and remove
 uncommitted partial files after failure or cancellation. Missing media fragments fail the download. A narrowly verified repair removes empty H.264 tail packets only when every valid video/audio packet and its timing remain unchanged; other corruption still fails.

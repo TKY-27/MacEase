@@ -580,7 +580,8 @@ ordinary Derived behavior. See section 8.5 and ADRs 0040 and 0083.
 The isolated download runtime includes MIT-licensed QuickJS-NG 0.18.0, built
 from source with a solver-only CLI and pinned by SHA-256 in
 `Vendor/media-tools.lock` (section 22). Its patch, CLI source and license accompany
-the source distribution.
+the source distribution. The same manifest pins the Unlicense yt-dlp 2026.11.23
+source distribution and the matching EJS 0.8.0 package.
 
 Libraries linked into MacEase are permissively licensed and compatible with MIT
 distribution. Sections 22–24 permit separately licensed isolated tools and
@@ -3196,14 +3197,15 @@ fetched with an ephemeral session (no cookies), at most 4 MB each, four at a
 time and 64 per analysis, decoded to 320 pixels. Failed thumbnails keep the
 placeholder.
 
-Queue at most two downloads concurrently. Cancel stops child processes and
+Queue at most two downloads concurrently. Native HLS/DASH transfers may fetch up to
+four fragments concurrently per download. Cancel stops child processes and
 removes uncommitted staging. Retry only failed selections, never successful or
 explicitly cancelled ones; resolve fresh media URLs from the original page.
 Completed downloads support Show in Finder and Undo through normal history.
 
 ### 22.2 Runtime and file safety
 
-Bundle source-distributed Unlicense yt-dlp, a private Python runtime, EJS and a
+Bundle source-distributed Unlicense yt-dlp 2026.11.23, a private Python runtime, EJS and a
 source-built QuickJS-NG 0.18.0 runtime. EJS 0.8.0 runs only through that explicit
 runtime, without remote components or automatic fallback. Do not link the stock
 CLI or `quickjs-libc`. The solver CLI reads only its caller-selected input script
@@ -3213,8 +3215,10 @@ environment variables, processes, workers or the network. Gate the media build
 and package test command with real denied-I/O probes and a global allowlist.
 This is an API boundary, not an OS sandbox or a CPU/memory limit. Solver temporary
 files stay in per-request staging and are removed on completion or cancellation.
-QuickJS-NG needs no JIT entitlement. Omit Python GUI/bootstrap packages, unused
-certifi tests and bytecode caches; retain runtime source and extension modules.
+QuickJS-NG needs no JIT entitlement. Omit Python GUI/bootstrap packages and unused certifi
+tests. Bundle source-hash-checked bytecode for modules imported during yt-dlp
+startup, extractor discovery and YouTube extraction. Retain runtime sources and
+extension modules.
 Launch Python with isolated imports and bytecode writes disabled. Never depend
 on the user's Python or Homebrew.
 Bundle FFmpeg and ffprobe as independent processes, built without GPL or nonfree
@@ -4129,6 +4133,8 @@ Staging is removed on completion, cancellation and the next launch.
 - 2026-12-03: Welcome and the menu bar turn the Finder extension on in place
   through pluginkit and confirm it by reading the state back. Folder access
   and Full Disk Access leave Welcome for Settings (ADR 0091).
+- 2026-12-03: Update yt-dlp to 2026.11.23, precompile its startup imports and
+  resolve standalone media during transfer. Fetch up to four fragments concurrently (ADR 0092).
 
 - 2026-12-03: Remove Cut and Move Here from the Finder commands and remove
   the `files.move` operation. Saved menu arrangements drop those commands,

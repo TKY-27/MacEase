@@ -138,6 +138,21 @@ for directory in idlelib tkinter turtledemo ensurepip; do
 done
 rm -rf "$site_packages/certifi/tests"
 find "$runtime/lib/python$python_version" -type d -name __pycache__ -prune -exec rm -rf {} +
+"$runtime/bin/python3" -I -B - <<'PY'
+from pathlib import Path
+import py_compile
+import sys
+from yt_dlp.extractor import gen_extractor_classes
+from yt_dlp.extractor.youtube import YoutubeIE
+
+gen_extractor_classes()
+prefix = Path(sys.prefix)
+for module in tuple(sys.modules.values()):
+    source = Path(getattr(module, "__file__", None) or "")
+    if source.suffix == ".py" and source.is_relative_to(prefix):
+        py_compile.compile(source, dfile=str(source.relative_to(prefix)), doraise=True,
+                           invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)
+PY
 
 unpack quickjs-ng
 patch -d "$work/quickjs-ng" -p1 < "$root/Vendor/patches/quickjs-solver-only.patch"
