@@ -1,0 +1,46 @@
+Building for debugging...
+[0/13] Write sources
+[2/13] Write swift-version-3875A21B8B8BDA9A.txt
+[4/17] Compiling Formats FormatError.swift
+[5/17] Compiling Formats LinuxAutoreleasepool.swift
+[6/17] Compiling Formats FileIO.swift
+[7/17] Emitting module Formats
+[8/21] Wrapping AST for Formats for debugging
+[10/21] Compiling FormatsTests RandomAccessFileTests.swift
+[11/21] Emitting module FormatsTests
+[12/21] Compiling FormatsTests ContainerFixtures.swift
+[13/22] /tmp/macease-exact-reads-hlp9weck/.build/x86_64-unknown-linux-gnu/debug/ExactReadVerificationPackageDiscoveredTests.derived/all-discovered-tests.swift
+[14/22] Write sources
+[15/22] Wrapping AST for FormatsTests for debugging
+[17/25] Compiling ExactReadVerificationPackageDiscoveredTests all-discovered-tests.swift
+[18/25] Emitting module ExactReadVerificationPackageDiscoveredTests
+[19/25] Compiling ExactReadVerificationPackageDiscoveredTests FormatsTests.swift
+[20/26] /tmp/macease-exact-reads-hlp9weck/.build/x86_64-unknown-linux-gnu/debug/ExactReadVerificationPackageTests.derived/runner.swift
+[21/26] Write sources
+[22/26] Wrapping AST for ExactReadVerificationPackageDiscoveredTests for debugging
+[24/28] Compiling ExactReadVerificationPackageTests runner.swift
+[25/28] Emitting module ExactReadVerificationPackageTests
+[26/29] Wrapping AST for ExactReadVerificationPackageTests for debugging
+[27/29] Write Objects.LinkFileList
+[28/29] Linking ExactReadVerificationPackageTests.xctest
+Build complete! (8.73s)
+Test Suite 'All tests' started at 2026-12-03 13:10:56.973
+Test Suite 'debug.xctest' started at 2026-12-03 13:10:56.975
+Test Suite 'debug.xctest' passed at 2026-12-03 13:10:56.975
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'All tests' passed at 2026-12-03 13:10:56.975
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+◇ Test run started.
+↳ Testing Library Version: 6.2 (3fdabe5392108d8)
+↳ Target Platform: x86_64-unknown-linux-gnu
+◇ Suite RandomAccessFileTests started.
+◇ Test truncatedReadIsRejected(count:) started.
+◇ Test completeReadPreservesBytes(count:) started.
+◇ Test case passing 1 argument count → 1048576 to truncatedReadIsRejected(count:) started.
+◇ Test case passing 1 argument count → 1048576 to completeReadPreservesBytes(count:) started.
+◇ Test case passing 1 argument count → 1048577 to truncatedReadIsRejected(count:) started.
+◇ Test case passing 1 argument count → 1048577 to completeReadPreservesBytes(count:) started.
+✔ Test truncatedReadIsRejected(count:) with 2 test cases passed after 0.002 seconds.
+✔ Test completeReadPreservesBytes(count:) with 2 test cases passed after 0.015 seconds.
+✔ Suite RandomAccessFileTests passed after 0.016 seconds.
+✔ Test run with 2 tests in 1 suite passed after 0.016 seconds.

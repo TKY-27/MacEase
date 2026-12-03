@@ -1,0 +1,8 @@
+Swift 6.2, x86_64-unknown-linux-gnu
+Build: swiftc -O -swift-version 6 -warnings-as-errors
+Exhaustive equivalence: 19531 strings, lengths 0...6 over A/CR/LF/emoji/combining sequence
+ASCII: UTF8=4194304, old temporary UTF16 buffer=8388608 bytes; before=0.016545641s, after=0.006077409s, ratio=2.72248272248914
+mixed newlines: UTF8=4194302, old temporary UTF16 buffer=8388604 bytes; before=0.026391858s, after=0.016856459s, ratio=1.565682211192754
+emoji: UTF8=4194304, old temporary UTF16 buffer=4194304 bytes; before=0.010887072s, after=0.008269025s, ratio=1.316608910965924
+Exact source loops on Linux; no app/UI/macOS timing or RSS claim.
+Strict lint of changed Swift files and git diff --check: passed.

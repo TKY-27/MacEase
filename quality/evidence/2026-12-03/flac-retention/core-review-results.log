@@ -1,0 +1,23 @@
+Independent reviewer: audit_core
+Checkout: MacEase-flac-retention
+Command: python3 MacEase-validation/flac-retention/verify.py MacEase-flac-retention toolchains/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swift
+Exit: 0
+Actual added Swift Testing file: 4 tests / 5 cases passed, warnings-as-errors.
+Strict Swift lint and git diff --check: passed.
+
+padding_mib=0 mode=tags baseline_rss_kib=16924 candidate_rss_kib=16928 equal=true
+padding_mib=0 mode=streams baseline_rss_kib=16432 candidate_rss_kib=16384 equal=true
+padding_mib=16 mode=tags baseline_rss_kib=33184 candidate_rss_kib=20928 equal=true
+padding_mib=16 mode=streams baseline_rss_kib=32960 candidate_rss_kib=20636 equal=true
+padding_mib=64 mode=tags baseline_rss_kib=82336 candidate_rss_kib=21036 equal=true
+padding_mib=64 mode=streams baseline_rss_kib=82104 candidate_rss_kib=20636 equal=true
+padding_mib=128 mode=tags baseline_rss_kib=147912 candidate_rss_kib=20980 equal=true
+padding_mib=128 mode=streams baseline_rss_kib=147612 candidate_rss_kib=20664 equal=true
+
+All complete fixtures decoded successfully with FFmpeg.
+All tags, artwork bytes, and omission sets matched pinned baseline.
+Additional picture + cue sheet + application fixture: attachment/chapter/unknown omissions matched.
+Invalid STREAMINFO and truncated discarded padding: both entry points returned identical baseline errors.
+
+Source review: no findings. Retention filtering happens only after exact reads and STREAMINFO validation. Default reads still keep complete bodies; public metadata readers select their required bodies. No parsing or omission policy changes.
+Measurements are Linux metadata-stage peak RSS in fresh processes. Native Mac package/integration and memory acceptance remain required.

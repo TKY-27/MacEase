@@ -1,0 +1,39 @@
+Recorded: 2026-12-03T04:43:26.885581+00:00
+Host: Linux-6.18.64-x86_64-with-glibc2.41
+Checkout: /workspace/scratch/7d740d445592/MacEase-cumulative
+
+$ git rev-parse HEAD
+ea3f56ddb7fcd9990b762dec9e908eaeb8c1a6ab
+exit=0
+
+$ /workspace/scratch/7d740d445592/toolchains/python/cpython-3.11.18-linux-x86_64-gnu/bin/python3.11 --version
+Python 3.11.18
+exit=0
+
+$ /workspace/scratch/7d740d445592/toolchains/python/cpython-3.11.18-linux-x86_64-gnu/bin/python3.11 -c 'import sys; print(sys.executable); assert sys.version_info[:2] == (3, 11)'
+/workspace/scratch/7d740d445592/toolchains/python/cpython-3.11.18-linux-x86_64-gnu/bin/python3.11
+exit=0
+
+$ MACEASE_AI_BUILD_PYTHON=/workspace/scratch/7d740d445592/toolchains/python/cpython-3.11.18-linux-x86_64-gnu/bin/python3.11 make test-build
+for suite in scripts/test-build-*.py; do "${MACEASE_AI_BUILD_PYTHON:-python3.11}" "$suite" || exit; done
+.........
+----------------------------------------------------------------------
+Ran 9 tests in 0.191s
+
+OK
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 0.443s
+
+OK
+........
+----------------------------------------------------------------------
+Ran 8 tests in 0.342s
+
+OK
+......
+----------------------------------------------------------------------
+Ran 6 tests in 0.279s
+
+OK
+exit=0

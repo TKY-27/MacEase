@@ -1,0 +1,22 @@
+Recorded: 2026-12-03T04:44:16.173321+00:00
+Host: Linux-6.18.64-x86_64-with-glibc2.41
+Checkout: /workspace/scratch/7d740d445592/MacEase-duplicate-metadata
+
+$ git rev-parse HEAD
+0cfb6d6ef20e164496667da2843fe3fc733558a3
+exit=0
+
+$ /workspace/scratch/7d740d445592/toolchains/python/cpython-3.11.18-linux-x86_64-gnu/bin/python3.11 --version
+Python 3.11.18
+exit=0
+
+$ /workspace/scratch/7d740d445592/toolchains/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swiftc --version
+Swift version 6.2 (swift-6.2-RELEASE)
+Target: x86_64-unknown-linux-gnu
+exit=0
+
+$ /workspace/scratch/7d740d445592/toolchains/python/cpython-3.11.18-linux-x86_64-gnu/bin/python3.11 /workspace/scratch/7d740d445592/MacEase-continuation/quality/evidence/2026-12-03/core-metadata/verify.py /workspace/scratch/7d740d445592/MacEase-duplicate-metadata /workspace/scratch/7d740d445592/toolchains/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swiftc
+match_time=false files=16000 baseline_seconds=0.519720573 candidate_seconds=0.002319618 speedup=224.05438007465023
+match_time=true files=16000 baseline_seconds=0.547912417 candidate_seconds=0.555092336 speedup=0.9870653609600549
+Missing-path metadata control: enabled date matching still throws; disabled setting performs no date read.
+exit=0

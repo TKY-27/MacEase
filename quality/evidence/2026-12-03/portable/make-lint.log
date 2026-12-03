@@ -1,0 +1,21 @@
+Recorded: 2026-12-03T04:43:26.865876+00:00
+Host: Linux-6.18.64-x86_64-with-glibc2.41
+Checkout: /workspace/scratch/7d740d445592/MacEase-cumulative
+PATH prefix: /workspace/scratch/7d740d445592/toolchains/swift-6.2-RELEASE-ubuntu24.04/usr/bin:/workspace/scratch/7d740d445592/toolchains/go/bin
+
+$ git rev-parse HEAD
+ea3f56ddb7fcd9990b762dec9e908eaeb8c1a6ab
+exit=0
+
+$ swift --version
+Swift version 6.2 (swift-6.2-RELEASE)
+Target: x86_64-unknown-linux-gnu
+exit=0
+
+$ go version
+go version go1.26.5 linux/amd64
+exit=0
+
+$ make lint
+swift format lint --strict --recursive App AppTests FinderSync Packages
+exit=0

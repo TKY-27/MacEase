@@ -1,0 +1,23 @@
+Recorded: 2026-12-03T04:44:29.872927+00:00
+Host: Linux-6.18.64-x86_64-with-glibc2.41
+Checkout: /workspace/scratch/7d740d445592/MacEase-base64-padding
+
+$ git rev-parse HEAD
+663d7383ed0e6bbe483991071a484b782b7fbe10
+exit=0
+
+$ /workspace/scratch/7d740d445592/toolchains/python/cpython-3.11.18-linux-x86_64-gnu/bin/python3.11 --version
+Python 3.11.18
+exit=0
+
+$ /workspace/scratch/7d740d445592/toolchains/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swiftc --version
+Swift version 6.2 (swift-6.2-RELEASE)
+Target: x86_64-unknown-linux-gnu
+exit=0
+
+$ /workspace/scratch/7d740d445592/toolchains/python/cpython-3.11.18-linux-x86_64-gnu/bin/python3.11 /workspace/scratch/7d740d445592/MacEase-continuation/quality/evidence/2026-12-03/base64-padding/verify.py /workspace/scratch/7d740d445592/MacEase-base64-padding /workspace/scratch/7d740d445592/toolchains/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swiftc
+Valid fixtures: 8; invalid fixtures: 8; split padding regressions: 2; byte roundtrips: 8; trailing-whitespace controls: 3
+Baseline accepted 3 malformed short fixtures and both split-padding fixtures; candidate rejects all.
+4 MiB canonical Base64, median of 5 warmed alternating decode samples: 0.260246326s -> 0.26123919s
+Actual encode/decode bodies on Linux Foundation; FileHandle autoreleasepool adapted. No Darwin/commit integration execution.
+exit=0

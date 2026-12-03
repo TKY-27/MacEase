@@ -1,0 +1,4 @@
+Exhaustive equivalence: 37449 strings; every CSV layout and three bounded delimiter parses
+quoted old 0.013338018 new 0.007828124 ratio 1.703858804484957
+escaped old 0.055640435 new 0.008656168 ratio 6.427836774886994
+plain old 0.009252774 new 0.007854204 ratio 1.1780664214986012

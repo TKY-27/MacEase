@@ -1,0 +1,8 @@
+Swift 6.2 (swift-6.2-RELEASE), x86_64-unknown-linux-gnu
+Build: swiftc -O -swift-version 6 -warnings-as-errors
+Behavior comparisons: 224; file snapshot: passed
+4 MiB ASCII source init + automatic decode, median of 7 warmed alternating samples
+Baseline seconds: 0.609778114, candidate seconds: 0.28845748, ratio: 2.1139272034131342
+Linux exact decoding bodies; filesystem trust metadata adapted. No macOS/UI validation.
+Strict lint of changed Swift files: passed, zero warnings.
+git diff --check: passed.

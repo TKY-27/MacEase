@@ -1,0 +1,63 @@
+Building for debugging...
+[0/14] Write sources
+[2/14] Copying Resources
+[3/14] Write swift-version-3875A21B8B8BDA9A.txt
+[5/16] Compiling Formats Sources.swift
+[6/16] Emitting module Formats
+[7/17] Wrapping AST for Formats for debugging
+[9/21] Compiling FormatsTests resource_bundle_accessor.swift
+[10/21] Emitting module FormatsTests
+[11/21] Compiling FormatsTests FLACMetadataRetentionTests.swift
+[12/21] Compiling FormatsTests ContainerFixtures.swift
+[13/22] /tmp/macease-flac-retention-xa7a2twc/.build/x86_64-unknown-linux-gnu/debug/FLACRetentionVerificationPackageDiscoveredTests.derived/all-discovered-tests.swift
+[14/22] Write sources
+[15/22] Wrapping AST for FormatsTests for debugging
+[17/25] Compiling FLACRetentionVerificationPackageDiscoveredTests all-discovered-tests.swift
+[18/25] Emitting module FLACRetentionVerificationPackageDiscoveredTests
+[19/25] Compiling FLACRetentionVerificationPackageDiscoveredTests FormatsTests.swift
+[20/26] /tmp/macease-flac-retention-xa7a2twc/.build/x86_64-unknown-linux-gnu/debug/FLACRetentionVerificationPackageTests.derived/runner.swift
+[21/26] Write sources
+[22/26] Wrapping AST for FLACRetentionVerificationPackageDiscoveredTests for debugging
+[24/28] Compiling FLACRetentionVerificationPackageTests runner.swift
+[25/28] Emitting module FLACRetentionVerificationPackageTests
+[26/29] Wrapping AST for FLACRetentionVerificationPackageTests for debugging
+[27/29] Write Objects.LinkFileList
+[28/29] Linking FLACRetentionVerificationPackageTests.xctest
+Build complete! (10.56s)
+Test Suite 'All tests' started at 2026-12-03 13:35:47.279
+Test Suite 'debug.xctest' started at 2026-12-03 13:35:47.281
+Test Suite 'debug.xctest' passed at 2026-12-03 13:35:47.281
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'All tests' passed at 2026-12-03 13:35:47.281
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+◇ Test run started.
+↳ Testing Library Version: 6.2 (3fdabe5392108d8)
+↳ Target Platform: x86_64-unknown-linux-gnu
+◇ Suite FLACMetadataRetentionTests started.
+◇ Test retentionPreservesHeadersAndRequestedBodies(types:) started.
+◇ Test discardedPaddingMustBeComplete() started.
+◇ Test discardedStreamInfoMustBeValid() started.
+◇ Test paddingPreservesTagsAndOmissions() started.
+◇ Test case passing 1 argument types → [] to retentionPreservesHeadersAndRequestedBodies(types:) started.
+◇ Test case passing 1 argument types → [4, 6] to retentionPreservesHeadersAndRequestedBodies(types:) started.
+✔ Test discardedPaddingMustBeComplete() passed after 0.001 seconds.
+✔ Test discardedStreamInfoMustBeValid() passed after 0.001 seconds.
+✔ Test retentionPreservesHeadersAndRequestedBodies(types:) with 2 test cases passed after 0.001 seconds.
+✔ Test paddingPreservesTagsAndOmissions() passed after 0.005 seconds.
+✔ Suite FLACMetadataRetentionTests passed after 0.005 seconds.
+✔ Test run with 4 tests in 1 suite passed after 0.006 seconds.
+padding_mib=0 mode=tags baseline_rss_kib=16944 candidate_rss_kib=16916 equal=true
+padding_mib=0 mode=streams baseline_rss_kib=16532 candidate_rss_kib=16444 equal=true
+padding_mib=16 mode=tags baseline_rss_kib=33100 candidate_rss_kib=21040 equal=true
+padding_mib=16 mode=streams baseline_rss_kib=32944 candidate_rss_kib=20620 equal=true
+padding_mib=64 mode=tags baseline_rss_kib=82344 candidate_rss_kib=21056 equal=true
+padding_mib=64 mode=streams baseline_rss_kib=82096 candidate_rss_kib=20632 equal=true
+padding_mib=128 mode=tags baseline_rss_kib=148020 candidate_rss_kib=21016 equal=true
+padding_mib=128 mode=streams baseline_rss_kib=147588 candidate_rss_kib=20680 equal=true
+omission fixture mode=tags equal=true result=title=Optional("Fixture") artist=Optional("FFmpeg") album=Optional("Tests") mime="image/png" artwork=iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAACXBIWXMAAAABAAAAAQBPJcTWAAAAEklEQVR4nGP8w4AdsOAQH6QSANBkARqrv8JBAAAAAElFTkSuQmCC
+omission fixture mode=streams equal=true result=omitted=["attachment", "chapter", "unknown"]
+rejection=invalid-stream-info mode=tags equal=true result=error=corrupt("Audio sample rate out of range")
+rejection=invalid-stream-info mode=streams equal=true result=error=corrupt("Audio sample rate out of range")
+rejection=truncated-padding mode=tags equal=true result=error=corrupt("truncated FLAC metadata")
+rejection=truncated-padding mode=streams equal=true result=error=corrupt("truncated FLAC metadata")
+Exact metadata source and added tests passed on this host; native Mac integration remains required.

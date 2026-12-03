@@ -1,0 +1,5 @@
+PASS default python3.11 via PATH: make exit=0; invoked=['scripts/test-build-ai-audio.py', 'scripts/test-build-deps.py', 'scripts/test-build-media-tools.py']
+PASS explicit interpreter path with spaces: make exit=0; invoked=['scripts/test-build-ai-audio.py', 'scripts/test-build-deps.py', 'scripts/test-build-media-tools.py']
+PASS empty override selects default: make exit=0; invoked=['scripts/test-build-ai-audio.py', 'scripts/test-build-deps.py', 'scripts/test-build-media-tools.py']
+PASS interpreter failure stops at first suite: make exit=2; invoked=['scripts/test-build-ai-audio.py']
+Production test functions: 9 audio assets + 7 native dependency + 6 media download = 22, all passed in each successful dispatch.

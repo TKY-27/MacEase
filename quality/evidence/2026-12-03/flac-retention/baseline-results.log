@@ -1,0 +1,8 @@
+padding_mib=0 mode=tags maxrss_kib=16848 result=title=Fixture artist=FFmpeg album=Tests artwork=96
+padding_mib=0 mode=streams maxrss_kib=16528 result=omitted=[]
+padding_mib=16 mode=tags maxrss_kib=33320 result=title=Fixture artist=FFmpeg album=Tests artwork=96
+padding_mib=16 mode=streams maxrss_kib=33076 result=omitted=[]
+padding_mib=64 mode=tags maxrss_kib=82432 result=title=Fixture artist=FFmpeg album=Tests artwork=96
+padding_mib=64 mode=streams maxrss_kib=82240 result=omitted=[]
+padding_mib=128 mode=tags maxrss_kib=148108 result=title=Fixture artist=FFmpeg album=Tests artwork=96
+padding_mib=128 mode=streams maxrss_kib=147764 result=omitted=[]

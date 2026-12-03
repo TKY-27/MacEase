@@ -1,0 +1,47 @@
+Building for debugging...
+[0/13] Write sources
+[2/13] Write swift-version-3875A21B8B8BDA9A.txt
+[4/17] Compiling Formats LinuxAutoreleasepool.swift
+[5/17] Compiling Formats FormatError.swift
+[6/17] Emitting module Formats
+[7/17] Compiling Formats FileIO.swift
+[8/18] Wrapping AST for Formats for debugging
+[10/21] Emitting module FormatsTests
+[11/21] Compiling FormatsTests RandomAccessFileTests.swift
+[12/21] Compiling FormatsTests ContainerFixtures.swift
+[13/22] /tmp/macease-exact-reads-4sdmx1x6/.build/x86_64-unknown-linux-gnu/debug/ExactReadVerificationPackageDiscoveredTests.derived/all-discovered-tests.swift
+[14/22] Write sources
+[15/22] Wrapping AST for FormatsTests for debugging
+[17/25] Compiling ExactReadVerificationPackageDiscoveredTests FormatsTests.swift
+[18/25] Compiling ExactReadVerificationPackageDiscoveredTests all-discovered-tests.swift
+[19/25] Emitting module ExactReadVerificationPackageDiscoveredTests
+[20/26] /tmp/macease-exact-reads-4sdmx1x6/.build/x86_64-unknown-linux-gnu/debug/ExactReadVerificationPackageTests.derived/runner.swift
+[21/26] Write sources
+[22/26] Wrapping AST for ExactReadVerificationPackageDiscoveredTests for debugging
+[24/28] Emitting module ExactReadVerificationPackageTests
+[25/28] Compiling ExactReadVerificationPackageTests runner.swift
+[26/29] Wrapping AST for ExactReadVerificationPackageTests for debugging
+[27/29] Write Objects.LinkFileList
+[28/29] Linking ExactReadVerificationPackageTests.xctest
+Build complete! (8.73s)
+Test Suite 'All tests' started at 2026-12-03 13:10:55.553
+Test Suite 'debug.xctest' started at 2026-12-03 13:10:55.555
+Test Suite 'debug.xctest' passed at 2026-12-03 13:10:55.555
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'All tests' passed at 2026-12-03 13:10:55.555
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+◇ Test run started.
+↳ Testing Library Version: 6.2 (3fdabe5392108d8)
+↳ Target Platform: x86_64-unknown-linux-gnu
+◇ Suite RandomAccessFileTests started.
+◇ Test truncatedReadIsRejected(count:) started.
+◇ Test completeReadPreservesBytes(count:) started.
+◇ Test case passing 1 argument count → 1048576 to truncatedReadIsRejected(count:) started.
+◇ Test case passing 1 argument count → 1048577 to truncatedReadIsRejected(count:) started.
+◇ Test case passing 1 argument count → 1048576 to completeReadPreservesBytes(count:) started.
+◇ Test case passing 1 argument count → 1048577 to completeReadPreservesBytes(count:) started.
+✘ Test truncatedReadIsRejected(count:) recorded an issue with 1 argument count → 1048577 at RandomAccessFileTests.swift:17:9: Expectation failed: an error was expected but none was thrown
+✘ Test truncatedReadIsRejected(count:) with 2 test cases failed after 0.003 seconds with 1 issue.
+✔ Test completeReadPreservesBytes(count:) with 2 test cases passed after 0.011 seconds.
+✘ Suite RandomAccessFileTests failed after 0.012 seconds with 1 issue.
+✘ Test run with 2 tests in 1 suite failed after 0.012 seconds with 1 issue.

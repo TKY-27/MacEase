@@ -1,0 +1,7 @@
+baseline actual ONNX parameter checks: {'vocals': 70, 'accompaniment': 70}
+candidate actual ONNX parameter checks: {'vocals': 70, 'accompaniment': 70}
+Largest actual tensor: conv2d_transpose_6/kernel 13107200 bytes
+baseline median seconds 0.0006243039999844768 median traced peak bytes 13107889.0
+candidate median seconds 3.1271500006369024e-05 median traced peak bytes 1204.0
+Synthetic semantic comparisons: 12
+Python: 3.12.16 NumPy: 1.26.4 ONNX: 1.17.0
