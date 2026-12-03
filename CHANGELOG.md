@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Check packaged media sources against their build-time digest before
+  publishing the source archive and its checksum.
+
 - Verify media source downloads before caching them, so failed or corrupt
   transfers can be retried without deleting poisoned cache files.
 

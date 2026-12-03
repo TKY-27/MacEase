@@ -9,6 +9,7 @@ prefix="$work/prefix"
 runtime="$root/Vendor/build/media-tools"
 stamp_file="$runtime/.stamp"
 source_archive="$root/Vendor/build/media-tools-sources.tar.xz"
+source_checksum="$source_archive.sha256"
 deployment_target="26.0"
 python_version="3.14"
 jobs=4
@@ -17,7 +18,7 @@ stamp="$(cat "$lock" "$0" "$root/scripts/sign-bundled-code.sh" "$root/scripts/ve
     "$root/Vendor/patches/quickjs-solver-only.patch" "$root/Vendor/patches/quickjs-solver.c" \
     "$root/scripts/verify-js-isolation.py" "$root/Tests/JavaScriptIsolation/capabilities.js" "$root/LICENSE" | shasum -a 256 | cut -d' ' -f1)"
 
-if [[ "${1:-}" != --force && -f "$stamp_file" && -f "$source_archive" \
+if [[ "${1:-}" != --force && -f "$stamp_file" && -f "$source_archive" && -s "$source_checksum" \
     && "$(cat "$stamp_file")" == "$stamp" && -x "$runtime/bin/python3" \
     && -x "$runtime/bin/qjs" && -x "$runtime/bin/ffmpeg" && -x "$runtime/bin/ffprobe" ]]; then
     "$runtime/bin/python3" -I -B "$root/scripts/verify-js-isolation.py" "$runtime/bin/qjs"
@@ -283,6 +284,7 @@ cp "$root/LICENSE" "$source_bundle/"
 cp "$root/docs/media-tools.md" "$source_bundle/docs/"
 tar --options xz:compression-level=0,xz:threads=4 -cJf "$source_archive.part" -C "$source_bundle" .
 mv "$source_archive.part" "$source_archive"
+shasum -a 256 "$source_archive" | cut -d' ' -f1 > "$source_checksum"
 
 printf '%s\n' "$stamp" > "$stamp_file"
 echo "Wrote $runtime and $source_archive"
