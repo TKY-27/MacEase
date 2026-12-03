@@ -68,7 +68,7 @@ Run from the repository root.
 | Encryption bridge tests only | `make test-age` (uses the installed Go toolchain and pinned module dependencies) |
 | App-hosted editor regression tests | `make test-app` |
 | Full tests on a real Mac, including capability-gated and app-hosted tests | `make test-device` |
-| Lint | `make lint` (runs `swift format lint --strict --recursive App AppTests FinderSync Packages`) |
+| Lint | `make lint` (runs `swift format lint --strict --recursive App AppTests FinderSync Packages`, then checks comment length) |
 | Format | `make format` (runs `swift format format --in-place --recursive App AppTests FinderSync Packages`) |
 | Create the release signing identity (into `build/signing/`) | `scripts/create-signing-identity.sh [--set-secrets] [dir]` |
 | Release DMG locally (identity from an unlocked keychain file) | `MACEASE_SIGNING_KEYCHAIN=<path> make dmg` |
