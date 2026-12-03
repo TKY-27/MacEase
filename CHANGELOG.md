@@ -80,6 +80,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update libaom to 3.15.3 for an AV1 encoder integer overflow fix and update
   the native dav1d decoder to 1.5.5.
 
+### Security
+
+- Update the isolated media runtime to FFmpeg 9.0.3, OpenSSL 3.5.10 and
+  dav1d 1.5.5 for upstream security and reliability fixes.
+
 ## [4.0.0] - 2026-11-26
 
 ### Added

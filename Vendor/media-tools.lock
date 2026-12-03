@@ -6,13 +6,13 @@ certifi 2026.10.23 MPL-2.0 a9895e6e2758b371e0545e321a3a8fd1fcfd9829ada8824a936df
 idna 3.20 BSD-3-Clause a7db850025b95ded1eae8a46181a1a6c56c92c96f0e2b005d9ff8dc0210cab44 https://files.pythonhosted.org/packages/f5/08/8eea9d4b8302028f3abb2c0813953f7aec26d33b7a8960ed760e65ff29fa/idna-3.20.tar.gz LICENSE.md
 charset-normalizer 3.5.2 MIT 39de2a259fc954455c57274dc94c79d5842774e1247a016aff30bc0efed0f4ef https://files.pythonhosted.org/packages/33/1c/f41d4e74c28ab327ff3acd36053f7ea506c55872d7a90b0fa71aa3ab0c89/charset_normalizer-3.5.2.tar.gz LICENSE
 cpython 3.14.10 PSF-2.0 de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032 https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz LICENSE,Doc/license.rst,Modules/expat/COPYING
-openssl 3.5.9 Apache-2.0 603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz LICENSE.txt
-ffmpeg 9.0.2 LGPL-2.1-or-later 8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz COPYING.LGPLv2.1,LICENSE.md
+openssl 3.5.10 Apache-2.0 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03 https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz LICENSE.txt
+ffmpeg 9.0.3 LGPL-2.1-or-later ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz COPYING.LGPLv2.1,LICENSE.md
 lame 3.100 LGPL-2.0-or-later ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz COPYING
 libvpx 1.17.0 BSD-3-Clause 1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a https://github.com/webmproject/libvpx/archive/refs/tags/v1.17.0.tar.gz LICENSE,PATENTS
 opus 1.6.1 BSD-3-Clause 6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1 https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz COPYING
 yt-dlp 2026.11.23 Unlicense 1db83772a8de7855a2dab551a94d7f617c88629dfdf506531c06b369b47f88a4 https://files.pythonhosted.org/packages/c4/5a/1b6b13c8bf553841e7deaf204105dc63d4765aca9143def73a130da228c1/yt_dlp-2026.11.23.tar.gz LICENSE
 ejs 0.8.0 Unlicense+MIT+ISC d5fa1639f63b5c4af8d932495f60689d5370f1a095782c944f7f62a303eb104e https://files.pythonhosted.org/packages/d3/e6/cceb9530e8f4e5940f6f7822d90e9d94f1b85343329a16baaf47bbbb3de1/yt_dlp_ejs-0.8.0.tar.gz LICENSE
 ejs-wheel 0.8.0 Unlicense+MIT+ISC 79300e5fca7f937a1eeede11f0456862c1b41107ce1d726871e0207424f4bdb4 https://files.pythonhosted.org/packages/e3/bd/520769863744b669440a924271a6159ddd82ad5ae26b4ac4d4b69e9f8d44/yt_dlp_ejs-0.8.0-py3-none-any.whl -
-dav1d 1.5.4 BSD-2-Clause 686616b7c69eb88d44459391ab25cac13b6647a3b288835c5784e71c1514a5c5 https://downloads.videolan.org/pub/videolan/dav1d/1.5.4/dav1d-1.5.4.tar.xz COPYING
+dav1d 1.5.5 BSD-2-Clause ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz COPYING
 quickjs-ng 0.18.0 MIT 28bcd89aa3683fd2a946537e5ce3f11cc46b5cbf3383c7561aaef3df5ff9f1dd https://github.com/quickjs-ng/quickjs/archive/refs/tags/v0.18.0.tar.gz LICENSE

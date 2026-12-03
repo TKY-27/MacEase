@@ -948,9 +948,10 @@ libarchive 3.8.11 with Zstandard 1.6.0. Independent implementations cover GIF
 encoding, Matroska and WebM containers, and SVG tracing. The Rust helper for
 in-place extraction bundles **hatchzip-core 0.1.10** under its MIT license and
 Zstandard 1.6.0. UnRAR is disabled. Ordinary RAR extraction uses libarchive.
-Media downloading uses private Python, source-distributed yt-dlp and isolated
-gallery-dl, EJS and a JavaScript runtime. Separate FFmpeg and ffprobe
-executables assist downloaded media. Local MP3 outputs also
+Media downloading uses private Python with OpenSSL 3.5.10, source-distributed
+yt-dlp, isolated gallery-dl, EJS and a JavaScript runtime. Separate FFmpeg and
+ffprobe 9.0.3 executables assist downloaded media and use dav1d 1.5.5 for AV1
+decoding. Local MP3 outputs also
 stream PCM into FFmpeg/libmp3lame without an intermediate audio file. These
 independent tools retain their licenses and corresponding sources; MacEase code
 remains MIT licensed. See [media tools](docs/media-tools.md).
