@@ -5,6 +5,13 @@ this branch into the product. The current status below supersedes the
 [2026-11-26 checkpoint](https://github.com/TKY-27/MacEase/blob/1073eacbd3be05cda7cbea0d330382821e0fe33a/quality/STATE.md).
 Earlier evidence remains in this branch and its Git history.
 
+## Latest follow-up — 2026-12-03, 18:48 JST onward
+
+- Main remains `d7e84874a1264eabe47a7dcc12134b9879f82c68` (tree `28cd2576dd0b606f86972dfe4c932d1eee28ea3b`); zero open PRs, #24 still open with no comments, main combined statuses and push runs empty. Initial refs: main, quality/continuation at `dbabecd7fee624c01559f19a08cfd27c2cb6a2e1`, quality/dev-install-staging at `a487b45b6653964a80b7d01bd7bca3146c8e9a6b`. The Mac tunnel was unavailable (NOT_FOUND, client unseen for 300 seconds); no independent workers accessible through that connector. No repeat of the #24 simulation or disabled CI experiments.
+- New [#25](https://github.com/TKY-27/MacEase/issues/25): native dependency cache returns success when the generated CFR JAR is missing or empty, although project.yml and SPEC §3.7 require it. Preserved candidate `quality/deps-cfr-cache` at `6d966fd787c4bec8bca4046d91870e2188a51832`, tree `8209bfc5a0a82a0dbcff9854aa31061de13939d7`, exactly one commit ahead of main with three modified files. Existing pins, licenses, tests and changelog entries retained. Uses existing rebuild path, not a targeted repair or full integrity check.
+- Linux extracted cache-prelude regression: baseline two controls pass, two recovery subcases fail; candidate all four outcomes pass (three unittest methods). Bash syntax of the extracted candidate prelude passes. The nonempty test-class lines match the remote candidate; fixture dependency files are synthetic, native build tail stubbed as in the existing test. No full checkout, complete test-build suite, strict lint, native build or independent review performed. [Reproduction and limits](evidence/2026-12-03/deps-cfr-cache/README.md). No PR until two independent final reviews and applicable validation are available.
+- Next: finish #24 native acceptance when Mac reconnects; #25 run the complete dependency suite, strict lint and actual native build/cache recovery, then review the exact final diff twice. Main and prior candidate untouched; no merge, CI change or release. Do not reopen superseded PRs.
+
 ## Latest follow-up — 2026-12-03, 17:46 JST onward
 
 - Main remains `d7e84874a1264eabe47a7dcc12134b9879f82c68`; no open PRs, sole open Issue #24, no comments on #24, no combined statuses or check runs for main. Before this work the only refs were main and quality/continuation, whose head was `12762b34c291a290cf2aa23520344ebf1b7415b3`. The Mac execution tunnel returned NOT_FOUND. No independent agents or native validation available; no repeated tunnel probes.
