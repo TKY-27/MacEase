@@ -8,7 +8,7 @@ public struct OperationRequest: Sendable {
     public let inputs: [URL]
     public let unpreservedStreams: Settings.UnpreservedStreamsChoice
     public let omittedStreams: Set<UnpreservedStream>
-    /// Inputs must still match these when their item starts.
+    /// Inputs must match these at item start.
     public let inputStamps: [URL: MediaSourceStamp]
 
     public init(

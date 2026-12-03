@@ -69,6 +69,7 @@ test-device: build
 
 lint:
 	swift format lint --strict --recursive $(SOURCES)
+	python3 scripts/check-comments.py $(SOURCES)
 
 format:
 	swift format format --in-place --recursive $(SOURCES)

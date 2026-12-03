@@ -2,7 +2,7 @@ import Engine
 import MenuCatalog
 import SwiftUI
 
-/// Consent asked before a panel opens or runs media.
+/// Consent asked before a panel touches media.
 struct StreamConsentRequest: Identifiable {
     enum Purpose: Equatable {
         case open

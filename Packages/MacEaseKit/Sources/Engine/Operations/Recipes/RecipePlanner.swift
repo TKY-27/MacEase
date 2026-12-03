@@ -22,7 +22,7 @@ public enum RecipePlanner {
         Set(inputs.map { $0.deletingLastPathComponent().standardizedFileURL }).count > 1
     }
 
-    /// Videos whose recompressed copies would leave streams out.
+    /// Videos whose recompressed copies would drop streams.
     public static func streamOmissions(
         recipe: Recipe, inputs: [URL], unavailable: Set<UnpreservedStream> = [],
         unpreservedStreams: Settings.UnpreservedStreamsChoice = .ask

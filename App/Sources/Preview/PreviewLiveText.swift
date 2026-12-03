@@ -82,7 +82,7 @@ final class PreviewLiveTextOverlay: NSObject, ImageAnalysisOverlayViewDelegate {
 
     func contentView(for overlayView: ImageAnalysisOverlayView) -> NSView? { content }
 
-    // The overlay refuses first responder; the image answers Copy.
+    // Overlay refuses first responder; image answers Copy.
     func textSelectionDidChange(_ overlayView: ImageAnalysisOverlayView) {
         guard overlayView.hasActiveTextSelection, let window = overlayView.window else { return }
         if !window.isKeyWindow { window.makeKey() }

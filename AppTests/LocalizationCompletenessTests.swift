@@ -53,7 +53,7 @@ final class LocalizationCompletenessTests: XCTestCase {
         XCTAssertGreaterThan(checked, 0)
     }
 
-    /// Positions may be reordered; kinds and counts must match.
+    /// Order may differ; kinds and counts match.
     private func placeholders(_ text: String) -> [String] {
         text.matches(of: /%(?:\d+\$)?(@|lld|ld|d|lf|f|llu|u)/).map { String($0.output.1) }.sorted()
     }

@@ -277,7 +277,7 @@ public enum Nanoseconds {
     /// Below `Int64.max` by more than Double error.
     private static let limit = 9e18
 
-    /// `value × numerator ÷ denominator` without intermediate overflow.
+    /// Scales by a ratio without intermediate overflow.
     public static func scale(_ value: Int64, by numerator: Int64, over denominator: Int64) throws -> Int64 {
         let estimate = Double(value) * Double(numerator) / Double(denominator)
         guard denominator > 0, abs(estimate) < limit else { throw FormatError.corrupt("timestamp out of range") }
