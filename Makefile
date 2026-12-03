@@ -7,7 +7,7 @@ SOURCES := App AppTests FinderSync Packages
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS,arch=arm64' \
 	-derivedDataPath $(DERIVED_DATA)
 
-.PHONY: bootstrap deps media-tools toolkit project build test test-build test-age test-app test-device lint format dmg
+.PHONY: bootstrap deps media-tools toolkit project build install-dev test test-build test-age test-app test-device lint format dmg
 
 bootstrap:
 	brew list xcodegen cmake meson ninja pkg-config >/dev/null 2>&1 || brew install xcodegen cmake meson ninja pkg-config
@@ -40,6 +40,9 @@ project:
 build: project
 	$(XCODEBUILD) -configuration Debug build
 	python3 scripts/verify-signing.py "$(DERIVED_DATA)/Build/Products/Debug/MacEase Dev.app" --configuration Debug
+
+install-dev: build
+	scripts/install-dev.sh
 
 test:
 	$(MAKE) test-build

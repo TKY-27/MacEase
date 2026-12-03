@@ -37,16 +37,17 @@ make test
 ```
 
 Debug builds are named "MacEase Dev" with their own bundle ID, so they can run
-next to an installed release. Before first launch, copy the built app from
-`build/DerivedData/Build/Products/Debug/MacEase Dev.app` to `~/Applications` or
-`/Applications`; onboarding cannot continue while the app is outside those
-folders. For example:
+next to an installed release. Onboarding cannot continue while the app is
+outside `/Applications` or `~/Applications`, so install it before first launch:
 
 ```sh
-mkdir -p "$HOME/Applications"
-ditto "build/DerivedData/Build/Products/Debug/MacEase Dev.app" "$HOME/Applications/MacEase Dev.app"
-open "$HOME/Applications/MacEase Dev.app"
+make install-dev
 ```
+
+This builds, copies the app to `/Applications/MacEase Dev.app`, signs it with a
+local identity kept in `~/Library/Application Support/MacEase Dev Signing` and
+opens it. Xcode’s ad hoc signature changes with every build, which makes macOS
+drop Accessibility and Automation grants; the local identity keeps them.
 
 Then enable the "MacEase Dev" Finder extension in onboarding, or open System
 Settings > General > Login Items & Extensions and enable it under Finder
