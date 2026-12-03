@@ -41,21 +41,43 @@ EOF
     security unlock-keychain -p "$password" "$keychain"
     security import "$work/identity.p12" -k "$keychain" -P "$password" -T /usr/bin/codesign >/dev/null
     security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+    rm -rf "$work"
+    trap - EXIT
 fi
 security unlock-keychain -p "$(cat "$signing/password.txt")" "$keychain"
 
 sign_args=(--force --timestamp=none --sign "$identity" --keychain "$keychain")
-pkill -x "MacEase Dev" || true
-rm -rf "$installed"
-ditto "$built" "$installed"
-"$root/scripts/sign-bundled-code.sh" "$installed/Contents/Resources" "${sign_args[@]}" >/dev/null
+stage=$(mktemp -d "$(dirname "$installed")/.MacEase-dev-install.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+trap 'exit 1' HUP INT TERM
+staged="$stage/MacEase Dev.app"
+ditto "$built" "$staged"
+"$root/scripts/sign-bundled-code.sh" "$staged/Contents/Resources" "${sign_args[@]}" >/dev/null
 # Preserve Xcode's expanded entitlements.
-for extension in "$installed/Contents/PlugIns"/*.appex; do
+for extension in "$staged/Contents/PlugIns"/*.appex; do
     codesign "${sign_args[@]}" --options runtime --preserve-metadata=entitlements "$extension"
 done
-codesign "${sign_args[@]}" --options runtime --preserve-metadata=entitlements "$installed"
-python3 "$root/scripts/verify-signing.py" "$installed" --configuration Debug >/dev/null
-codesign --verify --deep --strict "$installed"
+codesign "${sign_args[@]}" --options runtime --preserve-metadata=entitlements "$staged"
+python3 "$root/scripts/verify-signing.py" "$staged" --configuration Debug >/dev/null
+codesign --verify --deep --strict "$staged"
+if [[ -e "$installed" || -L "$installed" ]]; then
+    [[ -d "$installed" && ! -L "$installed" ]] || { echo "Refusing to replace $installed" >&2; exit 1; }
+    pkill -x "MacEase Dev" || true
+    osascript -l JavaScript - "$installed" "$staged" <<'JXA'
+ObjC.import('Foundation')
+function run(paths) {
+    const installed = $.NSURL.fileURLWithPath(paths[0])
+    const staged = $.NSURL.fileURLWithPath(paths[1])
+    const failure = Ref()
+    const replaced = $.NSFileManager.defaultManager.replaceItemAtURLWithItemAtURLBackupItemNameOptionsResultingItemURLError(
+        installed, staged, $(), $.NSFileManagerItemReplacementUsingNewMetadataOnly, Ref(), failure)
+    if (!replaced) throw Error(ObjC.unwrap(failure[0].localizedDescription))
+}
+JXA
+else
+    mv -n "$staged" "$(dirname "$installed")/"
+    [[ ! -e "$staged" ]] || { echo "$installed already exists" >&2; exit 1; }
+fi
 # Finder must load the installed copy.
 for extension in "$built/Contents/PlugIns"/*.appex; do
     # The build copy may not be registered.
