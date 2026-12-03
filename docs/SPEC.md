@@ -2084,7 +2084,8 @@ and fractional seconds keep up to nine digits. JSON strings never become TOML
 dates. TOML infinities and NaN fail. The existing conservative NUL refusal
 remains for compatibility, although the bridge passes explicit byte lengths.
 TOML input containing a NUL character or a `\u0000` or `\U00000000` spelling
-anywhere, including comments, fails. JSON to TOML requires an object root,
+anywhere, including comments, fails. Decoded NUL in a TOML key or value also
+fails, including the TOML 1.1 `\x00` escape. JSON to TOML requires an object root,
 refuses null, duplicate keys, integers outside signed 64-bit range, and reals
 that lose decimal precision as a Double or exceed the Foundation `Decimal`
 range, such as `1e300`, and writes keys in toml++ order. Both directions reuse

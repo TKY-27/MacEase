@@ -18,5 +18,5 @@ reparse from ADR 0016.
 ## Consequences
 
 TOML input can include multiline inline tables, minute-precision times and
-the new TOML 1.1 escapes. The conversion tests cover the new forms and
-continue to check existing TOML round trips.
+the new TOML 1.1 escapes. The bridge still rejects NUL in keys and values.
+The conversion tests cover the new forms and existing TOML round trips.

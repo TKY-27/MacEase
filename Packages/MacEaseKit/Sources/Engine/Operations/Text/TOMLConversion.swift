@@ -199,7 +199,9 @@ enum TOMLConversion {
 
     private static func string(_ bytes: MCTomlString) throws -> String {
         guard let pointer = bytes.bytes else { throw failure("TOML string is unavailable") }
-        return String(decoding: UnsafeRawBufferPointer(start: pointer, count: bytes.length), as: UTF8.self)
+        let text = String(decoding: UnsafeRawBufferPointer(start: pointer, count: bytes.length), as: UTF8.self)
+        guard !text.contains("\u{0}") else { throw failure("TOML NUL characters are unsupported") }
+        return text
     }
 
     private static func checked(_ text: String, path: String) throws -> String {

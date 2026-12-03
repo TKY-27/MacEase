@@ -221,10 +221,14 @@ import Testing
             schedule = {
                 start = 08:30,
                 label = "\\x41",
+                literal = '\\x00',
             }
             """
         let json = try TOMLConversion.json(fromTOML: toml).serialized(indent: nil)
-        #expect(json == #"{"schedule":{"label":"A","start":"08:30:00"}}"#)
+        #expect(json == #"{"schedule":{"label":"A","literal":"\\x00","start":"08:30:00"}}"#)
+        #expect(throws: EngineError.invalidInput(.malformed("TOML NUL characters are unsupported"))) {
+            try TOMLConversion.json(fromTOML: #"key = "\x00""#)
+        }
     }
 
     @Test func preservesEmptyContainersAndEscapedKeys() throws {
