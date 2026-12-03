@@ -44,6 +44,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Validate long WebVTT headers in linear time.
 - Use less memory when reading tags and stream information from heavily padded FLAC files.
 - Group large sets of byte-identical files faster.
+- **Turn On** in the Welcome window and **Turn On Finder Extension** in the
+  menu bar switch the Finder extension on without opening System Settings.
+  System Settings opens only if macOS doesn’t confirm the change.
+- The Welcome window now lists only the Finder extension, notifications and
+  **Open at login**. Folder access and Full Disk Access are in
+  **Settings > Folder Access**.
 
 ### Removed
 
