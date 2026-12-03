@@ -35,8 +35,8 @@ together. Pruning unavailable operations never fills their places from More.
    ```sh
    xattr -dr com.apple.quarantine /Applications/MacEase.app
    ```
-5. In the Welcome window, enable the Finder extension. Allow notifications
-   if you want completion banners, then click **Done**.
+5. In the Welcome window, click **Turn On** for the Finder extension. Allow
+   notifications if you want completion banners, then click **Done**.
 
 Release builds use a self-signed certificate and are not notarized by Apple.
 The app, Finder extension and bundled executables enable Hardened Runtime.
@@ -51,7 +51,7 @@ off **Settings > General > Show in menu bar**; open MacEase again to reach
 Settings.
 
 **Settings > Folder Access** lists standard and added folders. Use **Add Folder…**
-here or in Welcome, check access, and open a location in Finder. Registration
+here, check access, and open a location in Finder. Registration
 is separate from macOS permissions. Removing an entry does not revoke access.
 If an iCloud folder suppresses the MacEase menu, use **Services > MacEase…**
 (Finder may show it directly in the context menu). If macOS leaves
@@ -797,7 +797,8 @@ VoiceOver is not a supported interaction mode.
 <details>
 <summary><b>MacEase does not appear in the Finder menu</b></summary>
 
-Enable the Finder extension from the Welcome window or
+Click **Turn On** in the Welcome window or **Turn On Finder Extension** in the
+menu bar. If macOS doesn’t confirm the change, MacEase opens
 **System Settings > General > Login Items & Extensions**. While it is off after
 setup, the menu bar icon shows an attention badge. Some items appear only for
 matching selections, and some formats and utilities are hidden by default;
@@ -881,8 +882,7 @@ ordinary Debug and Release builds keep it enabled.
 
 Before first launch, copy `build/DerivedData/Build/Products/Debug/MacEase Dev.app`
 to `~/Applications` or `/Applications`. Welcome cannot finish outside those
-folders. Enable the Finder extension from Welcome or
-**System Settings > General > Login Items & Extensions**.
+folders. Click **Turn On** in Welcome to enable the Finder extension.
 
 | Purpose | Command |
 | --- | --- |

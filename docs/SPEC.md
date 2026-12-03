@@ -1056,7 +1056,7 @@ status item at once; turning it on restores it (ADR 0081). Notifications and
 Activity keep working while it is hidden, and opening MacEase again (from Finder, the
 Applications folder or `macease://open`) opens Settings, or Welcome until setup
 is done. Show recent operations hides only the Recent block and is disabled
-while the status item is hidden. The update item, Turn On Finder Extension…,
+while the status item is hidden. The update item, Turn On Finder Extension,
 Show Activity, In Progress with Cancel and Pause, Results, **Finder Preview**,
 Settings…, Check for Updates and Quit MacEase are not optional. Finder Preview
 shows a checkmark while the saved preview setting is on and toggles the same
@@ -1107,7 +1107,7 @@ or OK buttons. Language changes ask before relaunch because active jobs stop.
 
 | Page | Settings and defaults |
 | --- | --- |
-| General | Language (System, English, Japanese), Open at login (on), notifications, Check for updates automatically (on). Saving Results: Save results — Save as new file (default) / Replace original (move original to Trash, Undo); If some content can’t be kept — Ask (default) / Save without it (applies only to results saved as new files and to Finishing Recipes; Replace always asks; section 8.2). Show Activity automatically (on); Close automatically After success (on), After cancellation (on), After failure (off). Menu Bar: Show in menu bar (on), Show recent operations (on, disabled while the status item is hidden). Allow permanent deletion (off). Show Welcome Window… |
+| General | Language (System, English, Japanese), Open at login (off), notifications, Check for updates automatically (on). Saving Results: Save results — Save as new file (default) / Replace original (move original to Trash, Undo); If some content can’t be kept — Ask (default) / Save without it (applies only to results saved as new files and to Finishing Recipes; Replace always asks; section 8.2). Show Activity automatically (on); Close automatically After success (on), After cancellation (on), After failure (off). Menu Bar: Show in menu bar (on), Show recent operations (on, disabled while the status item is hidden). Allow permanent deletion (off). Show Welcome Window… |
 | Folder Access | Locations: standard and additional folders with access-check status, Add Folder…, Remove from List, Check Access, Show in Finder. Access and Availability: Extension Settings…, Files & Folders…, Full Disk Access…, Refresh. |
 | Finder Menu | One organizer per scope, chosen with **Menu for** (Commands, then each kind and All Files). One list shows MacEase Menu, More and Hidden, plus Finder Menu for Commands, with drag reordering within and across sections and multiple selection, Move Up / Move Down (Option-Command-Up/Down), Move To, a context menu, expandable leaf checkboxes with "n of m items", capability and fixed-item notes, VoiceOver position values, and per-scope Restore Defaults… with confirmation. The last checked leaf of a group cannot be unchecked ("Hide it instead to remove it from the menu."). Options… sheets hold Images/Videos Resolution slots, Videos Compress MB slots and platform presets, Images Compress platform presets, Images/Videos Rotate extra angle (45°), Videos Frame Rate values and Audio Normalize Loudness values, each with one Reset for the sheet. In Commands, Open Terminal Here ▸ Options… chooses the app (Terminal by default; iTerm, Ghostty, Warp, WezTerm and kitty when installed, found by bundle identifier without launching them; Other… opens an application panel); a saved app that no longer exists shows "“name” can’t be found. Choose another application." New File ▸ Options… has Text, Markdown, Rich Text and Word template checkboxes, all on; with none checked New File is left out of menu.json and its row reads "No templates selected". |
 | Finder Windows | Finder Preview: Show Finder Preview beside Finder windows (off). Storage Bar: Show storage bar in Finder windows (on), with the hint "To see it, choose View > Show Status Bar in Finder." while Finder's status bar is hidden. Permissions: Accessibility and Automation status, read without prompting, with Open Settings… when not allowed. File Types: Source code and text, HTML, Markdown, SVG, PDF, Fonts, Images, Video, Audio, Archives (all on; off uses the macOS preview). Text: code font (System Monospaced or an installed monospaced family), code font size (12, 9–24), wrap long lines (on). Fonts: sample text (empty uses the built-in sample). Trusted Folders: Add Folder… and Remove. Section 25. |
@@ -1117,7 +1117,7 @@ or OK buttons. Language changes ask before relaunch because active jobs stop.
 | Folders | Verified duplicate matching, minimum bytes (0), ignore empty files (on), optional name/time match (off), Ignore hidden files, copy to keep (Ask every time default, Keep oldest, Keep newest), excluded folder names plus an Exclusion Rules sheet for folder, file, and extension patterns per scope (all folder scans, Remove Duplicates, Remove Empty Folders, Folder Tree, Analyze, Rename), folders-only Tree (off), empty-folder definition, rename defaults, archive defaults including exclusion of `.DS_Store`, `__MACOSX`, and AppleDouble files from new archives, Analyze default export format (CSV). |
 | Text & PDF | Characters Shift_JIS cannot encode (fail default, ?, numeric references, or validated custom substitute), JSON indent (2, 4, tab), Sort keys comparison (ordinal default, case-insensitive, natural), ascending/descending (ascending), recursive/root-only (recursive), Keys to put first (empty), primitive-array sorting (off), CSV type inference (off). PDF section: page image resolution (144 dpi), layout (pages folder default, loose files optional). |
 | Text Recognition & AI | OCR languages and output default (clipboard), OCR file encoding (UTF-8 default, UTF-8 BOM, UTF-16 LE BOM, Shift_JIS), spoken language, subtitle format and translation target, Use Apple Intelligence. Audio and video share subtitle settings. |
-| Advanced | Concurrency, Security: Create New Token, History: Clear History…, Reset All Settings… with confirmation, Troubleshooting: Logs (Open Console), Copy Diagnostics. Full Disk Access stays on Folder Access and Welcome. Reset preserves history and preset overrides unless explicitly selected. |
+| Advanced | Concurrency, Security: Create New Token, History: Clear History…, Reset All Settings… with confirmation, Troubleshooting: Logs (Open Console), Copy Diagnostics. Full Disk Access stays on Folder Access. Reset preserves history and preset overrides unless explicitly selected. |
 | About | Version, links, MIT license, third-party notices. |
 
 Rarely changed options sit one click deeper: duplicate matching filters
@@ -2571,12 +2571,18 @@ One **Welcome** window replaces the multi-page wizard. It shows the app icon,
 static MacEase screenshot of Resize > 50%, with descriptive alternative text.
 No Flect tagline, illustration, or asset is reused.
 
-The Welcome window also offers Add Folder… using the same folder picker as Settings.
-The checklist contains Finder extension status with Turn On…, Notifications
-with Allow, and Open at login with its default-on switch. A short note explains
-first-use protected-folder prompts for Desktop, Documents, Downloads, removable,
-and network volumes, plus a Full Disk Access shortcut. Status refreshes when
-the app activates. Done permits incomplete permission rows.
+The checklist holds only what can be finished in the window: the Finder
+extension with Turn On, and Notifications with Allow. Turn On runs
+`/usr/bin/pluginkit -e use -i <host ID>.FinderSync` and then reads
+`FIFinderSyncController.isExtensionEnabled`; the row shows On only when that
+read says so, because pluginkit exits 0 even for an unknown ID. If pluginkit
+fails or the state stays off, the window says why in one sentence and opens the
+extension's System Settings pane. Turn On is the default button until the
+extension is on, then Done. Notifications show Allow until macOS has asked,
+then On or Off; a denial is changed in Settings > General. Folder access, Full
+Disk Access and Open at login are in Settings, and completing Welcome registers
+nothing and asks for no permission the user did not click (ADR 0090). Status
+refreshes when the app activates. Done permits incomplete rows.
 
 If translocated or outside `/Applications` and `~/Applications`, the checklist
 is replaced by Move MacEase to Applications guidance and Quit MacEase. Done is
@@ -2585,7 +2591,8 @@ animation. It supports keyboard navigation, native state labels, larger text, an
 Reduce Motion.
 
 After Done, if Finder Sync remains disabled, the menu bar shows Turn On Finder
-Extension… until it is enabled, and the status item shows its attention badge
+Extension, which switches it on in place like Welcome and opens the System
+Settings pane only when that fails, until it is enabled, and the status item shows its attention badge
 until the menu is opened. Settings > General > Show Welcome Window…
 reopens this window.
 
@@ -4097,6 +4104,11 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-03: Welcome and the menu bar turn the Finder extension on in place
+  through pluginkit and confirm it by reading the state back. Folder access,
+  Full Disk Access and Open at login leave Welcome for Settings; Open at login
+  is now off until the user turns it on (ADR 0090).
 
 - 2026-12-03: Remove Cut and Move Here from the Finder commands and remove
   the `files.move` operation. Saved menu arrangements drop those commands,
