@@ -31,16 +31,14 @@ together. Pruning unavailable operations never fills their places from More.
 3. Open MacEase. macOS blocks it the first time because it is not notarized.
 4. Open **System Settings > Privacy & Security**, scroll down, and click
    **Open Anyway** next to MacEase, then confirm.
-5. For the direct right-click menu, choose **Turn On…** beside **Finder extension**
-   in Welcome and enable MacEase in **General > Login Items & Extensions > Finder**.
-   Click **Done**. Full Disk Access, notifications and Open at login are optional.
-   To process selected files without enabling the extension, click **Done** and
-   choose **Finder > Services > MacEase…**.
+
+Selected files can also be processed through **Finder > Services > MacEase…**
+with the extension off.
 
 <details>
 <summary>Verified installation from a repository checkout</summary>
 
-For a fresh install without opening the DMG in Finder, use a trusted checkout
+To install or replace a release, quit MacEase and use a trusted checkout
 of this repository. Pass the browser-downloaded DMG and the 64-digit
 SHA-256 from the official release. For version 4.0.0, run:
 
@@ -50,9 +48,9 @@ scripts/install-release.sh "$HOME/Downloads/MacEase-4.0.0.dmg" 3b22fa2d54145fc63
 
 The installer checks the image checksum and pinned release certificate before
 mounting it, verifies the copied app and preserves download quarantine. It
-installs in your home Applications folder and stops if MacEase already exists
-there. macOS may ask Terminal for access to Downloads. Open the installed copy
-in Finder and continue from step 3.
+installs in `/Applications` if that directory is writable. It replaces an
+existing copy only after verifying its signature, signer and bundle identifier.
+It then opens MacEase. If macOS blocks the first launch, follow step 4.
 
 </details>
 

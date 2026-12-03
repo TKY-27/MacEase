@@ -9,7 +9,7 @@ assessments enabled and a synthetic Safari quarantine attribute on the DMG:
 
 | Check | Observation |
 | --- | --- |
-| DMG | Strict signature valid. `spctl -a -t open --context context:primary-signature -vv` rejected it. A read-only, non-browsing attach succeeded. This does not establish what Finder would show. |
+| DMG | Strict signature valid. `spctl -a -t open --context context:primary-signature -vv` rejected it. A read-only, non-browsing attach succeeded. In a separate macOS 27.2 test, the orchestrator opened a quarantined copy of the 4.0.0 DMG with `open`; it mounted without a System Settings visit. |
 | App | Strict deep signature valid. `spctl -a -vv` rejected the copied app. `syspolicy_check distribution` reported a missing notarization ticket. |
 | Embedded code | All 73 Mach-O signatures, runtime flags and entitlement sets passed the release verifier. The host seals the appex by code requirement and the sampled executables and dylib by SHA-256. The copied appex, age, FFmpeg and libavcodec retained quarantine and each failed standalone execution assessment. |
 | Finder entry points | The release Info.plist declares the MacEase file service. The 4.0.0 host registers it at launch. Welcome opens Finder extension settings only from Turn On and Full Disk Access only from its separate button. Preview starts with a nonprompting Accessibility check. |
@@ -18,8 +18,8 @@ Apple describes the host's first-launch decision as covering bundled code.
 Assessing each file individually cannot establish a second helper dialog.
 The available syspolicyd and tccd records did not identify what opened
 Privacy & Security on the owner's second visit. No release code was launched
-or extension enabled during this check. The number of actual Finder prompts
-for this DMG on a clean account remains unmeasured.
+or extension enabled during this check. The clean-account app launch and
+subsequent Finder menu interaction remain unmeasured.
 [Apple DTS on bundled tools](https://developer.apple.com/forums/thread/706379)
 and [disk image assessment](https://developer.apple.com/forums/thread/741219).
 

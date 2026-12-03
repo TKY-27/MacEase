@@ -2906,12 +2906,13 @@ that bound. Earlier whole-key results remain historical evidence in
   been checked in Finder.
 - A browser download retains quarantine through installation. For the first
   launch, README documents **Open Anyway** for the app in Privacy & Security.
-  For a fresh install from a trusted checkout, `scripts/install-release.sh`
+  From a trusted checkout, `scripts/install-release.sh`
   accepts a browser-downloaded DMG and its published SHA-256. It checks a private
   copy against the digest and pinned signing certificate before mounting
   read-only, verifies the copied app signature, signer, identifier and quarantine,
-  then moves it into the chosen Applications directory without replacing an
-  existing copy. The default is `~/Applications` (ADR 0090).
+  then installs to `/Applications` and opens the app. An existing bundle must
+  pass the same signature, signer and identifier checks before replacement.
+  An explicit destination stages the installation without launching (ADR 0090).
 - Enabling Finder Sync in General > Login Items & Extensions is required for
   the direct menu. The Release host also offers applicable file operations in
   Finder Services with the extension off. Neither path requires Full Disk
@@ -4107,9 +4108,9 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
-- 2026-12-03: Preserve download quarantine on fresh installs, verify the DMG
-  and app signer in the optional installer, and document the Finder Services
-  path for users who leave the extension off (ADR 0090).
+- 2026-12-03: Verify the disk image, new app and any installed copy before
+  replacing MacEase in Applications. Document the Finder Services path for
+  users who leave the extension off (ADR 0090).
 
 - 2026-12-03: Remove Cut and Move Here from the Finder commands and remove
   the `files.move` operation. Saved menu arrangements drop those commands,
