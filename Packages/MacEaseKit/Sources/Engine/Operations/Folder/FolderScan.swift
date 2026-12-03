@@ -86,9 +86,9 @@ public enum DuplicateScanner {
         }
         let candidates = try Dictionary(
             grouping: filtered.map { file -> (SizedFile, CandidateKey) in
-                let values = try file.url.resourceValues(forKeys: [.contentModificationDateKey])
                 let second: Int64?
                 if settings.duplicatesMatchModificationSecond {
+                    let values = try file.url.resourceValues(forKeys: [.contentModificationDateKey])
                     guard let date = values.contentModificationDate else {
                         throw EngineError.decodeFailed("modification date")
                     }
