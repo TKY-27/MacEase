@@ -9,10 +9,9 @@ import XCTest
 final class RequestRouterTests: XCTestCase {
     func testUpdateRouteAuthenticatesAndReusesUpdateWindowWithoutJobs() async throws {
         let suite = "MacEaseUpdateRouteTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try makeIsolatedDefaults()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         defer {
-            defaults.removePersistentDomain(forName: suite)
             do { try FileManager.default.removeItem(at: directory) } catch {
                 XCTFail("Fixture cleanup failed: \(error)")
             }
@@ -84,10 +83,9 @@ final class RequestRouterTests: XCTestCase {
     }
     func testPreviewRouteRequiresExactlyOneCurrentTokenAndAvailableHost() async throws {
         let suite = "MacEasePreviewRouteTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try makeIsolatedDefaults()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         defer {
-            defaults.removePersistentDomain(forName: suite)
             do { try FileManager.default.removeItem(at: directory) } catch {
                 XCTFail("Fixture cleanup failed: \(error)")
             }
@@ -140,10 +138,9 @@ final class RequestRouterTests: XCTestCase {
 extension RequestRouterTests {
     func testFinderCommandsAuthenticateCurrentCatalogAndExactLeafBeforeDispatch() async throws {
         let suite = "MacEaseFinderRouting-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try makeIsolatedDefaults()
         let directory = FileManager.default.temporaryDirectory.appending(path: suite)
         defer {
-            defaults.removePersistentDomain(forName: suite)
             do { try FileManager.default.removeItem(at: directory) } catch {
                 XCTFail("Fixture cleanup failed: \(error)")
             }
@@ -216,10 +213,9 @@ extension RequestRouterTests {
 
     func testHostCaseMatchingAndDotPathRejectionHoldAcrossAllRoutes() async throws {
         let suite = "MacEaseRouteCaseAndPaths-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try makeIsolatedDefaults()
         let directory = FileManager.default.temporaryDirectory.appending(path: suite)
         defer {
-            defaults.removePersistentDomain(forName: suite)
             do { try FileManager.default.removeItem(at: directory) } catch {
                 XCTFail("Fixture cleanup failed: \(error)")
             }

@@ -61,9 +61,7 @@ final class MediaDownloadModelTests: XCTestCase {
 
     func testItemOutcomesAndRetryArriveBeforeTheBatchFinishes() async throws {
         let root = try fixtureFolder()
-        let suite = "MacEaseDownloadProgress-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let settings = SettingsStore(defaults: defaults)
         settings.notificationsEnabled = false
         let engine = try JobEngine(supportDirectory: root.appending(path: "support"), concurrency: 4)

@@ -858,9 +858,7 @@ final class StreamConsentTests: XCTestCase {
         in directory: URL,
         deliver: ((UNNotificationRequest, @escaping @Sendable (Error?) -> Void) -> Void)? = nil
     ) throws -> (JobCenter, ActivityWindow, SettingsStore) {
-        let suite = "MacEaseStreamConsentTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let store = SettingsStore(defaults: defaults)
         store.notificationsEnabled = deliver != nil
         let engine = try JobEngine(supportDirectory: directory.appending(path: "engine"), concurrency: 1)

@@ -82,9 +82,7 @@ final class FinderPreviewSettingsTests: XCTestCase {
 
     @MainActor
     func testSettingsStorePersistsResetsAndPreservesUnreadableFinderPreviewSettings() throws {
-        let suite = "FinderPreviewSettingsTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
 
         let store = SettingsStore(defaults: defaults)
         XCTAssertEqual(store.finderPreview, FinderPreviewSettings())

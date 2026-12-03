@@ -16,9 +16,7 @@ final class MenuArrangementStoreTests: XCTestCase {
     private let newInstallResize: Set<String> = ["image.resize/long-3840", "image.resize/long-2560"]
 
     private func makeDefaults() throws -> UserDefaults {
-        let suite = "MacEaseMenuArrangementTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         return defaults
     }
 

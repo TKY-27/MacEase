@@ -608,9 +608,7 @@ final class PreviewTextDecorationTests: XCTestCase {
     private func hostWithState(_ file: URL, in directory: URL) throws -> (
         window: NSWindow, state: FinderPreviewState, store: SettingsStore
     ) {
-        let suite = "PreviewTextDecorationTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let state = FinderPreviewState()
         state.urls = [file]
         state.kind = .text

@@ -883,9 +883,7 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
     }
 
     private func makeStore() throws -> (SettingsStore, UserDefaults) {
-        let suite = "FinderStorageBarTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         return (SettingsStore(defaults: defaults), defaults)
     }
 
