@@ -185,8 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         }
         welcomeWindow = SingleWindowPresenter { [unowned self] in
-            let view = WelcomeView(notifier: notifier, folders: folders, isFirstRun: !settings.onboardingCompleted) {
-                [weak self] in
+            let view = WelcomeView(notifier: notifier) { [weak self] in
                 self?.settings.onboardingCompleted = true
                 self?.welcomeWindow?.close()
             }

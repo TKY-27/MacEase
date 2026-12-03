@@ -77,6 +77,17 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         updateImage()
     }
 
+    private func turnOnFinderExtension() {
+        Task {
+            do {
+                try await FIFinderSyncController.turnOnExtension()
+            } catch {
+                FIFinderSyncController.showExtensionManagementInterface()
+            }
+            checkFinderExtension()
+        }
+    }
+
     private func updateImage() {
         if jobs.isBusy, NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             stopAnimation(showing: Self.reducedMotionBusyImage, label: Self.busyLabel)
@@ -131,8 +142,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
         if settings.onboardingCompleted, !FIFinderSyncController.isExtensionEnabled {
             menu.addItem(
-                ClosureMenuItem(title: String(localized: "Turn On Finder Extension…", comment: "Menu bar item")) {
-                    FIFinderSyncController.showExtensionManagementInterface()
+                ClosureMenuItem(title: String(localized: "Turn On Finder Extension", comment: "Menu bar item")) {
+                    [weak self] in self?.turnOnFinderExtension()
                 })
             menu.addItem(.separator())
         }

@@ -4306,16 +4306,6 @@
         }
       }
     },
-    "“Open at login” couldn’t be changed: %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「ログイン時に開く」を変更できませんでした：%@"
-          }
-        }
-      }
-    },
     "Leave one field empty to keep proportions. Fill both to fit inside.": {
       "localizations": {
         "ja": {
@@ -7740,27 +7730,6 @@
         }
       }
     },
-    "Turn On Finder Extension…": {
-      "comment": "Menu bar item",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finder拡張機能をオンにする…"
-          }
-        }
-      }
-    },
-    "Turn On…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オンにする…"
-          }
-        }
-      }
-    },
     "Type": {
       "comment": "Chart axis",
       "localizations": {
@@ -8286,17 +8255,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "24ビット整数または32ビット浮動小数点を超える精度のオーディオのロスレス出力"
-          }
-        }
-      }
-    },
-    "macOS asks once for each protected folder, such as Desktop or Downloads.": {
-      "comment": "Welcome folder access note",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "デスクトップやダウンロードなどの保護されたフォルダでは、最初に一度だけmacOSが許可を求めます。"
           }
         }
       }
@@ -14274,23 +14232,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "再確認"
-          }
-        }
-      }
-    },
-    "Folder access": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Folder access"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フォルダアクセス"
           }
         }
       }
@@ -24448,6 +24389,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "このアーカイブのファイル名は、MacEaseで読み取れない文字コードを使用しています。"
+          }
+        }
+      }
+    },
+    "Turn On": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オンにする"
+          }
+        }
+      }
+    },
+    "Turn On Finder Extension": {
+      "comment": "Menu bar item",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder拡張機能をオンにする"
+          }
+        }
+      }
+    },
+    "MacEase couldn’t turn on its Finder extension by itself. Turn on MacEase in the System Settings window that opened.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacEaseからFinder拡張機能をオンにできませんでした。開いたシステム設定のウインドウでMacEaseをオンにしてください。"
+          }
+        }
+      }
+    },
+    "macOS didn’t confirm that the Finder extension is on. Turn on MacEase in the System Settings window that opened.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder拡張機能がオンになったことをmacOSで確認できませんでした。開いたシステム設定のウインドウでMacEaseをオンにしてください。"
           }
         }
       }

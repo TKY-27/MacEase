@@ -5,13 +5,12 @@ import UserNotifications
 
 struct WelcomeView: View {
     let notifier: BatchNotifier
-    let folders: FolderAccessStore
     let finish: () -> Void
 
     @State private var extensionEnabled = FIFinderSyncController.isExtensionEnabled
+    @State private var turningOn = false
+    @State private var extensionFailure: String?
     @State private var notificationStatus = UNAuthorizationStatus.notDetermined
-    @State private var launchesAtLogin: Bool
-    @State private var failure: String?
 
     private let location = InstallLocation.current
 
@@ -21,14 +20,6 @@ struct WelcomeView: View {
     private static let headerTopPadding: CGFloat = 28
     private static let margin: CGFloat = 32
 
-    /// Later runs keep the user's login choice.
-    init(notifier: BatchNotifier, folders: FolderAccessStore, isFirstRun: Bool, finish: @escaping () -> Void) {
-        self.notifier = notifier
-        self.folders = folders
-        self.finish = finish
-        _launchesAtLogin = State(initialValue: isFirstRun || LoginItem.isOn)
-    }
-
     private var needsMove: Bool { location.isTranslocated || !location.isInApplications }
 
     var body: some View {
@@ -36,17 +27,14 @@ struct WelcomeView: View {
             header
             Form {
                 if needsMove { moveSection } else { checklist }
-                if let failure {
-                    ProblemLabel(text: failure)
-                }
             }
             .formStyle(.grouped)
             .scrollDisabled(true)
             .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button("Done", action: done)
-                    .keyboardShortcut(.defaultAction)
+                Button("Done", action: finish)
+                    .keyboardShortcut(extensionEnabled ? .defaultAction : nil)
                     .disabled(needsMove)
             }
             .padding()
@@ -111,7 +99,9 @@ struct WelcomeView: View {
                 if extensionEnabled {
                     OnLabel()
                 } else {
-                    Button("Turn On…") { FIFinderSyncController.showExtensionManagementInterface() }
+                    Button("Turn On", action: turnOnExtension)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(turningOn)
                 }
             } label: {
                 Text("Finder extension")
@@ -120,6 +110,7 @@ struct WelcomeView: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text("Finder extension"))
             .accessibilityHint(Text("Adds MacEase to the Finder menu."))
+            if !extensionEnabled, let extensionFailure { ProblemLabel(text: extensionFailure) }
             LabeledContent {
                 notificationControl
             } label: {
@@ -129,28 +120,6 @@ struct WelcomeView: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text("Notifications"))
             .accessibilityHint(Text("Shows results with Undo when an operation finishes."))
-            LabeledContent("Folder access") {
-                Button("Add Folder…", action: folders.addFolder)
-            }
-            if let failure = folders.failure { ProblemLabel(text: failure) }
-            Toggle(isOn: $launchesAtLogin) {
-                Text("Open at login")
-                Text("Finder menu actions start without delay.")
-            }
-            .toggleStyle(.switch)
-            .accessibilityLabel(Text("Open at login"))
-            .accessibilityHint(Text("Finder menu actions start without delay."))
-        } footer: {
-            HStack(alignment: .firstTextBaseline) {
-                Text(
-                    "macOS asks once for each protected folder, such as Desktop or Downloads.",
-                    comment: "Welcome folder access note"
-                )
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Button("Full Disk Access…") { SystemSettingsPane.open(SystemSettingsPane.fullDiskAccess) }
-            }
         }
     }
 
@@ -159,23 +128,24 @@ struct WelcomeView: View {
         case .notDetermined:
             Button("Allow", action: requestNotifications)
         case .denied:
-            Button("Open Settings…") { SystemSettingsPane.open(SystemSettingsPane.notifications) }
+            Text("Off").foregroundStyle(.secondary)
         default:
             OnLabel()
         }
     }
 
-    private func done() {
-        guard !needsMove else { return }
-        do {
-            if launchesAtLogin != LoginItem.isOn {
-                try LoginItem.setEnabled(launchesAtLogin)
+    private func turnOnExtension() {
+        turningOn = true
+        Task {
+            do {
+                try await FIFinderSyncController.turnOnExtension()
+            } catch {
+                extensionFailure = error.localizedDescription
+                FIFinderSyncController.showExtensionManagementInterface()
             }
-        } catch {
-            failure = String(localized: "“Open at login” couldn’t be changed: \(error.localizedDescription)")
-            return
+            extensionEnabled = FIFinderSyncController.isExtensionEnabled
+            turningOn = false
         }
-        finish()
     }
 
     private func requestNotifications() {
