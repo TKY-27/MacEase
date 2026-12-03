@@ -27,7 +27,8 @@ scripts/build-media-tools.sh
 ```
 
 The script verifies every archive against `Vendor/media-tools.lock`, then builds
-CPython, OpenSSL, FFmpeg, LAME, libvpx, dav1d, Opus and QuickJS-NG from the exact pinned sources.
+CPython, OpenSSL 3.5.10, FFmpeg 9.0.3, LAME, libvpx, dav1d 1.5.5, Opus and
+QuickJS-NG from the exact pinned sources.
 QuickJS-NG uses a static arm64 solver-only CLI from its pinned MIT-licensed
 engine source. The stock CLI and `quickjs-libc` are not linked.
 yt-dlp is installed from its

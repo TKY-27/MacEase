@@ -69,6 +69,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Verify the release media source archive against its build-time SHA-256.
 
+### Security
+
+- Update the isolated media runtime to FFmpeg 9.0.3, OpenSSL 3.5.10 and
+  dav1d 1.5.5 for upstream security and reliability fixes.
+
 ## [4.0.0] - 2026-11-26
 
 ### Added

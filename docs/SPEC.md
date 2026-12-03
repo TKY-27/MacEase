@@ -3219,9 +3219,10 @@ QuickJS-NG needs no JIT entitlement. Omit Python GUI/bootstrap packages and unus
 tests. Bundle source-hash-checked bytecode for modules imported during yt-dlp
 startup, extractor discovery and YouTube extraction. Retain runtime sources and
 extension modules.
-Launch Python with isolated imports and bytecode writes disabled. Never depend
-on the user's Python or Homebrew.
-Bundle FFmpeg and ffprobe as independent processes, built without GPL or nonfree
+Bundle OpenSSL 3.5.10 for Python's TLS. Launch Python with isolated imports and
+bytecode writes disabled. Never depend on the user's Python or Homebrew.
+Bundle FFmpeg and ffprobe 9.0.3 with dav1d 1.5.5 for AV1 decoding. Run FFmpeg
+and ffprobe as independent processes, built without GPL or nonfree
 features, for downloading, merging, converting and repairing newly downloaded
 media, local MP3 encoding under section 23, and decoding unreadable local
 inputs into a staged intermediate under section 25.3. Their required LGPL
@@ -4127,6 +4128,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-03: Update the isolated media runtime to FFmpeg 9.0.3,
+  OpenSSL 3.5.10 and dav1d 1.5.5 for upstream security and reliability fixes.
 - 2026-12-03: Bind the installer to the signed release DMG and publish a
   detached installer signature for verification before Terminal installation.
   Verify any installed copy before replacement (ADR 0090).
@@ -4283,8 +4286,9 @@ Staging is removed on completion, cancellation and the next launch.
   with selection following, permission guidance and generic folder summaries
   (ADR 0067).
 
-- 2026-11-17: Pin gallery-dl 1.32.20 and Node 26.13.1; yt-dlp 2026.10.26,
-  HatchZip 0.1.10, FFmpeg 9.0.2, CPython 3.14.10 and OpenSSL 3.5.9 remain current.
+- 2026-11-17: Pin gallery-dl 1.32.20 and Node 26.13.1. At that point the other
+  pins included yt-dlp 2026.10.26, HatchZip 0.1.10, FFmpeg 9.0.2, CPython 3.14.10
+  and OpenSSL 3.5.9.
 
 - 2026-11-17: Remove saved photos from partially completed editor sessions,
   preserve remaining edits for retry after failure or cancellation, block editor

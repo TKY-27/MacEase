@@ -522,6 +522,6 @@ Windows エクスプローラー向けツール [Flect](https://github.com/Konay
 
 [MIT](LICENSE)。同梱の依存コンポーネントには、それぞれのライセンスが適用されます。swift-cmark の BSD・MIT のライセンス表記、Yams・libyaml の MIT ライセンス、toml++ と hatchzip-core の MIT ライセンスも含みます。これらのライセンス文は、ネイティブライブラリの表記とともにアプリの `THIRD_PARTY_NOTICES.txt` に同梱します。**設定 > このアプリについて > サードパーティ製ソフトウェアのライセンス表記** から確認できます。
 
-ダウンロード用ツールには、GPL・nonfree 機能を無効にした LGPL の FFmpeg と LAME を含みます。これらは独立した実行ファイルとして、それぞれのライセンスに従います。リリースには対応ソースとビルド手順を添付します。[メディアツールのビルド](docs/media-tools.md)も参照してください。MacEase 本体のソースは MIT のままです。
+ダウンロード用ツールには、GPL・nonfree 機能を無効にした LGPL の FFmpeg 9.0.3 と LAME を含みます。これらは独立した実行ファイルとして、それぞれのライセンスに従います。FFmpeg は AV1 のデコードに dav1d 1.5.5 を使い、専用の Python は TLS に OpenSSL 3.5.10 を使います。リリースには対応ソースとビルド手順を添付します。[メディアツールのビルド](docs/media-tools.md)も参照してください。MacEase 本体のソースは MIT のままです。
 
 未改変の独立した gallery-dl 1.32.20 ランタイムは GPL-2.0-only で、独自のライセンスと完全に対応するソースを同梱し、MacEase にリンクしません。Swin2SR は Apache-2.0、GTCRN・Spleeter モデルは MIT です。ネイティブの sherpa-onnx は Apache-2.0、ONNX Runtime は MIT で、サードパーティ表記と Eigen の MPL-2.0 対応ソースを音声ランタイムに同梱します。別プロセスの age ブリッジは BSD-3-Clause の age と許諾条件が緩やかな依存関係を使います。固定バージョン、来歴、配布条件は [ADR 0057](docs/adr/0057-local-toolkit-and-release.md) と各機能文書を参照してください。MacEase のソースは MIT のままです。
