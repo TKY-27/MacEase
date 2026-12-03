@@ -56,5 +56,11 @@ done
 codesign "${sign_args[@]}" --options runtime --preserve-metadata=entitlements "$installed"
 python3 "$root/scripts/verify-signing.py" "$installed" --configuration Debug >/dev/null
 codesign --verify --deep --strict "$installed"
+# Finder must load the installed copy.
+for extension in "$built/Contents/PlugIns"/*.appex; do
+    # The build copy may not be registered.
+    pluginkit -r "$extension" 2>/dev/null || true
+done
+for extension in "$installed/Contents/PlugIns"/*.appex; do pluginkit -a "$extension"; done
 open "$installed"
 echo "Installed and opened $installed"
