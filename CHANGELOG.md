@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Validate downloaded audio assets and normalized license files before
+  replacing their cache entries, preserving valid files after failed checks.
+
 - Verify media source downloads before caching them, so failed or corrupt
   transfers can be retried without deleting poisoned cache files.
 

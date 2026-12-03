@@ -25,6 +25,7 @@ for directory in (cache, work, runtime / "bin", runtime / "lib", runtime / "mode
     directory.mkdir(parents=True, exist_ok=True)
 for entry in lock["assets"]:
     archive = cache / entry["name"]
+    candidate = archive
     if "archive" in entry:
         with zipfile.ZipFile(cache / entry["archive"]) as package:
             contents = package.read(entry["member"])
@@ -32,13 +33,17 @@ for entry in lock["assets"]:
             raise RuntimeError("Archive member checksum mismatch: " + entry["name"])
         if entry["normalization"] != "crlf-to-lf":
             raise RuntimeError("Unsupported normalization: " + entry["normalization"])
-        archive.write_bytes(contents.replace(b"\r\n", b"\n"))
+        candidate = archive.with_name(archive.name + ".part")
+        candidate.write_bytes(contents.replace(b"\r\n", b"\n"))
     elif not archive.exists():
-        with urllib.request.urlopen(entry["url"], timeout=60) as response, archive.with_suffix(".part").open("wb") as target:
+        candidate = archive.with_name(archive.name + ".part")
+        with urllib.request.urlopen(entry["url"], timeout=60) as response, candidate.open("wb") as target:
             shutil.copyfileobj(response, target)
-        archive.with_suffix(".part").rename(archive)
-    if hashlib.file_digest(archive.open("rb"), "sha256").hexdigest() != entry["sha256"]:
-        raise RuntimeError("Checksum mismatch: " + entry["name"])
+    with candidate.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != entry["sha256"]:
+            raise RuntimeError("Checksum mismatch: " + entry["name"])
+    if candidate != archive:
+        candidate.replace(archive)
     if entry["name"].endswith(("LICENSE.txt", "Notices.txt")):
         shutil.copy2(archive, runtime / "licenses" / entry["name"])
 
