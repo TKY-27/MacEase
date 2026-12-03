@@ -5,7 +5,14 @@ this branch into the product. The current status below supersedes the
 [2026-11-26 checkpoint](https://github.com/TKY-27/MacEase/blob/1073eacbd3be05cda7cbea0d330382821e0fe33a/quality/STATE.md).
 Earlier evidence remains in this branch and its Git history.
 
-## Latest reconciliation — 2026-12-03, 16:46 JST onward
+## Latest follow-up — 2026-12-03, 17:46 JST onward
+
+- Main remains `d7e84874a1264eabe47a7dcc12134b9879f82c68`; no open PRs, sole open Issue #24, no comments on #24, no combined statuses or check runs for main. Before this work the only refs were main and quality/continuation, whose head was `12762b34c291a290cf2aa23520344ebf1b7415b3`. The Mac execution tunnel returned NOT_FOUND. No independent agents or native validation available; no repeated tunnel probes.
+- Reconstructed and preserved the #24 candidate on `quality/dev-install-staging` at `a487b45b6653964a80b7d01bd7bca3146c8e9a6b`, tree `aca8c4207b068b4b5c956911aed47bc08159d1f0`, script blob `341aa9429a846ed4ba30539d62db4ade40ca2143`. This is a new candidate, not the earlier unpublished blob. The candidate has no independent final review; do not open a PR yet. Main untouched.
+- Expanded the portable regression matrix to cover fresh/existing installation, app signing failure, and first-time signing fixture cleanup. Baseline 3/16, candidate 17/17, bash syntax passed on Linux. No native signing or rollback claim; simulated commit failure stops the app and preserves the old marker. [Reproduction commands, harness and limits](evidence/2026-12-03/dev-install-staging/README.md). The prior evidence remains intact.
+- Next: on Mac, check actual Foundation replacement and rollback, stable identity and privacy grants, Finder registration, failed first-time signing, concurrent-install behavior, affected tests and strict lint; obtain two independent final reviews. If native gates remain blocked, investigate unrelated portable work without duplicating these tests. No PR, merge, release or CI setting changes.
+
+## Historical reconciliation — 2026-12-03, 16:46 JST onward
 
 This supersedes the historical branch/PR/Issue statuses below.
 
