@@ -32,10 +32,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Finder Preview reserves room beside the file list. Drag the divider to
   adjust the split. The preview and storage bar follow Finder at display
   refresh during motion.
+- Skip unused modification-date reads during duplicate scans.
+- Reuse encoding detection in Finder text previews.
+- Use less memory to compute line numbers in large Finder text previews.
+- Detect CSV delimiters faster in Finder previews with large quoted fields.
+- Validate long WebVTT headers in linear time.
+- Use less memory when reading tags and stream information from heavily padded FLAC files.
+- Group large sets of byte-identical files faster.
 
 ### Removed
 
 - Finder commands **Cut** and **Move Here**. Existing move history can still be undone.
+
+### Fixed
+
+- Reject malformed Base64 padding without creating a decoded file.
+- Refuse incomplete media container reads when a source is truncated.
+- Reject empty Opus packets in audio files.
+- Reject Ogg pages that complete audio packets without a valid granule position.
+- Stop folder compression if an input file changes while being archived.
 
 ### Build
 

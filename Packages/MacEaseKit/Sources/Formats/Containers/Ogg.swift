@@ -113,6 +113,10 @@ final class OggPacketReader {
                 continue
             }
             let granule = ogg_page_granulepos(&page)
+            guard granule >= 0 || ogg_page_packets(&page) == 0 else {
+                throw FormatError.corrupt(
+                    String(localized: "Ogg granule out of range", comment: "Invalid audio timeline"))
+            }
             if granule >= 0 { lastGranule = granule }
             if ogg_page_eos(&page) != 0 { reachedEOS = true }
         }

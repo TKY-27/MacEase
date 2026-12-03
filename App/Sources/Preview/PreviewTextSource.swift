@@ -106,7 +106,11 @@ struct PreviewTextSource: Sendable {
     let truncated: Bool
     let parentDirectory: PreviewDirectoryDescriptor?
     let trust: PreviewTrust?
-    let detectedEncoding: PreviewEncoding?
+    private let detection: Result<DetectedText, any Error>
+
+    var detectedEncoding: PreviewEncoding? {
+        try? PreviewEncoding(detected: detection.get().encoding)
+    }
 
     init(
         bytes: Data, truncated: Bool, parentDirectory: PreviewDirectoryDescriptor? = nil, trust: PreviewTrust? = nil
@@ -115,9 +119,7 @@ struct PreviewTextSource: Sendable {
         self.truncated = truncated
         self.parentDirectory = parentDirectory
         self.trust = trust
-        self.detectedEncoding = (try? TextEncoding.detect(from: bytes, truncated: truncated)).map {
-            PreviewEncoding(detected: $0.encoding)
-        }
+        self.detection = Result { try TextEncoding.detect(from: bytes, truncated: truncated) }
     }
 
     var binaryPropertyList: Bool { bytes.starts(with: "bplist".utf8) }
@@ -176,7 +178,7 @@ struct PreviewTextSource: Sendable {
 
     func decoded(as encoding: PreviewEncoding) throws -> String {
         if encoding == .automatic {
-            return try TextEncoding.detectedString(from: bytes, truncated: truncated)
+            return try detection.get().text
         }
         guard truncated else { return try encoding.decode(bytes) }
         let selected: PreviewEncoding

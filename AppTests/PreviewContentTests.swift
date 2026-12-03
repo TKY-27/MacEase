@@ -89,6 +89,30 @@ final class PreviewContentTests: XCTestCase {
         XCTAssertEqual(try PreviewTextSource(bytes: mixedBE, truncated: false).decoded(as: .automatic), mixed)
     }
 
+    func testAutomaticDetectionKeepsTheReadSnapshotAcrossEncodingChanges() throws {
+        let directory = try PreviewFixtures.directory(self)
+        let url = directory.appendingPathComponent("changing.txt")
+        let original = Data([0xC3, 0xA9])
+        try original.write(to: url)
+        let source = try PreviewTextSource.read(url)
+        try Data("replacement".utf8).write(to: url)
+
+        XCTAssertEqual(source.detectedEncoding, .utf8)
+        XCTAssertEqual(try source.decoded(as: .automatic), "é")
+        XCTAssertEqual(try source.decoded(as: .windows1252), "Ã©")
+        XCTAssertEqual(try source.decoded(as: .automatic), "é")
+        XCTAssertEqual(source.bytes, original)
+        XCTAssertEqual(try PreviewTextSource.read(url).decoded(as: .automatic), "replacement")
+    }
+
+    func testFailedAutomaticDetectionDoesNotPreventManualDecoding() throws {
+        let source = PreviewTextSource(bytes: Data([0x01]), truncated: false)
+        XCTAssertNil(source.detectedEncoding)
+        XCTAssertThrowsError(try source.decoded(as: .automatic))
+        XCTAssertEqual(try source.decoded(as: .utf8), "\u{0001}")
+        XCTAssertThrowsError(try source.decoded(as: .automatic))
+    }
+
     func testCJKEncodingsDecodeManuallyAndExposeDetectedEncoding() throws {
         XCTAssertTrue(PreviewEncoding.allCases.contains(.gb18030))
         XCTAssertTrue(PreviewEncoding.allCases.contains(.big5))

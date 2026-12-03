@@ -1,5 +1,12 @@
 # Spikes and Manual Verification
 
+## Foundation Base64 padding (2026-12-03)
+
+On macOS 27.2.1 (26B131), Darwin Foundation's `Data(base64Encoded:)`
+returned 1, 2 and 1 bytes for `====`, `AA=A` and `AA======`, respectively.
+The Base64 file operation checks the padding suffix across read boundaries
+before passing complete quanta to Foundation.
+
 ## Native timecode output support (2026-11-24)
 
 Measured on macOS 27.2.1 (26B131), Xcode 27.2 (27B52), macOS 27.2 SDK.

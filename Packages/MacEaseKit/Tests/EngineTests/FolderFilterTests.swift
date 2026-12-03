@@ -86,6 +86,26 @@ private final class DuplicateCancellationPresenter: NSObject, NSFilePresenter, S
         }
     }
 
+    @Test(arguments: [false, true])
+    func duplicateDatesOnlyFilterWhenEnabled(_ matchDates: Bool) throws {
+        let root = try TestVolume.makeFolder()
+        try makeTree(["a.txt": "matching", "b.txt": "matching", "c.txt": "matching"], in: root)
+        for (name, seconds) in [("a.txt", 1_700_000_000.2), ("b.txt", 1_700_000_000.8), ("c.txt", 1_700_000_001.2)] {
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSince1970: seconds)],
+                ofItemAtPath: root.appending(path: name).path)
+        }
+        var settings = FolderSettings()
+        settings.duplicatesMatchModificationSecond = matchDates
+
+        let groups = try DuplicateScanner.groups(in: [root], settings: settings) { _ in }
+
+        let group = try #require(groups.first)
+        #expect(groups.count == 1)
+        #expect(
+            group.files.map(\.lastPathComponent) == (matchDates ? ["a.txt", "b.txt"] : ["a.txt", "b.txt", "c.txt"]))
+    }
+
     @Test(arguments: [DuplicateKeepPolicy.oldest, .newest])
     func automaticKeepUsesTrashHistoryAndUndo(_ policy: DuplicateKeepPolicy) async throws {
         let root = try TestVolume.makeFolder()

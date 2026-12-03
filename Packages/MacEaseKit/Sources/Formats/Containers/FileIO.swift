@@ -35,7 +35,9 @@ final class RandomAccessFile {
         }
         try handle.seek(toOffset: UInt64(offset))
         if count > Self.windowSize {
-            return [UInt8](try handle.readChunk(upToCount: count) ?? Data())
+            let bytes = [UInt8](try handle.readChunk(upToCount: count) ?? Data())
+            guard bytes.count == count else { throw FormatError.corrupt("short read") }
+            return bytes
         }
         window = [UInt8](try handle.readChunk(upToCount: Self.windowSize) ?? Data())
         windowStart = offset

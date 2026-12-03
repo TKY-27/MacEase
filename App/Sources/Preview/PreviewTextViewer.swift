@@ -127,10 +127,14 @@ struct PreviewTextRendering: Sendable {
         }
         let tokens = html ? [] : try PreviewTokenizer.tokens(text, language: language)
         var lineStarts = [0]
-        let units = Array(text.utf16)
-        for (offset, unit) in units.enumerated() {
-            if unit == 10 || (unit == 13 && (offset + 1 == units.count || units[offset + 1] != 10)) {
-                lineStarts.append(offset + 1)
+        var units = text.utf16.makeIterator()
+        var current = units.next()
+        var offset = 0
+        while let unit = current {
+            current = units.next()
+            offset += 1
+            if unit == 10 || (unit == 13 && current != 10) {
+                lineStarts.append(offset)
             }
         }
         let invisible = tokens.compactMap { token in

@@ -27,7 +27,9 @@ enum FLACBlock {
     }
 
     /// Blocks, and where frames begin.
-    static func read(_ handle: FileHandle) throws -> (blocks: [Block], framesOffset: UInt64) {
+    static func read(
+        _ handle: FileHandle, retainingBodiesFor types: Set<UInt8>? = nil
+    ) throws -> (blocks: [Block], framesOffset: UInt64) {
         var prefix = [UInt8](try handle.read(upToCount: ID3Tag.headerLength) ?? Data())
         var offset: UInt64 = 0
         if let tagLength = ID3Tag.length(prefix: prefix) {
@@ -41,12 +43,13 @@ enum FLACBlock {
         var blocks: [Block] = []
         var last = false
         while !last {
-            var cursor = ByteCursor(try handle.read(upToCount: 4) ?? Data())
+            var cursor = ByteCursor(try handle.readChunk(upToCount: 4) ?? Data())
             let flags = try cursor.uint8()
             let length = try cursor.take(3).reduce(0) { $0 << 8 | Int($1) }
-            let body = try handle.read(upToCount: length) ?? Data()
+            let body = try handle.readChunk(upToCount: length) ?? Data()
             guard body.count == length else { throw FormatError.corrupt("truncated FLAC metadata") }
-            if flags & ~lastFlag == streamInfo {
+            let type = flags & ~lastFlag
+            if type == streamInfo {
                 guard body.count == streamInfoLength else { throw FormatError.corrupt("truncated FLAC metadata") }
                 let sampleRate =
                     Int(body[packedAudioOffset]) << 12 | Int(body[packedAudioOffset + 1]) << 4
@@ -59,7 +62,8 @@ enum FLACBlock {
                         String(localized: "Audio bit depth out of range", comment: "Rejects unsafe audio metadata"))
                 }
             }
-            blocks.append(Block(type: flags & ~lastFlag, body: body))
+            let keepBody = types?.contains(type) ?? true
+            blocks.append(Block(type: type, body: keepBody ? body : Data()))
             last = flags & lastFlag != 0
             offset += UInt64(4 + length)
         }
@@ -71,7 +75,7 @@ public enum FLACMetadata {
     public static func unpreservedStreams(in url: URL) throws -> Set<SkippedMediaStream> {
         let reader = try FileHandle(forReadingFrom: url)
         defer { try? reader.close() }
-        let blocks = try FLACBlock.read(reader).blocks
+        let blocks = try FLACBlock.read(reader, retainingBodiesFor: []).blocks
         var unpreserved: Set<SkippedMediaStream> = []
         if blocks.filter({ $0.type == FLACBlock.picture }).count > 1 {
             unpreserved.insert(.attachment)
@@ -90,7 +94,8 @@ public enum FLACMetadata {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var tags = AudioTags()
-        for block in try FLACBlock.read(handle).blocks {
+        let retainedTypes: Set<UInt8> = [FLACBlock.vorbisComment, FLACBlock.picture]
+        for block in try FLACBlock.read(handle, retainingBodiesFor: retainedTypes).blocks {
             switch block.type {
             case FLACBlock.vorbisComment:
                 let artwork = tags.artwork
