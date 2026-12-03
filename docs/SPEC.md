@@ -591,7 +591,7 @@ and SHA-256 in `Vendor/deps.lock`. `scripts/build-deps.sh` downloads, verifies,
 builds arm64 static libraries with deployment target 26.0 and packages them as
 xcframeworks into `Vendor/build/` (ignored by git, cached in CI).
 `Package.swift` fails with a message pointing to the script when they are missing.
-The exception is toml++ 3.4.0, whose single header is committed in the
+The exception is toml++ 3.5.1, whose single header is committed in the
 `TOMLBridge` target and compiled by SwiftPM as C++17. Its exact source URL and
 SHA-256 are pinned in `Vendor/deps.lock`; it needs no download or xcframework.
 
@@ -599,15 +599,15 @@ SHA-256 are pinned in `Vendor/deps.lock`; it needs no download or xcframework.
 | --- | --- | --- | --- |
 | libwebp (+ libsharpyuv, demux, mux) | BSD-3-Clause | WebP and animated WebP encode and decode, ICC via WebPMux | CMake |
 | libavif | BSD-2-Clause | AVIF encode and decode | CMake, with dav1d and libaom |
-| libaom | BSD-2-Clause + AOM Patent License 1.0 | AV1 encoding for AVIF stills | CMake |
-| dav1d | BSD-2-Clause | AV1 decoding (AVIF fallback, AV1 video on chips without hardware AV1) | Meson and Ninja |
-| libjxl (+ highway, brotli, skcms) | BSD-3-Clause, Apache-2.0 (highway), MIT (brotli), BSD-3-Clause (skcms) | JPEG XL encoding | CMake, bundled third_party at the commits libjxl pins |
+| libaom 3.15.3 | BSD-2-Clause + AOM Patent License 1.0 | AV1 encoding for AVIF stills | CMake |
+| dav1d 1.5.5 | BSD-2-Clause | AV1 decoding (AVIF fallback, AV1 video on chips without hardware AV1) | Meson and Ninja |
+| libjxl 0.13.0 (+ Highway, Brotli 1.2.1, skcms) | BSD-3-Clause, Apache-2.0 (Highway), MIT (Brotli), BSD-3-Clause (skcms) | JPEG XL encoding | CMake, bundled third_party at the commits libjxl pins |
 | libvpx | BSD-3-Clause + patents | VP8 and VP9 encode and decode, including alpha | configure with an explicit `--target=arm64-darwin*-gcc` |
 | libopus | BSD-3-Clause | Opus encode and decode | CMake |
 | libogg, libvorbis | BSD-3-Clause | Ogg paging, Vorbis encode and decode | CMake |
 | libFLAC | BSD-3-Clause | FLAC encode | CMake, library only (the command line tools are GPL and are not built) |
-| libarchive | BSD-2-Clause | Archive read and write | CMake with zlib and bzip2 from the SDK, plus xz (0BSD) and zstd (BSD); iconv, libxml2, expat and OpenSSL off |
-| xz (liblzma), zstd | 0BSD, BSD-3-Clause | libarchive codecs | CMake |
+| libarchive 3.8.11 | BSD-2-Clause | Archive read and write | CMake with zlib and bzip2 from the SDK, plus xz and zstd. iconv, libxml2, expat and OpenSSL off |
+| xz (liblzma), zstd 1.6.0 | 0BSD, BSD-3-Clause | libarchive codecs | CMake |
 
 Archive readers register decompression filters explicitly, and every
 registration must return `ARCHIVE_OK` before a source opens (ADR 0083).
@@ -618,7 +618,7 @@ decompressor process. ZIP's own compression methods belong to the ZIP format
 reader and need no outer filter.
 | libdeflate | MIT | Optimized DEFLATE for PNG and ZIP | CMake |
 | CFR | MIT | JAR decompilation (bundled `cfr.jar`, run with the user's Java) | Downloaded jar |
-| toml++ 3.4.0 | MIT | TOML parsing and emitting | Vendored single header, C++17 behind an owned C bridge |
+| toml++ 3.5.1 | MIT | TOML parsing and emitting | Official single-header release, C++17 behind an owned C bridge |
 | ICU 78.3, Apple ICU 76 data | Unicode-3.0 | Bounded natural JSON comparison across known macOS collation generations | Filtered static data and adapted disk-backed iterators (ADR 0032) |
 | Swift CoreFoundation comparison shell | Apache-2.0 with Swift Runtime Library Exception | Preserve Foundation natural-order semantics | Adapted behind the JSON comparison C bridge; source revision pinned |
 
@@ -665,7 +665,10 @@ See `adr/0013-flect-style-menu-first-direction.md`.
 The bundled HatchZip helper uses `hatchzip-core` 0.1.10 at commit
 `e56b4ceca0d28e967ce04834895e693c84a2a7a0` (MIT OR Apache-2.0), with UnRAR
 disabled. Its source archive is pinned in `Vendor/deps.lock`; its Rust
-dependencies are locked and their notices accompany the helper.
+dependencies are locked and their notices accompany the helper. The helper
+bundles Zstandard 1.6.0 through zstd 0.14.5, zstd-safe 8.4.0 and zstd-sys
+2.2.0. The Rust wrappers use BSD-3-Clause, and zstd-sys supplies both
+BSD-3-Clause and BSD-2-Clause notices.
 
 The v3 toolkit resources are built with `make toolkit`: `build-age.sh`,
 `build-ai-audio.sh` and `build-upscaler.sh` under `scripts/`. `make bootstrap`
@@ -2071,15 +2074,19 @@ between chunks and values (ADR 0018). Mapping keys must be strings; merge keys (
 explicit tags other than the core types fail with their path. Duplicate keys
 name the key; multi-document streams fail. JSON to YAML keeps key order and
 quotes strings that YAML 1.1 or 1.2 readers could retype. TOML input and JSON
-input for TOML output retain a 1 MiB resource limit. The owned C bridge uses
-toml++ RAII to release tables, descendants, and results on success and failure.
+input for TOML output retain a 1 MiB resource limit. TOML input accepts the
+TOML 1.1 syntax implemented by toml++, including multiline inline tables,
+minute-precision times and additional string escapes (ADR 0093). The owned C
+bridge uses toml++ RAII to release tables, descendants, and results on success
+and failure.
 TOML dates and times become their RFC 3339 text as JSON
 strings: offset date-times end in `Z` or `±hh:mm`, local forms have no offset,
 and fractional seconds keep up to nine digits. JSON strings never become TOML
 dates. TOML infinities and NaN fail. The existing conservative NUL refusal
 remains for compatibility, although the bridge passes explicit byte lengths.
 TOML input containing a NUL character or a `\u0000` or `\U00000000` spelling
-anywhere, including comments, fails. JSON to TOML requires an object root,
+anywhere, including comments, fails. Decoded NUL in a TOML key or value also
+fails, including the TOML 1.1 `\x00` escape. JSON to TOML requires an object root,
 refuses null, duplicate keys, integers outside signed 64-bit range, and reals
 that lose decimal precision as a Double or exceed the Foundation `Decimal`
 range, such as `1e300`, and writes keys in toml++ order. Both directions reuse
@@ -4135,6 +4142,20 @@ Staging is removed on completion, cancellation and the next launch.
   and Full Disk Access leave Welcome for Settings (ADR 0091).
 - 2026-12-03: Update yt-dlp to 2026.11.23, precompile its startup imports and
   resolve standalone media during transfer. Fetch up to four fragments concurrently (ADR 0092).
+- 2026-12-03: Update libaom to 3.15.3 for an AV1 encoder integer overflow
+  fix and update the native dav1d decoder to 1.5.5.
+
+- 2026-12-03: Update toml++ to 3.5.1 for parser fixes and accept TOML 1.1
+  inputs through the owned bridge (ADR 0093).
+
+- 2026-12-03: Update the HatchZip helper's Rust Zstandard crates to bundle
+  Zstandard 1.6.0 for CVE-2026-124851 and include the BSD-2-Clause notice.
+
+- 2026-12-03: Update libarchive to 3.8.11 and its linked zstd to 1.6.0,
+  including the zstd streaming decompression fix for CVE-2026-124851.
+
+- 2026-12-03: Update libjxl to 0.13.0 and use its Brotli 1.2.1 pin for
+  CVE-2026-111497 and JPEG XL memory-safety fixes.
 
 - 2026-12-03: Remove Cut and Move Here from the Finder commands and remove
   the `files.move` operation. Saved menu arrangements drop those commands,

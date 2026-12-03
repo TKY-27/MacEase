@@ -940,15 +940,17 @@ and `Formats`.
 
 Apple frameworks provide native document, image, media, OCR, speech, and
 translation support. Bundled Swift package dependencies include **swift-cmark**
-for Markdown and **Yams**, including libyaml, for YAML. Vendored **toml++** runs
-behind an owned C bridge for TOML. Other format support uses permissively
-licensed libraries, including libwebp, libavif, libjxl, libvpx, libopus, and
-libarchive, plus independent implementations such as the GIF encoder,
-Matroska and WebM containers, and SVG tracing. A pinned Rust helper uses
-**hatchzip-core 0.1.10** under its MIT license for in-place extraction, with
-UnRAR disabled; ordinary RAR extraction uses libarchive. Media downloading uses
-private Python, source-distributed yt-dlp and isolated gallery-dl, EJS and a JavaScript runtime. Separate
-FFmpeg and ffprobe executables assist downloaded media. Local MP3 outputs also
+for Markdown and **Yams**, including libyaml, for YAML. Vendored **toml++ 3.5.1**
+handles TOML, including TOML 1.1 input, through an owned C bridge.
+Other format support uses permissively licensed libraries, including libwebp,
+libavif with libaom 3.15.3 and dav1d 1.5.5, libjxl 0.13.0, libvpx, libopus, and
+libarchive 3.8.11 with Zstandard 1.6.0. Independent implementations cover GIF
+encoding, Matroska and WebM containers, and SVG tracing. The Rust helper for
+in-place extraction bundles **hatchzip-core 0.1.10** under its MIT license and
+Zstandard 1.6.0. UnRAR is disabled. Ordinary RAR extraction uses libarchive.
+Media downloading uses private Python, source-distributed yt-dlp and isolated
+gallery-dl, EJS and a JavaScript runtime. Separate FFmpeg and ffprobe
+executables assist downloaded media. Local MP3 outputs also
 stream PCM into FFmpeg/libmp3lame without an intermediate audio file. These
 independent tools retain their licenses and corresponding sources; MacEase code
 remains MIT licensed. See [media tools](docs/media-tools.md).

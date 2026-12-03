@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   files through Finder Services with the extension off.
 - Faster media analysis and downloads with yt-dlp 2026.11.23. Ordinary downloads
   resolve the selected page once, and segmented streams fetch up to four fragments at a time.
+- TOML import accepts TOML 1.1 syntax, including multiline inline tables and
+  times with omitted seconds.
 - Finder Preview reserves room beside the file list. Drag the divider to
   adjust the split. The preview and storage bar follow Finder at display
   refresh during motion.
@@ -68,6 +70,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Build
 
 - Verify the release media source archive against its build-time SHA-256.
+- Update libjxl to 0.13.0 and its bundled Brotli to 1.2.1 for memory-safety
+  fixes, including CVE-2026-111497.
+- Update libarchive to 3.8.11 and Zstandard to 1.6.0. The Zstandard update
+  fixes CVE-2026-124851 in streaming decompression.
+- Bundle Zstandard 1.6.0 in the HatchZip helper and include the additional
+  BSD-2-Clause license text from zstd-sys.
+- Update toml++ to 3.5.1 for dotted-key nesting and parser assertion fixes.
+- Update libaom to 3.15.3 for an AV1 encoder integer overflow fix and update
+  the native dav1d decoder to 1.5.5.
 
 ## [4.0.0] - 2026-11-26
 

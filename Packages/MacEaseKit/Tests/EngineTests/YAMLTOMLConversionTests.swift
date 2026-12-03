@@ -216,6 +216,21 @@ import Testing
         )
     }
 
+    @Test func readsTOML11InlineTablesAndTimes() throws {
+        let toml = """
+            schedule = {
+                start = 08:30,
+                label = "\\x41",
+                literal = '\\x00',
+            }
+            """
+        let json = try TOMLConversion.json(fromTOML: toml).serialized(indent: nil)
+        #expect(json == #"{"schedule":{"label":"A","literal":"\\x00","start":"08:30:00"}}"#)
+        #expect(throws: EngineError.invalidInput(.malformed("TOML NUL characters are unsupported"))) {
+            try TOMLConversion.json(fromTOML: #"key = "\x00""#)
+        }
+    }
+
     @Test func preservesEmptyContainersAndEscapedKeys() throws {
         let json =
             #"{"empty":{},"list":[],"tables":[{}, {"quoted\".key":"line\n\t\\日本語"}],"nested":[[{},[]]],"day":"1979-05-27"}"#
