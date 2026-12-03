@@ -50,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bundle Zstandard 1.6.0 in the HatchZip helper and include the additional
   BSD-2-Clause license text from zstd-sys.
 - Update toml++ to 3.5.1 for dotted-key nesting and parser assertion fixes.
+- Update libaom to 3.15.3 for an AV1 encoder integer overflow fix and update
+  the native dav1d decoder to 1.5.5.
 
 ## [4.0.0] - 2026-11-26
 
