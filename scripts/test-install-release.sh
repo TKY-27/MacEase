@@ -1,22 +1,32 @@
 #!/bin/bash
 set -euo pipefail
 
-[[ $# == 2 ]] || { echo "usage: $0 RELEASE_DMG PUBLISHED_SHA256" >&2; exit 1; }
-installer="$(cd "$(dirname "$0")" && pwd)/install-release.sh"
+[[ $# == 3 ]] || { echo "usage: $0 RELEASE_VERSION RELEASE_DMG PUBLISHED_SHA256" >&2; exit 1; }
+scripts=$(cd "$(dirname "$0")" && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
+version=$1
+checksum=$3
 image="$scratch/MacEase.dmg"
 destination="$scratch/Applications"
 app="$destination/MacEase.app"
+installer="$scratch/install.sh"
 mkdir "$destination"
-ditto "$1" "$image"
-checksum=$2
+ditto "$2" "$image"
+stamp() {
+    "$scripts/stamp-installer.sh" "$version" "$1" > "$installer"
+}
+if bash "$scripts/install-release.sh" "$destination" >"$scratch/result" 2>&1; then exit 1; fi
+grep -F 'unstamped release installer' "$scratch/result"
+stamp "$checksum"
+if bash -s -- "$destination" < "$installer" >"$scratch/result" 2>&1; then exit 1; fi
+grep -F 'verify the downloaded installer' "$scratch/result"
 xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$image"
 
 reject() {
     local message=$1
-    shift
-    if "$installer" "$@" "$destination" >"$scratch/result" 2>&1; then
+    stamp "$3"
+    if bash "$installer" "$destination" "$2" >"$scratch/result" 2>&1; then
         echo "unexpected success: $message" >&2
         exit 1
     fi
@@ -60,13 +70,13 @@ reject 'unexpected app signing certificate' "$image" "$checksum"
 codesign --verify --strict -R='identifier "org.example.ForeignApp"' "$app"
 mv "$app" "$scratch/Foreign.app"
 
-"$installer" "$image" "$checksum" "$destination"
+bash "$installer" "$destination" "$image"
 codesign --verify --deep --strict "$app"
 for part in "$app" "$app/Contents/PlugIns/MacEaseFinderSync.appex" "$app/Contents/Resources/macease-age"; do
     [[ -n "$(xattr -p com.apple.quarantine "$part")" ]]
 done
 original=$(stat -f '%i' "$app")
-"$installer" "$image" "$checksum" "$destination"
+bash "$installer" "$destination" "$image"
 [[ $(stat -f '%i' "$app") != "$original" ]]
 codesign --verify --deep --strict "$app"
 [[ -n "$(xattr -p com.apple.quarantine "$app")" ]]

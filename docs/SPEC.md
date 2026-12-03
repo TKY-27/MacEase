@@ -2906,13 +2906,19 @@ that bound. Earlier whole-key results remain historical evidence in
   been checked in Finder.
 - A browser download retains quarantine through installation. For the first
   launch, README documents **Open Anyway** for the app in Privacy & Security.
-  From a trusted checkout, `scripts/install-release.sh`
-  accepts a browser-downloaded DMG and its published SHA-256. It checks a private
-  copy against the digest and pinned signing certificate before mounting
-  read-only, verifies the copied app signature, signer, identifier and quarantine,
-  then installs to `/Applications` and opens the app. An existing bundle must
-  pass the same signature, signer and identifier checks before replacement.
-  An explicit destination stages the installation without launching (ADR 0090).
+  After signing the final DMG, packaging stamps the version and its SHA-256 into
+  `dist/install.sh` and signs the script with a detached signature. Both assets
+  ship with the DMG. The unstamped template refuses to run. The documented
+  Terminal command checks the detached signature against the pinned release
+  certificate before executing any downloaded script.
+- The verified installer fetches that version's DMG over HTTPS into a private
+  directory and marks its download origin for macOS first-launch review. It
+  verifies the embedded digest and pinned signer before mounting read-only,
+  then checks the staged app's deep signature, signer, identifier and version.
+  The default destination is `/Applications`. An existing bundle must pass
+  signature, signer and identifier checks before replacement. An explicit
+  destination stages the installation without launching. A local DMG can be
+  supplied for offline verification (ADR 0090).
 - Enabling Finder Sync in General > Login Items & Extensions is required for
   the direct menu. The Release host also offers applicable file operations in
   Finder Services with the extension off. Neither path requires Full Disk
@@ -4108,9 +4114,9 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
-- 2026-12-03: Verify the disk image, new app and any installed copy before
-  replacing MacEase in Applications. Document the Finder Services path for
-  users who leave the extension off (ADR 0090).
+- 2026-12-03: Bind the installer to the signed release DMG and publish a
+  detached installer signature for verification before Terminal installation.
+  Verify any installed copy before replacement (ADR 0090).
 
 - 2026-12-03: Remove Cut and Move Here from the Finder commands and remove
   the `files.move` operation. Saved menu arrangements drop those commands,

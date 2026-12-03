@@ -24,6 +24,9 @@ together. Pruning unavailable operations never fills their places from More.
 
 ## Installation
 
+Use the DMG for 4.0.0. For releases that include a signed installer, the
+Terminal instructions below verify the publisher before installation.
+
 1. Download `MacEase-<version>.dmg` from
    [the official download page](https://macease-site.pages.dev/#download) and
    check its SHA-256 against the published checksum.
@@ -36,21 +39,32 @@ Selected files can also be processed through **Finder > Services > MacEase…**
 with the extension off.
 
 <details>
-<summary>Verified installation from a repository checkout</summary>
+<summary>Terminal installation for releases after 4.0.0</summary>
 
-To install or replace a release, quit MacEase and use a trusted checkout
-of this repository. Pass the browser-downloaded DMG and the 64-digit
-SHA-256 from the official release. For version 4.0.0, run:
+The next release will include a version-specific installer and its detached
+signature. Version 4.0.0 uses the DMG steps above. For a release with both
+assets, quit MacEase and paste this command into Terminal. The Mac checks
+the script against the release signing certificate before Bash runs it.
 
 ```sh
-scripts/install-release.sh "$HOME/Downloads/MacEase-4.0.0.dmg" 3b22fa2d54145fc63b52b810c1227114b37832cc1c5c7a93b4cbaba55f599c80
+(
+  set -eu
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  cd "$work"
+  base=https://github.com/TKY-27/MacEase/releases/latest/download
+  /usr/bin/curl -qfsSL --proto '=https' --proto-redir '=https' "$base/install.sh" -o install.sh
+  /usr/bin/curl -qfsSL --proto '=https' --proto-redir '=https' "$base/install.sh.sig" -o install.sh.sig
+  /usr/bin/codesign --verify --strict --detached install.sh.sig \
+    -R='identifier "io.github.tky27.MacEase.install" and certificate leaf = H"9082dc4834d061b107dee9605c0c7fbabb5ca3c7"' install.sh
+  /bin/bash install.sh
+)
 ```
 
-The installer checks the image checksum and pinned release certificate before
-mounting it, verifies the copied app and preserves download quarantine. It
-installs in `/Applications` if that directory is writable. It replaces an
-existing copy only after verifying its signature, signer and bundle identifier.
-It then opens MacEase. If macOS blocks the first launch, follow step 4.
+The installer downloads the exact DMG named at packaging time. It checks
+its SHA-256 and signer, verifies the staged app, and opens the installed
+copy in `/Applications`. An existing copy must pass the same signer and
+bundle identifier checks. macOS can ask for **Open Anyway** on first launch.
 
 </details>
 

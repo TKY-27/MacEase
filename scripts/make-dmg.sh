@@ -74,6 +74,12 @@ rm "$writable"
 codesign "${sign_args[@]}" "$dist/$dmg_name"
 codesign --verify --strict --verbose=2 "$dist/$dmg_name"
 (cd "$dist" && shasum -a 256 "$dmg_name" >"$dmg_name.sha256")
+read -r dmg_digest _ < "$dist/$dmg_name.sha256"
+scripts/stamp-installer.sh "$version" "$dmg_digest" > "$staging/install.sh"
+codesign "${sign_args[@]}" --identifier io.github.tky27.MacEase.install --detached "$staging/install.sh.sig" "$staging/install.sh"
+codesign --verify --strict --detached "$staging/install.sh.sig" "$staging/install.sh"
+mv "$staging/install.sh" "$staging/install.sh.sig" "$dist/"
+
 source_name="$app_name-$version-media-tools-sources.tar.xz"
 source_archive="$root/Vendor/build/media-tools-sources.tar.xz"
 source_staging="$(mktemp -d "$dist/.media-sources.XXXXXX")"

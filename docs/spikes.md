@@ -23,6 +23,14 @@ subsequent Finder menu interaction remain unmeasured.
 [Apple DTS on bundled tools](https://developer.apple.com/forums/thread/706379)
 and [disk image assessment](https://developer.apple.com/forums/thread/741219).
 
+GitHub returned `immutable: false` for v4.0.0 and listed the DMG, the media
+sources archive and their checksums. A locally stamped 4.0.0 installer fetched
+the exact versioned DMG over HTTPS and staged it in a private directory. The
+installed app reported 4.0.0, passed strict deep verification and retained
+quarantine. An ad-hoc detached installer signature passed byte verification
+but failed the publisher requirement. Changed script bytes failed detached
+verification. No production installer signature or clean GUI launch was tested.
+
 ## Native timecode output support (2026-11-24)
 
 Measured on macOS 27.2.1 (26B131), Xcode 27.2 (27B52), macOS 27.2 SDK.

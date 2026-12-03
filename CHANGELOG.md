@@ -29,7 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The installer verifies the disk image and app before copying to Applications.
+- Release packaging produces a version-specific Terminal installer and detached
+  signature. The installer verifies the disk image and app before copying to Applications.
   An existing MacEase release is replaced only if its signature, certificate and
   bundle identifier pass verification. The install guide also shows how to process selected
   files through Finder Services with the extension off.

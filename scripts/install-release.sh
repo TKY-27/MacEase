@@ -4,13 +4,14 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 
 die() { echo "error: $*" >&2; exit 1; }
 
-[[ $# -ge 2 && $# -le 3 ]] || die "usage: $0 DOWNLOADED_DMG PUBLISHED_SHA256 [APPLICATIONS_DIRECTORY]"
-[[ $2 =~ ^[0-9a-f]{64}$ ]] || die "expected the published 64-character SHA-256"
-image=$1
-[[ $image == /* ]] || image="$PWD/$image"
-expected=$2
-destination=${3:-/Applications}
-[[ -f "$image" ]] || die "DMG not found: $image"
+version='@MACEASE_VERSION@'
+expected='@MACEASE_SHA256@'
+[[ $version =~ ^[0-9]+(\.[0-9]+){1,2}$ && $expected =~ ^[0-9a-f]{64}$ ]] || die "unstamped release installer"
+[[ -n ${BASH_SOURCE[0]:-} ]] || die "verify the downloaded installer before running it from disk"
+[[ $# -le 2 ]] || die "usage: $0 [APPLICATIONS_DIRECTORY [LOCAL_DMG]]"
+destination=${1:-/Applications}
+image=${2:-}
+if [[ -n "$image" && $image != /* ]]; then image="$PWD/$image"; fi
 [[ -d "$destination" && -w "$destination" ]] || die "Applications directory is not writable: $destination"
 destination=$(cd "$destination" && pwd -P)
 installed="$destination/MacEase.app"
@@ -27,10 +28,17 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-# Verify and mount the same private copy.
-cp -pL "$image" "$stage/release.dmg"
 cd "$stage"
-[[ -n "$(xattr -p com.apple.quarantine release.dmg)" ]] || die "use a browser-downloaded DMG"
+if [[ -n "$image" ]]; then
+    cp -pL "$image" release.dmg
+    [[ -n "$(xattr -p com.apple.quarantine release.dmg)" ]] || die "use a browser-downloaded DMG"
+else
+    release_url="https://github.com/TKY-27/MacEase/releases/download/v$version/MacEase-$version.dmg"
+    curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        --output release.dmg "$release_url"
+    # Preserve first-launch review for internet downloads.
+    xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");MacEase Installer;$(uuidgen)" release.dmg
+fi
 actual=$(shasum -a 256 release.dmg)
 [[ ${actual%% *} == "$expected" ]] || die "DMG checksum mismatch"
 codesign --verify --strict release.dmg || die "invalid DMG signature"
@@ -53,6 +61,8 @@ verify_app() {
     [[ $identifier == io.github.tky27.MacEase ]] || die "unexpected app identifier: $bundle"
 }
 verify_app MacEase.app
+app_version=$(plutil -extract CFBundleShortVersionString raw MacEase.app/Contents/Info.plist)
+[[ $app_version == "$version" ]] || die "unexpected app version: $app_version"
 [[ -n "$(xattr -p com.apple.quarantine MacEase.app)" ]] || die "app lost download quarantine"
 
 if [[ -e "$installed" || -L "$installed" ]]; then
@@ -75,4 +85,4 @@ else
     [[ ! -e MacEase.app ]] || die "$installed already exists"
 fi
 echo "Installed $installed"
-if [[ $# -eq 2 ]]; then open "$installed"; fi
+if [[ $# -eq 0 ]]; then open "$installed"; fi

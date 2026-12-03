@@ -18,6 +18,8 @@ Finder メニューはファイルの種類ごとに用意され、よく使う�
 
 ## インストール
 
+4.0.0 は DMG からインストールします。署名付きインストーラが同梱されるリリースでは、下のターミナル手順で配布元を検証してからインストールできます。
+
 1. [公式ダウンロードページ](https://macease-site.pages.dev/ja/#download) から `MacEase-<version>.dmg` をダウンロードし、公開されている SHA-256 チェックサムと一致するか確認します。
 2. DMG を開き、**MacEase** を **アプリケーション** にドラッグします。
 3. MacEase を開きます。Apple の公証を受けていないため、初回は macOS に起動をブロックされます。
@@ -26,15 +28,26 @@ Finder メニューはファイルの種類ごとに用意され、よく使う�
 Finder 拡張機能がオフでも、ファイルを選んで **Finder > サービス > MacEase…** から処理できます。
 
 <details>
-<summary>リポジトリから署名を検証してインストールする場合</summary>
+<summary>4.0.0 より後のリリースをターミナルからインストールする場合</summary>
 
-インストールや更新には、このリポジトリの信頼できるチェックアウトも使えます。MacEase が起動していれば終了します。ブラウザーで取得した DMG と公式リリースの SHA-256（64 桁）を指定します。4.0.0 の例です。
+次回のリリースから、バージョン専用のインストーラと署名ファイルを同梱します。4.0.0 では上記の DMG 手順を使ってください。両方のファイルが公開されたら、MacEase を終了し、次のコマンドをターミナルで実行します。Mac がリリース証明書でスクリプトの署名を検証した後に Bash が起動します。
 
 ```sh
-scripts/install-release.sh "$HOME/Downloads/MacEase-4.0.0.dmg" 3b22fa2d54145fc63b52b810c1227114b37832cc1c5c7a93b4cbaba55f599c80
+(
+  set -eu
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  cd "$work"
+  base=https://github.com/TKY-27/MacEase/releases/latest/download
+  /usr/bin/curl -qfsSL --proto '=https' --proto-redir '=https' "$base/install.sh" -o install.sh
+  /usr/bin/curl -qfsSL --proto '=https' --proto-redir '=https' "$base/install.sh.sig" -o install.sh.sig
+  /usr/bin/codesign --verify --strict --detached install.sh.sig \
+    -R='identifier "io.github.tky27.MacEase.install" and certificate leaf = H"9082dc4834d061b107dee9605c0c7fbabb5ca3c7"' install.sh
+  /bin/bash install.sh
+)
 ```
 
-インストーラは DMG のチェックサムと署名証明書を照合してからマウントし、コピーしたアプリの署名も検証します。ダウンロード時の隔離属性は維持します。インストール先は `/Applications` です。書き込み権限がない場合は停止します。既存アプリは署名・証明書・バンドル識別子のすべてを検証してから置き換えます。インストール後に MacEase が開きます。初回起動がブロックされた場合は手順 4 に進んでください。
+インストーラは指定バージョンの DMG を取得して SHA-256 と署名を検証し、アプリの署名を確認してから `/Applications` にインストールして開きます。既存アプリは署名者とバンドル識別子が一致する場合だけ置き換えます。初回起動時には macOS が「このまま開く」を求めることがあります。
 
 </details>
 
