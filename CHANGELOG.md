@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Fresh installs can verify the browser-downloaded disk image and release signer
+  before copying the app. The install guide also shows how to process selected
+  files through Finder Services with the extension off.
 - Finder Preview reserves room beside the file list. Drag the divider to
   adjust the split. The preview and storage bar follow Finder at display
   refresh during motion.

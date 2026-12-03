@@ -115,7 +115,9 @@ contributors too.
 3. Package with `MACEASE_SIGNING_KEYCHAIN=<unlocked-keychain> make dmg`, using
    the existing **MacEase Release** identity. Never recreate an existing identity
    for a routine release. Inspect the DMG, signatures, Finder entitlements,
-   bundled resources and notices, and verify its `.sha256` file.
+   bundled resources and notices, and verify its `.sha256` file. The fresh-install check
+   `scripts/test-install-release.sh <signed-dmg> <sha256>` uses a disposable
+   directory.
 4. Complete the [manual release checklist](docs/spikes.md#manual-release-checklist)
    on the supported macOS versions and audit the repository before public
    disclosure. Push the reviewed commit to `main` and review available CI results.

@@ -31,12 +31,30 @@ together. Pruning unavailable operations never fills their places from More.
 3. Open MacEase. macOS blocks it the first time because it is not notarized.
 4. Open **System Settings > Privacy & Security**, scroll down, and click
    **Open Anyway** next to MacEase, then confirm.
-   Alternatively, run:
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/MacEase.app
-   ```
-5. In the Welcome window, enable the Finder extension. Allow notifications
-   if you want completion banners, then click **Done**.
+5. For the direct right-click menu, choose **Turn On…** beside **Finder extension**
+   in Welcome and enable MacEase in **General > Login Items & Extensions > Finder**.
+   Click **Done**. Full Disk Access, notifications and Open at login are optional.
+   To process selected files without enabling the extension, click **Done** and
+   choose **Finder > Services > MacEase…**.
+
+<details>
+<summary>Verified installation from a repository checkout</summary>
+
+For a fresh install without opening the DMG in Finder, use a trusted checkout
+of this repository. Pass the browser-downloaded DMG and the 64-digit
+SHA-256 from the official release. For version 4.0.0, run:
+
+```sh
+scripts/install-release.sh "$HOME/Downloads/MacEase-4.0.0.dmg" 3b22fa2d54145fc63b52b810c1227114b37832cc1c5c7a93b4cbaba55f599c80
+```
+
+The installer checks the image checksum and pinned release certificate before
+mounting it, verifies the copied app and preserves download quarantine. It
+installs in your home Applications folder and stops if MacEase already exists
+there. macOS may ask Terminal for access to Downloads. Open the installed copy
+in Finder and continue from step 3.
+
+</details>
 
 Release builds use a self-signed certificate and are not notarized by Apple.
 The app, Finder extension and bundled executables enable Hardened Runtime.
@@ -652,8 +670,8 @@ or **Later** to close the window.
 2. Move the old MacEase in Applications to the Trash.
 3. Open the downloaded file and drag MacEase into Applications.
 4. Open MacEase.
-5. Turn on MacEase again in **System Settings > General > Login Items & Extensions
-   > Finder**. Allow folder and privacy access again when macOS asks.
+5. If the direct menu is missing and the extension is off, enable MacEase in
+   **System Settings > General > Login Items & Extensions > Finder**.
 
 The update window's **Open Extension Settings** button opens Finder extension
 settings. MacEase checks GitHub for a newer version at launch and once a day;
@@ -777,7 +795,7 @@ Open **Settings** from the menu bar icon. Changes apply immediately.
 | Requirement | Details |
 | --- | --- |
 | **Mac** | Apple Silicon, macOS 26 or later |
-| **Finder extension** | Enabled, for the right-click menu |
+| **Finder extension** | Needed for the direct right-click menu. Selected files can also be processed through Finder Services. |
 | **Apple Intelligence** | Enabled with its on-device model available, only for Apple Intelligence rename and organization features. Local upscaling and audio enhancement do not require it. |
 | **Speech and Translation assets** | Supported, installed Speech language assets for transcription and Translation models for translated subtitles. MacEase reports missing assets. |
 | **Java runtime** | Discoverable by macOS, only for JAR decompilation |
