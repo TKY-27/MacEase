@@ -2904,9 +2904,26 @@ that bound. Earlier whole-key results remain historical evidence in
   `swift scripts/make-dmg-window.swift background` regenerates the image. The
   exact window height, label placement and label colour in Dark Mode have not
   been checked in Finder.
-- Gatekeeper still blocks the first launch. README documents **Open Anyway** in
-  System Settings > Privacy & Security and the alternative
-  `xattr -dr com.apple.quarantine /Applications/MacEase.app`.
+- A disk image installed by hand retains quarantine. For the first launch,
+  README documents **Open Anyway** for the app in Privacy & Security.
+  After signing the final DMG, packaging stamps the version and its SHA-256 into
+  `dist/install.sh` and signs the script with a detached signature. Both assets
+  ship with the DMG. The unstamped template refuses to run. The documented
+  Terminal command checks the detached signature against the pinned release
+  certificate before executing any downloaded script.
+- The verified installer fetches that version's DMG over HTTPS into a private
+  directory. It verifies the embedded digest and pinned signer before mounting
+  read-only, then checks the staged app's deep signature, signer, identifier
+  and version, and installs it without a quarantine attribute, so this path
+  needs no Open Anyway.
+  The default destination is `/Applications`. An existing bundle must pass
+  signature, signer and identifier checks before replacement. An explicit
+  destination stages the installation without launching. A local DMG can be
+  supplied for offline verification (ADR 0090).
+- Enabling Finder Sync in General > Login Items & Extensions is required for
+  the direct menu. The Release host also offers applicable file operations in
+  Finder Services with the extension off. Neither path requires Full Disk
+  Access for setup.
 - Homebrew is not used. A cask failing Gatekeeper is not accepted in the
   official tap since September 2026, and a personal tap adds nothing over the
   DMG while the first launch still needs Open Anyway.
@@ -4097,6 +4114,10 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-03: Bind the installer to the signed release DMG and publish a
+  detached installer signature for verification before Terminal installation.
+  Verify any installed copy before replacement (ADR 0090).
 
 - 2026-12-03: Remove Cut and Move Here from the Finder commands and remove
   the `files.move` operation. Saved menu arrangements drop those commands,

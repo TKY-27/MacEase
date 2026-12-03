@@ -84,7 +84,7 @@ jobs:
         run: |
           dmg="dist/MacEase-$MACEASE_VERSION.dmg"
           sources="dist/MacEase-$MACEASE_VERSION-media-tools-sources.tar.xz"
-          assets=("$dmg" "$dmg.sha256" "$sources" "$sources.sha256")
+          assets=("$dmg" "$dmg.sha256" "$sources" "$sources.sha256" dist/install.sh dist/install.sh.sig)
           for artifact in "${assets[@]}"; do
             if [[ ! -s "$artifact" ]]; then
               echo "::error::$artifact is missing or empty; check the packaged version against the tag"
@@ -101,6 +101,10 @@ jobs:
               fi
             done
           )
+          read -r dmg_digest _ < "$dmg.sha256"
+          scripts/stamp-installer.sh "$MACEASE_VERSION" "$dmg_digest" | cmp - dist/install.sh
+          codesign --verify --strict --detached dist/install.sh.sig \
+            -R='identifier "io.github.tky27.MacEase.install" and certificate leaf = H"9082dc4834d061b107dee9605c0c7fbabb5ca3c7"' dist/install.sh
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --verify-tag --title "MacEase $MACEASE_VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
 

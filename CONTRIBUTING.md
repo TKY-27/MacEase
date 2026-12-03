@@ -115,7 +115,9 @@ contributors too.
 3. Package with `MACEASE_SIGNING_KEYCHAIN=<unlocked-keychain> make dmg`, using
    the existing **MacEase Release** identity. Never recreate an existing identity
    for a routine release. Inspect the DMG, signatures, Finder entitlements,
-   bundled resources and notices, and verify its `.sha256` file.
+   bundled resources and notices, and verify its `.sha256` file. The installer check
+   `scripts/test-install-release.sh <version> <signed-dmg> <sha256>` uses a disposable
+   directory.
 4. Complete the [manual release checklist](docs/spikes.md#manual-release-checklist)
    on the supported macOS versions and audit the repository before public
    disclosure. Push the reviewed commit to `main` and review available CI results.
@@ -124,10 +126,20 @@ contributors too.
 5. Create and push `v<version>`. The release workflow requires the
    `MACEASE_CERT_P12_BASE64` and `MACEASE_CERT_PASSWORD` repository
    secrets. It publishes the signed DMG, matching media-tools source archive,
-   both checksums, and matching changelog notes.
+   both checksums, the stamped `dist/install.sh`, its detached signature
+   `dist/install.sh.sig`, and matching changelog notes.
    When Actions is disabled, keep it disabled and use `gh release create` with
    `--verify-tag`, the locally verified DMG and source archive, both checksums,
-   and matching notes.
+   `dist/install.sh`, `dist/install.sh.sig`, and matching notes.
+   Verify the installer before publishing manually:
+
+   ```sh
+   scripts/stamp-installer.sh "$version" "$dmg_sha256" | cmp - dist/install.sh
+   codesign --verify --strict --detached dist/install.sh.sig \
+     -R='identifier "io.github.tky27.MacEase.install" and certificate leaf = H"9082dc4834d061b107dee9605c0c7fbabb5ca3c7"' dist/install.sh
+   ```
+
+   Use the tagged version and the verified DMG's SHA-256 for these variables.
    Build those assets from the tagged commit. Never run automatic and manual
    publication for the same tag.
 6. Download the published assets, verify the checksum, and confirm the public

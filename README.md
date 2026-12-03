@@ -24,6 +24,9 @@ together. Pruning unavailable operations never fills their places from More.
 
 ## Installation
 
+Use the DMG for 4.0.0. For releases that include a signed installer, the
+Terminal instructions below verify the publisher before installation.
+
 1. Download `MacEase-<version>.dmg` from
    [the official download page](https://macease-site.pages.dev/#download) and
    check its SHA-256 against the published checksum.
@@ -31,12 +34,40 @@ together. Pruning unavailable operations never fills their places from More.
 3. Open MacEase. macOS blocks it the first time because it is not notarized.
 4. Open **System Settings > Privacy & Security**, scroll down, and click
    **Open Anyway** next to MacEase, then confirm.
-   Alternatively, run:
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/MacEase.app
-   ```
-5. In the Welcome window, enable the Finder extension. Allow notifications
-   if you want completion banners, then click **Done**.
+
+Selected files can also be processed through **Finder > Services > MacEase…**
+with the extension off.
+
+<details>
+<summary>Terminal installation for releases after 4.0.0</summary>
+
+The next release will include a version-specific installer and its detached
+signature. Version 4.0.0 uses the DMG steps above. For a release with both
+assets, quit MacEase and paste this command into Terminal. The Mac checks
+the script against the release signing certificate before Bash runs it.
+
+```sh
+(
+  set -eu
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  cd "$work"
+  base=https://github.com/TKY-27/MacEase/releases/latest/download
+  /usr/bin/curl -qfsSL --proto '=https' --proto-redir '=https' "$base/install.sh" -o install.sh
+  /usr/bin/curl -qfsSL --proto '=https' --proto-redir '=https' "$base/install.sh.sig" -o install.sh.sig
+  /usr/bin/codesign --verify --strict --detached install.sh.sig \
+    -R='identifier "io.github.tky27.MacEase.install" and certificate leaf = H"9082dc4834d061b107dee9605c0c7fbabb5ca3c7"' install.sh
+  /bin/bash install.sh
+)
+```
+
+The installer downloads the exact DMG named at packaging time. It checks
+its SHA-256 and signer, verifies the staged app, and opens the installed
+copy in `/Applications`. An existing copy must pass the same signer and
+bundle identifier checks. This path needs no **Open Anyway**: the installer is
+run only after its signature matches the release certificate.
+
+</details>
 
 Release builds use a self-signed certificate and are not notarized by Apple.
 The app, Finder extension and bundled executables enable Hardened Runtime.
@@ -652,8 +683,8 @@ or **Later** to close the window.
 2. Move the old MacEase in Applications to the Trash.
 3. Open the downloaded file and drag MacEase into Applications.
 4. Open MacEase.
-5. Turn on MacEase again in **System Settings > General > Login Items & Extensions
-   > Finder**. Allow folder and privacy access again when macOS asks.
+5. If the direct menu is missing and the extension is off, enable MacEase in
+   **System Settings > General > Login Items & Extensions > Finder**.
 
 The update window's **Open Extension Settings** button opens Finder extension
 settings. MacEase checks GitHub for a newer version at launch and once a day;
@@ -777,7 +808,7 @@ Open **Settings** from the menu bar icon. Changes apply immediately.
 | Requirement | Details |
 | --- | --- |
 | **Mac** | Apple Silicon, macOS 26 or later |
-| **Finder extension** | Enabled, for the right-click menu |
+| **Finder extension** | Needed for the direct right-click menu. Selected files can also be processed through Finder Services. |
 | **Apple Intelligence** | Enabled with its on-device model available, only for Apple Intelligence rename and organization features. Local upscaling and audio enhancement do not require it. |
 | **Speech and Translation assets** | Supported, installed Speech language assets for transcription and Translation models for translated subtitles. MacEase reports missing assets. |
 | **Java runtime** | Discoverable by macOS, only for JAR decompilation |

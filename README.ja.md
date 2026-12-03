@@ -18,15 +18,38 @@ Finder メニューはファイルの種類ごとに用意され、よく使う�
 
 ## インストール
 
+4.0.0 は DMG からインストールします。署名付きインストーラが同梱されるリリースでは、下のターミナル手順で配布元を検証してからインストールできます。
+
 1. [公式ダウンロードページ](https://macease-site.pages.dev/ja/#download) から `MacEase-<version>.dmg` をダウンロードし、公開されている SHA-256 チェックサムと一致するか確認します。
 2. DMG を開き、**MacEase** を **アプリケーション** にドラッグします。
 3. MacEase を開きます。Apple の公証を受けていないため、初回は macOS に起動をブロックされます。
 4. **システム設定 > プライバシーとセキュリティ** を開き、下までスクロールして MacEase の横にある **このまま開く** をクリックし、確認します。
-   または、ターミナルで次を実行します。
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/MacEase.app
-   ```
-5. ようこそウインドウで Finder 拡張機能を有効にします。完了通知が必要なら通知を許可し、**完了** をクリックします。
+
+Finder 拡張機能がオフでも、ファイルを選んで **Finder > サービス > MacEase…** から処理できます。
+
+<details>
+<summary>4.0.0 より後のリリースをターミナルからインストールする場合</summary>
+
+次回のリリースから、バージョン専用のインストーラと署名ファイルを同梱します。4.0.0 では上記の DMG 手順を使ってください。両方のファイルが公開されたら、MacEase を終了し、次のコマンドをターミナルで実行します。Mac がリリース証明書でスクリプトの署名を検証した後に Bash が起動します。
+
+```sh
+(
+  set -eu
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  cd "$work"
+  base=https://github.com/TKY-27/MacEase/releases/latest/download
+  /usr/bin/curl -qfsSL --proto '=https' --proto-redir '=https' "$base/install.sh" -o install.sh
+  /usr/bin/curl -qfsSL --proto '=https' --proto-redir '=https' "$base/install.sh.sig" -o install.sh.sig
+  /usr/bin/codesign --verify --strict --detached install.sh.sig \
+    -R='identifier "io.github.tky27.MacEase.install" and certificate leaf = H"9082dc4834d061b107dee9605c0c7fbabb5ca3c7"' install.sh
+  /bin/bash install.sh
+)
+```
+
+インストーラは指定バージョンの DMG を取得して SHA-256 と署名を検証し、アプリの署名を確認してから `/Applications` にインストールして開きます。既存アプリは署名者とバンドル識別子が一致する場合だけ置き換えます。この手順では「このまま開く」は不要です。インストーラは、署名がリリース証明書と一致することを確認してから実行されるためです。
+
+</details>
 
 リリースビルドは自己署名証明書で署名しており、Apple の公証は受けていません。アプリ、Finder 拡張機能、同梱の実行ファイルでは Hardened Runtime を有効にしています。ホストアプリはサンドボックス外で動作し、Finder 拡張機能はサンドボックス内で動作します。インタープリターとメディア・音声ヘルパーに必要な例外は [SECURITY.md](SECURITY.md) に記載しています。[ソースからビルド](#ソースからビルドする) することもできます。
 
@@ -311,7 +334,7 @@ YouTube・TikTok など、同梱の yt-dlp が扱える公開サイトが対象�
 2. 「アプリケーション」にある古い MacEase をゴミ箱に移動してください。
 3. ダウンロードしたファイルを開き、MacEase を「アプリケーション」にドラッグしてください。
 4. MacEase を開いてください。
-5. **システム設定 > 一般 > ログイン項目と機能拡張 > Finder** で MacEase を再びオンにしてください。macOS から確認を求められたら、フォルダへのアクセスやプライバシー関連の権限も再び許可してください。
+5. 右クリックメニューが表示されず、Finder 拡張機能がオフの場合は、**システム設定 > 一般 > ログイン項目と機能拡張 > Finder** で MacEase をオンにしてください。
 
 更新ウインドウの **機能拡張の設定を開く** から Finder の機能拡張設定を開けます。MacEase は起動時と1日に1回、GitHub で新しいバージョンを確認します。**設定 > 一般 > アップデートを自動的に確認** をオフにすると確認しなくなり、必要なときにメニューバーのメニューの **アップデートを確認** で確認できます。更新のダウンロードやインストールは自動では行いません。
 
@@ -394,7 +417,7 @@ AIFF-C の読み込みはコーデックに依存します。コンテナに対�
 | 必要なもの | 詳細 |
 | --- | --- |
 | **Mac** | Apple シリコン搭載の Mac、macOS 26 以降 |
-| **Finder 拡張機能** | 右クリックメニューに必要。有効にしてください |
+| **Finder 拡張機能** | 右クリックで専用メニューを使う場合に必要。選択ファイルの処理は Finder の「サービス」からも利用できます |
 | **Apple Intelligence** | Apple Intelligence による名前変更と自動整理にのみ必要。ローカルの画像拡大と音声補正には不要。有効化とオンデバイスモデルの利用準備が必要です。ほかの操作には必要ありません |
 | **Speech・Translation のデータ** | 文字起こしには対応する Speech の言語データ、字幕翻訳には Translation のモデルのインストールが必要です。不足している場合は MacEase が知らせます |
 | **Java ランタイム** | JAR のデコンパイルにのみ必要。macOS が検出できる場所にインストールしてください |

@@ -6,6 +6,36 @@ On macOS 27.2.1 (26B131), Darwin Foundation's `Data(base64Encoded:)`
 returned 1, 2 and 1 bytes for `====`, `AA=A` and `AA======`, respectively.
 The Base64 file operation checks the padding suffix across read boundaries
 before passing complete quanta to Foundation.
+## Gatekeeper and Finder setup for release 4.0.0 (2026-12-03)
+
+On macOS 27.2.1 (26B131), the GitHub DMG matched the published SHA-256
+`3b22fa2d54145fc63b52b810c1227114b37832cc1c5c7a93b4cbaba55f599c80`.
+Its leaf certificate's SHA-256 matched the local release certificate. With
+assessments enabled and a synthetic Safari quarantine attribute on the DMG:
+
+| Check | Observation |
+| --- | --- |
+| DMG | Strict signature valid. `spctl -a -t open --context context:primary-signature -vv` rejected it. A read-only, non-browsing attach succeeded. In a separate macOS 27.2 test, the orchestrator opened a quarantined copy of the 4.0.0 DMG with `open`; it mounted without a System Settings visit. |
+| App | Strict deep signature valid. `spctl -a -vv` rejected the copied app. `syspolicy_check distribution` reported a missing notarization ticket. |
+| Embedded code | All 73 Mach-O signatures, runtime flags and entitlement sets passed the release verifier. The host seals the appex by code requirement and the sampled executables and dylib by SHA-256. The copied appex, age, FFmpeg and libavcodec retained quarantine and each failed standalone execution assessment. |
+| Finder entry points | The release Info.plist declares the MacEase file service. The 4.0.0 host registers it at launch. Welcome opens Finder extension settings only from Turn On and Full Disk Access only from its separate button. Preview starts with a nonprompting Accessibility check. |
+
+Apple describes the host's first-launch decision as covering bundled code.
+Assessing each file individually cannot establish a second helper dialog.
+The available syspolicyd and tccd records did not identify what opened
+Privacy & Security on the owner's second visit. No release code was launched
+or extension enabled during this check. The clean-account app launch and
+subsequent Finder menu interaction remain unmeasured.
+[Apple DTS on bundled tools](https://developer.apple.com/forums/thread/706379)
+and [disk image assessment](https://developer.apple.com/forums/thread/741219).
+
+GitHub returned `immutable: false` for v4.0.0 and listed the DMG, the media
+sources archive and their checksums. A locally stamped 4.0.0 installer fetched
+the exact versioned DMG over HTTPS and staged it in a private directory. The
+installed app reported 4.0.0, passed strict deep verification and retained
+quarantine. An ad-hoc detached installer signature passed byte verification
+but failed the publisher requirement. Changed script bytes failed detached
+verification. No production installer signature or clean GUI launch was tested.
 
 ## Native timecode output support (2026-11-24)
 
