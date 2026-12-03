@@ -48,7 +48,7 @@ test:
 	MACEASE_MEDIA_TOOLS="$(MEDIA_TOOLS)" swift test --no-parallel --package-path $(PACKAGE)
 
 test-build:
-	for suite in scripts/test-build-*.py; do python3 "$$suite" || exit; done
+	for suite in scripts/test-build-*.py; do "$${MACEASE_AI_BUILD_PYTHON:-python3.11}" "$$suite" || exit; done
 
 test-age:
 	cd Vendor/AgeBridge && GOTOOLCHAIN=local CGO_ENABLED=0 go test -mod=readonly -count=1 ./...
