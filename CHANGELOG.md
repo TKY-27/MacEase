@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use less memory to compute line numbers in large Finder text previews.
 - Detect CSV delimiters faster in Finder previews with large quoted fields.
 - Validate long WebVTT headers in linear time.
+- Use less memory when reading tags and stream information from heavily padded FLAC files.
 
 ### Removed
 
