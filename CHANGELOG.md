@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   adjust the split. The preview and storage bar follow Finder at display
   refresh during motion.
 - Skip unused modification-date reads during duplicate scans.
+- Reuse encoding detection in Finder text previews.
 
 ### Removed
 
