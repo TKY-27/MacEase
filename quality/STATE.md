@@ -5,7 +5,64 @@ this branch into the product. The current status below supersedes the
 [2026-11-26 checkpoint](https://github.com/TKY-27/MacEase/blob/1073eacbd3be05cda7cbea0d330382821e0fe33a/quality/STATE.md).
 Earlier evidence remains in this branch and its Git history.
 
-## Current status
+## Latest reconciliation — 2026-12-03, 14:44 JST
+
+The status immediately below supersedes the historical portable-PR status and
+merge instructions later in this file. All original measurements and evidence
+remain historical and unchanged.
+
+- Main advanced from `93ebbdca18e7bc1be2e66657c4214f6854578e39` to
+  `ae1b079a87e8790d7fb27281cfa158e9259affa0` (five commits). The four
+  portable PRs #7/#9/#11/#13 are **closed, not merged**, at 05:26:03 UTC;
+  the four corresponding Issues #6/#8/#10/#12 are closed as completed.
+  Main contains separate implementations of their intended changes:
+  - #7: `b2f847f13382498a5ee4ee76520f3f94331b4e3e` (media downloads).
+  - #9: `38399b80eeb0c54237b2fbbd1e0f7407012581ad` (audio assets).
+  - #11: `c225f7023c70780d30ca035ec3aa858d8cd3e051` (tensor memoryview).
+  - #13: `cb63032911fe5b2a9332b9543ea19f838ee4522b` (release digest).
+  - `ae1b079a87e8790d7fb27281cfa158e9259affa0` adds Finder docking
+    measurements to docs/spikes.md; preserve them.
+- No open PRs were returned by the repository search. The four portable
+  product refs and `quality/validation-portable-20261203` no longer exist.
+  The old combined commit `7cba3575b95cd22d8d607976b80d233f6e94bc8a`
+  remains readable through GitHub by SHA at this check; the branch-based
+  fetch command in the old evidence README is now historical. Do not recreate
+  deleted branches, reopen closed PRs or retarget #9/#13.
+- Compared the ten portable-change files on the current main against the
+  old combined snapshot: all ten blob IDs differ. Main uses unique staging
+  directories/files and cleanup, not the old fixed .part names; media
+  packaging compares its copied digest against the recorded digest. The
+  tensor commit contains the memoryview change. Makefile still dispatches the
+  audio fixtures with `"${MACEASE_AI_BUILD_PYTHON:-python3.11}"`; the other
+  three suites use python3. Changelog wording and test organization differ.
+  This is source inspection, not an equivalence proof or a new test pass.
+- All thirteen held native branch heads were queried individually and exactly
+  match the full SHAs in the tables below. The main comparison has no Swift
+  source changes. Open Issues #14–#23 remain, including unimplemented #22.
+- No new review comments on #7/#9/#11/#13 beyond the previous Copilot quota
+  reports. Each old head still has a successful Devin Review status; the
+  current main has no combined statuses and zero push workflow runs. These
+  do not establish a native or portable test pass on the new main.
+- The Mac execution tunnel reported NOT_FOUND (client unseen for 300 s).
+  A separate Linux container cannot resolve github.com and has Python 3.13.5,
+  not 3.11/3.12; no fresh complete checkout or current-main test execution
+  was possible. No independent review was obtained in this run. No product
+  change, branch recreation, PR, Issue, merge, or CI setting change was made.
+
+Next: validate the *actual* integrated main before treating the old portable
+measurements as applying to its revised implementation. On an available
+checkout, use the pinned new main in a detached worktree and run
+`MACEASE_AI_BUILD_PYTHON=/absolute/path/to/python3.11 make test-build`,
+`make lint`, and separate `bash -n` invocations on the three changed shell
+scripts. Inspect new test coverage for the earlier fault-injection cases;
+repeat the pinned-model tensor verifier only if the final tensor or model
+mapping differs or there is a concrete remaining risk. Use native Mac
+validation and final independent reviews for the thirteen existing branches
+before publishing any native PR. Do not duplicate the four completed
+portable changes. For #22, the existing acceptance criteria still apply;
+no refactor or measurement was performed in this run.
+
+## Historical status at the earlier 2026-12-03 checkpoint
 
 - Audited main: `93ebbdca18e7bc1be2e66657c4214f6854578e39`.
   Tree: `9d9bb63344d39ce313b8a9683ff3939489cae9e9`.
