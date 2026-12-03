@@ -1095,6 +1095,69 @@ not displayed pixels, the initial notification delay, a loaded preview or
 physical mouse drags. They do not establish a timing bound under load or verify
 Finder resizing, visibility, Spaces, native full screen or visual flicker.
 
+## Docking against real Finder (2026-12-03)
+
+Measured on macOS 27.2.1 (26B131) on a Retina display, without Accessibility
+trust for the shell or for MacEase Dev. Finder windows were created, moved and
+closed with Finder scripting. A standalone AppKit process stood in for the pane.
+It read the Finder window's WindowServer bounds on every display-link callback,
+set its own frame and checked the window order. The app build was not measured.
+Its Accessibility grant was reset during the run and not granted again, so it
+showed the permission notice.
+
+**Identity and shape.** Finder scripting's `id of Finder window` equals the
+window's CGWindowID. At 2x, the transparent run along a Finder window's
+top-right corner matched a 16-point continuous `CALayer` corner within one
+pixel from the fourth row down. Radius 15 or 18 differed by two to three pixels.
+The first three rows were one to five pixels wider because of the window edge.
+
+**SkyLight groups.** `SLSAddWindowToWindowMovementGroup` and
+`SLSAddWindowToWindowOrderingGroup`, called with a Finder window as parent and
+the stand-in as child, returned 0. However, the stand-in did not follow three
+scripted Finder moves or a Finder raise. Within one process, `setFrameOrigin`
+on the parent also left a grouped child behind, because scripted moves bypass
+the group. `SLSMoveWindowWithGroup` on the parent moved the child by the same
+offset. Across two processes, the child's process added its window to the
+other process's window group, with result 0. The parent's process then called
+`SLSMoveWindowWithGroup`: the parent moved from (200, 582) to (260, 300) and
+the child stayed at (400, 582). WindowServer accepts cross-connection group
+membership but does not apply it. The ordering group did not raise the child
+with Finder's window, nor with a same-process parent raised by
+`orderFrontRegardless`.
+
+**Following real Finder.** A separate process read the window list every 2 ms.
+One `osascript` run sent 162 `set bounds` events to Finder in 8-point horizontal
+steps over 1.45 s, about 9 ms and 890 points per second. The pane was 360 points
+wide. Distances are absolute points.
+
+| Layout | Motion | Samples (moving) | Visible gap p95 / max | Pane edge lag p95 / max | Top offset p95 / max | Order |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Flush, above Finder (ADR 0088) | 8 pt horizontal | 2,937 (309) | 8 / 16 | 8 / 16 | 1 / 4 | Finder in front in 10 samples; 5 reorders |
+| Tucked 16 pt, below Finder | 8 pt horizontal | 2,197 (199) | 0 / 0 | 8 / 16 | 0 / 1 | directly below in every sample |
+| Tucked 32 pt, below Finder | 8 pt horizontal | 2,396 (159) | 0 / 0 | 8 / 16 | 0 / 0 | directly below in every sample |
+| Tucked 32 pt, below Finder | 6 pt vertical | 2,571 (160) | 0 / 0 | 0 / 0 | 6 / 12 | directly below in every sample |
+
+The tuck hides horizontal lag up to its width, along with Finder's rounded
+corners. Vertical lag still shows as a step at the top and bottom of the joint.
+Extrapolating Finder's velocity one frame ahead reduced the vertical top offset
+p95 from 6 to 0 points, but left the maximum at 12. With 8- and 6-point diagonal
+steps, it overshot to maxima of 24 points horizontally and 18 vertically,
+because scripted steps arrive irregularly. Once, right after Finder created
+its window, `order(.above, relativeTo:)` from an inactive accessory process
+left the stand-in directly below Finder.
+
+**Translucency.** A magenta stand-in was tucked 48 points under a Finder window
+and captured in a 200 × 600-point region around the joint. A pixel counted as
+tinted when red and blue each exceeded green by 0.12. At the right edge, beside
+the file list and toolbar, 581 of 240,000 Finder-side pixels (0.24%) were
+tinted. At the left edge, 29,284 (12%) were tinted, because the sidebar shows
+windows behind it. A pane docked on the left cannot be tucked.
+
+The samples come from WindowServer bounds, not displayed pixels. Finder was
+moved by scripting, not by physical mouse drags. Spaces, Mission Control,
+native full screen, Finder tabs, the divider and its cursor, and restoration
+after a crash were not exercised.
+
 ## Hardened Runtime (2026-11-24)
 
 Xcode 27.2 reports `Disabling hardened runtime with ad-hoc codesigning` even
