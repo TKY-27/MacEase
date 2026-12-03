@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Refuse incomplete media container reads when a source is truncated.
 - Reject empty Opus packets in audio files.
 - Reject Ogg pages that complete audio packets without a valid granule position.
+- Stop folder compression if an input file changes while being archived.
 
 ## [4.0.0] - 2026-11-26
 
