@@ -1613,3 +1613,61 @@ During this redesign, nine older legacy MacEase test-image mounts were
 detached without force and their backing files preserved. Two younger mounts
 were left untouched. See /tmp/macease-design/test-image-cleanup-3.txt for the
 observed inventory; no user, Xcode or simulator images were selected.
+
+## Media analysis and download latency (2026-12-03)
+
+Apple M5, macOS 27.2.1. Compared the bundled runtime from `93ebbdc` with the
+rebuilt runtime from ADR 0090. Each process used the engine's yt-dlp arguments,
+a fresh working directory, HOME and TMPDIR, its private Python with `-I -B`,
+and the same CA, solver and FFmpeg settings. No login, plugins or download cache.
+Public timings below are medians of three runs per version, alternating which
+version ran first. Results include changing CDN and host load. Files were
+removed after verification.
+
+| Public source and selection | Format listing, seconds | Download through decode verification, seconds | Redundant preflight, seconds | Payload, MiB/s | Merge to CLI exit, seconds | Packet count and decode, seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [MDN flower](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4), original | 1.044 → 0.669 | 2.186 → 0.665 | 1.042 → 0 | 17.0 → 15.3 | No merge | 0.089 → 0.092 |
+| [MDN rabbit](https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/rabbit320.mp4), original | 0.921 → 0.414 | 2.723 → 0.663 | 1.012 → 0 | 21.3 → 23.8 | No merge | 0.053 → 0.056 |
+| [Big Buck Bunny](https://www.youtube.com/watch?v=aqz-KE-bpKQ), original at 144p | 4.270 → 5.200 | 11.174 → 10.175 | 4.223 → 0 | 43.3 → 28.9 | 0.248 → 0.221 | 1.810 → 2.067 |
+
+The download column starts after selection. It includes the preflight, transfer
+command, packet count and full decode. It excludes UI, file commit and history.
+Payload rates use yt-dlp's reported track bytes from its first destination
+message to its last byte-progress line. The two direct MP4s had identical
+before/after hashes and required no FFmpeg conversion. Their short transfer
+intervals make throughput especially sensitive to CDN buffering. Component
+medians need not sum to the median of the full operation.
+
+The YouTube result changed with the extractor. The October release failed the
+current player's n challenge on all three instrumented runs and returned 53
+format records. The November 23 release solved it and returned 61. The same
+144p selector chose video 394 in both. Audio changed from 251 to 258, increasing
+transferred bytes from 14,841,943 to 35,407,344. Both outputs passed packet
+count and full decode. The richer list took longer end to end on this sample.
+In separate alternating runs, timing the provider's actual QuickJS call gave
+4.794 s to failure and 4.551 s to success, including its temporary script and
+process I/O. These timings exclude extraction and HTTP waits.
+
+| Fresh private Python process, median of five | Baseline | Baseline with pre-trim stdlib bytecode reconstructed | Rebuilt |
+| --- | ---: | ---: | ---: |
+| Interpreter start and exit | 0.014 s | 0.011 s | 0.013 s |
+| Import yt-dlp core, inside the interpreter | 0.511 s | 0.267 s | 0.108 s |
+| Import YouTube and enumerate extractor classes, incremental | 0.092 s | 0.095 s | 0.023 s |
+| Full process including both import phases and exit | 0.647 s | 0.416 s | 0.165 s |
+
+Third-party plugin loading was disabled in both builds. Removing stdlib
+bytecode in `d7fb919` made each process recompile its imports. Reinstating
+only the historical stdlib cache condition recovered 0.231 s per process on
+this host. The new bundle precompiles the hot imports from pinned sources. The
+Debug app contained 355 checked-hash bytecode files totaling 9,030,487 bytes.
+
+The page refresh before transfer dates to `d7ab6fa`. The total for a standalone
+video was three extractions across Analyze and Download, now two. The later
+switch to QuickJS-NG in `97b7c5c` amplified each repeated solve. The
+[recorded same-input replay](adr/0074-smaller-bundled-runtimes.md) measured
+0.423 s with Node and 2.412 s with the isolated QuickJS CLI. No application
+rate cap was added. Four workers fetching a 12-segment local HLS fixture with
+75 ms response delay reduced first-to-last segment time from 1.013 s to
+0.265 s. The server observed peak concurrency of one and four respectively.
+All six files had the same SHA-256. This measures request overlap on native
+fragment downloads. Plain HTTPS files use one transfer.
