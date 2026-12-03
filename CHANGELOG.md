@@ -69,6 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Build
 
+- Rebuild native dependencies when the bundled CFR JAR is missing or empty.
 - Verify the release media source archive against its build-time SHA-256.
 - Update libjxl to 0.13.0 and its bundled Brotli to 1.2.1 for memory-safety
   fixes, including CVE-2026-111497.

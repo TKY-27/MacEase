@@ -131,6 +131,7 @@ printf 'started\\n' >> "$root/attempts"
 mkdir -p "$out/CNative.xcframework"
 printf '#!/bin/sh\\n' > "$out/macease-hatchzip"
 chmod +x "$out/macease-hatchzip"
+printf 'fixture jar\\n' > "$out/cfr.jar"
 printf 'partial notices\\n' > "$out/THIRD_PARTY_NOTICES.txt"
 if [[ "${MACEASE_TEST_BUILD_FAIL:-0}" == 1 ]]; then exit 71; fi
 printf 'complete notices\\n' > "$out/THIRD_PARTY_NOTICES.txt"
@@ -170,6 +171,18 @@ echo "$stamp" > "$stamp_file"
         self.assertEqual((self.root / "attempts").read_text().splitlines(), ["started"] * 3)
         self.assertEqual(self.notices.read_text(), "complete notices\n")
 
+
+    def test_missing_or_empty_cfr_rebuilds(self):
+        jar = self.root / "Vendor/build/cfr.jar"
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for attempt, damage in enumerate((jar.unlink, lambda: jar.write_bytes(b"")), start=2):
+            with self.subTest(attempt=attempt):
+                damage()
+                result = self.build()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual((self.root / "attempts").read_text().splitlines(), ["started"] * attempt)
+                self.assertEqual(jar.read_text(), "fixture jar\n")
 
 if __name__ == "__main__":
     unittest.main()
