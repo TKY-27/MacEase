@@ -157,7 +157,7 @@ def tensor(name):
     shape = [dict(fields(value))[1] for n, value in fields(record[2]) if n == 2]
     begin = record.get(4, 0)
     size = record[5]
-    return np.frombuffer(weights[begin:begin + size], dtype='<f4').reshape(shape)
+    return np.frombuffer(memoryview(weights)[begin:begin + size], dtype='<f4').reshape(shape)
 matched = {}
 for label, offset in [('vocals', 0), ('accompaniment', 7)]:
     model = onnx.load(runtime / 'models' / (label + '.onnx'))
