@@ -57,7 +57,7 @@ final class FinderPreviewViewTests: XCTestCase {
         state.urls = [first, second, URL(fileURLWithPath: "/tmp/third.md")]
         state.selectedIndex = 1
         var selected: [Int] = []
-        let settings = SettingsStore(defaults: try XCTUnwrap(UserDefaults(suiteName: "Shortcut-\(UUID().uuidString)")))
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
         let staging = StagingArea(
             supportDirectory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
         let window = NSWindow(
@@ -174,7 +174,7 @@ final class FinderPreviewViewTests: XCTestCase {
     private func hostPanel(
         _ state: FinderPreviewState, select: @escaping (Int) -> Void
     ) async throws -> (NSWindow, NSHostingView<some View>) {
-        let settings = SettingsStore(defaults: try XCTUnwrap(UserDefaults(suiteName: "Panel-\(UUID().uuidString)")))
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
         let staging = StagingArea(
             supportDirectory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
         let window = NSWindow(

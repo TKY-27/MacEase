@@ -68,9 +68,7 @@ final class PreviewFindTests: XCTestCase {
         let secondFile = directory.appendingPathComponent("second.txt")
         try Data("alpha one".utf8).write(to: firstFile)
         try Data("beta two".utf8).write(to: secondFile)
-        let suite = "PreviewFindTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let store = SettingsStore(defaults: defaults)
         let state = FinderPreviewState()
         state.urls = [firstFile]

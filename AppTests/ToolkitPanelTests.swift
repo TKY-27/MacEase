@@ -7,9 +7,7 @@ import XCTest
 @MainActor
 final class ToolkitPanelTests: XCTestCase {
     func testRemovedVisibilityMigratesOnceAndPlacementsPersistIndependently() throws {
-        let suite = "MacEaseToolkitTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         defaults.set(
             ["video.trim/", "image.copyBase64/", "any.sourceInfo/", "image.aiCustom/", "image.convert/png"],
             forKey: "hiddenMenuEntries")
@@ -35,9 +33,7 @@ final class ToolkitPanelTests: XCTestCase {
     }
 
     func testLegacyHiddenTrimMigratesToEditing() throws {
-        let suite = "MacEaseToolkitTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         defaults.set(
             ["video.trim", "image.copyBase64", "video.aiCustom", "audio.aiCustom"], forKey: "hiddenOperations")
         let store = SettingsStore(defaults: defaults)

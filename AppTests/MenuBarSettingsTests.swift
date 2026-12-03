@@ -11,9 +11,7 @@ final class MenuBarSettingsTests: XCTestCase {
     private static let pollInterval: Duration = .milliseconds(10)
 
     private func makeDefaults() throws -> UserDefaults {
-        let suite = "MacEaseMenuBarSettingsTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         return defaults
     }
 

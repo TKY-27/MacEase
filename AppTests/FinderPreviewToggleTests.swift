@@ -29,9 +29,7 @@ final class FinderPreviewToggleTests: XCTestCase {
     }
 
     func testPreviewSettingDefaultsOffAndPersistsAcrossLaunches() throws {
-        let suite = "FinderPreviewToggleTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let store = SettingsStore(defaults: defaults)
         XCTAssertFalse(store.finderPreviewEnabled)
         store.finderPreviewEnabled = true
@@ -42,9 +40,7 @@ final class FinderPreviewToggleTests: XCTestCase {
     }
 
     func testToggleFlipsTheSavedSettingAndTheMenuTitle() throws {
-        let suite = "FinderPreviewToggleTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let store = SettingsStore(defaults: defaults)
         let coordinator = FinderPreviewCoordinator(
             settings: store, staging: StagingArea(supportDirectory: FileManager.default.temporaryDirectory))
@@ -72,9 +68,7 @@ final class FinderPreviewToggleTests: XCTestCase {
     }
 
     func testOnlyCommandWClosesThePanel() throws {
-        let suite = "FinderPreviewToggleTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let panel = FinderPreviewPanel(content: NSView(), docked: true, defaults: defaults)
         var closeRequests = 0
         panel.closeRequested = { closeRequests += 1 }
@@ -93,9 +87,7 @@ final class FinderPreviewToggleTests: XCTestCase {
     }
 
     func testClampedDockKeepsSavedPreferredWidthSeparateFromDisplayedWidth() throws {
-        let suite = "FinderPreviewToggleTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let panel = FinderPreviewPanel(content: NSView(), docked: true, defaults: defaults)
         addTeardownBlock { panel.close() }
         panel.setPreviewWidth(500)
@@ -123,9 +115,7 @@ final class FinderPreviewToggleTests: XCTestCase {
     }
 
     func testTransientSelectionFailuresKeepPreviewUntilThresholdIsReached() async throws {
-        let suite = "FinderPreviewToggleTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let directory = try PreviewFixtures.directory(self)
         let note = directory.appendingPathComponent("note.txt")
         let other = directory.appendingPathComponent("other.txt")
@@ -170,9 +160,7 @@ final class FinderPreviewToggleTests: XCTestCase {
     }
 
     func testSettingsChangesRefreshActivePreviewKindAndHTMLTrust() async throws {
-        let suite = "FinderPreviewToggleTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let directory = try PreviewFixtures.directory(self)
         let pdf = directory.appendingPathComponent("sample.pdf")
         try Data("%PDF-1.7\n".utf8).write(to: pdf)

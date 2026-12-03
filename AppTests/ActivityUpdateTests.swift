@@ -238,10 +238,9 @@ final class ActivityUpdateTests: XCTestCase {
 
     func testClosingActivityClearsFailedResultButKeepsHistoryUndo() async throws {
         let suite = "MacEaseActivityTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try makeIsolatedDefaults()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         defer {
-            defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: directory)
         }
         let settings = SettingsStore(defaults: defaults)
@@ -283,9 +282,7 @@ final class ActivityUpdateTests: XCTestCase {
     }
 
     func testAvailableUpdateNotifiesDailyAcrossLaunchAndNewVersionImmediately() throws {
-        let suite = "MacEaseUpdateTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let settings = SettingsStore(defaults: defaults)
         let running = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
         let major = try XCTUnwrap(SemanticVersion(running)).components[0]
@@ -316,9 +313,7 @@ final class ActivityUpdateTests: XCTestCase {
     }
 
     func testDisabledUpdateNoticeDoesNotConsumeDailyReminder() throws {
-        let suite = "MacEaseUpdateDisabledTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let settings = SettingsStore(defaults: defaults)
         let running = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
         let major = try XCTUnwrap(SemanticVersion(running)).components[0]

@@ -18,14 +18,13 @@ final class FinderCommandsTests: XCTestCase {
     private func fixture() throws -> Fixture {
         let name = "MacEaseFinderCommands-\(UUID().uuidString)"
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(name, isDirectory: true)
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try makeIsolatedDefaults()
         let settings = SettingsStore(defaults: defaults)
         settings.notificationsEnabled = false
         let engine = try JobEngine(supportDirectory: root.appending(path: "support"), concurrency: 1)
         let jobs = JobCenter(engine: engine, settings: settings, notifier: BatchNotifier(settings: settings))
         let pasteboard = NSPasteboard(name: NSPasteboard.Name(name))
         addTeardownBlock {
-            defaults.removePersistentDomain(forName: name)
             pasteboard.releaseGlobally()
             try FileManager.default.removeItem(at: root)
         }

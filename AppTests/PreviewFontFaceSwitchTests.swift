@@ -57,9 +57,7 @@ final class PreviewFontFaceSwitchTests: XCTestCase {
         try FileManager.default.copyItem(at: pair, to: firstFile)
         try FileManager.default.copyItem(at: pair, to: secondFile)
         XCTAssertEqual(try PreviewFontFace.load(firstFile).faceCount, 2)
-        let suite = "PreviewFontFaceSwitchTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let state = FinderPreviewState()
         state.urls = [firstFile]
         state.kind = .font

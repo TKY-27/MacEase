@@ -340,9 +340,7 @@ final class PreviewTableTests: XCTestCase {
         let secondFile = directory.appendingPathComponent("second.tsv")
         try Data("fruit;count\napple;3".utf8).write(to: firstFile)
         try Data("planet\tmoons\nmars\t2".utf8).write(to: secondFile)
-        let suite = "PreviewTableTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = try makeIsolatedDefaults()
         let state = FinderPreviewState()
         state.urls = [firstFile]
         state.kind = .text
