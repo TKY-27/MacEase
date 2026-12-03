@@ -64,7 +64,7 @@ Run from the repository root.
 | Generate the Xcode project | `xcodegen generate` |
 | Build the app (Debug) | `make build` |
 | Unit tests (build scripts, bridge, package) | `make test` (checks dependency scripts and JS isolation, then runs Go bridge and sequential Swift package tests) |
-| Build script regression tests only | `make test-build` |
+| Build script regression tests only | `make test-build` (audio fixtures use `MACEASE_AI_BUILD_PYTHON`, default `python3.11`) |
 | Encryption bridge tests only | `make test-age` (uses the installed Go toolchain and pinned module dependencies) |
 | App-hosted editor regression tests | `make test-app` |
 | Full tests on a real Mac, including capability-gated and app-hosted tests | `make test-device` |
