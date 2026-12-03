@@ -51,6 +51,7 @@ test-build:
 	python3 scripts/test-build-deps.py
 	python3 scripts/test-build-media-tools.py
 	"$${MACEASE_AI_BUILD_PYTHON:-python3.11}" scripts/test-build-ai-audio.py
+	python3 scripts/test-build-media-sources.py
 
 test-age:
 	cd Vendor/AgeBridge && GOTOOLCHAIN=local CGO_ENABLED=0 go test -mod=readonly -count=1 ./...

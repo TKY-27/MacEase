@@ -75,6 +75,15 @@ codesign "${sign_args[@]}" "$dist/$dmg_name"
 codesign --verify --strict --verbose=2 "$dist/$dmg_name"
 (cd "$dist" && shasum -a 256 "$dmg_name" >"$dmg_name.sha256")
 source_name="$app_name-$version-media-tools-sources.tar.xz"
-cp "$root/Vendor/build/media-tools-sources.tar.xz" "$dist/$source_name"
-(cd "$dist" && shasum -a 256 "$source_name" >"$source_name.sha256")
+source_archive="$root/Vendor/build/media-tools-sources.tar.xz"
+source_staging="$(mktemp -d "$dist/.media-sources.XXXXXX")"
+trap 'rm -rf "$source_staging"' EXIT
+cp "$source_archive" "$source_staging/$source_name"
+copied_checksum="$(cd "$source_staging" && shasum -a 256 "$source_name")"
+if ! printf '%s\n' "${copied_checksum%% *}" | cmp -s "$source_archive.sha256" -; then
+    echo "error: media source archive or checksum changed; rebuild media tools with --force" >&2
+    exit 1
+fi
+printf '%s\n' "$copied_checksum" > "$source_staging/$source_name.sha256"
+mv "$source_staging/$source_name" "$source_staging/$source_name.sha256" "$dist/"
 echo "Wrote $dist/$dmg_name"

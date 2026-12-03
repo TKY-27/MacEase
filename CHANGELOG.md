@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Finder commands **Cut** and **Move Here**. Existing move history can still be undone.
 
+### Build
+
+- Verify the release media source archive against its build-time SHA-256.
+
 ## [4.0.0] - 2026-11-26
 
 ### Added

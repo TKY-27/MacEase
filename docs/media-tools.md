@@ -128,8 +128,10 @@ stock runtime SHA-256. Upstream bulk-challenge and cached-player EJS tests pass.
 
 `Vendor/build/media-tools-sources.tar.xz` contains the exact source archives,
 build script, lock manifest, isolation patch/CLI/check/fixture, MIT license and
-this document. Release packaging copies it
-alongside the signed DMG. It must be published on the same release as the DMG.
+this document. The build records its SHA-256 in the adjacent `.sha256` file.
+Release packaging checks the copied archive against that digest. If the check
+fails, run `scripts/build-media-tools.sh --force` to regenerate the archive.
+Publish the archive on the same release as the signed DMG.
 The application contains the manifest, build configuration and license texts.
 
 To rebuild from the source archive, extract it, create `Vendor/src/media-tools`,
