@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refresh during motion.
 - Skip unused modification-date reads during duplicate scans.
 - Reuse encoding detection in Finder text previews.
+- Use less memory to compute line numbers in large Finder text previews.
 
 ### Removed
 
