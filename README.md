@@ -872,6 +872,7 @@ make test-app
 ```
 
 `make test` first runs regression tests for dependency build scripts, then verifies that the bundled JavaScript solver cannot access files, processes or the network.
+`make test-build` runs the build script checks alone, including failed-download recovery.
 It also runs the Go encryption bridge tests before the Swift package tests; `make test-age` runs those bridge tests alone.
 
 Package acceptance runs suites sequentially to avoid resource contention; concurrency tests still exercise parallel work.

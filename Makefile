@@ -7,7 +7,7 @@ SOURCES := App AppTests FinderSync Packages
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS,arch=arm64' \
 	-derivedDataPath $(DERIVED_DATA)
 
-.PHONY: bootstrap deps media-tools toolkit project build test test-age test-app test-device lint format dmg
+.PHONY: bootstrap deps media-tools toolkit project build test test-build test-age test-app test-device lint format dmg
 
 bootstrap:
 	brew list xcodegen cmake meson ninja pkg-config >/dev/null 2>&1 || brew install xcodegen cmake meson ninja pkg-config
@@ -42,10 +42,13 @@ build: project
 	python3 scripts/verify-signing.py "$(DERIVED_DATA)/Build/Products/Debug/MacEase Dev.app" --configuration Debug
 
 test:
-	python3 scripts/test-build-deps.py
+	$(MAKE) test-build
 	"$(MEDIA_TOOLS)/python3" -I -B scripts/verify-js-isolation.py "$(MEDIA_TOOLS)/qjs"
 	$(MAKE) test-age
 	MACEASE_MEDIA_TOOLS="$(MEDIA_TOOLS)" swift test --no-parallel --package-path $(PACKAGE)
+
+test-build:
+	for suite in scripts/test-build-*.py; do python3 "$$suite" || exit; done
 
 test-age:
 	cd Vendor/AgeBridge && GOTOOLCHAIN=local CGO_ENABLED=0 go test -mod=readonly -count=1 ./...
@@ -55,7 +58,7 @@ test-app: project
 
 # Missing capabilities fail here instead of skipping.
 test-device: build
-	python3 scripts/test-build-deps.py
+	$(MAKE) test-build
 	"$(MEDIA_TOOLS)/python3" -I -B scripts/verify-js-isolation.py "$(MEDIA_TOOLS)/qjs"
 	$(MAKE) test-age
 	MACEASE_DEVICE_TESTS=1 MACEASE_MEDIA_TOOLS="$(MEDIA_TOOLS)" swift test --no-parallel --package-path $(PACKAGE)

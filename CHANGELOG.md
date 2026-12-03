@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Verify media source downloads before caching them, so failed or corrupt
+  transfers can be retried without deleting poisoned cache files.
+
 ### Added
 
 - **Add Backdrop** for images saves a PNG copy with padding, rounded corners
