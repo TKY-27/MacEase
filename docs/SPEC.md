@@ -664,7 +664,10 @@ See `adr/0013-flect-style-menu-first-direction.md`.
 The bundled HatchZip helper uses `hatchzip-core` 0.1.10 at commit
 `e56b4ceca0d28e967ce04834895e693c84a2a7a0` (MIT OR Apache-2.0), with UnRAR
 disabled. Its source archive is pinned in `Vendor/deps.lock`; its Rust
-dependencies are locked and their notices accompany the helper.
+dependencies are locked and their notices accompany the helper. The helper
+bundles Zstandard 1.6.0 through zstd 0.14.5, zstd-safe 8.4.0 and zstd-sys
+2.2.0. The Rust wrappers use BSD-3-Clause, and zstd-sys supplies both
+BSD-3-Clause and BSD-2-Clause notices.
 
 The v3 toolkit resources are built with `make toolkit`: `build-age.sh`,
 `build-ai-audio.sh` and `build-upscaler.sh` under `scripts/`. `make bootstrap`
@@ -4097,6 +4100,9 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-03: Update the HatchZip helper's Rust Zstandard crates to bundle
+  Zstandard 1.6.0 for CVE-2026-124851 and include the BSD-2-Clause notice.
 
 - 2026-12-03: Update libarchive to 3.8.11 and its linked zstd to 1.6.0,
   including the zstd streaming decompression fix for CVE-2026-124851.

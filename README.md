@@ -912,7 +912,8 @@ licensed libraries, including libwebp, libavif, libjxl 0.13.0, libvpx, libopus, 
 libarchive 3.8.11 with Zstandard 1.6.0, plus independent implementations such as the GIF encoder,
 Matroska and WebM containers, and SVG tracing. A pinned Rust helper uses
 **hatchzip-core 0.1.10** under its MIT license for in-place extraction, with
-UnRAR disabled; ordinary RAR extraction uses libarchive. Media downloading uses
+Zstandard 1.6.0 and UnRAR disabled. Ordinary RAR extraction uses libarchive.
+Media downloading uses
 private Python, source-distributed yt-dlp and isolated gallery-dl, EJS and a JavaScript runtime. Separate
 FFmpeg and ffprobe executables assist downloaded media. Local MP3 outputs also
 stream PCM into FFmpeg/libmp3lame without an intermediate audio file. These

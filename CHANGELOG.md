@@ -44,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fixes, including CVE-2026-111497.
 - Update libarchive to 3.8.11 and Zstandard to 1.6.0. The Zstandard update
   fixes CVE-2026-124851 in streaming decompression.
+- Bundle Zstandard 1.6.0 in the HatchZip helper and include the additional
+  BSD-2-Clause license text from zstd-sys.
 
 ## [4.0.0] - 2026-11-26
 
