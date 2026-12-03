@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Reject malformed Base64 padding without creating a decoded file.
+- Refuse incomplete media container reads when a source is truncated.
+
 
 ## [4.0.0] - 2026-11-26
 
