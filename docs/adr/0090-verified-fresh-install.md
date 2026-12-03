@@ -23,8 +23,10 @@ app's deep signature, signer, identifier and version. Replace an installed
 copy only after verifying its signature, signer and release identifier.
 Install the verified app without a quarantine attribute, so this path needs no
 Open Anyway: the script is executed only after its signature matches the pinned
-certificate, which authenticates the publisher where Open Anyway only records
-consent. A disk image installed by hand keeps macOS first-launch review. Finder
+certificate, which shows the release signing key produced it where Open Anyway
+only records consent. Whoever can make the release workflow sign can still
+publish a hostile installer or disk image, so the key and release tags need
+protecting. An installed copy newer than the installer is not replaced. A disk image installed by hand keeps macOS first-launch review. Finder
 Services remains available for selected files without enabling the direct menu.
 
 ## Consequences

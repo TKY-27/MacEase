@@ -65,6 +65,9 @@ app_version=$(plutil -extract CFBundleShortVersionString raw MacEase.app/Content
 if [[ -e "$installed" || -L "$installed" ]]; then
     [[ -d "$installed" && ! -L "$installed" ]] || die "refusing to replace $installed"
     verify_app "$installed"
+    installed_version=$(plutil -extract CFBundleShortVersionString raw "$installed/Contents/Info.plist")
+    newest=$(printf "%s\n%s\n" "$version" "$installed_version" | sort -V | tail -1)
+    [[ $newest == "$version" ]] || die "installed MacEase $installed_version is newer than $version"
     # Commit the complete bundle with its metadata.
     osascript -l JavaScript - "$installed" "$stage/MacEase.app" <<'JXA'
 ObjC.import('Foundation')

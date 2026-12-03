@@ -2933,7 +2933,8 @@ that bound. Earlier whole-key results remain historical evidence in
   and version, and installs it without a quarantine attribute, so this path
   needs no Open Anyway.
   The default destination is `/Applications`. An existing bundle must pass
-  signature, signer and identifier checks before replacement. An explicit
+  signature, signer and identifier checks before replacement, and is kept
+  when it is newer than the installer. An explicit
   destination stages the installation without launching. A local DMG can be
   supplied for offline verification (ADR 0090).
 - Finder Sync must be on for the direct menu. Welcome turns it on in place
