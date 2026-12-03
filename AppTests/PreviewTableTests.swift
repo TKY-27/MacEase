@@ -73,6 +73,17 @@ final class PreviewTableTests: XCTestCase {
         XCTAssertTrue(wide.columnsClipped)
     }
 
+    func testDelimiterDetectionSkipsQuotedSeparatorsWithoutChangingCellValues() throws {
+        let value = String(repeating: "comma, tab\t quote\" newline\n", count: 1_024)
+        let escaped = value.replacingOccurrences(of: "\"", with: "\"\"")
+        let source = "\"" + escaped + "\";tail\r\nfirst;second"
+        let layout = PreviewTable.Format.commaSeparated.layout(of: source)
+
+        XCTAssertEqual(layout.delimiter, .semicolon)
+        let table = try PreviewTable.parse(layout.body, delimiter: layout.delimiter)
+        XCTAssertEqual(table.rows, [[value, "tail"], ["first", "second"]])
+    }
+
     func testParsingStopsWhenCancelled() async throws {
         let text = String(repeating: "a,b,c\n", count: 10_000)
         let cancelled = Task {

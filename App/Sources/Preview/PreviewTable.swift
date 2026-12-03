@@ -90,7 +90,7 @@ struct PreviewTable: Sendable {
         var index = 0
         var fields = 0
         while fields <= maximumColumns {
-            index = readField(bytes, from: index, separator: separator).end
+            index = readField(bytes, from: index, separator: separator, includingValue: false).end
             fields += 1
             guard index < bytes.count, bytes[index] == separator else { break }
             index += 1
@@ -146,12 +146,14 @@ struct PreviewTable: Sendable {
             numericColumns: Set(numeric))
     }
 
-    private static func readField(_ bytes: [UInt8], from start: Int, separator: UInt8) -> (value: String, end: Int) {
+    private static func readField(
+        _ bytes: [UInt8], from start: Int, separator: UInt8, includingValue: Bool = true
+    ) -> (value: String, end: Int) {
         func endsField(_ byte: UInt8) -> Bool { byte == separator || byte == lineFeed || byte == carriageReturn }
         var index = start
         guard index < bytes.count, bytes[index] == quote else {
             while index < bytes.count, !endsField(bytes[index]) { index += 1 }
-            return (String(decoding: bytes[start..<index], as: UTF8.self), index)
+            return (includingValue ? String(decoding: bytes[start..<index], as: UTF8.self) : "", index)
         }
         var unescaped: [UInt8] = []
         index += 1
@@ -161,9 +163,9 @@ struct PreviewTable: Sendable {
                 index += 1
                 continue
             }
-            unescaped += bytes[chunkStart..<index]
+            if includingValue { unescaped += bytes[chunkStart..<index] }
             if index + 1 < bytes.count, bytes[index + 1] == quote {
-                unescaped.append(quote)
+                if includingValue { unescaped.append(quote) }
                 index += 2
                 chunkStart = index
                 continue
@@ -174,7 +176,7 @@ struct PreviewTable: Sendable {
             while index < bytes.count, !endsField(bytes[index]) { index += 1 }
             break
         }
-        unescaped += bytes[chunkStart..<index]
+        if includingValue { unescaped += bytes[chunkStart..<index] }
         return (String(decoding: unescaped, as: UTF8.self), index)
     }
 
