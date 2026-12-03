@@ -64,15 +64,23 @@ enum Base64 {
         defer { try? reader.close() }
         let total = max(1, try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 1)
         var pending = Data()
-        var padded = false
+        var paddingCount = 0
         var processed = 0
         while let chunk = try reader.readChunk(upToCount: chunkSize), !chunk.isEmpty {
             try Task.checkCancellation()
-            pending.append(contentsOf: chunk.filter { $0 != 0x20 && !(0x09...0x0D).contains($0) })
+            pending.append(
+                contentsOf: try chunk.filter { byte in
+                    if byte == 0x20 || (0x09...0x0D).contains(byte) { return false }
+                    if byte == UInt8(ascii: "=") {
+                        paddingCount += 1
+                        guard paddingCount <= 2 else { throw invalidBase64() }
+                    } else if paddingCount > 0 {
+                        throw invalidBase64()
+                    }
+                    return true
+                })
             let quads = pending.prefix(pending.count / 4 * 4)
-            // Padding may only end the data.
-            guard !padded || quads.isEmpty, let decoded = Data(base64Encoded: quads) else { throw invalidBase64() }
-            padded = padded || quads.last == UInt8(ascii: "=")
+            guard let decoded = Data(base64Encoded: quads) else { throw invalidBase64() }
             try writer.write(contentsOf: decoded)
             pending = Data(pending.suffix(pending.count - quads.count))
             processed += chunk.count

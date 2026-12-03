@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Finder commands **Cut** and **Move Here**. Existing move history can still be undone.
 
+### Fixed
+
+- Reject malformed Base64 padding without creating a decoded file.
+
 ## [4.0.0] - 2026-11-26
 
 ### Added

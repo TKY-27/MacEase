@@ -146,6 +146,27 @@ private func temporaryFolder() throws -> URL {
         #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "invalid.decoded").path))
     }
 
+    @Test(arguments: [
+        (0, "===="), (0, "AA=A"), (0, "AA======"), (0, "A==="), (0, "AA==AAAA"),
+        ((1 << 20) - 4, "AA=\nA"), ((1 << 20) - 4, "==\n=="),
+    ])
+    func decodeRejectsInvalidPadding(prefixBytes: Int, suffix: String) async throws {
+        let folder = try temporaryFolder()
+        let encoded = folder.appending(path: "padding.b64")
+        let text = String(repeating: "A", count: prefixBytes) + suffix
+        let original = Data(text.utf8)
+        try original.write(to: encoded)
+
+        let outcome = try await run(.decode, input: encoded)
+
+        guard case .failed(.invalidInput(.malformed)) = outcome.outcomes.first else {
+            Issue.record("Expected invalid padding failure")
+            return
+        }
+        #expect(try Data(contentsOf: encoded) == original)
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "padding").path))
+    }
+
     @Test func decodeNeverReplacesItsSource() async throws {
         let folder = try temporaryFolder()
         let encoded = folder.appending(path: "payload.b64")
