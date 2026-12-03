@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Build
 
 - Verify the release media source archive against its build-time SHA-256.
+- Update libjxl to 0.13.0 and its bundled Brotli to 1.2.1 for memory-safety
+  fixes, including CVE-2026-111497.
 
 ## [4.0.0] - 2026-11-26
 

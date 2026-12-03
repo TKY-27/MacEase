@@ -600,7 +600,7 @@ SHA-256 are pinned in `Vendor/deps.lock`; it needs no download or xcframework.
 | libavif | BSD-2-Clause | AVIF encode and decode | CMake, with dav1d and libaom |
 | libaom | BSD-2-Clause + AOM Patent License 1.0 | AV1 encoding for AVIF stills | CMake |
 | dav1d | BSD-2-Clause | AV1 decoding (AVIF fallback, AV1 video on chips without hardware AV1) | Meson and Ninja |
-| libjxl (+ highway, brotli, skcms) | BSD-3-Clause, Apache-2.0 (highway), MIT (brotli), BSD-3-Clause (skcms) | JPEG XL encoding | CMake, bundled third_party at the commits libjxl pins |
+| libjxl 0.13.0 (+ Highway, Brotli 1.2.1, skcms) | BSD-3-Clause, Apache-2.0 (Highway), MIT (Brotli), BSD-3-Clause (skcms) | JPEG XL encoding | CMake, bundled third_party at the commits libjxl pins |
 | libvpx | BSD-3-Clause + patents | VP8 and VP9 encode and decode, including alpha | configure with an explicit `--target=arm64-darwin*-gcc` |
 | libopus | BSD-3-Clause | Opus encode and decode | CMake |
 | libogg, libvorbis | BSD-3-Clause | Ogg paging, Vorbis encode and decode | CMake |
@@ -4097,6 +4097,9 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-03: Update libjxl to 0.13.0 and use its Brotli 1.2.1 pin for
+  CVE-2026-111497 and JPEG XL memory-safety fixes.
 
 - 2026-12-03: Remove Cut and Move Here from the Finder commands and remove
   the `files.move` operation. Saved menu arrangements drop those commands,

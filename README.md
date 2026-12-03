@@ -908,7 +908,7 @@ Apple frameworks provide native document, image, media, OCR, speech, and
 translation support. Bundled Swift package dependencies include **swift-cmark**
 for Markdown and **Yams**, including libyaml, for YAML. Vendored **toml++** runs
 behind an owned C bridge for TOML. Other format support uses permissively
-licensed libraries, including libwebp, libavif, libjxl, libvpx, libopus, and
+licensed libraries, including libwebp, libavif, libjxl 0.13.0, libvpx, libopus, and
 libarchive, plus independent implementations such as the GIF encoder,
 Matroska and WebM containers, and SVG tracing. A pinned Rust helper uses
 **hatchzip-core 0.1.10** under its MIT license for in-place extraction, with
