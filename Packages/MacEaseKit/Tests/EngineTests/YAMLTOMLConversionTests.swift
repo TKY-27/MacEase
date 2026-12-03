@@ -216,6 +216,17 @@ import Testing
         )
     }
 
+    @Test func readsTOML11InlineTablesAndTimes() throws {
+        let toml = """
+            schedule = {
+                start = 08:30,
+                label = "\\x41",
+            }
+            """
+        let json = try TOMLConversion.json(fromTOML: toml).serialized(indent: nil)
+        #expect(json == #"{"schedule":{"label":"A","start":"08:30:00"}}"#)
+    }
+
     @Test func preservesEmptyContainersAndEscapedKeys() throws {
         let json =
             #"{"empty":{},"list":[],"tables":[{}, {"quoted\".key":"line\n\t\\日本語"}],"nested":[[{},[]]],"day":"1979-05-27"}"#

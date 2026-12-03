@@ -590,7 +590,7 @@ and SHA-256 in `Vendor/deps.lock`. `scripts/build-deps.sh` downloads, verifies,
 builds arm64 static libraries with deployment target 26.0 and packages them as
 xcframeworks into `Vendor/build/` (ignored by git, cached in CI).
 `Package.swift` fails with a message pointing to the script when they are missing.
-The exception is toml++ 3.4.0, whose single header is committed in the
+The exception is toml++ 3.5.1, whose single header is committed in the
 `TOMLBridge` target and compiled by SwiftPM as C++17. Its exact source URL and
 SHA-256 are pinned in `Vendor/deps.lock`; it needs no download or xcframework.
 
@@ -617,7 +617,7 @@ decompressor process. ZIP's own compression methods belong to the ZIP format
 reader and need no outer filter.
 | libdeflate | MIT | Optimized DEFLATE for PNG and ZIP | CMake |
 | CFR | MIT | JAR decompilation (bundled `cfr.jar`, run with the user's Java) | Downloaded jar |
-| toml++ 3.4.0 | MIT | TOML parsing and emitting | Vendored single header, C++17 behind an owned C bridge |
+| toml++ 3.5.1 | MIT | TOML parsing and emitting | Official single-header release, C++17 behind an owned C bridge |
 | ICU 78.3, Apple ICU 76 data | Unicode-3.0 | Bounded natural JSON comparison across known macOS collation generations | Filtered static data and adapted disk-backed iterators (ADR 0032) |
 | Swift CoreFoundation comparison shell | Apache-2.0 with Swift Runtime Library Exception | Preserve Foundation natural-order semantics | Adapted behind the JSON comparison C bridge; source revision pinned |
 
@@ -2073,8 +2073,11 @@ between chunks and values (ADR 0018). Mapping keys must be strings; merge keys (
 explicit tags other than the core types fail with their path. Duplicate keys
 name the key; multi-document streams fail. JSON to YAML keeps key order and
 quotes strings that YAML 1.1 or 1.2 readers could retype. TOML input and JSON
-input for TOML output retain a 1 MiB resource limit. The owned C bridge uses
-toml++ RAII to release tables, descendants, and results on success and failure.
+input for TOML output retain a 1 MiB resource limit. TOML input accepts the
+TOML 1.1 syntax implemented by toml++, including multiline inline tables,
+minute-precision times and additional string escapes (ADR 0090). The owned C
+bridge uses toml++ RAII to release tables, descendants, and results on success
+and failure.
 TOML dates and times become their RFC 3339 text as JSON
 strings: offset date-times end in `Z` or `±hh:mm`, local forms have no offset,
 and fractional seconds keep up to nine digits. JSON strings never become TOML
@@ -4100,6 +4103,9 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-03: Update toml++ to 3.5.1 for parser fixes and accept TOML 1.1
+  inputs through the owned bridge (ADR 0090).
 
 - 2026-12-03: Update the HatchZip helper's Rust Zstandard crates to bundle
   Zstandard 1.6.0 for CVE-2026-124851 and include the BSD-2-Clause notice.

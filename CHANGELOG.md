@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- TOML import accepts TOML 1.1 syntax, including multiline inline tables and
+  times with omitted seconds.
+
 - Finder Preview reserves room beside the file list. Drag the divider to
   adjust the split. The preview and storage bar follow Finder at display
   refresh during motion.
@@ -46,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fixes CVE-2026-124851 in streaming decompression.
 - Bundle Zstandard 1.6.0 in the HatchZip helper and include the additional
   BSD-2-Clause license text from zstd-sys.
+- Update toml++ to 3.5.1 for dotted-key nesting and parser assertion fixes.
 
 ## [4.0.0] - 2026-11-26
 

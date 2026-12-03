@@ -906,8 +906,9 @@ and `Formats`.
 
 Apple frameworks provide native document, image, media, OCR, speech, and
 translation support. Bundled Swift package dependencies include **swift-cmark**
-for Markdown and **Yams**, including libyaml, for YAML. Vendored **toml++** runs
-behind an owned C bridge for TOML. Other format support uses permissively
+for Markdown and **Yams**, including libyaml, for YAML. Vendored **toml++ 3.5.1**
+handles TOML, including TOML 1.1 input, through an owned C bridge.
+Other format support uses permissively
 licensed libraries, including libwebp, libavif, libjxl 0.13.0, libvpx, libopus, and
 libarchive 3.8.11 with Zstandard 1.6.0, plus independent implementations such as the GIF encoder,
 Matroska and WebM containers, and SVG tracing. A pinned Rust helper uses
