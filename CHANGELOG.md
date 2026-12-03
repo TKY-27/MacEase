@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Verify the release media source archive against its build-time SHA-256.
 - Update libjxl to 0.13.0 and its bundled Brotli to 1.2.1 for memory-safety
   fixes, including CVE-2026-111497.
+- Update libarchive to 3.8.11 and Zstandard to 1.6.0. The Zstandard update
+  fixes CVE-2026-124851 in streaming decompression.
 
 ## [4.0.0] - 2026-11-26
 

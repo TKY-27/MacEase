@@ -605,8 +605,8 @@ SHA-256 are pinned in `Vendor/deps.lock`; it needs no download or xcframework.
 | libopus | BSD-3-Clause | Opus encode and decode | CMake |
 | libogg, libvorbis | BSD-3-Clause | Ogg paging, Vorbis encode and decode | CMake |
 | libFLAC | BSD-3-Clause | FLAC encode | CMake, library only (the command line tools are GPL and are not built) |
-| libarchive | BSD-2-Clause | Archive read and write | CMake with zlib and bzip2 from the SDK, plus xz (0BSD) and zstd (BSD); iconv, libxml2, expat and OpenSSL off |
-| xz (liblzma), zstd | 0BSD, BSD-3-Clause | libarchive codecs | CMake |
+| libarchive 3.8.11 | BSD-2-Clause | Archive read and write | CMake with zlib and bzip2 from the SDK, plus xz and zstd. iconv, libxml2, expat and OpenSSL off |
+| xz (liblzma), zstd 1.6.0 | 0BSD, BSD-3-Clause | libarchive codecs | CMake |
 
 Archive readers register decompression filters explicitly, and every
 registration must return `ARCHIVE_OK` before a source opens (ADR 0083).
@@ -4097,6 +4097,9 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-03: Update libarchive to 3.8.11 and its linked zstd to 1.6.0,
+  including the zstd streaming decompression fix for CVE-2026-124851.
 
 - 2026-12-03: Update libjxl to 0.13.0 and use its Brotli 1.2.1 pin for
   CVE-2026-111497 and JPEG XL memory-safety fixes.

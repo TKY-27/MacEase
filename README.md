@@ -909,7 +909,7 @@ translation support. Bundled Swift package dependencies include **swift-cmark**
 for Markdown and **Yams**, including libyaml, for YAML. Vendored **toml++** runs
 behind an owned C bridge for TOML. Other format support uses permissively
 licensed libraries, including libwebp, libavif, libjxl 0.13.0, libvpx, libopus, and
-libarchive, plus independent implementations such as the GIF encoder,
+libarchive 3.8.11 with Zstandard 1.6.0, plus independent implementations such as the GIF encoder,
 Matroska and WebM containers, and SVG tracing. A pinned Rust helper uses
 **hatchzip-core 0.1.10** under its MIT license for in-place extraction, with
 UnRAR disabled; ordinary RAR extraction uses libarchive. Media downloading uses
