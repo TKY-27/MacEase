@@ -92,13 +92,7 @@ import Testing
         do {
             try await verifyIncompleteDownload(
                 endpoint: endpoint, folder: folder,
-                tools: try MediaDownloadPolicyTests.wrappedTools(
-                    tools, in: folder,
-                    prefix: """
-                        import ipaddress
-                        _global = ipaddress.IPv4Address.is_global
-                        ipaddress.IPv4Address.is_global = property(lambda self: self.is_loopback or _global.fget(self))
-                        """)
+                tools: try MediaDownloadPolicyTests.loopbackTools(tools, in: folder)
             ) {
                 try fragment.write(to: missing)
             }

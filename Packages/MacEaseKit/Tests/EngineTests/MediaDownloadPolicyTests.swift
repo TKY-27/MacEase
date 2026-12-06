@@ -188,6 +188,18 @@ import Testing
         return try MediaDownloadTools(directory: bin)
     }
 
+    /// Pinned tools that treat loopback as public.
+    static func loopbackTools(_ tools: MediaDownloadTools, in folder: URL) throws -> MediaDownloadTools {
+        try wrappedTools(
+            tools, in: folder,
+            prefix: """
+                import ipaddress
+                _network = ipaddress.ip_network
+                ipaddress.ip_network = lambda block, *rest: _network(
+                    '255.255.255.255/32' if block == '127.0.0.0/8' else block, *rest)
+                """)
+    }
+
     /// Fake public DNS; connects only logged.
     static func offlineTools(in folder: URL) throws -> MediaDownloadTools {
         try wrappedTools(

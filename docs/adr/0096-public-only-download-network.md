@@ -16,9 +16,11 @@ system proxies would also hide the real destination behind the proxy address.
 
 Launch yt-dlp and gallery-dl through one Python prefix (`PublicNetwork.launcher`)
 that wraps `socket.connect`, `connect_ex` and `sendto` before the module runs.
-Each call checks the numeric address being connected: only IPv4 and IPv6
-addresses that Python's `ipaddress` marks globally reachable pass, excluding
-multicast, site-local and IPv4-compatible IPv6. IPv4-mapped and NAT64
+Each call checks the numeric address being connected against one table
+(`PublicNetwork.Ranges`) taken from the IANA IPv4 and IPv6 special-purpose
+address registries: blocks that are not globally reachable are refused, as
+are multicast, site-local and IPv4-compatible IPv6. The Python guard is
+generated from the table the Swift checks use. IPv4-mapped and NAT64
 (`64:ff9b::/96`) addresses are judged by their embedded IPv4 address. Other
 socket families are refused. The refusal maps to one English and Japanese
 explanation.
@@ -38,5 +40,6 @@ when every connection goes to a public address. Sources on a LAN, an intranet
 or behind a mandatory proxy are refused. The separately authorized local
 sharing feature is unaffected. Thumbnails check resolution rather than the
 connected address; a DNS answer that changes between check and connect is
-limited by TLS hostname validation. Swift and Python classify addresses with
-separate code, and a property test feeds both the same generated addresses.
+limited by TLS hostname validation. Both guards read one table; a test checks
+both against registry examples written separately from it, so a registry
+addition needs a table and test update.

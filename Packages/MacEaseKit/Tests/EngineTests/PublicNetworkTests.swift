@@ -18,6 +18,43 @@ import Testing
         #expect(PublicNetwork.isPublic(address) == isPublic)
     }
 
+    /// IANA special-purpose registries, read 2026-12-07.
+    private static let registryExamples: [(address: String, isPublic: Bool)] = [
+        ("0.1.2.3", false), ("10.20.30.40", false), ("100.64.0.1", false), ("100.127.255.254", false),
+        ("127.0.0.1", false), ("169.254.1.1", false), ("172.16.0.1", false), ("172.31.255.254", false),
+        ("192.0.0.1", false), ("192.0.0.8", false), ("192.0.0.170", false), ("192.0.0.171", false),
+        ("192.0.2.1", false), ("192.168.0.1", false), ("198.18.0.1", false), ("198.19.255.254", false),
+        ("198.51.100.1", false), ("203.0.113.1", false), ("224.0.0.1", false), ("240.0.0.1", false),
+        ("255.255.255.255", false), ("192.0.0.9", true), ("192.0.0.10", true), ("192.31.196.1", true),
+        ("192.52.193.1", true), ("192.175.48.1", true), ("100.63.255.255", true), ("100.128.0.0", true),
+        ("172.32.0.1", true), ("198.20.0.1", true), ("8.8.8.8", true),
+        ("::", false), ("::1", false), ("::ffff:10.0.0.1", false), ("64:ff9b:1::1", false), ("100::1", false),
+        ("100:0:0:1::1", false), ("2001::1", false), ("2001:2::1", false), ("2001:10::1", false),
+        ("2001:db8::1", false), ("2002::1", false), ("3fff::1", false), ("5f00::1", false), ("fc00::1", false),
+        ("fd12:3456::1", false), ("fe80::1", false), ("ff02::1", false), ("2001:1::1", true), ("2001:1::2", true),
+        ("2001:1::3", true), ("2001:3::1", true), ("2001:4:112::1", true), ("2001:20::1", true),
+        ("2001:30::1", true), ("2620:4f:8000::1", true), ("64:ff9b::808:808", true), ("2606:4700::1111", true),
+        ("5eff:ffff::1", true), ("5f01::1", true),
+    ]
+
+    @Test func bothGuardsFollowTheIANARegistries() async throws {
+        let code =
+            PublicNetwork.pythonGuard + """
+
+                import json
+                print(json.dumps([_macease_public(address) for address in json.load(open(sys.argv[1]))]))
+                """
+        let output = try await MediaDownloadPolicyTests.python(
+            code, ["input.json"], input: try JSONEncoder().encode(Self.registryExamples.map(\.address)),
+            tools: try MediaDownloadPolicyTests.pinnedTools())
+        let python = try JSONDecoder().decode([Bool].self, from: Data(output.utf8))
+        try #require(python.count == Self.registryExamples.count)
+        for (example, guarded) in zip(Self.registryExamples, python) {
+            #expect(PublicNetwork.isPublic(example.address) == example.isPublic, "Swift: \(example.address)")
+            #expect(guarded == example.isPublic, "Python: \(example.address)")
+        }
+    }
+
     @Test func everyDeniedBlockParsesAndIsDenied() {
         let exceptions = Set(PublicNetwork.Ranges.ipv4ExceptionText + PublicNetwork.Ranges.ipv6ExceptionText)
         for block in PublicNetwork.Ranges.ipv4DeniedText + PublicNetwork.Ranges.ipv6DeniedText {
