@@ -116,6 +116,135 @@ final class FinderPreviewGeometryTests: XCTestCase {
         }
     }
 
+    func testHalfPointWobbleAtARoomEdgeChangesPlacementOnce() throws {
+        let screen = CGRect(x: 0, y: 30, width: 1440, height: 870)
+        let wobbles: [(CGFloat, CGFloat, FinderPreviewGeometry.Dock)] = [(360, 359.5, .left), (280, 280.5, .right)]
+        for (fits, tight, side) in wobbles {
+            var dock: FinderPreviewGeometry.Dock? = side
+            var docks: [FinderPreviewGeometry.Dock] = []
+            for x in [fits, tight, fits, tight, fits] {
+                let window = CGRect(x: x, y: 80, width: 800, height: 720)
+                let pane = try XCTUnwrap(
+                    FinderPreviewGeometry.placement(window: window, screen: screen, width: 360, preferring: dock))
+                docks.append(pane.dock)
+                dock = pane.dock
+            }
+            XCTAssertEqual(docks, [side, .inset, .inset, .inset, .inset], "\(side)")
+        }
+    }
+
+    func testOnePointWobbleBetweenDisplaysSwitchesOnce() throws {
+        let displays = [CGRect(x: 0, y: 0, width: 1440, height: 900), CGRect(x: 1440, y: 0, width: 1920, height: 1080)]
+        var current: CGRect?
+        var chosen: [Int] = []
+        // Equal shares at x = 1040.
+        for x in [1039.5, 1040.5, 1039.5, 1040.5, 1050, 1039.5, 1040.5, 1030] {
+            let window = CGRect(x: x, y: 100, width: 800, height: 600)
+            let index = try XCTUnwrap(FinderPreviewGeometry.display(for: window, among: displays, current: current))
+            chosen.append(index)
+            current = displays[index]
+        }
+        XCTAssertEqual(chosen, [0, 0, 0, 0, 1, 1, 1, 0])
+    }
+
+    func testGeneratedSlowDragsChangeSidesOnlyAcrossTheWidenedBand() throws {
+        let margin = FinderPreviewGeometry.hysteresis
+        for seed in UInt64(1)...1_000 {
+            var random = SeededRandom(seed: seed)
+            let layout = Layout(&random)
+            let (window, screen, width) = (layout.window, layout.screen, layout.paneWidth)
+            guard let first = FinderPreviewGeometry.placement(window: window, screen: screen, width: width) else {
+                continue
+            }
+            let pane = first.frame.width
+            // Room test edges and their roomy direction.
+            let edges: [(CGFloat, CGFloat)] = [
+                (screen.minX - window.width, 1), (screen.maxX - pane - window.width, -1),
+                (screen.minX + pane, 1), (screen.maxX, -1),
+            ]
+            let bands = edges.map { edge, roomy in roomy > 0 ? edge...(edge + margin) : (edge - margin)...edge }
+            for (edge, _) in edges {
+                let path = Self.slowDrag(across: edge, reach: 3 * margin, &random)
+                var dock = [FinderPreviewGeometry.Dock.right, .left, .inset][Int(random.next() % 3)]
+                var changes = 0
+                for (step, x) in path.enumerated() {
+                    let moved = CGRect(x: x, y: window.minY, width: window.width, height: window.height)
+                    let placed = try XCTUnwrap(
+                        FinderPreviewGeometry.placement(window: moved, screen: screen, width: width, preferring: dock))
+                    XCTAssertTrue(screen.contains(placed.frame), "seed \(seed) left the visible frame")
+                    XCTAssertEqual(
+                        FinderPreviewGeometry.placement(window: moved, screen: screen, width: width, preferring: dock),
+                        placed, "seed \(seed) is not deterministic")
+                    if step > 0 && placed.dock != dock { changes += 1 }
+                    dock = placed.dock
+                }
+                let crossings = bands.map { Self.crossings(of: $0, by: path) }.reduce(0, +)
+                XCTAssertLessThanOrEqual(changes, crossings, "seed \(seed) flickered near \(edge)")
+            }
+        }
+    }
+
+    func testGeneratedSlowDragsSwitchDisplaysOnlyAcrossTheWidenedBand() throws {
+        let margin = FinderPreviewGeometry.hysteresis
+        for seed in UInt64(1)...1_000 {
+            var random = SeededRandom(seed: seed)
+            func value(_ range: ClosedRange<CGFloat>) -> CGFloat {
+                (CGFloat.random(in: range, using: &random) * 2).rounded() / 2
+            }
+            let left = CGRect(
+                x: value(-3000...0), y: value(-200...200), width: value(800...3000), height: value(600...1600))
+            let right = CGRect(x: left.maxX, y: value(-200...200), width: value(800...3000), height: value(600...1600))
+            let bottom = max(left.minY, right.minY)
+            let height = value(100...(min(left.maxY, right.maxY) - bottom))
+            let width = value(300...min(left.width, right.width) - 3 * margin)
+            let y = bottom + value(0...(min(left.maxY, right.maxY) - bottom - height))
+            // Equal shares: Finder centred on the seam.
+            let edge = left.maxX - width / 2
+            let path = Self.slowDrag(across: edge, reach: 3 * margin, &random)
+            let frames = random.next() % 2 == 0 ? [left, right] : [right, left]
+            var current = [nil, left, right][Int(random.next() % 3)]
+            var changes = 0
+            for (step, x) in path.enumerated() {
+                let window = CGRect(x: x, y: y, width: width, height: height)
+                let index = try XCTUnwrap(FinderPreviewGeometry.display(for: window, among: frames, current: current))
+                XCTAssertEqual(
+                    FinderPreviewGeometry.display(for: window, among: frames, current: current), index,
+                    "seed \(seed) is not deterministic")
+                if step > 0 && frames[index] != current { changes += 1 }
+                current = frames[index]
+            }
+            let band = (edge - margin / 2)...(edge + margin / 2)
+            XCTAssertLessThanOrEqual(changes, Self.crossings(of: band, by: path), "seed \(seed) flickered")
+        }
+    }
+
+    // Sweeps both ways, then wanders.
+    private static func slowDrag(across edge: CGFloat, reach: CGFloat, _ random: inout SeededRandom) -> [CGFloat] {
+        // Quarter-point offsets never land on an edge.
+        let start = edge - reach + [0.125, 0.375, 0.625, 0.875][Int(random.next() % 4)]
+        let sweep = Array(stride(from: start, through: edge + reach, by: 1))
+        var path = sweep + sweep.reversed() + stride(from: start, through: edge, by: 1)
+        var x = path.last ?? start
+        for _ in 0..<300 {
+            x += random.next() % 2 == 0 ? 1 : -1
+            path.append(x)
+        }
+        return path
+    }
+
+    // A start inside may pick either state.
+    private static func crossings(of band: ClosedRange<CGFloat>, by path: [CGFloat]) -> Int {
+        var side: Bool?
+        var count = 0
+        for (index, x) in path.enumerated() {
+            let above: Bool? = x <= band.lowerBound ? false : x >= band.upperBound ? true : nil
+            if index == 0 && above == nil { count += 1 }
+            if let above, let previous = side, previous != above { count += 1 }
+            if let above { side = above }
+        }
+        return count
+    }
+
     func testNoProductSourceMovesOrResizesFinderWindows() throws {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let windowWrites = try Regex(

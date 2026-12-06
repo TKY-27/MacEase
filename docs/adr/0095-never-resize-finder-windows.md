@@ -44,6 +44,14 @@ has no room on either side, so it takes the overlay without reading
 `AXFullScreen`. Dragging the edge away from Finder changes the width; a pane
 beside Finder stops at the screen edge so a drag never flips sides.
 
+Thresholds have hysteresis so a slow drag across one changes placement once.
+A pane over Finder moves beside it only when that side has 8 points of room
+beyond the visible frame's edge, and `FinderPreviewGeometry.display` picks
+the display with the largest share of Finder, counting the current display as
+8 points larger on every side. 8 points is several times the sub-point
+rounding and hand jitter of a slow drag, yet a deliberate move clears it at
+once.
+
 The user-defaults key of the unreleased records is removed at launch and never
 read.
 

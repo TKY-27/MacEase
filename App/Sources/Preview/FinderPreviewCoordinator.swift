@@ -410,7 +410,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         guard
             let placement = FinderPreviewGeometry.placement(
                 window: target.frame, screen: target.screen, width: panel.previewWidth,
-                preferring: self.placement?.dock ?? .right)
+                preferring: self.placement?.dock)
         else {
             self.placement = nil
             return panel.orderOut(nil)

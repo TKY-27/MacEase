@@ -271,7 +271,12 @@ final class FinderWindowTracker: NSObject {
             record.flatMap(Self.rect).map {
                 FinderPreviewGeometry.appKitFrame(axFrame: $0, primaryScreenTop: primary.frame.maxY)
             } ?? target?.frame
-        guard let frame, let screen = Self.screen(containing: frame) else { return }
+        let screens = NSScreen.screens
+        guard let frame,
+            let index = FinderPreviewGeometry.display(
+                for: frame, among: screens.map(\.frame), current: motionScreen?.frame)
+        else { return }
+        let screen = screens[index]
         if motionScreen != screen {
             displayLink?.invalidate()
             displayLink = nil
@@ -302,15 +307,6 @@ final class FinderWindowTracker: NSObject {
         }
         target = nil
         failed?()
-    }
-
-    private static func screen(containing frame: CGRect) -> NSScreen? {
-        NSScreen.screens.max { overlap($0.frame, frame) < overlap($1.frame, frame) }
-    }
-
-    private static func overlap(_ lhs: CGRect, _ rhs: CGRect) -> CGFloat {
-        let intersection = lhs.intersection(rhs)
-        return intersection.isNull ? 0 : intersection.width * intersection.height
     }
 
     private static func attribute(_ element: AXUIElement, _ name: String) throws -> CFTypeRef {

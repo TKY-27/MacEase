@@ -3503,9 +3503,12 @@ visible frame of the display with the largest window intersection, the
 preferred width and the side the pane is on. When that side has room on the
 visible frame, the pane sits flush beside Finder there; otherwise it moves to
 the other side if that has room. A new pane, and one coming back from overlap,
-tries the right side first. With no room on either side, native full screen
-included, the pane lies over Finder's right edge, clamped inside the visible
-frame. Its height is Finder's height cut to the visible frame, and a window
+tries the right side first; coming back from overlap needs 8 points of room
+beyond the visible frame's edge. In choosing the display, the current one
+counts as 8 points larger on every side, so a slow drag across either
+threshold changes placement once. With no room on either side, native full
+screen included, the pane lies over Finder's right edge, clamped inside the
+visible frame. Its height is Finder's height cut to the visible frame, and a window
 with no vertical overlap with that frame hides the pane. Global top-left
 coordinates use the primary screen's top for conversion to AppKit.
 
@@ -4123,6 +4126,9 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Finder Preview leaves overlap, or moves to another display, only
+  8 points past the threshold, so a slow drag changes its placement once
+  (ADR 0095).
 - 2026-12-07: Finder Preview never moves or resizes Finder windows. The pane
   sits beside Finder when the visible frame has room and otherwise lies over
   Finder's right edge; its outer edge sets the width. Finder width records,

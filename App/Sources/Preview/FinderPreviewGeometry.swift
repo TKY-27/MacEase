@@ -3,6 +3,8 @@ import CoreGraphics
 enum FinderPreviewGeometry {
     static let defaultWidth: CGFloat = 360
     static let minimumWidth: CGFloat = 280
+    // Outlasts pointer jitter and rounding (ADR 0095).
+    static let hysteresis: CGFloat = 8
 
     enum Dock: Equatable {
         case right, left, inset
@@ -26,8 +28,22 @@ enum FinderPreviewGeometry {
         min(screen.width / 2, max(minimumWidth, width))
     }
 
+    /// The display holding most of Finder.
+    static func display(for window: CGRect, among frames: [CGRect], current: CGRect?) -> Int? {
+        // The current display counts as slightly larger.
+        func share(_ frame: CGRect) -> CGFloat {
+            overlap(frame == current ? frame.insetBy(dx: -hysteresis, dy: -hysteresis) : frame, window)
+        }
+        return frames.indices.max { share(frames[$0]) < share(frames[$1]) }
+    }
+
+    private static func overlap(_ lhs: CGRect, _ rhs: CGRect) -> CGFloat {
+        let shared = lhs.intersection(rhs)
+        return shared.isNull ? 0 : shared.width * shared.height
+    }
+
     /// Beside Finder when room allows, else overlapping.
-    static func placement(window: CGRect, screen: CGRect, width: CGFloat, preferring side: Dock = .right)
+    static func placement(window: CGRect, screen: CGRect, width: CGFloat, preferring current: Dock? = nil)
         -> Placement?
     {
         // Finder may extend past the visible frame.
@@ -37,8 +53,10 @@ enum FinderPreviewGeometry {
         let pane = paneWidth(width, screen: screen)
         func frame(_ x: CGFloat) -> CGRect { CGRect(x: x, y: bottom, width: pane, height: top - bottom) }
         let sides = [(window.maxX, Dock.right), (window.minX - pane, .left)]
+        // Leaving overlap needs clear room.
+        let room = current == .inset ? screen.insetBy(dx: hysteresis, dy: 0) : screen
         // Keeps its side while it fits.
-        for (x, dock) in side == .left ? sides.reversed() : sides where x >= screen.minX && x + pane <= screen.maxX {
+        for (x, dock) in current == .left ? sides.reversed() : sides where x >= room.minX && x + pane <= room.maxX {
             return Placement(frame: frame(x), dock: dock)
         }
         return Placement(frame: frame(min(max(window.maxX - pane, screen.minX), screen.maxX - pane)), dock: .inset)
