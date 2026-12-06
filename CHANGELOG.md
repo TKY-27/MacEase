@@ -73,6 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   two displays.
 - Finder Preview reloads a selected file that was saved or replaced at the same
   path, and recovers from a read error once the file becomes readable.
+- Turning Finder Preview off and on in quick succession no longer leaves the
+  current file loading forever.
 
 ### Build
 

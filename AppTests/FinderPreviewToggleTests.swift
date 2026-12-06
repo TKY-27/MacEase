@@ -1,5 +1,6 @@
 import AppKit
 import Engine
+import Synchronization
 import XCTest
 
 @testable import MacEase
@@ -268,6 +269,38 @@ final class FinderPreviewToggleTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: note.path)
         coordinator.applySelectionResult(.success(selection), trackedWindowID: 42)
         try await waitUntil { coordinator.state.kind == .text && coordinator.state.fileFailure == nil }
+    }
+
+    func testOffAndOnInOneTurnLetsTheInspectionFinish() async throws {
+        let defaults = try makeIsolatedDefaults()
+        let store = SettingsStore(defaults: defaults)
+        store.finderPreviewEnabled = true
+        let directory = try PreviewFixtures.directory(self)
+        let note = directory.appendingPathComponent("note.txt")
+        let other = directory.appendingPathComponent("other.txt")
+        try Data("hello".utf8).write(to: note)
+        try Data("world".utf8).write(to: other)
+        let selected = Mutex([note])
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil },
+            readSelection: { .success(.init(windowID: 42, urls: selected.withLock { $0 })) })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: directory),
+            storageBar: FinderStorageBar(readsStatusBar: { true }),
+            reader: reader, isTrusted: { true }, finderIsFrontmost: { true }, frontWindowMatches: { true })
+        addTeardownBlock { @MainActor in coordinator.stop() }
+        coordinator.followTrackedWindow(
+            .init(
+                id: 42, frame: CGRect(x: 100, y: 100, width: 900, height: 600),
+                screen: CGRect(x: 0, y: 0, width: 1600, height: 1000), visible: true))
+        coordinator.start()
+        try await waitUntil { coordinator.state.kind == .text }
+
+        selected.withLock { $0 = [other] }
+        coordinator.applySelectionResult(.success(.init(windowID: 42, urls: [other])), trackedWindowID: 42)
+        store.finderPreviewEnabled = false
+        store.finderPreviewEnabled = true
+        try await waitUntil { coordinator.state.selectedURL == other && coordinator.state.kind == .text }
     }
 
     private func waitUntil(

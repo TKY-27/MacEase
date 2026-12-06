@@ -56,6 +56,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     private var targetID: CGWindowID?
     private var placement: FinderPreviewGeometry.Placement?
     private var trusted = false
+    private var appliedEnabled = false
     private var trackingFailed = false
     // Consent prompts follow only a user action.
     private var mayAskConsent = false
@@ -96,6 +97,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         ) { [weak self] _ in
             Task { @MainActor in self?.applicationDidBecomeActive() }
         }
+        appliedEnabled = settings.finderPreviewEnabled
         observeEnabled()
         observeStorageBarEnabled()
         attach(prompting: false)
@@ -175,6 +177,9 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
 
     private func enabledDidChange() {
         enabledChanged?()
+        // Same-turn off and on cancel out.
+        guard settings.finderPreviewEnabled != appliedEnabled else { return }
+        appliedEnabled = settings.finderPreviewEnabled
         guard settings.finderPreviewEnabled else {
             guard tracksFinder else { return detach() }
             mayAskConsent = false
