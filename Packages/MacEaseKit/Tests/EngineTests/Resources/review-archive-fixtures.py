@@ -15,7 +15,9 @@ utf8 = lambda name: name.encode('utf-8')
 first = b'FIRST'
 second = b'SECOND'
 entries = []
-if variant == 'nested-zip':
+if variant == 'generated':
+    entries = [(bytes.fromhex(name), str(index).encode(), 0) for index, name in enumerate(sys.argv[4:])]
+elif variant == 'nested-zip':
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w') as archive:
         archive.writestr('file.txt', b'nested payload')
