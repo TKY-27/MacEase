@@ -56,6 +56,39 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted() == ["left", "right"])
     }
 
+    @Test func diskBackedTriplesFollowFoundationNaturalOrder() throws {
+        let seed: UInt64 = 8005
+        var random = SeededRandom(seed: seed)
+        let folder = try TestVolume.makeFolder()
+        let scratch = Darwin.open(folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard scratch >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+        let directory = FileHandle(fileDescriptor: scratch, closeOnDealloc: true)
+        let spool = try JSONFile(folder.appending(path: "triples"))
+        let locale = Locale(identifier: "en_US_POSIX")
+        let endings = ["2", "02", "10", "e\u{301}", "é", "9", "２"]
+        for index in 0..<32 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let prefix = String(repeating: "x", count: index.isMultiple(of: 8) ? 32_769 : 1)
+            let words = (0..<3).map { _ in prefix + endings[Int.random(in: endings.indices, using: &random)] }
+            let spans = try words.map { word in
+                let offset = spool.count
+                try Array(word.utf16).withUnsafeBytes { try spool.append(Data($0)) }
+                return MEJSONUTF16Span(
+                    descriptor: spool.file.fileDescriptor, byteOffset: offset, byteLength: spool.count - offset)
+            }
+            try spool.flush()
+            for left in words.indices {
+                for right in words.indices {
+                    let comparison = MEJSONCompareFoldedUTF16(
+                        spans[left], spans[right], directory.fileDescriptor, nil, nil)
+                    #expect(comparison.status == ME_JSON_COMPARE_OK, label)
+                    let expected = words[left].compare(words[right], options: [.literal, .numeric], locale: locale)
+                    #expect(Int(comparison.ordering) == expected.rawValue, label)
+                }
+            }
+        }
+    }
+
     @Test func nativeComparisonRetainsSecondaryOrderAcrossFilePages() throws {
         try fixture { left, right, scratch, _ in
             let result = MEJSONCompareFoldedUTF16(left, right, scratch.fileDescriptor, nil, nil)
