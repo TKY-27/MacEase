@@ -509,7 +509,8 @@ that a link exists until you click it. Results show each video's thumbnail.
 Playlist entries start unselected; choose the entries you want before downloading.
 
 Best-quality video in its original format is the default. The Format menu groups
-choices into **No Re-encoding** (Original Format, MKV) and **Converts If Needed**
+choices into **No Re-encoding** (Original Format, and MKV, which keeps every
+video, audio and subtitle track) and **Converts If Needed**
 (MP4, WebM, M4A, MP3, WAV, FLAC). M4A and MP3 add a **Quality** choice of
 Standard, 128, 256 or 320 kbps, applied when the audio is converted. Available resolutions come from actual video streams and show pixel dimensions, including portrait video. With multiple selections, only common resolutions are listed; when none are shared, the window explains that each item downloads at its best. A source offering one resolution cannot supply other native resolutions.
 Compatible streams are copied; a format with incompatible codecs requires
@@ -525,7 +526,12 @@ uncommitted partial files after failure or cancellation. Missing media fragments
 Supported public sites are those handled by the bundled yt-dlp, including YouTube
 and TikTok; provider changes can break support. Cookies, sign-in, DRM removal and
 recording ongoing live streams are not supported. Published live archives can be
-downloaded as ordinary videos.
+downloaded as ordinary videos. Sites decide availability: sign-in, age or
+subscription walls, DRM, regional restrictions, refusals and rate limits end a
+download with that reason, and MacEase never fakes a location. Downloads reach
+only public internet addresses, connect directly rather than through a system
+proxy, and cannot fetch from a local network or intranet. **Images** accepts a
+single post, album or image; profiles, searches and feeds are refused.
 
 Local file processing stays on your Mac. Download analysis and retrieval contact
 the requested sites and their media hosts; update checks contact GitHub. Update

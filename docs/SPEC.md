@@ -3155,7 +3155,11 @@ Version 2.2.0, build 8, retains MIT for MacEase source, Apple Silicon and macOS
 Intel support, older macOS, browser cookies, login integration, DRM removal,
 and recording currently live streams are outside this release. Public live
 archives use the ordinary download path. Website changes can prevent extraction;
-never promise every site works.
+never promise every site works. Sites decide availability: login, age and
+subscription walls, DRM, regional restrictions, removal, 403 refusals, 429 rate
+limits, expiring CDN tokens and redesigns that break the pinned extractors until
+the next release end a download with that reason. MacEase does not retry around
+them, fake an origin, or reach LAN, intranet or proxy-only sources.
 
 ### 22.1 Finder and download window
 

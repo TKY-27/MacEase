@@ -61,6 +61,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Best-quality video compares muxed and separate renditions, so a 1080p file
+  with sound is no longer passed over for 360p video plus audio.
+- Media analysis keeps clear renditions when others may be DRM-protected,
+  skips ineligible playlist entries instead of failing the list, offers only
+  subtitle languages that can be saved, and accepts uppercase site addresses.
+- Retry and transfer resolve from the link you entered, MKV keeps every track,
+  and failed download rows state the download's actual reason.
+- More than 512 selected items disable Download with a reason instead of failing.
 - Reject malformed Base64 padding without creating a decoded file.
 - Refuse incomplete media container reads when a source is truncated.
 - Reject empty Opus packets in audio files.
@@ -82,6 +90,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Media downloads connect only to public internet addresses, without system
+  proxies, never fake a location, and open downloaded media only as
+  self-contained files. Images refuses profiles, searches and feeds before
+  fetching them, and recorded source links drop expiring signatures.
 - Update the isolated media runtime to FFmpeg 9.0.3, OpenSSL 3.5.10 and
   dav1d 1.5.5 for upstream security and reliability fixes.
 
