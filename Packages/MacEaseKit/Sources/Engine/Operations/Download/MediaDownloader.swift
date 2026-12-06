@@ -119,6 +119,14 @@ public struct MediaDownloader: Sendable {
         return Batch(operation: .folderDownloadMedia, items: selections)
     }
 
+    static let analysisOptions = [
+        // One extra entry reveals an unreported total.
+        "--dump-single-json", "--skip-download", "--no-flat-playlist", "--playlist-end",
+        String(Limits.selections + 1),
+        // The chosen format overwrites the page's value.
+        "--parse-metadata", "%(has_drm)j:(?P<macease_page_drm>.+)",
+    ]
+
     private func metadata(_ input: URL) async throws -> [MediaSource] {
         let page = try Self.validateURL(input.absoluteString)
         let directory = FileManager.default.temporaryDirectory.appending(
@@ -126,13 +134,7 @@ public struct MediaDownloader: Sendable {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
         let result = try await invoke(
-            [
-                // One extra entry reveals an unreported total.
-                "--dump-single-json", "--skip-download", "--no-flat-playlist", "--playlist-end",
-                String(Limits.selections + 1), "--",
-                page.absoluteString,
-            ],
-            directory: directory, keepsFailedOutput: true)
+            Self.analysisOptions + ["--", page.absoluteString], directory: directory, keepsFailedOutput: true)
         let decoded: Metadata
         do {
             decoded = try JSONDecoder().decode(Metadata.self, from: result.stdout)
@@ -590,6 +592,8 @@ public struct MediaDownloader: Sendable {
         let isLive: Bool?
         let liveStatus: String?
         let hasDRM: Protection?
+        /// JSON `has_drm` before format selection.
+        let pageDRM: String?
         let videoCodec: String?
         let audioCodec: String?
         let transport: String?
@@ -600,7 +604,7 @@ public struct MediaDownloader: Sendable {
             case extractorKey = "extractor_key"
             case videoCodec = "vcodec", audioCodec = "acodec", transport = "protocol"
             case webpageURL = "webpage_url", automaticCaptions = "automatic_captions"
-            case isLive = "is_live", liveStatus = "live_status", hasDRM = "has_drm"
+            case isLive = "is_live", liveStatus = "live_status", hasDRM = "has_drm", pageDRM = "macease_page_drm"
             case playlistCount = "playlist_count", playlistIndex = "playlist_index"
         }
         struct Track: Decodable {
@@ -703,7 +707,9 @@ public struct MediaDownloader: Sendable {
         }
 
         private func leaf(fallback: URL, playlist: Bool, index: Int?) throws -> MediaSource {
-            guard isLive != true, liveStatus != "is_live", liveStatus != "is_upcoming", hasDRM != .protected else {
+            guard isLive != true, liveStatus != "is_live", liveStatus != "is_upcoming", hasDRM != .protected,
+                pageDRM != "true"
+            else {
                 throw EngineError.decodeFailed("Live, upcoming and DRM-protected media are unsupported")
             }
             let pageText = webpageURL ?? fallback.absoluteString

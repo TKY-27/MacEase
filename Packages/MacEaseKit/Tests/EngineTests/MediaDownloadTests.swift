@@ -112,8 +112,12 @@ import Testing
         var random = SeededRandom(seed: seed)
         let flags = ["", #","has_drm":false"#, #","has_drm":true"#, #","has_drm":"maybe""#]
         let rendition = #""vcodec":"avc1","acodec":"mp4a","ext":"mp4""#
-        var cases: [String] = []
-        var offered: [Bool] = []
+        // Page-level DRM over clear formats.
+        var cases = [
+            #"{"id":"v","title":"V","webpage_url":"https://example.com/video","extractor":"generic","#
+                + #""extractor_key":"Generic","has_drm":true,"formats":[{"format_id":"f0","#
+                + #""url":"https://media.invalid/page","height":720,"# + rendition + #","has_drm":false}]}"#
+        ]
         for number in 0..<120 {
             let root = flags[Int(random.next() % 4)]
             let formats = (0..<Int(random.next() % 4)).map { index in
@@ -125,18 +129,24 @@ import Testing
                 #"{"id":"v","title":"V","webpage_url":"https://example.com/video","extractor":"generic","#
                 + #""extractor_key":"Generic""# + root
                 + (formats.isEmpty ? single : #","formats":["# + formats.joined(separator: ",") + "]") + "}"
-            try Data(info.utf8).write(to: fixture.root.appending(path: "metadata"))
-            offered.append(try await !downloader.analyze(urls: [page]).sources.isEmpty)
             cases.append(info)
         }
         let arguments =
             MediaDownloader.transferFilters(identifier: "v")
             + MediaDownloader.formatArguments(MediaDownloadSelection(source: Self.fixtureSource))
+        // Analysis reads what the pinned tool prints.
         let harness = """
-            import json, sys, yt_dlp
-            arguments = json.loads(sys.argv[2])
+            import copy, json, sys, yt_dlp
+            analysis, transfer = json.loads(sys.argv[2]), json.loads(sys.argv[3])
             for info in json.load(open(sys.argv[1])):
-                parameters = yt_dlp.parse_options(arguments).ydl_opts
+                parameters = yt_dlp.parse_options(analysis).ydl_opts
+                parameters.update(quiet=True, no_warnings=True, check_formats=False)
+                with yt_dlp.YoutubeDL(parameters) as ydl:
+                    try:
+                        printed = ydl.sanitize_info(ydl.process_ie_result(copy.deepcopy(info), download=False))
+                    except Exception:
+                        printed = None
+                parameters = yt_dlp.parse_options(transfer).ydl_opts
                 parameters.update(quiet=True, no_warnings=True, simulate=True, check_formats=False)
                 accepted = []
                 with yt_dlp.YoutubeDL(parameters) as ydl:
@@ -145,18 +155,29 @@ import Testing
                         ydl.process_ie_result(info, download=True)
                     except Exception:
                         pass
-                print(json.dumps(accepted == [True]))
+                print(json.dumps([printed, accepted == [True]]))
             """
         let output = try await MediaDownloadPolicyTests.python(
-            harness, ["input.json", String(decoding: try JSONEncoder().encode(arguments), as: UTF8.self)],
+            harness,
+            [
+                "input.json",
+                String(decoding: try JSONEncoder().encode(MediaDownloader.analysisOptions), as: UTF8.self),
+                String(decoding: try JSONEncoder().encode(arguments), as: UTF8.self),
+            ],
             input: Data(("[" + cases.joined(separator: ",") + "]").utf8),
             tools: try MediaDownloadPolicyTests.pinnedTools())
-        let accepted = output.split(separator: "\n").map { $0 == "true" }
-        try #require(accepted.count == cases.count, "seed \(seed)")
-        for (index, info) in cases.enumerated() {
-            #expect(offered[index] == accepted[index], "seed \(seed): \(info)")
+        let lines = output.split(separator: "\n")
+        try #require(lines.count == cases.count, "seed \(seed)")
+        var offered: Set<Bool> = []
+        for (info, line) in zip(cases, lines) {
+            let stages = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [Any])
+            let printed = try JSONSerialization.data(withJSONObject: stages[0], options: .fragmentsAllowed)
+            try printed.write(to: fixture.root.appending(path: "metadata"))
+            let analyzed = try await !downloader.analyze(urls: [page]).sources.isEmpty
+            #expect(analyzed == (stages[1] as? Bool), "seed \(seed): \(info)")
+            offered.insert(analyzed)
         }
-        #expect(Set(offered) == [true, false], "seed \(seed)")
+        #expect(offered == [true, false], "seed \(seed)")
     }
 
     private static let fixtureSource = MediaSource(

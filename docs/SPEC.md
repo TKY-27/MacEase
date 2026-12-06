@@ -3215,8 +3215,9 @@ MP3), 128, 256 or 320 kbps, applied only when the audio is converted. When
 selected items share no resolution, a caption says each downloads at its best.
 Resolutions come from available source formats whose DRM status is clear;
 renditions marked protected or possibly protected are never offered or chosen.
-Without a format list the page is its own rendition. A page marked protected,
-or with no clear rendition, is refused at analysis; transfer applies the same
+Without a format list the page is its own rendition. A page marked protected
+(as extracted, before yt-dlp copies the chosen format's mark onto it), or with
+no clear rendition, is refused at analysis; transfer applies the same
 rule, so a page marked possibly protected downloads from its clear renditions. Disclose required re-encoding;
 never silently change requested quality or format. Subtitles default off; select
 language, authored or automatic captions, and SRT or VTT sidecars. Only
@@ -4190,6 +4191,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Analysis reads a page's DRM mark from before format selection, so
+  a protected page with clear formats is refused at analysis, as at transfer.
 - 2026-12-07: Gallery routes come from the extractor class, so direct image
   links pass; every registry example is classified by the route test.
 - 2026-12-07: MKV converts each MP4 timed-text track to SRT individually and
