@@ -254,7 +254,8 @@ pixel per screen pixel, and shows the current level.
 **Markup** adds pen, marker and pencil drawing, mosaic, blur or solid
 redaction, rectangles, ellipses, lines, arrows and one-line text to photos and
 videos, up to 500 items, from a floating palette under the image with a colour
-well. Hold Shift to draw a straight line. Text is edited where it
+well. Hold Shift to draw a straight line; the eraser removes whole drawings
+and leaves redactions alone. Text is edited where it
 sits. Redactions stay on the covered content
 when you crop or rotate later; mosaic and blur can sometimes be partly reversed,
 solid cannot. Markup on HDR media saves a new SDR file.

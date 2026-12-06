@@ -1372,7 +1372,7 @@ harmful findings without speculative complexity (ADR 0039).
 
 **Markup** (photos and videos) puts its tools in a floating Liquid Glass
 palette centred at the bottom of the viewer: Select (V), Pen (P), Marker (H),
-Pencil (N), Redact (X), a colour well and an Add (+) menu with Text (T),
+Pencil (N), Eraser (E), Redact (X), a colour well and an Add (+) menu with Text (T),
 Rectangle, Ellipse, Line and Arrow.
 Option-Command-P or the palette's grabber minimizes it to a pill showing the
 tool and colour; clicking the pill restores it. The selected tool is tinted and
@@ -1384,7 +1384,9 @@ Dragging with an ink draws a freehand stroke, one Undo step that stays
 unselected; Shift draws a straight line from the start, and a click without
 movement on an item selects it instead. While hovering, a ring shows the
 brush's size and colour. Strokes select, move and resize by their bounding
-box like shapes. Clicking the
+box like shapes. Dragging the Eraser removes every whole stroke its 12-point
+ring touches, as one Undo step; it never erases shapes, text or redactions, so a
+redaction cannot be uncovered by accident. Clicking the
 selected Redact tool again opens Mosaic, Blur or Solid with the note that
 mosaic and blur can sometimes be partly reversed and solid cannot. The colour
 well uses the system colour popover and colour panel; any sRGB colour is
@@ -4167,7 +4169,8 @@ Staging is removed on completion, cancellation and the next launch.
 ## Changelog
 
 - 2026-12-07: Markup adds pen, marker and pencil strokes rendered with
-  PencilKit inside the engine (ADR 0094).
+  PencilKit inside the engine, and an eraser that removes whole strokes only
+  (ADR 0094).
 - 2026-12-07: Markup tools move from the inspector to a floating palette with
   a colour well, an Add menu, ellipses, plain lines, in-place text and five
   sizes. Photo Markup hides the inspector; markup holds up to 500 items

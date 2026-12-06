@@ -92,3 +92,28 @@ extension MediaEditorModelTests {
         XCTAssertEqual(unrotated.points, stored, "geometry edits keep strokes on the source content")
     }
 }
+
+extension MediaEditorModelTests {
+    func testOneEraserDragRemovesEveryStrokeItCrossesButNotRedactions() async throws {
+        let model = try await photoModel()
+        let view = CGSize(width: 400, height: 300)
+        let redaction = try XCTUnwrap(model.newRedaction(outputRect: CGRect(x: 0.4, y: 0.1, width: 0.2, height: 0.8)))
+        let redactionID = try XCTUnwrap(model.addOverlay(redaction))
+        model.markupTool = .pen
+        for x in [100.0, 200, 300] {
+            model.addStroke(viewPoints: [CGPoint(x: x, y: 40), CGPoint(x: x, y: 260)], in: view)
+        }
+        model.addStroke(viewPoints: [CGPoint(x: 20, y: 20), CGPoint(x: 380, y: 20)], in: view)
+        XCTAssertEqual(model.markupOverlays.count, 5)
+        model.markupTool = .eraser
+        let drag = model.beginInteraction()
+        model.eraseStrokes(along: [CGPoint(x: 60, y: 150)], in: view, radius: 12, in: drag)
+        model.eraseStrokes(along: [CGPoint(x: 60, y: 150), CGPoint(x: 340, y: 150)], in: view, radius: 12, in: drag)
+        model.endInteraction(drag)
+        XCTAssertEqual(model.markupOverlays.count, 2)
+        XCTAssertTrue(model.markupOverlays.contains { $0.id == redactionID }, "redactions are never erased")
+        XCTAssertTrue(model.markupOverlays.contains { if case .stroke = $0.mark { true } else { false } })
+        model.undo()
+        XCTAssertEqual(model.markupOverlays.count, 5, "the whole drag is one Undo step")
+    }
+}

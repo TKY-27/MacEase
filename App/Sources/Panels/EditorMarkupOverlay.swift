@@ -19,6 +19,7 @@ struct EditorMarkupOverlay: View {
     private static let dash: [CGFloat] = [4, 3]
     private static let inkSpacing = 0.75
     private static let minimumRingDiameter = 6.0
+    static let eraserRadius = 12.0
 
     struct LiveInk {
         let points: [CGPoint]
@@ -52,12 +53,13 @@ struct EditorMarkupOverlay: View {
         case scalingText(UUID, EditMark, center: CGPoint, start: Double, EditorInteraction)
         case endpoint(UUID, EditMark, from: Bool, EditorInteraction)
         case inking(LiveInk, under: UUID?)
+        case erasing(last: CGPoint, EditorInteraction)
         case ignored
 
         var interaction: EditorInteraction? {
             switch self {
             case .creating(_, _, let token), .moving(_, _, _, _, _, let token), .resizing(_, _, _, _, let token),
-                .scalingText(_, _, _, _, let token), .endpoint(_, _, _, let token):
+                .scalingText(_, _, _, _, let token), .endpoint(_, _, _, let token), .erasing(_, let token):
                 token
             case .pending, .inking, .ignored: nil
             }
@@ -129,12 +131,23 @@ struct EditorMarkupOverlay: View {
 
     /// Previews the brush's size and colour.
     private func drawBrushRing(in context: inout GraphicsContext, size: CGSize) {
-        guard drag == nil, let hover, let ink = model.markupTool.ink, let style = model.inkStyles[ink] else { return }
-        let diameter = max(Self.minimumRingDiameter, inkWidth(ink, style, size))
+        let erasing = if case .erasing = drag { true } else { false }
+        guard drag == nil || erasing, let hover else { return }
+        let diameter: CGFloat
+        let color: Color
+        if model.markupTool == .eraser {
+            diameter = Self.eraserRadius * 2
+            color = .white
+        } else if let ink = model.markupTool.ink, let style = model.inkStyles[ink] {
+            diameter = max(Self.minimumRingDiameter, inkWidth(ink, style, size))
+            color = Color(cgColor: style.color.cgColor)
+        } else {
+            return
+        }
         let ring = Path(
             ellipseIn: CGRect(x: hover.x - diameter / 2, y: hover.y - diameter / 2, width: diameter, height: diameter))
         context.stroke(ring, with: .color(.black.opacity(0.5)), lineWidth: 2.5)
-        context.stroke(ring, with: .color(Color(cgColor: style.color.cgColor)), lineWidth: 1.5)
+        context.stroke(ring, with: .color(color), lineWidth: 1.5)
     }
 
     private var shownOverlays: [EditOverlay] {
@@ -406,6 +419,11 @@ struct EditorMarkupOverlay: View {
                 if case .body(let id, _) = target(at: point, size: size) { id } else { nil }
             return .inking(LiveInk(points: [clamped(point, size)], ink: ink, style: style), under: under)
         }
+        if model.markupTool == .eraser {
+            let token = model.beginInteraction()
+            model.eraseStrokes(along: [point], in: size, radius: Self.eraserRadius, in: token)
+            return .erasing(last: point, token)
+        }
         switch target(at: point, size: size) {
         case .handle(let id, let rect, let handle, let location):
             let token = model.beginInteraction()
@@ -508,6 +526,10 @@ struct EditorMarkupOverlay: View {
                 return
             }
             drag = .inking(LiveInk(points: points, ink: live.ink, style: live.style), under: under)
+        case .erasing(let last, let token):
+            hover = point
+            model.eraseStrokes(along: [last, point], in: size, radius: Self.eraserRadius, in: token)
+            drag = .erasing(last: point, token)
         case .ignored, .none: break
         }
     }
@@ -530,7 +552,7 @@ struct EditorMarkupOverlay: View {
                 model.editingTextID = id
             }
         case .creating(_, _, let token), .resizing(_, _, _, _, let token), .scalingText(_, _, _, _, let token),
-            .endpoint(_, _, _, let token):
+            .endpoint(_, _, _, let token), .erasing(_, let token):
             model.endInteraction(token)
         case .ignored, .none: break
         }

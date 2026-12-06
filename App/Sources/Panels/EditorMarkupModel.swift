@@ -364,6 +364,39 @@ extension MediaEditorModel {
             selecting: false)
     }
 
+    /// Erases strokes only; other markup stays.
+    func eraseStrokes(along path: [CGPoint], in size: CGSize, radius: CGFloat, in interaction: EditorInteraction) {
+        guard let end = path.last else { return }
+        var samples: [CGPoint] = [end]
+        for (start, stop) in zip(path, path.dropFirst()) {
+            let steps = Int((hypot(stop.x - start.x, stop.y - start.y) / max(1, radius / 2)).rounded(.up))
+            samples += (0..<steps).map { step in
+                let t = Double(step) / Double(steps)
+                return CGPoint(x: start.x + (stop.x - start.x) * t, y: start.y + (stop.y - start.y) * t)
+            }
+        }
+        let shortSide = min(size.width, size.height)
+        let erased = Set(
+            markupOverlays.filter { overlay in
+                guard case .stroke(let stroke) = overlay.mark else { return false }
+                let reach = radius + shortSide * stroke.size.strokeFraction * (stroke.ink == .marker ? 1.5 : 0.5)
+                let points = stroke.points.map {
+                    let output = outputPoint($0)
+                    return CGPoint(x: output.x * size.width, y: output.y * size.height)
+                }
+                let segments = points.count == 1 ? [(points[0], points[0])] : Array(zip(points, points.dropFirst()))
+                return samples.contains { sample in
+                    segments.contains { EditorMarkupOverlay.distance(from: sample, to: $0, $1) <= reach }
+                }
+            }.map(\.id))
+        guard !erased.isEmpty else { return }
+        change(in: interaction) { values in
+            values.overlays.removeAll { erased.contains($0.id) }
+            values.photo.overlays.removeAll { erased.contains($0.id) }
+            if let selected = values.selectedOverlayID, erased.contains(selected) { values.selectedOverlayID = nil }
+        }
+    }
+
     /// The selection's colour, else the active tool's.
     var activeColor: MarkColor {
         if let color = selectedOverlay?.mark.color { return color }
