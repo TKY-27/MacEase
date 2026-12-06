@@ -216,7 +216,7 @@ final class MediaEditorModel {
     private var boundaryInputEpoch = 0
     var revision = 0
     private var preparedEdit: VideoEdit?
-    private var renderedRevision = -1
+    private(set) var renderedRevision = -1
     private static let previewTimescale: CMTimeScale = 1_000_000_000
     private static let maximumCachedPhotos = 3
     private static let maximumCachedVideoSources = 8

@@ -96,7 +96,7 @@ struct EditorMarkupPalette: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(tool.ink != nil || tool == .eraser)
+        .disabled(tool == .eraser)
         .help("\(tool.title) (\(String(tool.key).uppercased()))")
         .accessibilityLabel(Text(tool.title))
         .accessibilityAddTraits(active ? .isSelected : [])

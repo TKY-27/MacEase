@@ -7,6 +7,8 @@ struct EditorMarkupOverlay: View {
     @Bindable var model: MediaEditorModel
     @State private var drag: MarkupDrag?
     @State private var hover: CGPoint?
+    /// Drawn until the engine render includes it.
+    @State private var settlingInk: LiveInk?
     private static let createThreshold = 3.0
     private static let handleRadius = 4.5
     private static let handleHitRadius = 10.0
@@ -15,6 +17,15 @@ struct EditorMarkupOverlay: View {
     private static let textFieldMinimumWidth = 120.0
     private static let textFieldPadding = 40.0
     private static let dash: [CGFloat] = [4, 3]
+    private static let inkSpacing = 0.75
+    private static let minimumRingDiameter = 6.0
+
+    struct LiveInk {
+        let points: [CGPoint]
+        let ink: EditStroke.Ink
+        let style: InkStyle
+        var revision = Int.max
+    }
 
     struct Handle: Equatable {
         let x: Int
@@ -40,6 +51,7 @@ struct EditorMarkupOverlay: View {
         case resizing(UUID, EditCrop, Handle, CGPoint, EditorInteraction)
         case scalingText(UUID, EditMark, center: CGPoint, start: Double, EditorInteraction)
         case endpoint(UUID, EditMark, from: Bool, EditorInteraction)
+        case inking(LiveInk, under: UUID?)
         case ignored
 
         var interaction: EditorInteraction? {
@@ -47,7 +59,7 @@ struct EditorMarkupOverlay: View {
             case .creating(_, _, let token), .moving(_, _, _, _, _, let token), .resizing(_, _, _, _, let token),
                 .scalingText(_, _, _, _, let token), .endpoint(_, _, _, let token):
                 token
-            case .pending, .ignored: nil
+            case .pending, .inking, .ignored: nil
             }
         }
     }
@@ -70,6 +82,8 @@ struct EditorMarkupOverlay: View {
                     for overlay in candidates {
                         draw(overlay, hidden: !visible.contains(overlay.id), in: &context, size: size)
                     }
+                    for live in liveInks { draw(live, in: &context, size: size) }
+                    drawBrushRing(in: &context, size: size)
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -79,10 +93,48 @@ struct EditorMarkupOverlay: View {
                 textEditor(candidates, size: size)
             }
         }
+        .onChange(of: model.renderedRevision) { _, rendered in
+            if let settlingInk, rendered >= settlingInk.revision { self.settlingInk = nil }
+        }
         .onDisappear {
             if let token = drag?.interaction { model.endInteraction(token) }
             drag = nil
         }
+    }
+
+    private var liveInks: [LiveInk] {
+        var inks = settlingInk.map { [$0] } ?? []
+        if case .inking(let live, _) = drag { inks.append(live) }
+        return inks
+    }
+
+    private func inkWidth(_ ink: EditStroke.Ink, _ style: InkStyle, _ size: CGSize) -> CGFloat {
+        min(size.width, size.height) * style.size.strokeFraction * (ink == .marker ? 3 : 1)
+    }
+
+    /// Vector stand-in for the stroke being drawn.
+    private func draw(_ live: LiveInk, in context: inout GraphicsContext, size: CGSize) {
+        guard let first = live.points.first else { return }
+        var path = Path()
+        path.move(to: first)
+        path.addLines(live.points)
+        let color = Color(cgColor: live.style.color.cgColor).opacity(live.style.opacity)
+        context.stroke(
+            path, with: .color(color),
+            style: StrokeStyle(
+                lineWidth: max(1, inkWidth(live.ink, live.style, size)),
+                lineCap: live.ink == .marker ? .square : .round,
+                lineJoin: .round))
+    }
+
+    /// Previews the brush's size and colour.
+    private func drawBrushRing(in context: inout GraphicsContext, size: CGSize) {
+        guard drag == nil, let hover, let ink = model.markupTool.ink, let style = model.inkStyles[ink] else { return }
+        let diameter = max(Self.minimumRingDiameter, inkWidth(ink, style, size))
+        let ring = Path(
+            ellipseIn: CGRect(x: hover.x - diameter / 2, y: hover.y - diameter / 2, width: diameter, height: diameter))
+        context.stroke(ring, with: .color(.black.opacity(0.5)), lineWidth: 2.5)
+        context.stroke(ring, with: .color(Color(cgColor: style.color.cgColor)), lineWidth: 1.5)
     }
 
     private var shownOverlays: [EditOverlay] {
@@ -348,6 +400,12 @@ struct EditorMarkupOverlay: View {
 
     private func begin(at point: CGPoint, size: CGSize) -> MarkupDrag {
         if model.editingTextID != nil { model.editingTextID = nil }
+        // Drags always draw; a plain click selects.
+        if let ink = model.markupTool.ink, let style = model.inkStyles[ink] {
+            let under: UUID? =
+                if case .body(let id, _) = target(at: point, size: size) { id } else { nil }
+            return .inking(LiveInk(points: [clamped(point, size)], ink: ink, style: style), under: under)
+        }
         switch target(at: point, size: size) {
         case .handle(let id, let rect, let handle, let location):
             let token = model.beginInteraction()
@@ -375,6 +433,10 @@ struct EditorMarkupOverlay: View {
             case .pen, .marker, .pencil, .eraser: return .ignored
             }
         }
+    }
+
+    private func clamped(_ point: CGPoint, _ size: CGSize) -> CGPoint {
+        CGPoint(x: min(max(0, point.x), size.width), y: min(max(0, point.y), size.height))
     }
 
     private func outputRect(from start: CGPoint, to end: CGPoint, size: CGSize) -> CGRect {
@@ -434,12 +496,31 @@ struct EditorMarkupOverlay: View {
                 .line(
                     from: from ? moved : start, to: from ? end : moved, arrowhead: arrowhead, color: color,
                     size: markSize), in: token)
+        case .inking(let live, let under):
+            let current = clamped(point, size)
+            guard let first = live.points.first, let last = live.points.last else { return }
+            let points: [CGPoint]
+            if NSEvent.modifierFlags.contains(.shift) {
+                points = [first, current]
+            } else if hypot(current.x - last.x, current.y - last.y) >= Self.inkSpacing {
+                points = live.points + [current]
+            } else {
+                return
+            }
+            drag = .inking(LiveInk(points: points, ink: live.ink, style: live.style), under: under)
         case .ignored, .none: break
         }
     }
 
     private func finish(at point: CGPoint, size: CGSize) {
         switch drag {
+        case .inking(var live, let under):
+            if live.points.count < 2, let under {
+                model.selectOverlay(under)
+            } else if model.addStroke(viewPoints: live.points, in: size) != nil {
+                live.revision = model.revision
+                settlingInk = live
+            }
         case .pending:
             model.selectOverlay(nil)
         case .moving(let id, let mark, _, let start, let wasSelected, let token):

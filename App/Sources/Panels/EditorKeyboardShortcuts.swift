@@ -193,9 +193,7 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 return true
             }
             guard modifiers.isEmpty else { return false }
-            if let tool = MarkupTool.allCases.first(where: { character == String($0.key) }), tool.ink == nil,
-                tool != .eraser
-            {
+            if let tool = MarkupTool.allCases.first(where: { character == String($0.key) }), tool != .eraser {
                 model.markupTool = tool
                 return true
             }

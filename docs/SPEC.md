@@ -1371,11 +1371,20 @@ harmful findings without speculative complexity (ADR 0039).
 ### 8.1.2 Editor markup, frame and sound tools
 
 **Markup** (photos and videos) puts its tools in a floating Liquid Glass
-palette centred at the bottom of the viewer: Select (V), Redact (X), a colour
-well and an Add (+) menu with Text (T), Rectangle, Ellipse, Line and Arrow.
+palette centred at the bottom of the viewer: Select (V), Pen (P), Marker (H),
+Pencil (N), Redact (X), a colour well and an Add (+) menu with Text (T),
+Rectangle, Ellipse, Line and Arrow.
 Option-Command-P or the palette's grabber minimizes it to a pill showing the
 tool and colour; clicking the pill restores it. The selected tool is tinted and
-raised; with Reduce Motion it is only tinted and nothing slides. Clicking the
+raised; with Reduce Motion it is only tinted and nothing slides. Each ink keeps
+its own colour, thickness and opacity (10% to 100%), shown as a bar under its
+symbol; defaults are black pen, half-transparent yellow marker and dark grey
+pencil. Clicking the selected ink again opens its thickness and opacity.
+Dragging with an ink draws a freehand stroke, one Undo step that stays
+unselected; Shift draws a straight line from the start, and a click without
+movement on an item selects it instead. While hovering, a ring shows the
+brush's size and colour. Strokes select, move and resize by their bounding
+box like shapes. Clicking the
 selected Redact tool again opens Mosaic, Blur or Solid with the note that
 mosaic and blur can sometimes be partly reversed and solid cannot. The colour
 well uses the system colour popover and colour panel; any sRGB colour is
@@ -1407,8 +1416,14 @@ area. Redaction extents round outward to whole pixels. Mosaic averages each
 block before pixellating, and a region narrower than one block uses its own
 area average; pixels outside the region stay unchanged at every preview scale.
 Shapes, lines and text are drawn after geometry and colour on the output, upright
-and never mirrored, text outlined in black or white by contrast, with sizes defined relative to the full-resolution output so
-that preview and export match. Compare Original hides markup; the Crop tab
+and never mirrored, text outlined in black or white by contrast. Strokes are
+drawn at the same stage but follow rotation, flips and straightening like
+content; PencilKit rasterizes their pen, marker and pencil ink inside the
+engine in the light appearance, so black ink stays black in the dark editor,
+and a stroke holds at most 4,096 points with at most 100,000 per edit. The
+stroke being drawn shows as a vector path until the engine render includes it.
+All markup sizes are defined relative to the full-resolution output so that
+preview and export match. Compare Original hides markup; the Crop tab
 still shows redactions. Markup counts as a colour edit: on HDR media it forces a
 new SDR file, and the editor says so before saving.
 
@@ -4151,6 +4166,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Markup adds pen, marker and pencil strokes rendered with
+  PencilKit inside the engine (ADR 0094).
 - 2026-12-07: Markup tools move from the inspector to a floating palette with
   a colour well, an Add menu, ellipses, plain lines, in-place text and five
   sizes. Photo Markup hides the inspector; markup holds up to 500 items

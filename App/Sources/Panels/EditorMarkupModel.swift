@@ -344,6 +344,26 @@ extension MediaEditorModel {
         if insertion == .text { editingTextID = id }
     }
 
+    /// One drawn stroke, one Undo step.
+    @discardableResult
+    func addStroke(viewPoints: [CGPoint], in size: CGSize, straight: Bool = false) -> UUID? {
+        guard let ink = markupTool.ink, let style = inkStyles[ink], let first = viewPoints.first,
+            let last = viewPoints.last, size.width > 0, size.height > 0
+        else { return nil }
+        let drawn = straight ? [first, last] : viewPoints
+        // Even sampling keeps the point limit.
+        let stride = max(1, Int((Double(drawn.count) / Double(EditStroke.maximumPoints)).rounded(.up)))
+        var sampled = Swift.stride(from: 0, to: drawn.count, by: stride).map { drawn[$0] }
+        if sampled.last != last { sampled[sampled.count - 1] = last }
+        let points = sampled.map {
+            canvasPoint(
+                CGPoint(x: min(max(0, $0.x / size.width), 1), y: min(max(0, $0.y / size.height), 1)))
+        }
+        return addOverlay(
+            .stroke(EditStroke(ink: ink, color: style.color, size: style.size, opacity: style.opacity, points: points)),
+            selecting: false)
+    }
+
     /// The selection's colour, else the active tool's.
     var activeColor: MarkColor {
         if let color = selectedOverlay?.mark.color { return color }
@@ -411,9 +431,10 @@ extension MediaEditorModel {
     }
 
     @discardableResult
-    func addOverlay(_ mark: EditMark, in interaction: EditorInteraction? = nil) -> UUID? {
+    func addOverlay(_ mark: EditMark, in interaction: EditorInteraction? = nil, selecting: Bool = true) -> UUID? {
         guard canAddOverlay, (try? mark.validate()) != nil else { return nil }
         let overlay = EditOverlay(mark: mark)
+        let selection = selecting ? overlay.id : values.selectedOverlayID
         if isVideo {
             guard let timeline else { return nil }
             let sourceIndex = timeline.segment(at: position).sourceIndex
@@ -421,12 +442,12 @@ extension MediaEditorModel {
             let duration = values.sources[sourceIndex].duration
             change(in: interaction) {
                 $0.overlays.append(TimedOverlay(overlay: overlay, sourceIndex: sourceIndex, start: 0, end: duration))
-                $0.selectedOverlayID = overlay.id
+                $0.selectedOverlayID = selection
             }
         } else {
             change(in: interaction) {
                 $0.photo.overlays.append(overlay)
-                $0.selectedOverlayID = overlay.id
+                $0.selectedOverlayID = selection
             }
         }
         return overlay.id
