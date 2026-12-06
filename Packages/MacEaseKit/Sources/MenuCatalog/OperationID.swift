@@ -82,8 +82,6 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case documentConvert = "document.convert"
     case plistConvert = "plist.convert"
 
-    case jarDecompile = "jar.decompile"
-
     case anyChecksum = "any.checksum"
     case anyBase64 = "any.base64"
     case anyCopyPath = "any.copyPath"
@@ -102,7 +100,6 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
         case "text": .text
         case "document": .document
         case "plist": .plist
-        case "jar": .jar
         default: .any
         }
     }
@@ -110,7 +107,6 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
 
 public enum OperationRequirement: String, Codable, Sendable {
     case appleIntelligence
-    case java
 }
 
 extension OperationID {
@@ -251,14 +247,13 @@ extension OperationID {
         .folderDownloadMedia, .folderOrganize, .folderCompress, .folderRename, .folderTree, .folderAnalyze,
         .folderRemoveDuplicates,
         .folderRemoveEmpty, .folderAIRename, .archiveHatchExtract, .archiveExtract, .archiveBrowse,
-        .jarDecompile, .anyShare, .anyFindRelated, .anyProtect, .anyChecksum, .anyBase64,
+        .anyShare, .anyFindRelated, .anyProtect, .anyChecksum, .anyBase64,
     ]
 
     public var requirement: OperationRequirement? {
         switch self {
         case .imageAIRename, .folderAIRename, .pdfAIRename:
             .appleIntelligence
-        case .jarDecompile: .java
         default: nil
         }
     }

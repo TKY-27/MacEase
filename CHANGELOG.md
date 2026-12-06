@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- JAR decompilation and the bundled CFR decompiler.
+
 - Finishing recipes and their settings page. Existing output folders and Undo records are retained.
 
 - The standalone **Trace to SVG…** comparison. **Convert > SVG** still offers traced paths and embedded PNG output.

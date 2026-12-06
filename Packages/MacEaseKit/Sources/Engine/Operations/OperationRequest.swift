@@ -49,7 +49,6 @@ public enum OperationPlanner {
         case .text: TextPlanner.operation(for: op, preset: preset).map(OperationOptions.text)
         case .document: preset.flatMap(DocumentOutput.init(rawValue:)).map(OperationOptions.document)
         case .plist: preset == "json" ? .plistToJSON : nil
-        case .jar: JARDecompiler.bundledOperation.map(OperationOptions.jar)
         case .audio: AudioPlanner.options(for: op, preset: preset, settings: settings).map(OperationOptions.audio)
         case .image: ImagePlanner.operation(for: op, preset: preset, settings: settings).map(OperationOptions.image)
         }
@@ -189,8 +188,6 @@ public enum OperationPlanner {
             return DocumentPlanner.batch(output, inputs: inputs)
         case .plistToJSON:
             return DocumentPlanner.propertyLists(inputs: inputs)
-        case .jar(let operation):
-            return JARDecompiler.batch(operation, op: request.op, inputs: inputs)
         case .audio(let operation):
             return AudioPlanner.batch(for: request, operation: operation)
         case .image(let operation):

@@ -127,7 +127,6 @@ public enum InvalidInput: Equatable, Sendable {
 
 public enum Capability: String, Equatable, Sendable {
     case appleIntelligence
-    case java
     case speechAssets
     case translationModel
     case hardwareEncoder

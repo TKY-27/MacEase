@@ -46,7 +46,7 @@ private func id(_ name: String) -> MenuGroupID {
                 "folder.compress", "folder.rename", "folder.organize", "folder.analyze", "folder.removeDuplicates",
                 "folder.removeEmpty")
         ),
-        (.archive, ids("archive.hatchExtract", "archive.extract", "archive.browse")), (.jar, []), (.any, []),
+        (.archive, ids("archive.hatchExtract", "archive.extract", "archive.browse")), (.any, []),
         (
             .commands,
             ids(
@@ -195,6 +195,16 @@ private func id(_ name: String) -> MenuGroupID {
         #expect(scopes["commands"]?["more"] == ["folder.downloadMedia"])
         #expect(scopes["text"]?["hidden"] == ["text.json/sort"])
         #expect(Set(scopes.keys) == ["commands", "text"])
+    }
+
+    @Test func oldArrangementKeepsOtherPlacementsAfterActionsAreRemoved() throws {
+        let json = """
+            {"version":1,"scopes":{"jar":{"more":["jar.decompile"]},"image":{"menu":["image.traceSVG","image.ocr"]},
+            "any":{"menu":["files.finish","any.checksum"]}}}
+            """
+        let arrangement = try JSONDecoder().decode(MenuArrangement.self, from: Data(json.utf8))
+        #expect(arrangement.resolved(.image)[.menu] == ids("image.ocr"))
+        #expect(arrangement.resolved(.any)[.menu] == ids("any.checksum"))
     }
 
     @Test(arguments: [

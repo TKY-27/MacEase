@@ -184,7 +184,9 @@ extension BatchRecord {
         if identifier == "video.trim" {
             operation = .videoEdit
             legacyOperation = nil
-        } else if identifier == Self.legacyTextEdit || identifier == Self.legacyFilesMove || ["image.traceSVG", "files.finish"].contains(identifier) {
+        } else if [Self.legacyTextEdit, Self.legacyFilesMove, "image.traceSVG", "files.finish", "jar.decompile"]
+            .contains(identifier)
+        {
             operation = nil
             legacyOperation = identifier
         } else {

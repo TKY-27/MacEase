@@ -150,8 +150,6 @@ struct FinderMenuSettingsView: View {
         switch content?.operation?.requirement {
         case .appleIntelligence:
             return String(localized: "Requires Apple Intelligence", comment: "Menu item visibility note")
-        case .java:
-            return String(localized: "Requires a Java runtime", comment: "Menu item visibility note")
         case nil:
             guard let leaves = content?.leaves, leaves.count > 1 else { return nil }
             let shown = leaves.filter { !store.hiddenEntries.contains($0.key) }.count

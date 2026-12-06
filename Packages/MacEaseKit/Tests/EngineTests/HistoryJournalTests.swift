@@ -112,7 +112,7 @@ import Testing
         #expect(persisted.undone)
     }
 
-    @Test(arguments: ["image.traceSVG", "files.finish"])
+    @Test(arguments: ["image.traceSVG", "files.finish", "jar.decompile"])
     func retiredOperationsKeepUndoRecords(operation: String) throws {
         let encoded = """
             {"id":"\(UUID())","operation":"\(operation)","date":0,"recipeExecution":{},

@@ -132,7 +132,7 @@ Menu file content:
 
 - `entries` lists every visible menu leaf in display order, already localized
   in the host's UI language and already filtered by settings and capabilities
-  (hidden items, Apple Intelligence availability, Java availability).
+  (hidden items, Apple Intelligence availability).
 - `path` gives the localized submenu titles from the kind level down to the leaf.
   Different operation IDs can share a submenu, such as Rotate and Convert.
 - `separatorBefore` marks a preset-group boundary at that leaf's parent level;
@@ -290,7 +290,7 @@ except explicitly requested HatchZip in-place extraction (section 8.5).
 These include RAW/DNG conversion, image-to-PDF, icon sets, video animations,
 thumbnails, extracted audio, subtitles from audio or video, video background
 exports, OCR files, structural text conversion and derive-to-TXT, PDF merge,
-page images, text, page extraction and split, archives, JAR decompilation,
+page images, text, page extraction and split, archives,
 folder trees, Analyze exports, and saved text results. Rename, Clipboard,
 Report, and Trash retain their own semantics.
 
@@ -372,7 +372,7 @@ Flect's derive rules for corresponding operations:
 | PDF password addition or removal | `stem_protected.pdf` or `stem_unlocked.pdf` |
 | PDF watermark or page numbering | `stem_watermarked.pdf` or `stem_numbered.pdf` |
 | PDF page images | One page: `stem.png` or `stem.jpg`. Multiple pages: `stem_pN.png` or `.jpg`, with N padded to the total page-count width |
-| PDF text; archive extraction; JAR decompilation | `stem.txt`; directory `stem`; directory `stem` |
+| PDF text; archive extraction | `stem.txt`; directory `stem` |
 | Folder compression | `folder-name.zip`, `.7z`, `.tar`, or `.tar.gz`, with the folder retained as the archive root |
 
 For `.tar.gz` extraction, both suffixes are removed. Folder compression keeps
@@ -614,7 +614,6 @@ can fall back to an external executable, so no archive operation starts a
 decompressor process. ZIP's own compression methods belong to the ZIP format
 reader and need no outer filter.
 | libdeflate | MIT | Optimized DEFLATE for PNG and ZIP | CMake |
-| CFR | MIT | JAR decompilation (bundled `cfr.jar`, run with the user's Java) | Downloaded jar |
 | toml++ 3.5.1 | MIT | TOML parsing and emitting | Official single-header release, C++17 behind an owned C bridge |
 | ICU 78.3, Apple ICU 76 data | Unicode-3.0 | Bounded natural JSON comparison across known macOS collation generations | Filtered static data and adapted disk-backed iterators (ADR 0032) |
 | Swift CoreFoundation comparison shell | Apache-2.0 with Swift Runtime Library Exception | Preserve Foundation natural-order semantics | Adapted behind the JSON comparison C bridge; source revision pinned |
@@ -821,8 +820,7 @@ Selection rules:
 - Hidden operations and individual leaves are removed before serialization.
   Empty submenus and redundant separators disappear after selection pruning.
   The host validates count, type, capability, and parameters again on invocation.
-- Apple Intelligence items require availability and the saved AI toggle. JAR
-  Decompile requires a Java runtime found with `/usr/libexec/java_home`.
+- Apple Intelligence items require availability and the saved AI toggle.
 
 ### 4.3 Classification
 
@@ -836,7 +834,6 @@ Selection rules:
 | plist | plist (binary or XML) |
 | text | txt, text, md, markdown, log, csv, tsv, ini, cfg, conf, json, xml, yaml, yml, toml, html, htm, css, js, mjs, cjs, ts, tsx, jsx, c, h, cpp, hpp, cc, hh, cs, java, kt, py, rb, go, rs, php, pl, lua, sh, bash, bat, cmd, ps1, psm1, sql, srt, vtt, asc, tex, rst, env, props, properties, gradle, cmake, m, mm, swift, vb, r, jl |
 | archive | zip, 7z, tar, gz, tgz, bz2, xz, rar, including compound tar.gz names |
-| jar | jar |
 | folder | Directories. Packages such as `.app` are files with only All Files operations. |
 
 M4A remains Audio. Flect's classification of M4A as Video is not adopted.
@@ -860,7 +857,6 @@ installs. Single leaves and count constraints follow section 4.2.
 | Text | Convert; Pretty Print; Minify; Sort Keys | Encoding; Line Endings; Lines; Compare |
 | Folders | Compress; Rename…; Organize…; Analyze…; Remove Duplicates…; Remove Empty Folders… | Folder Tree; Rename Contents with Apple Intelligence… |
 | Archives | Extract with HatchZip; Extract RAR; Browse Contents… | — |
-| JAR | — | Decompile |
 | All Files | — | Share with QR Code…; Find Related Files…; Encrypt or Decrypt…; Checksum; Base64 |
 
 Remove Duplicates omits its ellipsis under an automatic keep policy.
@@ -2139,12 +2135,6 @@ policy, with visible warnings for any substitution. Clipboard and Show outputs
 keep the native Unicode text. Empty OCR or transcription produces no file and
 a visible reason. Audio/video subtitle outputs use `stem.srt`, `.vtt`, or `.txt`.
 
-### 8.8 JAR
-
-| ID | Presets | Mode | Behavior and acceptance |
-| --- | --- | --- | --- |
-| `jar.decompile` | — | Derived | Runs bundled `cfr.jar` with the Java found by `/usr/libexec/java_home` into a folder named after the JAR |
-
 ### 8.9 All files
 
 | ID | Presets | Mode | Behavior and acceptance |
@@ -2409,7 +2399,6 @@ Any unsupported mapping fails with an offending path rather than dropping values
 | Selected images | One PDF through Make PDF; icon files or an AppIcon set through Make Icon. These exports always derive. |
 | Selected folders | ZIP, 7z, TAR, tar.gz, one archive per root; explicit aggregate creation retains section 8.4 behavior. |
 | ZIP, 7z, TAR, GZ/TGZ/tar.gz, BZ2, XZ, RAR | Extracted tree, subject to password, path/link, quarantine, and expansion limits. No archive-to-archive menu or RAR creation. |
-| JAR | CFR source directory, Java required. |
 | Analyze | CSV, JSON, HTML, TXT, Markdown, from one combined multi-root report. |
 | Folder Tree | Clipboard, TXT, Markdown; optional folders-only. |
 
@@ -4086,6 +4075,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Remove JAR decompilation, Java discovery and bundled CFR (ADR 0094).
 
 - 2026-12-07: Retire finishing recipes and their settings page (ADR 0094).
 

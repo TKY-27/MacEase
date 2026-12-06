@@ -96,11 +96,10 @@ import Testing
     @Test func gatedAndCommandGroupsFoldOnlyThroughTheirOwnKeys() {
         let hidden = Set(
             OperationID.imageAIRename.menuEntryKeys + OperationID.audioSubtitles.menuEntryKeys
-                + OperationID.jarDecompile.menuEntryKeys + ["folder.downloadMedia/"])
+                + ["folder.downloadMedia/"])
         let result = migrate(hidden: hidden)
         #expect(result.arrangement.resolved(.image)[.hidden] == ids("image.aiRename"))
         #expect(result.arrangement.resolved(.audio)[.hidden] == ids("audio.subtitles"))
-        #expect(result.arrangement.resolved(.jar)[.hidden] == ids("jar.decompile"))
         let commands = result.arrangement.resolved(.commands)
         #expect(commands[.hidden] == ids("folder.downloadMedia"))
         #expect(

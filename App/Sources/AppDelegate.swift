@@ -26,8 +26,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var finderService: FinderService?
     private var statusItem: StatusItemController?
     private var menuFile: MenuFile?
-    private var javaAvailable = false
-    private var capabilityCheckInProgress = false
     private var launchFinished = false
     private var terminationPending = false
     private var pendingURLs: [URL] = []
@@ -155,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showSettings() {
         settingsWindow?.show()
-        if launchFinished { Task { await refreshCapabilities() } }
+        if launchFinished { refreshCapabilities() }
     }
 
     private func showUpdate() {
@@ -192,12 +190,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func rotateToken() throws {
         try TokenStore.rotate()
         try writeMenuFile()
-        Task { await refreshCapabilities() }
+        refreshCapabilities()
     }
 
     private func finishLaunching(engine: JobEngine, jobs: JobCenter) async {
         observeModelAvailability()
-        await refreshCapabilities()
+        refreshCapabilities()
         launchFinished = true
         let queued = pendingURLs
         pendingURLs = []
@@ -218,7 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                await self?.refreshCapabilities()
+                self?.refreshCapabilities()
                 await self?.organization?.reconcileAvailableRoots()
             }
         }
@@ -226,7 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         guard launchFinished else { return }
-        Task { await refreshCapabilities() }
+        refreshCapabilities()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -278,7 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !menuWriteScheduled {
             menuWriteScheduled = true
             Task { @MainActor in
-                await refreshCapabilities()
+                refreshCapabilities()
             }
         }
         let width = settings.settings.effectiveConcurrency
@@ -286,11 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await organization?.reconcileAvailableRoots() }
     }
 
-    private func refreshCapabilities() async {
-        guard !capabilityCheckInProgress else { return }
-        capabilityCheckInProgress = true
-        defer { capabilityCheckInProgress = false }
-        javaAvailable = await MenuFileWriter.javaRuntimeIsInstalled()
+    private func refreshCapabilities() {
         if menuWriteScheduled || currentMenuInputs != menuInputs {
             menuWriteScheduled = false
             refreshMenuFile()
@@ -303,7 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.observeModelAvailability()
-                await self?.refreshCapabilities()
+                self?.refreshCapabilities()
             }
         }
     }
@@ -355,7 +349,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return OperationID.allCases.filter { operation in
             switch operation.requirement {
             case .appleIntelligence: return aiAvailable
-            case .java: return javaAvailable
             case nil: return true
             }
         }

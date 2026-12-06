@@ -42,7 +42,7 @@ public enum HostCommand: String, CaseIterable, Codable, Sendable {
 
 public enum MenuScope: String, CaseIterable, Codable, CodingKeyRepresentable, Sendable {
     case commands
-    case image, video, audio, pdf, document, plist, text, folder, archive, jar, any
+    case image, video, audio, pdf, document, plist, text, folder, archive, any
 
     public init(_ kind: FileKind) {
         switch kind {
@@ -55,7 +55,6 @@ public enum MenuScope: String, CaseIterable, Codable, CodingKeyRepresentable, Se
         case .text: self = .text
         case .folder: self = .folder
         case .archive: self = .archive
-        case .jar: self = .jar
         case .any: self = .any
         }
     }
@@ -257,8 +256,12 @@ extension MenuArrangement: Codable {
             throw DecodingError.dataCorruptedError(
                 forKey: .version, in: container, debugDescription: "Unsupported arrangement version \(version)")
         }
-        let scopes = try container.decode([MenuScope: [MenuSection: [MenuGroupID]]].self, forKey: .scopes)
-        for (scope, groups) in scopes {
+        let scopes = try container.decode([String: [MenuSection: [MenuGroupID]]].self, forKey: .scopes)
+        for (name, groups) in scopes where name != "jar" {
+            guard let scope = MenuScope(rawValue: name) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .scopes, in: container, debugDescription: "Unknown menu scope \(name)")
+            }
             let ids = groups.values.flatMap { $0 }
             guard Set(groups.keys).isSubset(of: scope.sections), Set(ids).count == ids.count else {
                 throw DecodingError.dataCorruptedError(

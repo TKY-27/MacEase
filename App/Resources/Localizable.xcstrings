@@ -4984,16 +4984,6 @@
         }
       }
     },
-    "No Java runtime was found. Install Java to decompile JAR files.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Javaランタイムが見つかりません。JARを逆コンパイルするにはJavaをインストールしてください。"
-          }
-        }
-      }
-    },
     "No Preview": {
       "localizations": {
         "ja": {
@@ -6056,17 +6046,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple Intelligenceが必要です"
-          }
-        }
-      }
-    },
-    "Requires a Java runtime": {
-      "comment": "Menu item visibility note",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Javaランタイムが必要です"
           }
         }
       }
@@ -8308,23 +8287,6 @@
         }
       }
     },
-    "menu.kind.jar": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JAR"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JAR"
-          }
-        }
-      }
-    },
     "menu.kind.pdf": {
       "extractionState": "manual",
       "localizations": {
@@ -8898,23 +8860,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "余白を切り取る"
-          }
-        }
-      }
-    },
-    "menu.op.jar.decompile": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Decompile"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "逆コンパイル"
           }
         }
       }

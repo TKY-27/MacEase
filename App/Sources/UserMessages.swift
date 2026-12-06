@@ -700,8 +700,6 @@ enum UserMessages {
         switch capability {
         case .appleIntelligence:
             String(localized: "Apple Intelligence is not available. Turn it on in System Settings.")
-        case .java:
-            String(localized: "No Java runtime was found. Install Java to decompile JAR files.")
         case .speechAssets:
             String(
                 localized: "Speech recognition for this language is not installed yet. Try again after it downloads.")
