@@ -6,6 +6,32 @@ import XCTest
 
 @MainActor
 final class ToolkitPanelTests: XCTestCase {
+    func testChangingRelatedFolderClearsPreviousResults() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let other = root.appending(path: "other", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let source = root.appending(path: "source")
+        try Data("match".utf8).write(to: source)
+        try Data("match".utf8).write(to: root.appending(path: "copy"))
+        let model = RelatedFilesModel(source: source)
+        model.find()
+        for _ in 0..<100 where model.isSearching { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(model.matches.count, 1)
+        model.find()
+        model.folder = other
+        XCTAssertTrue(model.matches.isEmpty)
+        XCTAssertFalse(model.isSearching)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(model.matches.isEmpty)
+        try Data("match".utf8).write(to: other.appending(path: "other-copy"))
+        model.find()
+        for _ in 0..<100 where model.isSearching { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(model.matches.map { $0.url.lastPathComponent }, ["other-copy"])
+        model.close()
+    }
+
     func testRemovedVisibilityMigratesOnceAndPlacementsPersistIndependently() throws {
         let defaults = try makeIsolatedDefaults()
         defaults.set(
