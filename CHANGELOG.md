@@ -69,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Ogg files with damaged bytes between pages can yield audio after the gap.
+
 - Reject malformed Base64 padding without creating a decoded file.
 - Refuse incomplete media container reads when a source is truncated.
 - Reject empty Opus packets in audio files.
