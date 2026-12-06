@@ -6,6 +6,37 @@ import Testing
 @testable import Formats
 
 @Suite struct AudioStreamOmissionTests {
+    @Test func generatedConsentRefusesExactlyTheMissingStreamKinds() async throws {
+        let seed: UInt64 = 12003
+        var random = SeededRandom(seed: seed)
+        let kinds: [UnpreservedStream] = [.chapter, .attachment, .data]
+        let master = try await flacSource()
+        let original = try Data(contentsOf: master)
+        for index in 0..<24 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let consent = Set(UnpreservedStream.allCases.filter { _ in Bool.random(using: &random) })
+            let folder = try TestVolume.makeFolder()
+            let source = folder.appending(path: "audio.flac")
+            try original.write(to: source)
+            let mode: Settings.OutputMode = Bool.random(using: &random) ? .replace : .newFile
+            let outcome = try await convert([source], omitting: consent, mode: mode)
+            let missing = kinds.filter { !consent.contains($0) }
+            if missing.isEmpty {
+                guard case .succeeded(let outputs, let warnings) = outcome.outcomes.first else {
+                    Issue.record(label)
+                    return
+                }
+                #expect(warnings == [.streamsOmitted(kinds)], label)
+                #expect(try !AudioSignals.decode(#require(outputs.first, label)).samples.isEmpty, label)
+            } else {
+                #expect(outcome.outcomes == [.failed(.invalidInput(.unpreservedStreams(missing)))], label)
+                #expect(outcome.record == nil, label)
+                #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["audio.flac"], label)
+            }
+            if mode == .newFile || !missing.isEmpty { #expect(try Data(contentsOf: source) == original, label) }
+        }
+    }
+
     @Test(arguments: ["GEOB", "SYLT", "PRIV", "APIC"])
     func consentedID3ContentDoesNotRefuseReplacement(frameID: String) async throws {
         let source = try await id3Source(frameID: frameID)
