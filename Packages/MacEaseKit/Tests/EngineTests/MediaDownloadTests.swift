@@ -81,6 +81,67 @@ import Testing
         #expect(refused.failures.map(\.message) == ["DRM-protected media is unsupported"])
     }
 
+    /// Analysis offers what the transfer accepts.
+    @Test func drmEligibilityMatchesThePinnedTransferFilters() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let seed: UInt64 = 0xD5A1_E1E6
+        var random = SeededRandom(seed: seed)
+        let flags = ["", #","has_drm":false"#, #","has_drm":true"#, #","has_drm":"maybe""#]
+        let rendition = #""vcodec":"avc1","acodec":"mp4a","ext":"mp4""#
+        var cases: [String] = []
+        var offered: [Bool] = []
+        for number in 0..<120 {
+            let root = flags[Int(random.next() % 4)]
+            let formats = (0..<Int(random.next() % 4)).map { index in
+                #"{"format_id":"f\#(index)","url":"https://media.invalid/\#(number)/\#(index)","height":\#(360 * (index + 1)),"#
+                    + rendition + flags[Int(random.next() % 4)] + "}"
+            }
+            let single = #","url":"https://media.invalid/\#(number)","height":720,"# + rendition
+            let info =
+                #"{"id":"v","title":"V","webpage_url":"https://example.com/video","extractor":"generic","#
+                + #""extractor_key":"Generic""# + root
+                + (formats.isEmpty ? single : #","formats":["# + formats.joined(separator: ",") + "]") + "}"
+            try Data(info.utf8).write(to: fixture.root.appending(path: "metadata"))
+            offered.append(try await !downloader.analyze(urls: [page]).sources.isEmpty)
+            cases.append(info)
+        }
+        let arguments =
+            MediaDownloader.transferFilters(identifier: "v")
+            + MediaDownloader.formatArguments(MediaDownloadSelection(source: Self.fixtureSource))
+        let harness = """
+            import json, sys, yt_dlp
+            arguments = json.loads(sys.argv[2])
+            for info in json.load(open(sys.argv[1])):
+                parameters = yt_dlp.parse_options(arguments).ydl_opts
+                parameters.update(quiet=True, no_warnings=True, simulate=True, check_formats=False)
+                accepted = []
+                with yt_dlp.YoutubeDL(parameters) as ydl:
+                    ydl.process_info = lambda resolved: accepted.append(ydl._match_entry(resolved) is None)
+                    try:
+                        ydl.process_ie_result(info, download=True)
+                    except Exception:
+                        pass
+                print(json.dumps(accepted == [True]))
+            """
+        let output = try await MediaDownloadPolicyTests.python(
+            harness, ["input.json", String(decoding: try JSONEncoder().encode(arguments), as: UTF8.self)],
+            input: Data(("[" + cases.joined(separator: ",") + "]").utf8),
+            tools: try MediaDownloadPolicyTests.pinnedTools())
+        let accepted = output.split(separator: "\n").map { $0 == "true" }
+        try #require(accepted.count == cases.count, "seed \(seed)")
+        for (index, info) in cases.enumerated() {
+            #expect(offered[index] == accepted[index], "seed \(seed): \(info)")
+        }
+        #expect(Set(offered) == [true, false], "seed \(seed)")
+    }
+
+    private static let fixtureSource = MediaSource(
+        id: "https://example.com/video#v", webpageURL: URL(filePath: "/"), title: "V", duration: nil,
+        resolutions: [], subtitles: [], isPlaylistEntry: false)
+
     @Test(arguments: [
         ("https://i.example.com/thumb.jpg", true), ("http://i.example.com/thumb.jpg", false),
         ("file:///etc/passwd", false), ("https://user:secret@i.example.com/t.jpg", false),

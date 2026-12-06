@@ -228,27 +228,23 @@ public struct MediaDownloader: Sendable {
         let prefix = source.webpageURL.absoluteString + "#"
         guard source.id.hasPrefix(prefix) else { throw EngineError.decodeFailed("Media metadata is incomplete") }
         let identifier = String(source.id.dropFirst(prefix.count))
-        let escapedID = NSRegularExpression.escapedPattern(for: identifier)
-            .replacingOccurrences(of: "'", with: "\\'")
-            .replacingOccurrences(of: "&", with: "\\x26")
         var arguments =
             source.playlistIndex.map { ["--yes-playlist", "--playlist-items", String($0)] } ?? [
                 "--no-playlist", "--playlist-end", String(Limits.selections),
             ]
         let receipt = directory.appending(path: "selected.json")
-        arguments += [
-            "--match-filters",
-            "!is_live & id ~= '^" + escapedID + "$' & !has_drm & live_status!=?is_live & live_status!=?is_upcoming",
-            "--print-to-file", "after_move:{id,title,webpage_url,duration}", receipt.lastPathComponent,
-            "--no-simulate", "--no-overwrites",
-            "--no-continue", "--abort-on-unavailable-fragments", "--concurrent-fragments",
-            String(Limits.fragmentWorkers),
-            "--newline", "--progress",
-            "--progress-template",
-            "download:MACEASE:%(info.format_id)s:%(progress.downloaded_bytes)s:%(progress.total_bytes)s",
-            "--progress-template", "postprocess:MACEASE:POST",
-            "--output", directory.appending(path: "download.%(ext)s").path,
-        ] + Self.formatArguments(selection)
+        arguments +=
+            Self.transferFilters(identifier: identifier) + [
+                "--print-to-file", "after_move:{id,title,webpage_url,duration}", receipt.lastPathComponent,
+                "--no-simulate", "--no-overwrites",
+                "--no-continue", "--abort-on-unavailable-fragments", "--concurrent-fragments",
+                String(Limits.fragmentWorkers),
+                "--newline", "--progress",
+                "--progress-template",
+                "download:MACEASE:%(info.format_id)s:%(progress.downloaded_bytes)s:%(progress.total_bytes)s",
+                "--progress-template", "postprocess:MACEASE:POST",
+                "--output", directory.appending(path: "download.%(ext)s").path,
+            ] + Self.formatArguments(selection)
         if selection.format == .audio { arguments += ["--extract-audio", "--audio-format", "best"] }
         if let subtitle = selection.subtitle {
             arguments += [
@@ -330,6 +326,15 @@ public struct MediaDownloader: Sendable {
         }
         for file in staged { try FileOrigin.record(verified.webpageURL, onStagedFile: file.url) }
         return .created(in: destination, outputs: staged)
+    }
+
+    static func transferFilters(identifier: String) -> [String] {
+        let escaped = NSRegularExpression.escapedPattern(for: identifier)
+            .replacingOccurrences(of: "'", with: "\\'")
+            .replacingOccurrences(of: "&", with: "\\x26")
+        let live = "!is_live & id ~= '^" + escaped + "$' & live_status!=?is_live & live_status!=?is_upcoming"
+        // Filters OR; uncertain roots defer to formats.
+        return ["--match-filters", live + " & !has_drm", "--match-filters", live + " & has_drm = maybe"]
     }
 
     static func formatArguments(_ selection: MediaDownloadSelection) -> [String] {
@@ -558,9 +563,12 @@ public struct MediaDownloader: Sendable {
         let isLive: Bool?
         let liveStatus: String?
         let hasDRM: Protection?
+        let videoCodec: String?
+        let audioCodec: String?
         let thumbnail: String?
         enum CodingKeys: String, CodingKey {
             case id, title, duration, entries, formats, subtitles, height, width, ext, thumbnail
+            case videoCodec = "vcodec", audioCodec = "acodec"
             case webpageURL = "webpage_url", automaticCaptions = "automatic_captions"
             case isLive = "is_live", liveStatus = "live_status", hasDRM = "has_drm"
             case playlistCount = "playlist_count"
@@ -609,6 +617,16 @@ public struct MediaDownloader: Sendable {
             return url
         }
 
+        /// Formats, or the root as one.
+        private var renditions: [Format] {
+            if let formats, !formats.isEmpty { return formats }
+            return [
+                Format(
+                    height: height, width: width, ext: ext, hasDRM: hasDRM, videoCodec: videoCodec,
+                    audioCodec: audioCodec)
+            ]
+        }
+
         func sources(fallback: URL) throws -> [MediaSource] {
             let collected = try collect(fallback: fallback, playlist: false, index: nil, depth: 0)
             if collected.sources.isEmpty, let skipped = collected.skipped { throw skipped }
@@ -653,16 +671,14 @@ public struct MediaDownloader: Sendable {
             else {
                 throw EngineError.decodeFailed("Media metadata is incomplete")
             }
-            let usable = (formats ?? []).filter { ($0.hasDRM ?? .clear) == .clear }
-            if let formats, !formats.isEmpty, usable.isEmpty {
-                throw EngineError.decodeFailed("DRM-protected media is unsupported")
-            }
+            let usable = renditions.filter { ($0.hasDRM ?? .clear) == .clear }
+            guard !usable.isEmpty else { throw EngineError.decodeFailed("DRM-protected media is unsupported") }
             let heights = Set(
-                (usable.filter { $0.videoCodec != "none" }.compactMap(\.height) + (height.map { [$0] } ?? [])).filter {
+                usable.filter { $0.videoCodec != "none" }.compactMap(\.height).filter {
                     $0.isFinite && $0 > 0 && $0 <= Limits.maximumResolution
                 }.map(Int.init))
             let dimensions = Set(
-                (usable.filter { $0.videoCodec != "none" }.map { ($0.width, $0.height) } + [(width, height)])
+                usable.filter { $0.videoCodec != "none" }.map { ($0.width, $0.height) }
                     .compactMap { width, height -> MediaVideoDimensions? in
                         guard let width, let height, width.isFinite, height.isFinite,
                             width >= 1, height >= 1,
@@ -673,10 +689,9 @@ public struct MediaDownloader: Sendable {
             let authored = Self.savable(subtitles).map { MediaSubtitle(language: $0, automatic: false) }
             let automatic = Self.savable(automaticCaptions).map { MediaSubtitle(language: $0, automatic: true) }
             let extensions = Set(
-                (usable.filter { $0.videoCodec != "none" || $0.audioCodec != "none" }.compactMap(\.ext)
-                    + (ext.map { [$0] } ?? [])).filter {
-                        $0.count <= 16 && $0.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains)
-                    })
+                usable.filter { $0.videoCodec != "none" || $0.audioCodec != "none" }.compactMap(\.ext).filter {
+                    $0.count <= 16 && $0.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains)
+                })
             return MediaSource(
                 id: page.absoluteString + "#" + id, webpageURL: page, title: title,
                 duration: duration.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil },
