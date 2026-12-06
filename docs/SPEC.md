@@ -3443,7 +3443,7 @@ the pinned gallery-dl names the URL's extractor offline from its own registry
 (the extractor class's module and subcategory, never a host-derived instance
 name, so direct image links pass), and only routes in a reviewed allow table
 of single posts, albums, images and gallery folders pass; every other route,
-including profile media tabs, is refused (ADR 0098). A Flickr album route needs
+including profile media tabs, is refused (ADR 0100). A Flickr album route needs
 an album ID. A test fails when the pinned registry's routes change, until the
 table is reviewed. Gallery-dl error records keep their own reason. Validate
 decoded images before publishing a new folder. Its `MacEase Source.json`
@@ -4210,9 +4210,9 @@ Staging is removed on completion, cancellation and the next launch.
 
 - 2026-12-07: Images admits only a reviewed allow table of gallery-dl routes,
   named from the pinned registry; profile media tabs are refused, Mastodon
-  posts and gallery folders pass (ADR 0098).
+  posts and gallery folders pass (ADR 0100).
 - 2026-12-07: Distinct download failure reasons for region restriction,
-  streaming-only formats, and gallery error records (ADR 0098).
+  streaming-only formats, and gallery error records (ADR 0100).
 - 2026-12-07: Downloads connect directly and ignore system proxies; stated as a
   known limitation.
 - 2026-12-07: Recorded source links drop query and fragment unless a

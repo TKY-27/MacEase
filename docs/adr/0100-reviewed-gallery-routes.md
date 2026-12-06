@@ -1,4 +1,4 @@
-# ADR 0098: Reviewed gallery routes and download failure reasons
+# ADR 0100: Reviewed gallery routes and download failure reasons
 
 Date: 2026-12-07
 Status: Accepted
