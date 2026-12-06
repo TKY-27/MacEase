@@ -296,7 +296,7 @@ final class MediaDownloadModel {
         switch outcome(of: download, progress: progress) {
         case .succeeded(let outputs, _): return .done(outputs)
         case .failed(.cancelled): return .cancelled
-        case .failed(let error): return .failed(UserMessages.describeResult(error, file: title))
+        case .failed(let error): return .failed(UserMessages.describeDownloadFailure(error, title: title))
         case .skipped(let reason): return .failed(UserMessages.describe(reason, file: title))
         case nil: break
         }

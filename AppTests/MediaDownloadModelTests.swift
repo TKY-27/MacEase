@@ -50,7 +50,7 @@ final class MediaDownloadModelTests: XCTestCase {
         try await eventually { model.downloads.first?.outcome != nil }
         XCTAssertEqual(
             model.status(of: try XCTUnwrap(model.downloads.first), progress: nil),
-            .failed(UserMessages.describeResult(.decodeFailed("fixture"), file: "Fixture")))
+            .failed(UserMessages.describeDownloadFailure(.decodeFailed("fixture"), title: "Fixture")))
         model.retry(download.id, start)
         XCTAssertEqual(requests.count, 2)
         XCTAssertEqual(requests.last?.selections, requests.first?.selections)
@@ -176,6 +176,14 @@ final class MediaDownloadModelTests: XCTestCase {
         XCTAssertFalse(model.canDownload)
         model.selectedIDs = Set(model.sources.prefix(MediaDownloader.selectionLimit).map(\.id))
         XCTAssertTrue(model.canDownload)
+    }
+
+    func testDownloadRowsExplainTheDownloadReason() {
+        let row = UserMessages.describeDownloadFailure(
+            .decodeFailed("The website refused the request or applied a rate limit"), title: "Clip")
+        XCTAssertTrue(row.contains("Clip"))
+        XCTAssertFalse(row.contains("decoding failed"))
+        XCTAssertNotEqual(row, UserMessages.describeResult(.decodeFailed("x"), file: "Clip"))
     }
 
     private func fixtureFolder() throws -> URL {

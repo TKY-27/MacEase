@@ -220,7 +220,11 @@ final class MediaToolProcess: Sendable {
                         }
                     }
                     if !captures {
-                        diagnostics.withLock { $0.append(chunk.prefix(max(0, Self.lineLimit - $0.count))) }
+                        // The terminal cause comes last.
+                        diagnostics.withLock {
+                            $0.append(chunk)
+                            if $0.count > Self.lineLimit { $0.removeFirst($0.count - Self.lineLimit) }
+                        }
                     }
                     do {
                         pending.append(chunk)
@@ -265,18 +269,20 @@ final class MediaToolProcess: Sendable {
             return .permissionDenied("The destination or media tool is not accessible")
         }
         let message = diagnostics.lowercased()
+        // Earlier warnings may mislead.
+        let terminal = message.split(whereSeparator: \.isNewline).last { !$0.allSatisfy(\.isWhitespace) } ?? ""
         let reason: String
         if message.contains(PublicNetwork.refusal.lowercased()) {
             reason = privateAddressMessage
-        } else if message.contains("sign in") || message.contains("login") || message.contains("private video") {
+        } else if terminal.contains("sign in") || terminal.contains("login") || terminal.contains("private video") {
             reason = "This media requires login; only public media is supported"
-        } else if message.contains("403") || message.contains("429") {
+        } else if terminal.contains(#/\bhttp(?: error)?:? (?:403|429)\b/#) {
             reason = "The website refused the request or applied a rate limit"
-        } else if message.contains("unsupported url") {
+        } else if terminal.contains("unsupported url") {
             reason = "This website or URL is unsupported"
-        } else if message.contains("timed out") || message.contains("unable to download") {
+        } else if terminal.contains("timed out") || terminal.contains("unable to download") {
             reason = "The network transfer failed; retry when the connection is available"
-        } else if message.contains("requested format") {
+        } else if terminal.contains("requested format") {
             reason = "The selected format or resolution is unavailable"
         } else {
             reason = "Media tool failed (exit \(status))"

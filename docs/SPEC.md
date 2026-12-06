@@ -4155,6 +4155,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Download failure rows state the download reason in English and
+  Japanese, classified from the terminal diagnostic line rather than any warning.
 - 2026-12-07: MKV without re-encoding keeps every video, audio and subtitle
   track; MP4 timed text becomes SRT because Matroska cannot carry it.
 - 2026-12-07: Offer a subtitle language only when it has a WebVTT or SRT

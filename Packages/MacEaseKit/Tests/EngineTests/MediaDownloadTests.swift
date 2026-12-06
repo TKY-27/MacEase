@@ -416,6 +416,63 @@ import Testing
             ])
     }
 
+    /// Distracting warnings never decide the reason.
+    @Test func failureReasonComesFromTheTerminalLine() {
+        let seed: UInt64 = 0x7E2A_1A57
+        var random = SeededRandom(seed: seed)
+        let terminals = [
+            (
+                "ERROR: [site] abc: Unable to download webpage: HTTP Error 429: Too Many Requests",
+                "The website refused the request or applied a rate limit"
+            ),
+            ("ERROR: [site] abc: HTTP Error 403: Forbidden", "The website refused the request or applied a rate limit"),
+            ("ERROR: Unsupported URL: https://example.com/429", "This website or URL is unsupported"),
+            (
+                "ERROR: [site] 403429: Private video. Sign in if you've been granted access",
+                "This media requires login; only public media is supported"
+            ),
+            (
+                "ERROR: [site] v403: Requested format is not available",
+                "The selected format or resolution is unavailable"
+            ),
+            ("ERROR: [site] v429: Video unavailable", "Media tool failed (exit 1)"),
+        ]
+        let distractors = [
+            "WARNING: [site] id 429abc: falling back", "[download] 403 fragments of 1000", "WARNING: title says login",
+            "WARNING: unsupported url in description", "[info] request timed out once; retrying",
+            "WARNING: Requested format list incomplete",
+        ]
+        for _ in 0..<200 {
+            let (terminal, expected) = terminals[Int(random.next() % UInt64(terminals.count))]
+            let prefix = (0..<Int(random.next() % 40)).map { _ in distractors[Int(random.next() % 6)] }
+            let text = (prefix + [terminal, ""]).joined(separator: "\n")
+            #expect(
+                MediaToolProcess.classifyExitFailure(diagnostics: text, status: 1)
+                    == .exited(status: 1, reason: expected),
+                "seed \(seed): \(text)")
+        }
+    }
+
+    @Test func terminalCauseSurvivesALongWarningPrefix() async throws {
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let fixture = try DownloadFixture(root: folder)
+        let noisy = folder.appending(path: "noisy")
+        let script = """
+            #!/bin/sh
+            i=0
+            while [ $i -lt 2000 ]; do echo "WARNING: [site] fragment $i retried after a slow response" >&2; i=$((i + 1)); done
+            echo "ERROR: [site] abc: HTTP Error 429: Too Many Requests" >&2
+            exit 1
+            """
+        try Data(script.utf8).write(to: noisy)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: noisy.path)
+        await #expect(throws: EngineError.decodeFailed("The website refused the request or applied a rate limit")) {
+            _ = try await MediaToolProcess().run(
+                executable: noisy, arguments: [], directory: folder, tools: fixture.tools)
+        }
+    }
+
     @Test func escapesFilterDelimitersInMediaIdentity() async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
         defer { fixture.remove() }

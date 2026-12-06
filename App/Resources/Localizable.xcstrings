@@ -842,6 +842,16 @@
         }
       }
     },
+    "Download did not produce one media file": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードで1つのメディアファイルが得られませんでした。"
+          }
+        }
+      }
+    },
     "Download from Official Site": {
       "localizations": {
         "ja": {
@@ -7216,6 +7226,16 @@
         }
       }
     },
+    "The destination or media tool is not accessible": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存先またはメディアツールにアクセスできません。"
+          }
+        }
+      }
+    },
     "The file name doesn’t match its content (%@).": {
       "localizations": {
         "ja": {
@@ -13490,6 +13510,16 @@
         }
       }
     },
+    "Couldn’t download “%@”: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」をダウンロードできませんでした：%@"
+          }
+        }
+      }
+    },
     "Couldn’t edit “%@”: its HDR gain map cannot be preserved. Convert a copy to SDR before editing.": {
       "localizations": {
         "ja": {
@@ -14337,6 +14367,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "MacEaseで操作…"
+          }
+        }
+      }
+    },
+    "The gallery changed. Analyze it again before downloading": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーの内容が変わりました。ダウンロードする前にもう一度解析してください。"
+          }
+        }
+      }
+    },
+    "The gallery contains an unsupported image": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーに未対応の画像が含まれています。"
+          }
+        }
+      }
+    },
+    "The gallery download is incomplete": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーのダウンロードが完了していません。"
+          }
+        }
+      }
+    },
+    "The gallery produced an unexpected file": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーから想定外のファイルが作成されました。"
           }
         }
       }
@@ -15457,6 +15527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "編集を取り消す"
+          }
+        }
+      }
+    },
+    "Use a direct post or album URL containing up to 512 images": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像が512枚以下の投稿またはアルバムを直接指すURLを入力してください。"
           }
         }
       }
@@ -17918,6 +17998,16 @@
         }
       }
     },
+    "Subtitle encoding or timing is invalid": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕の文字コードまたはタイミングが正しくありません。"
+          }
+        }
+      }
+    },
     "Subtitle file": {
       "localizations": {
         "en": {
@@ -18146,6 +18236,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "ダウンロード先とアップデート手順を確認できます。"
+          }
+        }
+      }
+    },
+    "Download output is unsafe or incomplete": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロード結果が安全でないか不完全です。"
+          }
+        }
+      }
+    },
+    "Downloaded media has no valid packets": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードしたメディアに有効なデータがありません。"
           }
         }
       }
@@ -20275,6 +20385,16 @@
         }
       }
     },
+    "The selected subtitles are no longer available": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択した字幕は現在利用できません。"
+          }
+        }
+      }
+    },
     "The selected video segment no longer exists. Select another segment.": {
       "localizations": {
         "ja": {
@@ -20721,6 +20841,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "小"
+          }
+        }
+      }
+    },
+    "Media repair changed valid packets or presentation timing": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修復で有効なデータや表示タイミングが変わるため、修復を中止しました。"
+          }
+        }
+      }
+    },
+    "Media tool timed out without progress": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メディアツールの処理が進まないまま時間切れになりました。"
           }
         }
       }
@@ -21919,6 +22059,16 @@
         }
       }
     },
+    "There is not enough disk space for this operation": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この処理に必要なディスク容量が足りません。"
+          }
+        }
+      }
+    },
     "There’s no audible sound to analyze in this video.": {
       "localizations": {
         "ja": {
@@ -22453,6 +22603,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "すべてのセグメントがすでにこの調整になっています。"
+          }
+        }
+      }
+    },
+    "Choose a gallery containing 1 to 512 images": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像が1〜512枚のギャラリーを選んでください。"
           }
         }
       }
@@ -23038,6 +23198,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "逆再生に必要な空き容量がありません。選択範囲を短くするか、元のファイルがあるボリュームの空き容量を増やしてください。"
+          }
+        }
+      }
+    },
+    "Requested subtitle was not downloaded": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求した字幕をダウンロードできませんでした。"
           }
         }
       }
