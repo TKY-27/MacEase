@@ -1781,3 +1781,9 @@ rate cap was added. Four workers fetching a 12-segment local HLS fixture with
 0.265 s. The server observed peak concurrency of one and four respectively.
 All six files had the same SHA-256. This measures request overlap on native
 fragment downloads. Plain HTTPS files use one transfer.
+
+## Join Images and MPF previews (2026-12-07)
+
+On macOS 27.2.1, ImageIO reported one image at primary index zero for
+`mpf-preview.jpg`, a two-entry MPF JPEG containing a red 48×48 primary and
+a green 16×16 preview. Join drew the red primary at full size.
