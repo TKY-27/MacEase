@@ -910,6 +910,46 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.storageBar.model.selectionCount, 1)
     }
 
+    func testTurningPreviewOffWithdrawsItsQueuedConsentPrompt() async throws {
+        let (store, _) = try makeStore()
+        let directory = try PreviewFixtures.directory(self)
+        let releaseFirst = DispatchSemaphore(value: 0)
+        let prompts = OSAllocatedUnfairLock<[Bool]>(initialState: [])
+        let reader = FinderSelectionReader(
+            requestConsent: { asking in
+                let count = prompts.withLock {
+                    $0.append(asking)
+                    return $0.count
+                }
+                if count == 1 { releaseFirst.wait() }
+                return .automationDenied
+            },
+            readSelection: { .failure(.automationDenied) })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: directory),
+            storageBar: FinderStorageBar(readsStatusBar: { true }),
+            reader: reader, isTrusted: { true }, finderIsFrontmost: { true }, frontWindowMatches: { true })
+        addTeardownBlock { @MainActor in coordinator.stop() }
+        coordinator.storageBar.start()
+        coordinator.followTrackedWindow(
+            .init(
+                id: 42, frame: CGRect(x: 100, y: 100, width: 900, height: 600),
+                screen: CGRect(x: 0, y: 0, width: 1600, height: 1000), visible: true))
+        coordinator.start()
+        try await waitUntil { prompts.withLock { $0 } == [false] }
+
+        for enabled in [true, false] {
+            let generation = coordinator.state.generation
+            store.finderPreviewEnabled = enabled
+            try await waitUntil { coordinator.state.generation != generation }
+        }
+        coordinator.pollSelectionForTesting(immediate: true)
+        releaseFirst.signal()
+
+        try await waitUntil { prompts.withLock { $0.count } == 2 }
+        XCTAssertEqual(prompts.withLock { $0 }, [false, false])
+    }
+
     func testStripOnlyTransientFailuresDoNotFlashNoticeWhenPreviewTurnsOn() async throws {
         let (store, _) = try makeStore()
         let directory = try PreviewFixtures.directory(self)

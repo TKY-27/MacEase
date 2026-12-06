@@ -184,6 +184,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         guard settings.finderPreviewEnabled != appliedEnabled else { return }
         appliedEnabled = settings.finderPreviewEnabled
         guard settings.finderPreviewEnabled else {
+            reader.cancelConsentRequests()
             guard tracksFinder else { return detach() }
             mayAskConsent = false
             consecutiveSelectionFailures = 0

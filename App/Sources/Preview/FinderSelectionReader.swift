@@ -77,6 +77,11 @@ final class FinderSelectionReader {
         start(PendingRequest(asking: asking, isCurrent: isCurrent, completion: completion))
     }
 
+    // Preview turned off; strip polls stay silent.
+    func cancelConsentRequests() {
+        pending = pending.map { PendingRequest(asking: false, isCurrent: $0.isCurrent, completion: $0.completion) }
+    }
+
     private func start(_ request: PendingRequest) {
         inFlight = true
         Task {
