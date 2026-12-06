@@ -399,9 +399,7 @@ public enum ContentSniffer {
         if starts(header, with: [0x00, 0x00, 0x01, 0xBA]) {
             return DetectedContent(family: .video, displayName: "MPEG video")
         }
-        if (header.count >= 377 && header[0] == 0x47 && header[188] == 0x47 && header[376] == 0x47)
-            || (header.count >= 389 && header[4] == 0x47 && header[196] == 0x47 && header[388] == 0x47)
-        {
+        if isMPEGTransportStream(header) {
             return DetectedContent(family: .video, displayName: "MPEG transport stream")
         }
         if starts(header, with: AudioInput.asfSignature) {

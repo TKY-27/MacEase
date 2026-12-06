@@ -18,6 +18,26 @@ import Testing
         return url
     }
 
+    @Test func transportStreamSyncPositionsDecideBothRoutingAndIdentification() throws {
+        let seed: UInt64 = 5002
+        var random = SeededRandom(seed: seed)
+        let url = try temporaryFolder().appending(path: "capture.ts")
+        for index in 0..<72 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let stride = index.isMultiple(of: 2) ? 188 : 192
+            let start = stride == 188 ? 0 : 4
+            let spacing = stride + [0, 0, -1, 1][(index / 2) % 4]
+            let slots = Int.random(in: 3...6, using: &random)
+            let markers = [slots, 2, 3][(index / 8) % 3]
+            var bytes = (0..<(slots * stride)).map { _ in UInt8.random(in: 0...31, using: &random) }
+            for slot in 0..<markers { bytes[start + slot * spacing] = 0x47 }
+            try Data(bytes).write(to: url)
+            let expected = spacing == stride && markers >= min(slots, 4)
+            #expect(try ContentSniffer.matches(url, kind: .video) == expected, label)
+            #expect((try ContentSniffer.identify(url).family == .video) == expected, label)
+        }
+    }
+
     @Test func unpairedSurrogatesAndControlStreamsAreBinary() throws {
         let seed: UInt64 = 5003
         var random = SeededRandom(seed: seed)
