@@ -1,5 +1,15 @@
 # Spikes and Manual Verification
 
+## Join Images encoding memory (2026-12-07)
+
+On an Apple M5 running macOS 27.2.1 (26B131), the Release `Benchmarks image.join`
+job joined ten 4000 × 3000 and ten 3000 × 4000 HEIC files into a 3000 × 62500
+JPEG. With a bitmap-context snapshot, peak RSS rose from 930 MB after drawing
+to 1583 MB during ImageIO encoding. Giving ImageIO a data provider backed by
+the finished canvas kept peak RSS at 930,021,376 and 930,152,448 bytes
+on two runs. The jobs took 1.806 and 1.372 seconds, including output verification
+and commit. Input generation was outside the timed interval.
+
 ## Foundation Base64 padding (2026-12-03)
 
 On macOS 27.2.1 (26B131), Darwin Foundation's `Data(base64Encoded:)`

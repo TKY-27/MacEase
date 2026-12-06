@@ -1167,10 +1167,30 @@ network load, plus ICO and ICNS via the in-house readers when ImageIO fails.
 | `image.stripMetadata` | All, Location Only, Selected Fields | Transform | Pixels untouched for JPEG (`CGImageDestinationCopyImageSource`), PNG and TIFF (stored pixels with new metadata); HEIC re-encodes at the settings quality because macOS keeps its metadata otherwise (ADR 0010) |
 | `image.ocr` | Copy text, Save as .txt, Show | Clipboard, Derived, Report | Vision `RecognizeTextRequest` accurate, language correction on, languages from settings with automatic detection |
 | `image.toPDF` | — | Derived | One PDF from all selected images, initially in natural filename order; Page order panel when more than one image |
+| `image.join` | Vertical, Horizontal, Grid | Derived | Join two or more still images in natural filename order. One submenu under More by default. No window. Save `<first>_joined.png` or `.jpg` beside the first sorted input, with section 3.5 collision numbering and Undo (ADR 0099). |
 | `image.toGIF` | 10 fps, 5 fps, 1 fps | Derived | Make a looping GIF from two or more still images in natural filename order. The first image sets the canvas; remaining images are scaled to fit and centered |
 | `image.frames` | — | Derived | Export every frame of a GIF, APNG, animated WebP, or HEICS image as numbered PNGs in a new folder named after the image. A still image fails with a message |
 | `image.iconSet` | macOS icon (.icns), iOS AppIcon set, Windows icon (.ico) | Derived | Non-square inputs are padded to square with transparency; AppIcon set writes `Contents.json` and the sizes Xcode 26 expects |
 | `image.aiRename` | — | Rename | Section 10 |
+
+Join Images uses oriented dimensions. Vertical matches the narrowest width and
+Horizontal matches the shortest height. Grid uses the smallest width and
+smallest height as its cell, with `ceil(sqrt(count))` columns filled row by
+row. Images fit without enlargement, rounding to the nearest whole pixel
+(minimum one). Grid images are centered, with an odd extra pixel on the right
+or bottom. Padding and empty cells are transparent. There are no gutters.
+
+The host uses ImageIO for one raster at a time. PNG retains alpha, lossless
+sources and grid padding. A filled, opaque layout of JPEG, HEIC or AVIF photos
+uses the configured JPEG quality (85 by default). Other sources use PNG.
+Output is tagged sRGB, or Display P3 when any input is wide gamut. HDR sources
+require an SDR copy first. The canvas and largest decoded thumbnail must fit
+the shared 1 GB working buffer limit in section 13. JPEG edges are limited to
+65,500 pixels. Excess size fails before allocating the canvas.
+
+Section 4.1 filename-only pruning hides Join for mixed kinds, GIF, APNG,
+WebP, HEICS, vector images and icon containers. The host rejects any actual
+multiframe or multipage source, including APNG stored with a PNG extension.
 
 Image property-loss checks apply to conversion, compression and platform
 presets, geometry, background edits, metadata re-encoding, and icon/PDF exports.
@@ -4075,6 +4095,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Add Join Images under More with vertical, horizontal and grid layouts (ADR 0099).
 
 - 2026-12-07: Remove JAR decompilation, Java discovery and bundled CFR (ADR 0094).
 

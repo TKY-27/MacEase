@@ -13,6 +13,7 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case imageStripMetadata = "image.stripMetadata"
     case imageOCR = "image.ocr"
     case imageFrames = "image.frames"
+    case imageJoin = "image.join"
     case imageToGIF = "image.toGIF"
     case imageToPDF = "image.toPDF"
     case imageIconSet = "image.iconSet"
@@ -122,6 +123,7 @@ extension OperationID {
         case .imageStripMetadata: ["all", "gps", "settings"]
         case .imageOCR: ["copy", "save", "show"]
         case .imageIconSet: ["icns", "appiconset", "ico"]
+        case .imageJoin: ["vertical", "horizontal", "grid"]
         case .imageToGIF: ["10", "5", "1"]
         case .videoFPS: ["24", "30", "60"]
         case .videoSpeed: ["0.5", "0.75", "1.25", "1.5", "2", "4"]
@@ -233,7 +235,7 @@ extension OperationID {
     public static let menuOrder: [OperationID] = [
         .imageEdit, .imageConvert, .imageHDRToSDR, .imageCompress, .imageResize, .imageEnhance,
         .imageRotate, .imageFlip, .imageBackground, .imageBackdrop,
-        .imageOCR, .imageToPDF, .imageToGIF, .imageIconSet, .imageFrames, .imageTrimBorders,
+        .imageOCR, .imageToPDF, .imageToGIF, .imageJoin, .imageIconSet, .imageFrames, .imageTrimBorders,
         .imageStripMetadata,
         .imageAIRename,
         .videoEdit, .videoConvert, .videoToGIF, .videoToAnimatedWebP, .videoToAPNG, .videoHDRToSDR,
@@ -260,7 +262,7 @@ extension OperationID {
 
     public var minimumSelection: Int {
         switch self {
-        case .pdfMerge, .imageToGIF, .textCompare: 2
+        case .pdfMerge, .imageToGIF, .imageJoin, .textCompare: 2
         default: 1
         }
     }

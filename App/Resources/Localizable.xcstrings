@@ -899,6 +899,91 @@
         }
       }
     },
+    "The joined image would be too large. Choose fewer or smaller images.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The joined image would be too large. Choose fewer or smaller images."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結合後の画像が大きすぎます。画像の枚数を減らすか、小さい画像を選んでください。"
+          }
+        }
+      }
+    },
+    "menu.op.image.join": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join Images"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像を結合"
+          }
+        }
+      }
+    },
+    "menu.preset.image.join.vertical": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertical"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "縦に並べる"
+          }
+        }
+      }
+    },
+    "menu.preset.image.join.horizontal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horizontal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "横に並べる"
+          }
+        }
+      }
+    },
+    "menu.preset.image.join.grid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッド"
+          }
+        }
+      }
+    },
     "menu.op.image.toGIF": {
       "extractionState": "manual",
       "localizations": {

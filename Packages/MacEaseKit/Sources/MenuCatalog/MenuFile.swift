@@ -53,6 +53,9 @@ public struct MenuEntry: Codable, Hashable, Sendable {
         self.frameRate = frameRate
         self.targetLoudness = targetLoudness
         switch op {
+        case .imageJoin:
+            self.sourceFormats = Set(FileKind.image.pathExtensions.map(FileKind.canonicalFormat))
+                .subtracting(["gif", "apng", "webp", "heics", "ico", "icns", "svg"])
         case .imageFrames: self.sourceFormats = ["gif", "apng", "webp", "heics"]
         case .archiveBrowse: self.sourceFormats = ["zip"]
         case .archiveExtract: self.sourceFormats = ["rar"]

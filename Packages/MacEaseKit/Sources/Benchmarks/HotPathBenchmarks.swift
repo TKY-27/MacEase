@@ -50,7 +50,7 @@ func benchmarkShortRecords() async throws {
     let original = Data(String(repeating: "alpha  \n", count: count).utf8)
     try original.write(to: source)
     let start = ContinuousClock.now
-    let outputs = try await run(.textLines, preset: "trim", on: source)
+    let outputs = try await run(.textLines, preset: "trim", on: [source])
     let seconds = (ContinuousClock.now - start) / .seconds(1)
     guard let output = outputs.first,
         try Data(contentsOf: output) == Data(String(repeating: "alpha\n", count: count).utf8),

@@ -368,12 +368,12 @@ enum VideoAnimations {
 }
 
 enum ImageFiles {
-    static func write(_ images: [CGImage], type: UTType, to url: URL) throws {
+    static func write(_ images: [CGImage], type: UTType, to url: URL, properties: [CFString: Any] = [:]) throws {
         guard
             let destination = CGImageDestinationCreateWithURL(
                 url as CFURL, type.identifier as CFString, images.count, nil)
         else { throw EngineError.encodeFailed("cannot create \(type.identifier)") }
-        for image in images { CGImageDestinationAddImage(destination, image, nil) }
+        for image in images { CGImageDestinationAddImage(destination, image, properties as CFDictionary) }
         guard CGImageDestinationFinalize(destination) else { throw EngineError.encodeFailed("image write failed") }
     }
 }

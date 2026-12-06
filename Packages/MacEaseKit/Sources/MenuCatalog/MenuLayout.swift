@@ -194,6 +194,7 @@ struct SelectionSummary {
     func allows(_ entry: MenuEntry) -> Bool {
         if entry.op == .folderDownloadMedia { return totalCount == 1 && count(for: .folder) == 1 }
         let count = count(for: entry.kind)
+        if entry.op == .imageJoin, count != totalCount { return false }
         guard count >= entry.minimumSelection, entry.maximumSelection.map({ count <= $0 }) ?? true else {
             return false
         }

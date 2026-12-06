@@ -58,6 +58,23 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
         #expect(!MenuLayout.isApplicable(entry, selection: [URL(filePath: "/photo.jpeg")]))
     }
 
+    @Test func joinGroupsThreeLayoutsUnderMoreForAnAllStillImageSelection() {
+        let menu = menuFile([.imageJoin])
+        let stills = [URL(filePath: "/first.png"), URL(filePath: "/second.jpeg")]
+        let entries = menu.entries
+        #expect(entries.compactMap(\.preset) == ["vertical", "horizontal", "grid"])
+        let leaves = entries.enumerated().map { MenuNode.action(title: $0.element.path[1], entryIndex: $0.offset) }
+        #expect(
+            MenuLayout.tree(for: menu, selection: stills).macEase == [
+                .submenu(title: "More", children: [.submenu(title: "image.join", children: leaves)])
+            ])
+        #expect(MenuLayout.tree(for: menu, selection: [stills[0]]).macEase.isEmpty)
+        for suffix in ["gif", "apng", "webp", "heics", "txt", "unknown"] {
+            let mixed = stills + [URL(filePath: "/third." + suffix)]
+            #expect(MenuLayout.applicableEntries(entries, selection: mixed).isEmpty)
+        }
+    }
+
     @Test func makeGIFRequiresSeveralImages() {
         let entries = menuFile().entries.filter { $0.op == .imageToGIF }
         #expect(entries.compactMap(\.preset) == ["10", "5", "1"])

@@ -116,9 +116,9 @@ public enum OperationPlanner {
             }
             return Batch(operation: request.op, items: [rejected])
         }
-        if request.op == .imageHDRToSDR || request.op == .videoHDRToSDR {
+        if [.imageJoin, .imageHDRToSDR, .videoHDRToSDR].contains(request.op) {
             let entry = MenuEntry(op: request.op, preset: nil, path: [])
-            if !MenuLayout.isApplicable(entry, selection: inputs) {
+            if !MenuLayout.isApplicable(entry, selection: request.op == .imageJoin ? request.inputs : inputs) {
                 let rejected = WorkItem(inputs: inputs) { _ in
                     throw EngineError.invalidInput(.unsupportedFileType)
                 }

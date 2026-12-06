@@ -660,6 +660,8 @@ enum UserMessages {
             String(
                 localized:
                     "Couldn’t process “\(file)”: it contains content MacEase can’t carry over. Nothing was changed.")
+        case .joinedImageTooLarge:
+            String(localized: "The joined image would be too large. Choose fewer or smaller images.")
         case .frameMemoryExceeded:
             String(
                 localized:

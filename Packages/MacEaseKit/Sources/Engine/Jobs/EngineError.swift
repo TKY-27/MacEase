@@ -116,6 +116,7 @@ public enum InvalidInput: Equatable, Sendable {
     case unpreservedStreams([UnpreservedStream])
     case chainedStream
     case unsupportedFileType
+    case joinedImageTooLarge
     case frameMemoryExceeded
     case invalidAnimationRange
     case videoSegmentNotFound
