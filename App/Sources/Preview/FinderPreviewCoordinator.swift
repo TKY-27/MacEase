@@ -189,7 +189,6 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             consecutiveSelectionFailures = 0
             clearSelection()
             state.notice = nil
-            tracker?.releasePane()
             dismissPanel()
             return updateStorageBar()
         }
@@ -361,9 +360,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         let window: FinderPreviewPresence.Window =
             trackingFailed ? .unavailable : trackedWindow?.visible == true ? .visible : .absent
         switch FinderPreviewPresence(enabled: settings.finderPreviewEnabled, trusted: trusted, window: window) {
-        case .hidden:
-            if !settings.finderPreviewEnabled { tracker?.releasePane() }
-            hide()
+        case .hidden: hide()
         case .notice: showNotice(trusted ? .unavailable : .accessibility)
         case .docked: dock()
         }
@@ -408,16 +405,10 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             state.docked = true
         }
         let panel = preparedPanel(docked: true)
-        do {
-            try tracker?.reservePane(width: panel.previewWidth)
-        } catch {
-            logger.error("Could not fit Finder window: \(error.localizedDescription, privacy: .private)")
-            return trackingStopped()
-        }
         guard let target = trackedWindow, target.visible else { return }
         let placement = FinderPreviewGeometry.placement(
             window: target.frame, screen: target.screen, width: panel.previewWidth,
-            dock: target.fullScreen ? .inset : tracker?.paneDock ?? .right)
+            dock: target.fullScreen ? .inset : .right)
         self.placement = placement
         if state.dock != placement.dock { state.dock = placement.dock }
         panel.dock(placement, above: target.id)
@@ -450,15 +441,10 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func resize(by pointerDelta: CGFloat) {
-        guard let panel, let placement, let tracker else { return }
-        do {
-            let width = try tracker.resizePane(placement: placement, delta: pointerDelta)
-            panel.setPreviewWidth(width)
-            followWindow()
-        } catch {
-            logger.error("Could not resize Finder window: \(error.localizedDescription, privacy: .private)")
-            trackingStopped()
-        }
+        guard let panel, let placement, let target = trackedWindow else { return }
+        panel.setPreviewWidth(
+            FinderPreviewGeometry.resize(placement: placement, screen: target.screen, delta: pointerDelta))
+        followWindow()
     }
 
     private func followWindow(forceSelectionRead: Bool = false) {
