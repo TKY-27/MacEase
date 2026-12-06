@@ -73,6 +73,10 @@ struct InkStyle: Equatable {
     var size: MarkSize
     var opacity: Double
 
+    func viewWidth(for ink: EditStroke.Ink, in size: CGSize) -> CGFloat {
+        min(size.width, size.height) * self.size.strokeFraction * (ink == .marker ? 3 : 1)
+    }
+
     static let defaults: [EditStroke.Ink: InkStyle] = [
         .pen: InkStyle(color: .black, size: .medium, opacity: 1),
         .marker: InkStyle(color: .yellow, size: .large, opacity: 0.5),
@@ -350,11 +354,12 @@ extension MediaEditorModel {
         guard let ink = markupTool.ink, let style = inkStyles[ink], let first = viewPoints.first,
             let last = viewPoints.last, size.width > 0, size.height > 0
         else { return nil }
-        let drawn = straight ? [first, last] : viewPoints
+        let raw = straight ? [first, last] : viewPoints
+        let drawn = ruler?.guide(raw, in: size, inkWidth: style.viewWidth(for: ink, in: size)) ?? raw
         // Even sampling keeps the point limit.
         let stride = max(1, Int((Double(drawn.count) / Double(EditStroke.maximumPoints)).rounded(.up)))
         var sampled = Swift.stride(from: 0, to: drawn.count, by: stride).map { drawn[$0] }
-        if sampled.last != last { sampled[sampled.count - 1] = last }
+        if let end = drawn.last, sampled.last != end { sampled[sampled.count - 1] = end }
         let points = sampled.map {
             canvasPoint(
                 CGPoint(x: min(max(0, $0.x / size.width), 1), y: min(max(0, $0.y / size.height), 1)))
@@ -395,6 +400,18 @@ extension MediaEditorModel {
             values.photo.overlays.removeAll { erased.contains($0.id) }
             if let selected = values.selectedOverlayID, erased.contains(selected) { values.selectedOverlayID = nil }
         }
+    }
+
+    func toggleRuler() { ruler = ruler == nil ? EditorRuler() : nil }
+
+    func rotateRuler(by degrees: Double) {
+        guard let angle = ruler?.angle else { return }
+        ruler?.angle = EditorRuler.normalized(angle + degrees)
+    }
+
+    func moveRuler(dx: Double, dy: Double) {
+        guard let center = ruler?.center else { return }
+        ruler?.center = CGPoint(x: min(max(0, center.x + dx), 1), y: min(max(0, center.y + dy), 1))
     }
 
     /// The selection's colour, else the active tool's.

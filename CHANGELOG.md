@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Draw on photos and videos with a pen, marker or pencil from the Markup
   palette. Each ink keeps its colour, thickness and opacity, and the saved
   file matches the preview. The eraser removes whole drawings and never
-  touches redactions.
+  touches redactions, and a ruler you can move and rotate keeps lines straight.
 - **Add Backdrop** for images saves a PNG copy with padding, rounded corners
   and a soft shadow on a light, dark, blue gray or sand backdrop, ready to
   post. The original is never changed.

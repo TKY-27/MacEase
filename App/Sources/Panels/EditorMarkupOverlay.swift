@@ -17,6 +17,7 @@ struct EditorMarkupOverlay: View {
     private static let textFieldMinimumWidth = 120.0
     private static let textFieldPadding = 40.0
     private static let dash: [CGFloat] = [4, 3]
+    static let space = "markup"
     private static let inkSpacing = 0.75
     private static let minimumRingDiameter = 6.0
     static let eraserRadius = 12.0
@@ -89,11 +90,14 @@ struct EditorMarkupOverlay: View {
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+                EditorRulerView(model: model, size: size).transition(.opacity)
                 ForEach(candidates, id: \.id) { overlay in
                     accessibilityElement(overlay, size: size)
                 }
                 textEditor(candidates, size: size)
             }
+            .coordinateSpace(.named(Self.space))
+            .animation(.easeInOut(duration: 0.15), value: model.ruler == nil)
         }
         .onChange(of: model.renderedRevision) { _, rendered in
             if let settlingInk, rendered >= settlingInk.revision { self.settlingInk = nil }
@@ -110,21 +114,19 @@ struct EditorMarkupOverlay: View {
         return inks
     }
 
-    private func inkWidth(_ ink: EditStroke.Ink, _ style: InkStyle, _ size: CGSize) -> CGFloat {
-        min(size.width, size.height) * style.size.strokeFraction * (ink == .marker ? 3 : 1)
-    }
-
     /// Vector stand-in for the stroke being drawn.
     private func draw(_ live: LiveInk, in context: inout GraphicsContext, size: CGSize) {
-        guard let first = live.points.first else { return }
+        let width = live.style.viewWidth(for: live.ink, in: size)
+        let points = model.ruler?.guide(live.points, in: size, inkWidth: width) ?? live.points
+        guard let first = points.first else { return }
         var path = Path()
         path.move(to: first)
-        path.addLines(live.points)
+        path.addLines(points)
         let color = Color(cgColor: live.style.color.cgColor).opacity(live.style.opacity)
         context.stroke(
             path, with: .color(color),
             style: StrokeStyle(
-                lineWidth: max(1, inkWidth(live.ink, live.style, size)),
+                lineWidth: max(1, width),
                 lineCap: live.ink == .marker ? .square : .round,
                 lineJoin: .round))
     }
@@ -139,7 +141,7 @@ struct EditorMarkupOverlay: View {
             diameter = Self.eraserRadius * 2
             color = .white
         } else if let ink = model.markupTool.ink, let style = model.inkStyles[ink] {
-            diameter = max(Self.minimumRingDiameter, inkWidth(ink, style, size))
+            diameter = max(Self.minimumRingDiameter, style.viewWidth(for: ink, in: size))
             color = Color(cgColor: style.color.cgColor)
         } else {
             return

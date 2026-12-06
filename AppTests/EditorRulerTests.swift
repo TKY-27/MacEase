@@ -1,0 +1,97 @@
+import AppKit
+import XCTest
+
+@testable import MacEase
+
+final class EditorRulerTests: XCTestCase {
+    private let size = CGSize(width: 400, height: 300)
+
+    func testStrokeStartingJustOutsideAnEdgeFollowsIt() {
+        let ruler = EditorRuler()
+        let edge = 150 + EditorRuler.width / 2
+        let points = [CGPoint(x: 100, y: edge + 10), CGPoint(x: 180, y: edge + 25), CGPoint(x: 260, y: edge + 4)]
+        let guided = ruler.guide(points, in: size, inkWidth: 6)
+        for (point, original) in zip(guided, points) {
+            XCTAssertEqual(point.y, edge + 3, accuracy: 1e-9, "on the edge, offset by half the ink")
+            XCTAssertEqual(point.x, original.x, accuracy: 1e-9)
+        }
+        let above = ruler.guide([CGPoint(x: 100, y: 150 - EditorRuler.width / 2 - 10)], in: size, inkWidth: 6)
+        XCTAssertEqual(above[0].y, 150 - EditorRuler.width / 2 - 3, accuracy: 1e-9)
+    }
+
+    func testStrokeStartingFarFromTheRulerIsUntouched() {
+        let points = [CGPoint(x: 100, y: 150 + EditorRuler.width / 2 + 30), CGPoint(x: 200, y: 290)]
+        XCTAssertEqual(EditorRuler().guide(points, in: size, inkWidth: 6), points)
+    }
+
+    func testRotatedRulerProjectsAlongItsAngle() {
+        let ruler = EditorRuler(center: CGPoint(x: 0.5, y: 0.5), angle: 45)
+        let center = CGPoint(x: 200, y: 150)
+        let normal = ruler.normal
+        let start = CGPoint(
+            x: center.x + normal.dx * (EditorRuler.width / 2 + 5), y: center.y + normal.dy * (EditorRuler.width / 2 + 5)
+        )
+        let guided = ruler.guide([start, CGPoint(x: start.x + 50, y: start.y - 20)], in: size, inkWidth: 0)
+        for point in guided {
+            let offset = (point.x - center.x) * normal.dx + (point.y - center.y) * normal.dy
+            XCTAssertEqual(offset, EditorRuler.width / 2, accuracy: 1e-9)
+        }
+    }
+
+    func testAnglesSnapOnlyNearMultiplesOf45() {
+        XCTAssertEqual(EditorRuler.snapped(44).angle, 45)
+        XCTAssertTrue(EditorRuler.snapped(44).snapped)
+        XCTAssertEqual(EditorRuler.snapped(40).angle, 40)
+        XCTAssertFalse(EditorRuler.snapped(40).snapped)
+        XCTAssertEqual(EditorRuler.snapped(-91.5).angle, -90)
+        XCTAssertEqual(EditorRuler.normalized(181), -179)
+    }
+}
+
+extension MediaEditorModelTests {
+    func testRulerKeysRotateAndRulerStaysOutOfUndo() async throws {
+        let model = try await photoModel()
+        model.category = .markup
+        let shortcut = EditorKeyboardShortcuts.ShortcutView()
+        shortcut.model = model
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 200, height: 80), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = shortcut
+        defer { shortcut.stopMonitoring(); window.close() }
+        try sendEditorKey("r", window: window)
+        XCTAssertEqual(model.ruler?.angle, 0)
+        try sendEditorKey("[", window: window)
+        XCTAssertEqual(model.ruler?.angle, 1)
+        try sendEditorKey("]", window: window)
+        try sendEditorKey("]", window: window)
+        XCTAssertEqual(model.ruler?.angle, -1)
+        try sendEditorKey("{", modifiers: .shift, window: window)
+        XCTAssertEqual(model.ruler?.angle, 14)
+        model.ruler?.angle = 45
+        model.rotateRuler(by: EditorRuler.largeKeyStep)
+        XCTAssertEqual(model.ruler?.angle, 60, "VoiceOver's increment")
+        model.moveRuler(dx: EditorRuler.nudge, dy: 0)
+        XCTAssertEqual(model.ruler?.center.x ?? 0, 0.51, accuracy: 1e-9)
+        XCTAssertFalse(model.canUndo, "the ruler isn't an edit")
+        try sendEditorKey("r", window: window)
+        XCTAssertNil(model.ruler)
+    }
+
+    func testStrokeDrawnBesideTheRulerFollowsItsEdge() async throws {
+        let model = try await photoModel()
+        let view = CGSize(width: 400, height: 300)
+        model.markupTool = .pen
+        model.toggleRuler()
+        let edge = 150 + EditorRuler.width / 2
+        model.addStroke(viewPoints: [CGPoint(x: 80, y: edge + 8), CGPoint(x: 300, y: edge + 15)], in: view)
+        guard case .stroke(let stroke) = model.markupOverlays.first?.mark,
+            let style = model.inkStyles[.pen]
+        else { return XCTFail("no stroke") }
+        let expected = edge + style.viewWidth(for: .pen, in: view) / 2
+        for point in stroke.points {
+            XCTAssertEqual(model.outputPoint(point).y * view.height, expected, accuracy: 1e-6)
+        }
+    }
+}

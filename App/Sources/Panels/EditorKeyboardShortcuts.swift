@@ -192,7 +192,19 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 model.markupPaletteCollapsed.toggle()
                 return true
             }
+            if modifiers.isEmpty || modifiers == .shift, model.ruler != nil {
+                let step = modifiers == .shift ? EditorRuler.largeKeyStep : EditorRuler.keyStep
+                switch character {
+                case "[", "{": model.rotateRuler(by: step); return true
+                case "]", "}": model.rotateRuler(by: -step); return true
+                default: break
+                }
+            }
             guard modifiers.isEmpty else { return false }
+            if character == "r" {
+                model.toggleRuler()
+                return true
+            }
             if let tool = MarkupTool.allCases.first(where: { character == String($0.key) }) {
                 model.markupTool = tool
                 return true

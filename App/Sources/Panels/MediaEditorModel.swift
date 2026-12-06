@@ -127,6 +127,7 @@ final class MediaEditorModel {
     var inkStyles = InkStyle.defaults
     var editingTextID: UUID?
     var markupPaletteCollapsed = false
+    var ruler: EditorRuler?
     var markupStyleInteraction: EditorInteraction?
     var markupStyleEnd: Task<Void, Never>?
     var position = 0.0

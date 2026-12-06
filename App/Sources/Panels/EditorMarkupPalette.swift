@@ -109,16 +109,18 @@ struct EditorMarkupPalette: View {
     }
 
     private var rulerButton: some View {
-        Button {
-        } label: {
+        let shown = model.ruler != nil
+        return Button(action: model.toggleRuler) {
             Image(systemName: "ruler").font(.system(size: 18, weight: .medium))
                 .frame(width: Self.itemSize, height: Self.itemSize)
+                .foregroundStyle(shown ? Color.accentColor : .primary)
+                .background(shown ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 10))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(true)
         .help("Ruler (R)")
         .accessibilityLabel(Text("Ruler"))
+        .accessibilityAddTraits(shown ? .isSelected : [])
     }
 
     private var addMenu: some View {

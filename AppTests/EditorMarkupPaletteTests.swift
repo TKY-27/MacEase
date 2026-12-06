@@ -79,9 +79,12 @@ extension MediaEditorModelTests {
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
         defer { window.close() }
-        try await markupEventually { self.textFields(in: host).first?.currentEditor() != nil }
+        try await markupEventually { !self.textFields(in: host).isEmpty }
         let field = try XCTUnwrap(textFields(in: host).first)
+        if field.currentEditor() == nil { XCTAssertTrue(window.makeFirstResponder(field)) }
+        try await markupEventually { field.currentEditor() != nil }
         let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
         editor.selectAll(nil)
         editor.delete(nil)

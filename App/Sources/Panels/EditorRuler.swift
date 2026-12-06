@@ -1,0 +1,190 @@
+import AppKit
+import SwiftUI
+
+/// Drawing guide; never an edit.
+struct EditorRuler: Equatable {
+    static let width = 56.0
+    static let edgeReach = 20.0
+    static let snapStep = 45.0
+    static let snapTolerance = 2.0
+    static let keyStep = 1.0
+    static let largeKeyStep = 15.0
+    static let nudge = 0.01
+
+    /// Normalized to the image frame, top-left.
+    var center = CGPoint(x: 0.5, y: 0.5)
+    /// Degrees, counter-clockwise on screen.
+    var angle = 0.0
+
+    static func normalized(_ angle: Double) -> Double {
+        let wrapped = angle.truncatingRemainder(dividingBy: 360)
+        if wrapped > 180 { return wrapped - 360 }
+        if wrapped <= -180 { return wrapped + 360 }
+        return wrapped
+    }
+
+    /// Multiples of 45° attract within 2°.
+    static func snapped(_ angle: Double) -> (angle: Double, snapped: Bool) {
+        let nearest = (angle / snapStep).rounded() * snapStep
+        return abs(angle - nearest) <= snapTolerance ? (normalized(nearest), true) : (normalized(angle), false)
+    }
+
+    func centerPoint(in size: CGSize) -> CGPoint { CGPoint(x: center.x * size.width, y: center.y * size.height) }
+
+    var direction: CGVector {
+        let radians = angle * .pi / 180
+        return CGVector(dx: cos(radians), dy: -sin(radians))
+    }
+
+    /// Points toward the lower edge at 0°.
+    var normal: CGVector { CGVector(dx: -direction.dy, dy: direction.dx) }
+
+    /// Snaps strokes starting near an edge.
+    func guide(_ points: [CGPoint], in size: CGSize, inkWidth: CGFloat) -> [CGPoint] {
+        guard let start = points.first else { return points }
+        let origin = centerPoint(in: size)
+        let along = direction
+        let across = normal
+        let offset = (start.x - origin.x) * across.dx + (start.y - origin.y) * across.dy
+        let half = Self.width / 2
+        guard abs(offset) > half, abs(offset) <= half + Self.edgeReach else { return points }
+        let line = (offset < 0 ? -1 : 1) * (half + inkWidth / 2)
+        return points.map { point in
+            let distance = (point.x - origin.x) * along.dx + (point.y - origin.y) * along.dy
+            return CGPoint(
+                x: origin.x + distance * along.dx + line * across.dx,
+                y: origin.y + distance * along.dy + line * across.dy)
+        }
+    }
+
+    var degreesText: String {
+        Measurement(value: angle.rounded(), unit: UnitAngle.degrees).formatted(.measurement(width: .narrow))
+    }
+}
+
+/// Drag moves; handles rotate.
+struct EditorRulerView: View {
+    @Bindable var model: MediaEditorModel
+    let size: CGSize
+    @State private var moveOrigin: CGPoint?
+    @State private var rotationOrigin: Double?
+    private static let tickSpacing = 10.0
+    private static let handleOffsetFraction = 0.32
+    private static let handleSize = 28.0
+
+    var body: some View {
+        if let ruler = model.ruler {
+            let center = ruler.centerPoint(in: size)
+            let length = hypot(size.width, size.height) * 1.5
+            let handleDistance = min(size.width, size.height) * Self.handleOffsetFraction
+            ZStack {
+                bar(ruler)
+                    .frame(width: length, height: EditorRuler.width)
+                    .rotationEffect(.degrees(-ruler.angle))
+                    .position(center)
+                    .gesture(moveGesture(ruler))
+                ForEach([-1.0, 1.0], id: \.self) { side in
+                    rotateHandle
+                        .position(
+                            x: center.x + ruler.direction.dx * handleDistance * side,
+                            y: center.y + ruler.direction.dy * handleDistance * side
+                        )
+                        .gesture(rotateGesture(ruler, center: center))
+                }
+            }
+            .gesture(
+                RotateGesture()
+                    .onChanged { value in
+                        let start = rotationOrigin ?? ruler.angle
+                        rotationOrigin = start
+                        setAngle(start - value.rotation.degrees)
+                    }
+                    .onEnded { _ in rotationOrigin = nil }
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Ruler"))
+            .accessibilityValue(Text("\(Int(ruler.angle.rounded())) degrees"))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: model.rotateRuler(by: EditorRuler.largeKeyStep)
+                case .decrement: model.rotateRuler(by: -EditorRuler.largeKeyStep)
+                @unknown default: break
+                }
+            }
+            .accessibilityAction(named: Text("Move Left")) { model.moveRuler(dx: -EditorRuler.nudge, dy: 0) }
+            .accessibilityAction(named: Text("Move Right")) { model.moveRuler(dx: EditorRuler.nudge, dy: 0) }
+            .accessibilityAction(named: Text("Move Up")) { model.moveRuler(dx: 0, dy: -EditorRuler.nudge) }
+            .accessibilityAction(named: Text("Move Down")) { model.moveRuler(dx: 0, dy: EditorRuler.nudge) }
+        }
+    }
+
+    private func bar(_ ruler: EditorRuler) -> some View {
+        ZStack {
+            Rectangle().fill(.white.opacity(0.72))
+            Canvas { context, canvas in
+                let middle = canvas.width / 2
+                let count = Int(middle / Self.tickSpacing)
+                for index in -count...count {
+                    let x = middle + Double(index) * Self.tickSpacing
+                    let tall = index.isMultiple(of: 5)
+                    let height = tall ? 14.0 : 8.0
+                    for edge in [0.0, canvas.height - height] {
+                        context.fill(
+                            Path(CGRect(x: x - 0.5, y: edge, width: 1, height: height)),
+                            with: .color(.black.opacity(0.7)))
+                    }
+                }
+            }
+            Text(ruler.degreesText)
+                .font(.callout.monospacedDigit().weight(.semibold))
+                .foregroundStyle(.black)
+            Rectangle().strokeBorder(.black.opacity(0.35), lineWidth: 1)
+        }
+        .contentShape(Rectangle())
+        .pointerStyle(.grabIdle)
+    }
+
+    private var rotateHandle: some View {
+        Image(systemName: "arrow.trianglehead.2.clockwise.rotate.90")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.black)
+            .frame(width: Self.handleSize, height: Self.handleSize)
+            .background(.white, in: Circle())
+            .overlay(Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1))
+            .contentShape(Circle())
+            .help("Drag to rotate the ruler")
+    }
+
+    private func moveGesture(_ ruler: EditorRuler) -> some Gesture {
+        DragGesture(coordinateSpace: .named(EditorMarkupOverlay.space))
+            .onChanged { value in
+                let origin = moveOrigin ?? ruler.center
+                moveOrigin = origin
+                model.ruler?.center = CGPoint(
+                    x: min(max(0, origin.x + value.translation.width / max(1, size.width)), 1),
+                    y: min(max(0, origin.y + value.translation.height / max(1, size.height)), 1))
+            }
+            .onEnded { _ in moveOrigin = nil }
+    }
+
+    private func rotateGesture(_ ruler: EditorRuler, center: CGPoint) -> some Gesture {
+        DragGesture(coordinateSpace: .named(EditorMarkupOverlay.space))
+            .onChanged { value in
+                let pointer = atan2(-(value.location.y - center.y), value.location.x - center.x) * 180 / .pi
+                let start = atan2(-(value.startLocation.y - center.y), value.startLocation.x - center.x) * 180 / .pi
+                let origin = rotationOrigin ?? ruler.angle
+                rotationOrigin = origin
+                setAngle(origin + pointer - start)
+            }
+            .onEnded { _ in rotationOrigin = nil }
+    }
+
+    private func setAngle(_ angle: Double) {
+        let result = EditorRuler.snapped(angle)
+        let wasSnapped = model.ruler.map { EditorRuler.snapped($0.angle).snapped && $0.angle == result.angle } ?? false
+        model.ruler?.angle = result.angle
+        if result.snapped, !wasSnapped {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+    }
+}

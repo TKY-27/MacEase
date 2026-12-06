@@ -1372,7 +1372,7 @@ harmful findings without speculative complexity (ADR 0039).
 
 **Markup** (photos and videos) puts its tools in a floating Liquid Glass
 palette centred at the bottom of the viewer: Select (V), Pen (P), Marker (H),
-Pencil (N), Eraser (E), Redact (X), a colour well and an Add (+) menu with Text (T),
+Pencil (N), Eraser (E), Ruler (R), Redact (X), a colour well and an Add (+) menu with Text (T),
 Rectangle, Ellipse, Line and Arrow.
 Option-Command-P or the palette's grabber minimizes it to a pill showing the
 tool and colour; clicking the pill restores it. The selected tool is tinted and
@@ -1386,7 +1386,15 @@ movement on an item selects it instead. While hovering, a ring shows the
 brush's size and colour. Strokes select, move and resize by their bounding
 box like shapes. Dragging the Eraser removes every whole stroke its 12-point
 ring touches, as one Undo step; it never erases shapes, text or redactions, so a
-redaction cannot be uncovered by accident. Clicking the
+redaction cannot be uncovered by accident. The Ruler is a 56-point
+translucent bar across the image with ticks every 10 points and its angle at
+the centre; it is view state, not an edit, and Undo ignores it. Dragging the
+bar moves it; dragging either round handle on it, or rotating with two fingers
+on a trackpad, turns it, snapping within 2° of each multiple of 45° with an
+alignment haptic. `[` and `]` turn it by 1° (15° with Shift). VoiceOver reads
+it as one element with its angle, adjusts it in 15° steps and offers Move
+actions. An ink stroke that starts within 20 points outside either long edge
+follows that edge. Clicking the
 selected Redact tool again opens Mosaic, Blur or Solid with the note that
 mosaic and blur can sometimes be partly reversed and solid cannot. The colour
 well uses the system colour popover and colour panel; any sRGB colour is
@@ -4169,8 +4177,8 @@ Staging is removed on completion, cancellation and the next launch.
 ## Changelog
 
 - 2026-12-07: Markup adds pen, marker and pencil strokes rendered with
-  PencilKit inside the engine, and an eraser that removes whole strokes only
-  (ADR 0094).
+  PencilKit inside the engine, an eraser that removes whole strokes only and a
+  ruler that strokes follow (ADR 0094).
 - 2026-12-07: Markup tools move from the inspector to a floating palette with
   a colour well, an Add menu, ellipses, plain lines, in-place text and five
   sizes. Photo Markup hides the inspector; markup holds up to 500 items
