@@ -1,3 +1,4 @@
+import AudioToolbox
 import Foundation
 import MenuCatalog
 import Testing
@@ -89,6 +90,79 @@ import Testing
                 try Data(bytes).write(to: url)
                 #expect((try ContentSniffer.identify(url).family == .audio) == (offset == 0))
                 #expect(try ContentSniffer.matches(url, kind: .audio) == (offset == 0))
+            }
+        }
+    }
+
+    @Test(arguments: [3, 2, 0], [1, 2, 3])
+    func untaggedMPEGMatchesAudioToolbox(version: Int, layer: Int) throws {
+        let url = try temporaryFolder().appending(path: "audio")
+        let divisor = version == 3 ? 1 : version == 2 ? 2 : 4
+        let bitrateIndex = version == 3 ? [9, 8, 4][layer - 1] : [12, 12, 8][layer - 1]
+        let samplesPerFrame = layer == 3 ? 384 : layer == 1 && version != 3 ? 576 : 1152
+        let slotBytes = layer == 3 ? 4 : 1
+        let formatIDs = [kAudioFormatMPEGLayer3, kAudioFormatMPEGLayer2, kAudioFormatMPEGLayer1]
+        for (rateIndex, baseRate) in [44_100, 48_000, 32_000].enumerated() {
+            let sampleRate = baseRate / divisor
+            for padding in 0...1 {
+                let label: Comment = "version \(version) layer bits \(layer) rate \(sampleRate) padding \(padding)"
+                let slots = samplesPerFrame * 128_000 / (8 * sampleRate * slotBytes)
+                let length = (slots + padding) * slotBytes
+                let flags = UInt8(0xE1 | version << 3 | layer << 1)
+                let rateByte = UInt8(bitrateIndex << 4 | rateIndex << 2 | padding << 1)
+                let frame = Data([0xFF, flags, rateByte, 0xC0]) + Data(count: length - 4)
+                try Array(repeating: frame, count: 8).reduce(into: Data()) { $0.append($1) }.write(to: url)
+
+                var opened: AudioFileID?
+                try #require(AudioFileOpenURL(url as CFURL, .readPermission, 0, &opened) == noErr, label)
+                let file = try #require(opened, label)
+                defer { AudioFileClose(file) }
+                var format = AudioStreamBasicDescription()
+                var size = UInt32(MemoryLayout.size(ofValue: format))
+                try #require(AudioFileGetProperty(file, kAudioFilePropertyDataFormat, &size, &format) == noErr, label)
+                try #require(
+                    format.mFormatID == formatIDs[layer - 1] && format.mSampleRate == Double(sampleRate), label)
+                var packet = AudioStreamPacketDescription()
+                var count: UInt32 = 1
+                var bytes = [UInt8](repeating: 0, count: length * 2)
+                var capacity = UInt32(bytes.count)
+                try #require(
+                    AudioFileReadPacketData(file, false, &capacity, &packet, 1, &count, &bytes) == noErr, label)
+                try #require(count == 1 && Data(bytes.prefix(Int(capacity))) == frame, label)
+
+                let expected = format.mFormatID == kAudioFormatMPEGLayer3 ? "MP3" : "MPEG audio"
+                #expect(
+                    try ContentSniffer.identify(url) == DetectedContent(family: .audio, displayName: expected), label)
+                #expect(try ContentSniffer.matches(url, kind: .audio), label)
+            }
+        }
+    }
+
+    @Test func truncatedUTF16KeepsCompleteScalarsAtTheHeaderLimit() throws {
+        let seed: UInt64 = 5004
+        var random = SeededRandom(seed: seed)
+        let url = try temporaryFolder().appending(path: "notes")
+        for index in 0..<32 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let little = index.isMultiple(of: 2)
+            let bom: [UInt8] = (index / 2).isMultiple(of: 2) ? (little ? [0xFF, 0xFE] : [0xFE, 0xFF]) : []
+            let alphabet = ["a", "Z", "5", " ", "日", "λ"]
+            let stem = (0..<((4094 - bom.count) / 2)).map { _ in
+                alphabet[Int.random(in: alphabet.indices, using: &random)]
+            }.joined()
+            let emoji = ["🙂", "🦊", "🪐"][Int.random(in: 0..<3, using: &random)]
+            let value = stem + emoji + "end"
+            let body = try #require(value.data(using: little ? .utf16LittleEndian : .utf16BigEndian))
+            let bytes = Data(bom) + body
+            try bytes.prefix(4094).write(to: url)
+            let originalRoute = try ContentSniffer.matches(url, kind: .text)
+            try bytes.write(to: url)
+            #expect(try ContentSniffer.identify(url).family == .text, label)
+            #expect(try ContentSniffer.matches(url, kind: .text) == originalRoute, label)
+            for cut in 4095...4098 {
+                let decoded = try TextEncoding.detect(from: bytes.prefix(cut), truncated: true)
+                #expect(decoded.encoding == (little ? .utf16LE : .utf16BE), label)
+                #expect(decoded.text == (cut == 4098 ? stem + emoji : stem), label)
             }
         }
     }
