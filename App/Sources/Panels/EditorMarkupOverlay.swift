@@ -23,10 +23,12 @@ struct EditorMarkupOverlay: View {
     static let eraserRadius = 12.0
 
     struct LiveInk {
-        let points: [CGPoint]
+        var points: [CGPoint]
         let ink: EditStroke.Ink
         let style: InkStyle
         var revision = Int.max
+        /// The budget ran out; drawing stops here.
+        var capped = false
     }
 
     struct Handle: Equatable {
@@ -518,9 +520,9 @@ struct EditorMarkupOverlay: View {
             if let resized = mark.with(size: next) { model.updateOverlay(id, resized, in: token) }
         case .endpoint(let id, let mark, let from, let token):
             model.moveEndpoint(id, of: mark, from: from, to: normalized(point, size), in: token)
-        case .inking(let live, let under):
+        case .inking(var live, let under):
             let current = clamped(point, size)
-            guard let first = live.points.first, let last = live.points.last else { return }
+            guard !live.capped, let first = live.points.first, let last = live.points.last else { return }
             let points: [CGPoint]
             if NSEvent.modifierFlags.contains(.shift) {
                 points = [first, current]
@@ -529,7 +531,8 @@ struct EditorMarkupOverlay: View {
             } else {
                 return
             }
-            drag = .inking(LiveInk(points: points, ink: live.ink, style: live.style), under: under)
+            if model.canExtendInk(to: points, in: size) { live.points = points } else { live.capped = true }
+            drag = .inking(live, under: under)
         case .erasing(let last, let candidates, let token):
             hover = point
             model.eraseStrokes(along: [last, point], among: candidates, in: size, radius: Self.eraserRadius, in: token)

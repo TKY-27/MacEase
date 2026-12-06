@@ -71,9 +71,10 @@ extension MediaEditorModel {
     }
 
     var inkUnavailableReason: String? {
-        remainingStrokePoints > 0
-            ? nil
-            : String(localized: "This edit holds as much drawing as it can. Erase or delete a drawing to draw more.")
+        let spent = remainingStrokePoints == 0 || inkLimitBudget.map { remainingStrokePoints <= $0 } == true
+        return spent
+            ? String(localized: "This edit holds as much drawing as it can. Erase or delete a drawing to draw more.")
+            : nil
     }
 
     var overlayBoundaryUnavailableReason: String? {

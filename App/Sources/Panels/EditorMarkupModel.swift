@@ -367,11 +367,44 @@ extension MediaEditorModel {
         guard let ink = markupTool.ink, let style = inkStyles[ink], let first = viewPoints.first,
             let last = viewPoints.last, size.width > 0, size.height > 0
         else { return nil }
-        let budget = min(EditStroke.maximumPoints, remainingStrokePoints)
-        guard budget > 0 else { return nil }
         let raw = straight ? [first, last] : viewPoints
-        let drawn = ruler?.guide(raw, in: size, inkWidth: style.viewWidth(for: ink, in: size)) ?? raw
-        guard !drawn.isEmpty else { return nil }
+        var simplified = inkPoints(raw, in: size)
+        if simplified.count > strokeBudget {
+            // Cut where the budget ran out.
+            var fitting = 1
+            var overflowing = raw.count
+            while overflowing - fitting > 1 {
+                let middle = (fitting + overflowing) / 2
+                if inkPoints(Array(raw.prefix(middle)), in: size).count <= strokeBudget {
+                    fitting = middle
+                } else {
+                    overflowing = middle
+                }
+            }
+            simplified = inkPoints(Array(raw.prefix(fitting)), in: size)
+        }
+        guard !simplified.isEmpty, simplified.count <= strokeBudget else { return nil }
+        let points = simplified.map {
+            canvasPoint(
+                CGPoint(x: min(max(0, $0.x / size.width), 1), y: min(max(0, $0.y / size.height), 1)))
+        }
+        return addOverlay(
+            .stroke(EditStroke(ink: ink, color: style.color, size: style.size, opacity: style.opacity, points: points)),
+            selecting: false)
+    }
+
+    /// Stops the live stroke; warns from then.
+    func canExtendInk(to viewPoints: [CGPoint], in size: CGSize) -> Bool {
+        guard inkPoints(viewPoints, in: size).count > strokeBudget else { return true }
+        inkLimitBudget = remainingStrokePoints
+        return false
+    }
+
+    /// The committed stroke, in view points.
+    private func inkPoints(_ viewPoints: [CGPoint], in size: CGSize) -> [CGPoint] {
+        guard let ink = markupTool.ink, let style = inkStyles[ink] else { return [] }
+        let drawn = ruler?.guide(viewPoints, in: size, inkWidth: style.viewWidth(for: ink, in: size)) ?? viewPoints
+        guard !drawn.isEmpty else { return [] }
         // Douglas–Peucker: ink smooths what this drops.
         var kept = Set([0, drawn.count - 1])
         var spans = drawn.count > 2 ? [(0, drawn.count - 1)] : []
@@ -386,19 +419,10 @@ extension MediaEditorModel {
             kept.insert(farthest)
             spans += [(start, farthest), (farthest, end)]
         }
-        let simplified = kept.sorted().map { drawn[$0] }
-        // Even sampling keeps within the point budget.
-        let stride = max(1, Int((Double(simplified.count) / Double(budget)).rounded(.up)))
-        var sampled = Swift.stride(from: 0, to: simplified.count, by: stride).map { simplified[$0] }
-        if let end = simplified.last, sampled.last != end { sampled[sampled.count - 1] = end }
-        let points = sampled.map {
-            canvasPoint(
-                CGPoint(x: min(max(0, $0.x / size.width), 1), y: min(max(0, $0.y / size.height), 1)))
-        }
-        return addOverlay(
-            .stroke(EditStroke(ink: ink, color: style.color, size: style.size, opacity: style.opacity, points: points)),
-            selecting: false)
+        return kept.sorted().map { drawn[$0] }
     }
+
+    private var strokeBudget: Int { min(EditStroke.maximumPoints, remainingStrokePoints) }
 
     /// One engine limit for the whole edit.
     var remainingStrokePoints: Int {

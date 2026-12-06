@@ -132,6 +132,8 @@ final class MediaEditorModel {
     /// Normalized output; insertions centre here.
     var markupVisibleRect = CGRect(x: 0, y: 0, width: 1, height: 1)
     var ruler: EditorRuler?
+    /// Budget left when drawing hit it.
+    var inkLimitBudget: Int?
     var markupStyleInteraction: EditorInteraction?
     var markupStyleEnd: Task<Void, Never>?
     var position = 0.0

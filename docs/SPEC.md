@@ -1443,9 +1443,10 @@ content; PencilKit rasterizes their pen, marker and pencil ink inside the
 engine in the light appearance, so black ink stays black in the dark editor,
 and a stroke holds at most 4,096 points with at most 100,000 per edit. Drawing
 drops points within a quarter view point of the stroke's path; when the
-edit's budget runs low the stroke is thinned to fit, and once it is spent the
-ink tools stop drawing and the viewer says so. The stroke being drawn shows as
-a vector path until the engine render includes it, with the same width and
+edit's budget runs out during a drag the stroke stops extending there, keeps
+exactly what was drawn and the viewer says so from that moment; once the
+budget is spent, ink tools cannot start a stroke and the viewer says why.
+The stroke being drawn shows as a vector path until the engine render includes it, with the same width and
 opacity: annotations blend in encoded sRGB, translucent strokes blend as
 layers, and pencil grain is seeded by the stroke's identifier so every redraw
 matches.

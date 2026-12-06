@@ -29,6 +29,91 @@ extension MediaEditorModelTests {
         XCTAssertNil(model.addStroke(viewPoints: long, in: view))
     }
 
+    /// Leaves `remaining` stroke points.
+    func spendStrokeBudget(_ model: MediaEditorModel, leaving remaining: Int) {
+        var left = model.remainingStrokePoints - remaining
+        while left > 0 {
+            let count = min(EditStroke.maximumPoints, left)
+            let points = (0..<count).map { EditPoint(x: 0.1 + 0.8 * Double($0) / Double(count), y: 0.9) }
+            XCTAssertNotNil(
+                model.addOverlay(
+                    .stroke(EditStroke(ink: .pen, color: .red, size: .small, opacity: 1, points: points)),
+                    selecting: false))
+            left -= count
+        }
+        XCTAssertEqual(model.remainingStrokePoints, remaining)
+    }
+
+    static let spiral = (0..<1500).map { index in
+        let turn = Double(index) / 500
+        let radius = 40 + 20 * turn
+        return CGPoint(x: 200 + radius * cos(turn * 2 * .pi), y: 150 + radius * sin(turn * 2 * .pi))
+    }
+
+    func committedViewPoints(_ model: MediaEditorModel, _ id: UUID, in view: CGSize) throws -> [CGPoint] {
+        let mark = try XCTUnwrap(model.markupOverlays.first { $0.id == id }?.mark)
+        guard case .stroke(let stroke) = mark else { throw CocoaError(.featureUnsupported) }
+        return stroke.points.map {
+            let output = model.outputPoint($0)
+            return CGPoint(x: output.x * view.width, y: output.y * view.height)
+        }
+    }
+
+    func assertFollows(_ committed: [CGPoint], _ drawn: ArraySlice<CGPoint>, within limit: Double, _ label: String) {
+        let segments =
+            committed.count == 1 ? [(committed[0], committed[0])] : Array(zip(committed, committed.dropFirst()))
+        let worst =
+            drawn.map { point in
+                segments.map { EditorMarkupOverlay.distance(from: point, to: $0, $1) }.min() ?? .infinity
+            }.max() ?? 0
+        XCTAssertLessThanOrEqual(worst, limit, "\(label): the committed path left the drawn one")
+    }
+
+    func testStrokeCutByTheBudgetKeepsTheTrajectoryDrawnSoFar() async throws {
+        let view = CGSize(width: 400, height: 300)
+        for budget in [1, 2, 3, 50] {
+            let model = try await photoModel()
+            spendStrokeBudget(model, leaving: budget)
+            model.markupTool = .pen
+            let id = try XCTUnwrap(model.addStroke(viewPoints: Self.spiral, in: view), "budget \(budget)")
+            let committed = try committedViewPoints(model, id, in: view)
+            XCTAssertLessThanOrEqual(committed.count, budget)
+            let start = try XCTUnwrap(committed.first)
+            XCTAssertLessThan(hypot(start.x - Self.spiral[0].x, start.y - Self.spiral[0].y), 0.01, "budget \(budget)")
+            let end = try XCTUnwrap(committed.last)
+            let cut = try XCTUnwrap(
+                Self.spiral.indices.first { hypot(Self.spiral[$0].x - end.x, Self.spiral[$0].y - end.y) < 0.01 },
+                "budget \(budget): the stroke ends where drawing stopped")
+            if budget > 1 { XCTAssertGreaterThan(cut, 0, "budget \(budget): more than a dot fits") }
+            assertFollows(committed, Self.spiral[...cut], within: 0.5, "budget \(budget)")
+        }
+    }
+
+    func testLiveStrokeStopsAndWarnsTheMomentTheBudgetRunsOut() async throws {
+        let view = CGSize(width: 400, height: 300)
+        let model = try await photoModel()
+        spendStrokeBudget(model, leaving: 3)
+        model.markupTool = .pen
+        XCTAssertNil(model.inkUnavailableReason)
+        var drawn = [Self.spiral[0]]
+        for point in Self.spiral.dropFirst() {
+            guard model.canExtendInk(to: drawn + [point], in: view) else { break }
+            drawn.append(point)
+        }
+        XCTAssertGreaterThan(drawn.count, 1)
+        XCTAssertLessThan(drawn.count, Self.spiral.count)
+        XCTAssertNotNil(model.inkUnavailableReason, "shown while the stroke is still held")
+        let id = try XCTUnwrap(model.addStroke(viewPoints: drawn, in: view))
+        let committed = try committedViewPoints(model, id, in: view)
+        let end = try XCTUnwrap(committed.last)
+        let last = try XCTUnwrap(drawn.last)
+        XCTAssertLessThan(hypot(end.x - last.x, end.y - last.y), 0.01, "committed up to the cut, not beyond")
+        assertFollows(committed, drawn[...], within: 0.5, "live stroke")
+        XCTAssertNotNil(model.inkUnavailableReason)
+        model.deleteOverlay(try XCTUnwrap(model.markupOverlays.first?.id))
+        XCTAssertNil(model.inkUnavailableReason, "erasing makes room again")
+    }
+
     func testDrawnStrokeKeepsItsShapeWithFarFewerPoints() async throws {
         let model = try await photoModel()
         model.markupTool = .pen

@@ -31,7 +31,7 @@ while drawing, so ink keeps its strength on release. Translucent strokes draw
 opaque ink at layer alpha because PencilKit's pencil ignores ink alpha. Each
 stroke seeds PencilKit's grain from its identifier. The engine's 100,000-point
 limit is the only stroke budget: the editor thins strokes at capture and stops
-drawing when it is spent.
+a stroke where the budget runs out, keeping what was drawn.
 
 ## Consequences
 
