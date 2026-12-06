@@ -49,7 +49,8 @@ public struct MatroskaDemuxer: MediaDemuxer {
         guard segment.id == MatroskaID.segment else { throw FormatError.corrupt("missing Segment") }
         let fileSize = file.size
         guard segment.dataStart <= fileSize else { throw FormatError.corrupt("truncated Segment header") }
-        segmentDeclaredEnd = segment.dataStart + (segment.size ?? (fileSize - segment.dataStart))
+        // Interrupted clusters may extend beyond EOF.
+        segmentDeclaredEnd = segment.size.map { segment.dataStart + $0 } ?? .max
         segmentEnd = min(segmentDeclaredEnd, fileSize)
         position = segment.dataStart
         var firstCluster: Int64?

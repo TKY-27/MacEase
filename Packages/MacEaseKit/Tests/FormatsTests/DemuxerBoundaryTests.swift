@@ -4,18 +4,23 @@ import Testing
 @testable import Formats
 
 @Suite struct DemuxerBoundaryTests {
-    @Test func aviRejectsPayloadBeyondMovi() throws {
-        func chunk(_ id: String, _ bytes: Data) -> Data {
-            var size = UInt32(bytes.count).littleEndian
-            return Data(id.utf8) + Data(bytes: &size, count: 4) + bytes
-        }
+    private func chunk(_ id: String, _ bytes: Data) -> Data {
+        var size = UInt32(bytes.count).littleEndian
+        return Data(id.utf8) + Data(bytes: &size, count: 4) + bytes + Data(repeating: 0, count: bytes.count % 2)
+    }
+
+    private var aviStreamFields: Data {
         var header = Data(count: 48)
         header.replaceSubrange(0..<8, with: "vidsMJPG".utf8)
         var format = Data(count: 40)
         format[4] = 1
         format[8] = 1
         format.replaceSubrange(16..<20, with: "MJPG".utf8)
-        let stream = chunk("LIST", Data("strl".utf8) + chunk("strh", header) + chunk("strf", format))
+        return chunk("strh", header) + chunk("strf", format)
+    }
+
+    @Test func aviRejectsPayloadBeyondMovi() throws {
+        let stream = chunk("LIST", Data("strl".utf8) + aviStreamFields)
         let headers = chunk("LIST", Data("hdrl".utf8) + stream)
         let movi = Data("LIST".utf8) + Data([12, 0, 0, 0]) + Data("movi00dc".utf8) + Data([4, 0, 0, 0])
         let bytes = chunk("RIFF", Data("AVI ".utf8) + headers + movi + Data([1, 2, 3, 4]))
@@ -28,17 +33,7 @@ import Testing
     @Test func aviGeneratedChunksStayInsideMovi() throws {
         let seed: UInt64 = 0x415649
         var state = seed
-        func chunk(_ id: String, _ bytes: Data) -> Data {
-            var size = UInt32(bytes.count).littleEndian
-            return Data(id.utf8) + Data(bytes: &size, count: 4) + bytes + Data(repeating: 0, count: bytes.count % 2)
-        }
-        var header = Data(count: 48)
-        header.replaceSubrange(0..<8, with: "vidsMJPG".utf8)
-        var format = Data(count: 40)
-        format[4] = 1
-        format[8] = 1
-        format.replaceSubrange(16..<20, with: "MJPG".utf8)
-        let stream = chunk("LIST", Data("strl".utf8) + chunk("strh", header) + chunk("strf", format))
+        let stream = chunk("LIST", Data("strl".utf8) + aviStreamFields)
         let headers = chunk("LIST", Data("hdrl".utf8) + stream)
         let url = ContainerFixtures.temporaryURL("generated.avi")
         for iteration in 0..<128 {
@@ -47,11 +42,17 @@ import Testing
             let payload = Data(repeating: UInt8(iteration % 251), count: count)
             let media = chunk("00dc", payload)
             let nested = iteration.isMultiple(of: 2)
-            let contents = nested ? chunk("LIST", Data("rec ".utf8) + media) : media
+            let emptyFrames = Int(state % 3) + 1
+            let frames = Data(Array(repeating: chunk("00dc", Data()), count: emptyFrames).joined()) + media
+            let contents = nested ? chunk("LIST", Data("rec ".utf8) + frames) : frames
             let valid = chunk("RIFF", Data("AVI ".utf8) + headers + chunk("LIST", Data("movi".utf8) + contents))
             try valid.write(to: url)
             var reader = try AVIDemuxer(url: url)
-            #expect(try reader.nextPacket()?.payload == payload, "seed: \(seed), iteration: \(iteration)")
+            let packet = try reader.nextPacket()
+            #expect(
+                packet?.timestamp == Int64(emptyFrames) * Nanoseconds.perSecond,
+                "seed: \(seed), iteration: \(iteration)")
+            #expect(packet?.payload == payload, "seed: \(seed), iteration: \(iteration)")
             #expect(try reader.nextPacket() == nil, "seed: \(seed), iteration: \(iteration)")
             let clipped = Int(state % UInt64(media.count))
             var declared = UInt32(4 + clipped).littleEndian
@@ -85,6 +86,32 @@ import Testing
             } catch is FormatError {
             }
         }
+    }
+
+    @Test(arguments: ["hdrl", "strl"])
+    func aviRejectsChildBeyondHeaderList(list: String) throws {
+        let overrun = Data("JUNK".utf8) + Data([4, 0, 0, 0])
+        let stream = chunk("LIST", Data("strl".utf8) + aviStreamFields + (list == "strl" ? overrun : Data()))
+        let headers = chunk("LIST", Data("hdrl".utf8) + stream + (list == "hdrl" ? overrun : Data()))
+        let movi = chunk("LIST", Data("movi".utf8))
+        let url = ContainerFixtures.temporaryURL("header-overrun.avi")
+        try chunk("RIFF", Data("AVI ".utf8) + headers + movi).write(to: url)
+        let failure = list == "hdrl" ? "AVI header chunk overruns its list" : "AVI stream chunk overruns its list"
+        #expect(throws: FormatError.corrupt(failure)) { try AVIDemuxer(url: url) }
+    }
+
+    @Test(arguments: [0, 2, 4])
+    func aviReadsOpenDMLFrameCountOnlyInsideList(availableBytes: Int) throws {
+        var mainHeader = Data(count: AVI.mainHeaderSize)
+        mainHeader[0] = 1
+        mainHeader[16] = 5
+        let count = chunk("dmlh", Data([9, 0, 0, 0])).prefix(8 + availableBytes)
+        let odml = chunk("LIST", Data("odml".utf8) + count)
+        let stream = chunk("LIST", Data("strl".utf8) + aviStreamFields)
+        let headers = chunk("LIST", Data("hdrl".utf8) + chunk("avih", mainHeader) + odml + stream)
+        let url = ContainerFixtures.temporaryURL("open-dml.avi")
+        try chunk("RIFF", Data("AVI ".utf8) + headers + chunk("LIST", Data("movi".utf8))).write(to: url)
+        #expect(try AVIDemuxer(url: url).duration == (availableBytes == 4 ? 9_000 : 5_000))
     }
 
     @Test func aviRejectsListTypeOutsideChunk() throws {
@@ -137,6 +164,75 @@ import Testing
             var demuxer = try FLVDemuxer(url: url)
             _ = try ContainerFixtures.packets(&demuxer)
         }
+    }
+
+    private let matroskaHeader = EBML.element(MatroskaID.ebml, EBML.element(MatroskaID.docType, string: "matroska"))
+    private let matroskaTracks = EBML.element(
+        MatroskaID.tracks,
+        EBML.element(
+            MatroskaID.trackEntry,
+            EBML.element(MatroskaID.trackNumber, unsigned: 1) + EBML.element(MatroskaID.trackType, unsigned: 2)
+                + EBML.element(MatroskaID.codecID, string: "A_MPEG/L3")))
+
+    @Test(arguments: [true, false])
+    func matroskaReadsCompletePacketsBeforeTruncatedCluster(unknownSegmentSize: Bool) throws {
+        let seed: UInt64 = 0x4D4B56
+        var random = FixtureRandom(seed: seed)
+        let payloads = (0..<3).map { _ in (0..<8).map { _ in UInt8(truncatingIfNeeded: random.next()) } }
+        let blocks = payloads.map { EBML.element(MatroskaID.simpleBlock, [0x81, 0, 0, 0x80] + $0) }
+        let timestamp = EBML.element(MatroskaID.clusterTimestamp, unsigned: 0)
+        let first = EBML.element(MatroskaID.cluster, timestamp + blocks[0])
+        let last = EBML.element(MatroskaID.cluster, timestamp + blocks[1] + blocks[2])
+        let contents = matroskaTracks + first + last
+        let size = unknownSegmentSize ? [0xFF] : EBML.encodeSize(Int64(contents.count))
+        let url = ContainerFixtures.temporaryURL("interrupted.mkv")
+        try Data(matroskaHeader + EBML.encodeID(MatroskaID.segment) + size + contents.dropLast(3)).write(to: url)
+
+        var reader = try MatroskaDemuxer(url: url)
+        for expected in payloads.prefix(2) {
+            #expect(try reader.nextPacket()?.payload == Data(expected), "seed: \(seed)")
+        }
+        #expect(throws: FormatError.corrupt("element overruns its parent"), "seed: \(seed)") { try reader.nextPacket() }
+    }
+
+    @Test(arguments: [MatroskaID.simpleBlock, MatroskaID.blockGroup])
+    func matroskaRejectsBlockBeyondCluster(blockID: UInt32) throws {
+        let block: [UInt8] = [0x81, 0, 0, 0x80, 0x33]
+        let child = blockID == MatroskaID.simpleBlock ? block : EBML.element(MatroskaID.block, block)
+        let sibling = EBML.element(MatroskaID.void, [])
+        let cluster = EBML.element(
+            MatroskaID.cluster, EBML.encodeID(blockID) + EBML.encodeSize(Int64(child.count + sibling.count)) + child)
+        let url = ContainerFixtures.temporaryURL("block-overrun.mkv")
+        try Data(matroskaHeader + EBML.element(MatroskaID.segment, matroskaTracks + cluster + sibling)).write(to: url)
+        var reader = try MatroskaDemuxer(url: url)
+        #expect(throws: FormatError.corrupt("element overruns its parent")) { try reader.nextPacket() }
+    }
+
+    @Test func matroskaReadsUnknownSizeSegmentAndClusters() throws {
+        let unknownCluster = EBML.encodeID(MatroskaID.cluster) + [0xFF]
+        let markers: [UInt8] = [2, 7]
+        let clusters = markers.flatMap { marker in
+            unknownCluster + EBML.element(MatroskaID.clusterTimestamp, unsigned: UInt64(marker))
+                + EBML.element(MatroskaID.simpleBlock, [0x81, 0, 0, 0x80, marker])
+        }
+        let url = ContainerFixtures.temporaryURL("stream.mkv")
+        try Data(matroskaHeader + EBML.encodeID(MatroskaID.segment) + [0xFF] + matroskaTracks + clusters).write(to: url)
+        var reader = try MatroskaDemuxer(url: url)
+        for marker in markers {
+            let packet = try reader.nextPacket()
+            #expect(packet?.payload == Data([marker]))
+            #expect(packet?.timestamp == Int64(marker) * Nanoseconds.perMillisecond)
+        }
+        #expect(try reader.nextPacket() == nil)
+    }
+
+    @Test func matroskaRejectsClusterBeyondDeclaredSegment() throws {
+        let block = EBML.element(MatroskaID.simpleBlock, [0x81, 0, 0, 0x80, 1])
+        let contents = matroskaTracks + EBML.element(MatroskaID.cluster, block)
+        let size = EBML.encodeSize(Int64(contents.count - 1))
+        let url = ContainerFixtures.temporaryURL("cluster-overrun.mkv")
+        try Data(matroskaHeader + EBML.encodeID(MatroskaID.segment) + size + contents).write(to: url)
+        #expect(throws: FormatError.corrupt("element overruns Segment")) { try MatroskaDemuxer(url: url) }
     }
 
     @Test func matroskaRejectsTrackBeyondSegment() throws {

@@ -53,7 +53,8 @@ import Testing
                 damaged.append(original[pages[index]..<end])
                 if index + 1 < pages.count {
                     state = state &* 6_364_136_223_846_793_005 &+ 1
-                    damaged.append(Data(repeating: 0x58, count: Int(state % 12) + 1))
+                    let gap = index == 0 && iteration.isMultiple(of: 2) ? 150_000 : 1
+                    damaged.append(Data(repeating: 0x58, count: gap + Int(state % 12)))
                 }
             }
             try damaged.write(to: url)
@@ -63,6 +64,21 @@ import Testing
             }
             #expect(try reader.next() == nil, "seed: \(seed), iteration: \(iteration)")
         }
+    }
+
+    @Test func detectsChainedStreamAfterSyncLoss() throws {
+        var chained = Data()
+        for marker in [UInt8(1), 2] {
+            let url = ContainerFixtures.temporaryURL("link.ogg")
+            let writer = try OggPacketWriter(url: url)
+            try writer.write(Data([marker]), granule: 1, last: true)
+            try writer.close()
+            if !chained.isEmpty { chained.append(0x58) }
+            chained.append(try Data(contentsOf: url))
+        }
+        let url = ContainerFixtures.temporaryURL("damaged-chain.ogg")
+        try chained.write(to: url)
+        #expect(throws: OggReadError.chainedStream) { try OggPacketReader(url: url) }
     }
 
     @Test func packetsWithinPageDoNotNeedGranules() throws {
