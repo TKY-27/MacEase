@@ -90,7 +90,9 @@ import Testing
         try server.run()
         var failure: (any Error)?
         do {
-            try await verifyIncompleteDownload(endpoint: endpoint, folder: folder, tools: tools) {
+            try await verifyIncompleteDownload(
+                endpoint: endpoint, folder: folder, tools: try loopbackTools(tools, in: folder)
+            ) {
                 try fragment.write(to: missing)
             }
         } catch {
@@ -108,7 +110,8 @@ import Testing
     ) async throws {
         let port = String(decoding: endpoint.fileHandleForReading.availableData, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let page = try #require(URL(string: "http://127.0.0.1:\(port)/playlist.m3u8"))
+        // Shorthand loopback passes the literal-address check.
+        let page = try #require(URL(string: "http://127.1:\(port)/playlist.m3u8"))
         let downloader = try MediaDownloader(tools: tools)
         let analysis = try await downloader.analyze(urls: [page])
         let source = try #require(analysis.sources.first)
@@ -134,6 +137,34 @@ import Testing
         }
         #expect(outputs.count == 1)
         #expect(complete.record?.outputPaths == outputs.map(\.path))
+    }
+
+    /// Real tools; guard also admits loopback.
+    private func loopbackTools(_ tools: MediaDownloadTools, in folder: URL) throws -> MediaDownloadTools {
+        let bin = folder.appending(path: "loopback-bin", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: false)
+        for name in ["ffmpeg", "ffprobe", "qjs"] {
+            try FileManager.default.createSymbolicLink(
+                at: bin.appending(path: name), withDestinationURL: tools.directory.appending(path: name))
+        }
+        let prefix = """
+            import ipaddress
+            _global = ipaddress.IPv4Address.is_global
+            ipaddress.IPv4Address.is_global = property(lambda self: self.is_loopback or _global.fget(self))
+            """
+        let wrapper = """
+            #!/bin/sh
+            if [ "$3" = "-c" ]; then
+              code="$4"; shift 4
+              exec '\(tools.python.path)' -I -B -c '\(prefix)'"
+            $code" "$@"
+            fi
+            exec '\(tools.python.path)' "$@"
+            """
+        let python = bin.appending(path: "python3")
+        try Data(wrapper.utf8).write(to: python)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: python.path)
+        return try MediaDownloadTools(directory: bin)
     }
 
     private func packetSignatures(_ output: URL, tools: MediaDownloadTools) async throws -> [String] {

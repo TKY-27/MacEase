@@ -37,6 +37,7 @@ public struct MediaDownloader: Sendable {
             let components = URLComponents(string: text),
             ["http", "https"].contains(components.scheme?.lowercased() ?? ""),
             let host = components.host, !host.isEmpty, components.user == nil, components.password == nil,
+            !PublicNetwork.isLiteralNonPublic(host),
             let url = components.url
         else { throw EngineError.invalidInput(.malformed("Enter a public HTTP or HTTPS URL without credentials")) }
         return url
@@ -130,26 +131,37 @@ public struct MediaDownloader: Sendable {
     private static let thumbnailStallSeconds: TimeInterval = 15
     private static let thumbnailTotalSeconds: TimeInterval = 30
 
-    /// Refuses redirects that leave HTTPS.
+    /// Redirects stay public HTTPS.
     private final class ThumbnailRedirects: NSObject, URLSessionTaskDelegate, Sendable {
         func urlSession(
             _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
             newRequest request: URLRequest
         ) async -> URLRequest? {
-            request.url.map(MediaDownloader.isThumbnailURL) == true ? request : nil
+            guard let next = request.url, await MediaDownloader.admitsThumbnail(next) else { return nil }
+            return request
         }
     }
 
     static func isThumbnailURL(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == "https" && url.host() != nil && url.user == nil && url.password == nil
+        guard url.scheme?.lowercased() == "https", let host = url.host(), url.user == nil, url.password == nil
+        else { return false }
+        return !PublicNetwork.isLiteralNonPublic(host)
+    }
+
+    static func admitsThumbnail(
+        _ url: URL, resolvesPublicly: (String) async -> Bool = PublicNetwork.resolvesPublicly
+    ) async -> Bool {
+        guard isThumbnailURL(url), let host = url.host() else { return false }
+        return await resolvesPublicly(host)
     }
 
     /// Fetched only after an explicit analysis.
     public static func thumbnail(at url: URL) async throws -> CGImage {
-        guard isThumbnailURL(url) else {
-            throw EngineError.invalidInput(.malformed("Thumbnail URL must use HTTPS"))
+        guard await admitsThumbnail(url) else {
+            throw EngineError.invalidInput(.malformed("Thumbnail URL must be public HTTPS"))
         }
         let configuration = URLSessionConfiguration.ephemeral
+        configuration.connectionProxyDictionary = [:]
         configuration.timeoutIntervalForRequest = thumbnailStallSeconds
         configuration.timeoutIntervalForResource = thumbnailTotalSeconds
         configuration.httpCookieStorage = nil
@@ -454,12 +466,14 @@ public struct MediaDownloader: Sendable {
     }
 
     static func toolArguments(_ tools: MediaDownloadTools) -> [String] {
-        [
-            "-I", "-B", "-m", "yt_dlp", "--ignore-config", "--no-plugin-dirs", "--no-update", "--no-cache-dir",
+        PublicNetwork.pythonArguments(module: "yt_dlp") + [
+            "--ignore-config", "--no-plugin-dirs", "--no-update", "--no-cache-dir",
             "--no-remote-components", "--no-js-runtimes", "--js-runtimes", "quickjs:" + tools.quickJS.path,
             "--ffmpeg-location", tools.directory.path, "--socket-timeout", "30",
             // Regional restrictions stay final.
             "--xff", "never",
+            // System proxies would hide the real destination.
+            "--proxy", "",
         ]
     }
 

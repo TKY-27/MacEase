@@ -92,13 +92,13 @@ struct GalleryDownloader: Sendable {
         let filter = "extension in (" + Self.imageExtensions.map { "'" + $0 + "'" }.joined(separator: ",") + ")"
         return try await MediaToolProcess().run(
             executable: tools.python,
-            arguments: [
-                "-I", "-B", "-m", "gallery_dl", "--config-ignore", "--no-input", "--no-postprocessors",
+            arguments: PublicNetwork.pythonArguments(module: "gallery_dl") + [
+                "--config-ignore", "--no-input", "--no-postprocessors",
                 "--no-colors", "--retries", "2", "--http-timeout", "30", "--cache-file", ":memory:",
                 "--range", "1-\(Self.maximumImages + 1)", "--child-range", "1-\(Self.maximumImages + 1)",
                 "--post-range", "1-\(Self.maximumImages + 1)",
                 "--filter", filter, "--restrict-filenames", "windows", "-o", "downloader.ytdl.enabled=false",
-                "-o", "extractor.netrc=false",
+                "-o", "extractor.netrc=false", "-o", "extractor.proxy-env=false",
             ] + arguments,
             directory: directory, tools: tools, captureOutput: captureOutput)
     }

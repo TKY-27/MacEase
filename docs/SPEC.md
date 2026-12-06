@@ -3205,7 +3205,8 @@ clipboard probably holds a web URL without reading it; only then does it offer
 analysis, rows show the source's thumbnail: HTTPS-only URLs without credentials,
 fetched with an ephemeral session (no cookies), at most 4 MB each, four at a
 time and 64 per analysis, decoded to 320 pixels. Failed thumbnails keep the
-placeholder.
+placeholder. Thumbnails connect without proxies and only after every
+address their host resolves to is public, on each redirect too (ADR 0094).
 
 Queue at most two downloads concurrently. Native HLS/DASH transfers may fetch up to
 four fragments concurrently per download. Cancel stops child processes and
@@ -3247,7 +3248,11 @@ No runtime self-update, arbitrary user arguments, plugins or user configuration.
 
 Use executable URLs and argument arrays, never a shell. Validate untrusted URL,
 metadata and output-name boundaries. Never fake a geographic origin
-(`--xff never`); a regional refusal is final. Keep resolved URLs and download requests
+(`--xff never`); a regional refusal is final. Downloads reach only globally
+reachable addresses: the helpers refuse any socket connection to a loopback,
+private, link-local, shared, multicast or other special-purpose address,
+whatever the URL, redirect or DNS answer, and connect without system proxies.
+LAN and intranet sources are unsupported (ADR 0094). Keep resolved URLs and download requests
 session-only and omit credentials or query strings from logs. Downloads are
 explicit network requests, not telemetry.
 
@@ -4139,6 +4144,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Download helpers and thumbnails connect only to public
+  addresses, checked per connection, and ignore system proxies (ADR 0094).
 - 2026-12-07: Best video compares muxed and video-only renditions, so a
   1080p muxed file wins over 360p video plus separate audio.
 - 2026-12-07: yt-dlp never fakes a geographic origin header.

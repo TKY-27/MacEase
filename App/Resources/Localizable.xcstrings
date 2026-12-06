@@ -18192,6 +18192,16 @@
         }
       }
     },
+    "This link leads to a private or local network address; only public websites are supported": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このリンクはプライベートまたはローカルネットワークのアドレスを指しています。公開されたWebサイトのみ対応しています。"
+          }
+        }
+      }
+    },
     "This media requires login; only public media is supported": {
       "localizations": {
         "ja": {

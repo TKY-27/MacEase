@@ -63,6 +63,8 @@ final class MediaToolProcess: Sendable {
     }
     private let state = Mutex(State())
     static let timedOutMessage = "Media tool timed out without progress"
+    static let privateAddressMessage =
+        "This link leads to a private or local network address; only public websites are supported"
     private static let captureLimit = 32 * 1_024 * 1_024
     private static let lineLimit = 65_536
     private static let minimumMonitorInterval = Duration.milliseconds(50)
@@ -264,7 +266,9 @@ final class MediaToolProcess: Sendable {
         }
         let message = diagnostics.lowercased()
         let reason: String
-        if message.contains("sign in") || message.contains("login") || message.contains("private video") {
+        if message.contains(PublicNetwork.refusal.lowercased()) {
+            reason = privateAddressMessage
+        } else if message.contains("sign in") || message.contains("login") || message.contains("private video") {
             reason = "This media requires login; only public media is supported"
         } else if message.contains("403") || message.contains("429") {
             reason = "The website refused the request or applied a rate limit"

@@ -105,7 +105,7 @@ import Testing
         #expect(analysis.failures[0].message == "The website refused the request or applied a rate limit")
         #expect(!analysis.failures[0].message.contains("private"))
         let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
-        #expect(arguments.hasPrefix("-I\n-B\n-m\nyt_dlp\n"))
+        #expect(arguments.hasPrefix("-I\n-B\n-c\n" + PublicNetwork.launcher + "\nyt_dlp\n"))
         #expect(arguments.contains("--ignore-config\n--no-plugin-dirs\n--no-update"))
         #expect(arguments.contains("--no-remote-components"))
         #expect(arguments.contains("--xff\nnever"))
