@@ -97,7 +97,7 @@ import Testing
         #expect((source.thumbnailURL?.absoluteString == thumbnail) == accepted)
         #expect(accepted || source.thumbnailURL == nil)
         await #expect(throws: EngineError.self) {
-            _ = try await MediaDownloader.thumbnail(at: try #require(URL(string: "http://127.0.0.1/thumb.jpg")))
+            _ = try await downloader.thumbnail(at: try #require(URL(string: "http://127.0.0.1/thumb.jpg")))
         }
     }
 

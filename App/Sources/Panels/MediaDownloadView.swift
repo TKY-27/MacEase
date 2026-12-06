@@ -150,7 +150,7 @@ final class MediaDownloadModel {
                 selectedIDs = Set(analysis.sources.filter { !$0.isPlaylistEntry }.map(\.id))
                 normalizeOptions()
                 isAnalyzing = false
-                loadThumbnails(analysis.sources)
+                loadThumbnails(analysis.sources, downloader: downloader)
             } catch is CancellationError {
                 if generation == expected { isAnalyzing = false }
             } catch {
@@ -161,7 +161,7 @@ final class MediaDownloadModel {
         }
     }
 
-    private func loadThumbnails(_ sources: [MediaSource]) {
+    private func loadThumbnails(_ sources: [MediaSource], downloader: MediaDownloader) {
         thumbnailTask?.cancel()
         let pending = sources.prefix(Self.maximumThumbnails).compactMap { source in
             source.thumbnailURL.map { (source.id, $0) }
@@ -173,7 +173,7 @@ final class MediaDownloadModel {
                     guard let (id, url) = iterator.next() else { return }
                     group.addTask {
                         do {
-                            return (id, try await MediaDownloader.thumbnail(at: url))
+                            return (id, try await downloader.thumbnail(at: url))
                         } catch {
                             Logger(category: "downloads").info(
                                 "Thumbnail unavailable: \(error.localizedDescription, privacy: .private)")

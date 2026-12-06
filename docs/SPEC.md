@@ -3211,10 +3211,11 @@ On opening with an empty URL field, the window asks the system whether the
 clipboard probably holds a web URL without reading it; only then does it offer
 **Paste Link from Clipboard**, which reads the clipboard when clicked. After an
 analysis, rows show the source's thumbnail: HTTPS-only URLs without credentials,
-fetched with an ephemeral session (no cookies), at most 4 MB each, four at a
-time and 64 per analysis, decoded to 320 pixels. Failed thumbnails keep the
-placeholder. Thumbnails connect without proxies and only after every
-address their host resolves to is public, on each redirect too (ADR 0096).
+fetched by the bundled Python through the same socket guard as the download
+helpers (no cookies, no proxies, HTTPS redirects only), at most 4 MB and 30
+seconds each, four at a time and 64 per analysis, decoded to 320 pixels.
+Failed thumbnails keep the placeholder. The guard checks the address each
+connection actually uses, on the first request and every redirect (ADR 0096).
 
 Queue at most two downloads concurrently. Native HLS/DASH transfers may fetch up to
 four fragments concurrently per download. Cancel stops child processes and

@@ -29,17 +29,16 @@ Helpers connect directly: yt-dlp gets `--proxy ""` and gallery-dl
 `extractor.proxy-env=false`.
 
 `validateURL` also rejects literal non-public addresses and `localhost`, so the
-user sees the reason at once. Thumbnails are fetched by URLSession without
-proxies, only after every address the host resolves to is public, on the first
-request and on each redirect.
+user sees the reason at once. Thumbnails are fetched by the bundled Python's
+`urllib` under the same socket guard, without proxies or cookies and with
+HTTPS-only redirects, so the address checked is the address connected.
 
 ## Consequences
 
 Redirects, embedded players, CDN hops and dual-stack answers keep working
 when every connection goes to a public address. Sources on a LAN, an intranet
 or behind a mandatory proxy are refused. The separately authorized local
-sharing feature is unaffected. Thumbnails check resolution rather than the
-connected address; a DNS answer that changes between check and connect is
-limited by TLS hostname validation. Both guards read one table; a test checks
+sharing feature is unaffected. Each thumbnail costs one short Python
+launch. Both guards read one table; a test checks
 both against registry examples written separately from it, so a registry
 addition needs a table and test update.

@@ -141,19 +141,24 @@ public struct MediaDownloader: Sendable {
 
     private static let thumbnailBytes = 4_000_000
     private static let thumbnailPixels = 320
-    private static let thumbnailStallSeconds: TimeInterval = 15
-    private static let thumbnailTotalSeconds: TimeInterval = 30
+    private static let thumbnailStallSeconds = 15
+    private static let thumbnailTotal = Duration.seconds(30)
 
-    /// Redirects stay public HTTPS.
-    private final class ThumbnailRedirects: NSObject, URLSessionTaskDelegate, Sendable {
-        func urlSession(
-            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-            newRequest request: URLRequest
-        ) async -> URLRequest? {
-            guard let next = request.url, await MediaDownloader.admitsThumbnail(next) else { return nil }
-            return request
-        }
-    }
+    /// The socket guard checks every hop.
+    private static let thumbnailFetch = """
+
+        import urllib.error, urllib.request
+        class _HTTPSOnly(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, request, response, code, message, headers, address):
+                if not address.lower().startswith('https://'):
+                    raise urllib.error.HTTPError(address, code, 'Insecure redirect', headers, response)
+                return super().redirect_request(request, response, code, message, headers, address)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _HTTPSOnly)
+        with opener.open(sys.argv[1], timeout=\(thumbnailStallSeconds)) as response:
+            if response.status != 200:
+                sys.exit('Thumbnail is unavailable')
+            sys.stdout.buffer.write(response.read(\(thumbnailBytes + 1)))
+        """
 
     static func isThumbnailURL(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "https", let host = url.host(), url.user == nil, url.password == nil
@@ -161,36 +166,24 @@ public struct MediaDownloader: Sendable {
         return !PublicNetwork.isLiteralNonPublic(host)
     }
 
-    static func admitsThumbnail(
-        _ url: URL, resolvesPublicly: (String) async -> Bool = PublicNetwork.resolvesPublicly
-    ) async -> Bool {
-        guard isThumbnailURL(url), let host = url.host() else { return false }
-        return await resolvesPublicly(host)
-    }
-
     /// Fetched only after an explicit analysis.
-    public static func thumbnail(at url: URL) async throws -> CGImage {
-        guard await admitsThumbnail(url) else {
+    public func thumbnail(at url: URL) async throws -> CGImage {
+        guard Self.isThumbnailURL(url) else {
             throw EngineError.invalidInput(.malformed("Thumbnail URL must be public HTTPS"))
         }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.connectionProxyDictionary = [:]
-        configuration.timeoutIntervalForRequest = thumbnailStallSeconds
-        configuration.timeoutIntervalForResource = thumbnailTotalSeconds
-        configuration.httpCookieStorage = nil
-        configuration.urlCredentialStorage = nil
-        let session = URLSession(configuration: configuration)
-        defer { session.finishTasksAndInvalidate() }
-        let (bytes, response) = try await session.bytes(from: url, delegate: ThumbnailRedirects())
-        guard (response as? HTTPURLResponse)?.statusCode == 200, response.expectedContentLength <= thumbnailBytes,
-            response.url.map(isThumbnailURL) == true
-        else { throw EngineError.decodeFailed("Thumbnail is unavailable") }
-        var encoded = Data()
-        for try await byte in bytes {
-            encoded.append(byte)
-            guard encoded.count <= thumbnailBytes else { throw EngineError.decodeFailed("Thumbnail is too large") }
+        let directory = FileManager.default.temporaryDirectory.appending(
+            path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        // No watchdog reset: a total limit.
+        let result = try await MediaToolProcess().run(
+            executable: tools.python,
+            arguments: ["-I", "-B", "-c", PublicNetwork.pythonGuard + Self.thumbnailFetch, url.absoluteString],
+            directory: directory, tools: tools, noProgressTimeout: Self.thumbnailTotal)
+        guard result.stdout.count <= Self.thumbnailBytes else {
+            throw EngineError.decodeFailed("Thumbnail is too large")
         }
-        return try thumbnailImage(from: encoded)
+        return try Self.thumbnailImage(from: result.stdout)
     }
 
     static func thumbnailImage(from encoded: Data) throws -> CGImage {

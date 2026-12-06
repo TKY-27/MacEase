@@ -26,16 +26,6 @@ enum PublicNetwork {
         return isLiteral && !isPublic(name)
     }
 
-    /// Every resolved address must be public.
-    static func resolvesPublicly(_ host: String) async -> Bool {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
-                let addresses = resolve(host)
-                continuation.resume(returning: !addresses.isEmpty && addresses.allSatisfy(isPublic))
-            }
-        }
-    }
-
     /// Guards sockets and FFmpeg inputs first.
     static let launcher =
         pythonGuard + "\n" + MediaInputPolicy.pythonHook + """
@@ -146,28 +136,5 @@ enum PublicNetwork {
         var storage = [UInt8](repeating: 0, count: family == AF_INET ? 4 : 16)
         guard inet_pton(family, text, &storage) == 1 else { return nil }
         return storage
-    }
-
-    private static func resolve(_ host: String) -> [String] {
-        var hints = addrinfo()
-        hints.ai_socktype = SOCK_STREAM
-        var list: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(host, nil, &hints, &list) == 0 else { return [] }
-        defer { freeaddrinfo(list) }
-        var addresses: [String] = []
-        var cursor = list
-        while let entry = cursor {
-            var name = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            if let socketAddress = entry.pointee.ai_addr,
-                getnameinfo(
-                    socketAddress, entry.pointee.ai_addrlen, &name, socklen_t(name.count), nil, 0, NI_NUMERICHOST) == 0
-            {
-                addresses.append(String(decoding: name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
-            } else {
-                return []
-            }
-            cursor = entry.pointee.ai_next
-        }
-        return addresses
     }
 }

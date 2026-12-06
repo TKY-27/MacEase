@@ -74,15 +74,36 @@ import Testing
         #expect(throws: EngineError.self) { try MediaDownloader.validateURL(text) }
     }
 
-    @Test func thumbnailsNeedPublicResolutionOnEveryHop() async throws {
-        let url = try #require(URL(string: "https://images.example.com/t.jpg"))
-        #expect(await MediaDownloader.admitsThumbnail(url) { _ in true })
-        #expect(!(await MediaDownloader.admitsThumbnail(url) { _ in false }))
-        #expect(
-            !(await MediaDownloader.admitsThumbnail(try #require(URL(string: "https://127.0.0.1/t.jpg"))) { _ in true })
-        )
-        #expect(!(await PublicNetwork.resolvesPublicly("2130706433")))
-        #expect(!(await PublicNetwork.resolvesPublicly("localhost")))
+    /// The answer at connect time decides.
+    @Test func thumbnailsConnectOnlyToPublicAddresses() async throws {
+        let listener = try LoopbackListener()
+        defer { listener.close() }
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pinned = try MediaDownloadPolicyTests.pinnedTools()
+        let rebound = try MediaDownloader(
+            tools: MediaDownloadPolicyTests.wrappedTools(
+                pinned, in: folder,
+                prefix: """
+                    import socket
+                    socket.getaddrinfo = lambda host, port, *rest, **named: [
+                        (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', \(listener.port)))]
+                    """))
+        let refused = EngineError.decodeFailed(MediaToolProcess.privateAddressMessage)
+        await #expect(throws: refused) {
+            _ = try await rebound.thumbnail(at: try #require(URL(string: "https://images.example.com/t.jpg")))
+        }
+        let downloader = try MediaDownloader(tools: pinned)
+        // Decimal host resolves to loopback.
+        await #expect(throws: refused) {
+            _ = try await downloader.thumbnail(at: try #require(URL(string: "https://2130706433:\(listener.port)/t")))
+        }
+        #expect(listener.accepted == 0)
+        for text in ["https://127.0.0.1/t.jpg", "https://localhost/t.jpg", "http://images.example.com/t.jpg"] {
+            await #expect(throws: EngineError.invalidInput(.malformed("Thumbnail URL must be public HTTPS"))) {
+                _ = try await downloader.thumbnail(at: try #require(URL(string: text)))
+            }
+        }
     }
 
     /// Swift must match the shipped guard.
