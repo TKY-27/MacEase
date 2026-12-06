@@ -107,12 +107,14 @@ Finder window to make room for the preview. A narrow window gains a pane
 beside it. Drag the divider to give either side more space. Turning the preview
 off, switching windows or quitting MacEase returns the width unless you changed
 Finder's width yourself; moving Finder or changing its height still gets it
-back. If MacEase can't return it at once, for example without Accessibility,
-in full screen or after an unexpected quit, it returns it the next time it
-follows that window and doesn't narrow Finder again. Full-screen Finder uses
-an overlay. With
-several files selected, the arrows in its top bar or Command-Option-Left and
-Command-Option-Right step through them.
+back. If MacEase can't return it at once, for example without Accessibility
+or after an unexpected quit, it returns it the next time it follows that
+window and doesn't narrow Finder again. If Finder is in full screen when the
+preview turns off, the width comes back when Finder leaves full screen while
+MacEase is running. If Finder has moved to a smaller display, it gets back
+only as much width as that display shows. Full-screen Finder uses an overlay.
+With several files selected, the arrows in its top bar or Command-Option-Left
+and Command-Option-Right step through them.
 
 The panel shows the file itself. Text and code have line numbers, syntax
 highlighting for 47 languages and an encoding menu (including UTF-16, UTF-32,

@@ -67,12 +67,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reject Ogg pages that complete audio packets without a valid granule position.
 - Stop folder compression if an input file changes while being archived.
 - Finder Preview gives back the width it took after a height change, a
-  refused window move, lost Accessibility, full screen or an unexpected quit,
-  and no longer narrows the same Finder window twice.
+  refused or adjusted window resize, lost Accessibility, full screen, turning
+  off both Finder Preview and the storage bar during full screen or a quit in
+  the middle of a resize, and no longer narrows the same Finder window twice.
+- Finder Preview no longer makes Finder wider than its display when it gives
+  the width back after Finder moved to a smaller display.
 - Finder Preview no longer opens off screen beside a Finder window that spans
-  two displays.
+  two displays, or extends below the screen beside a Finder window that does.
 - Finder Preview reloads a selected file that was saved or replaced at the same
-  path, and recovers from a read error once the file becomes readable.
+  path, at most once a second for a file that keeps changing, and recovers
+  from a read error once the file becomes readable.
 - Turning Finder Preview off and on in quick succession no longer leaves the
   current file loading forever.
 - Finder Preview no longer stays blank when you switch Finder windows and then

@@ -3535,7 +3535,9 @@ The file list keeps at least 600 points for the sidebar and files. If the
 original window is too narrow, the pair grows onto the visible screen, on the
 side requiring the least movement of Finder. The first placement already keeps
 the pair on the chosen display's visible frame when the window spans two
-displays. An already smaller Finder window can keep its width. Screen limits can reduce the displayed pane width. After a
+displays, and the pane is cut to that frame's height when Finder extends above
+or below it. An already smaller Finder window can keep its width. Screen limits
+can reduce the displayed pane width. After a
 drag or tile leaves the pane off screen, it switches sides if there is room or
 fits the split to the available space. The display with the largest window
 intersection supplies the visible frame. Global top-left coordinates use the
@@ -3547,28 +3549,43 @@ with a usual minimum of 280 and a cap of half the usable screen width. Only a
 user adjustment saves the preference. When the preview turns off, switches
 windows or MacEase quits normally, it returns the width it took at the
 window's current position and height. Moving Finder or changing its height
-keeps that debt; changing its width relinquishes it. MacEase records only the
-sizes and positions Finder accepted, so a refused or partial write stays
-restorable. When Accessibility is lost, Finder is in native full screen or
-MacEase exits without restoring, the record is kept in user defaults with
-Finder's process ID and the window's ID. The next tracker that sees that
-window adopts it instead of taking more space, and returns the width once the
-preview is off (ADR 0095). In native full screen the pane overlays the
-trailing edge and its divider changes only the overlay.
+keeps that debt; changing its width relinquishes it. If Finder is now on a
+display other than the one where the width was taken, the returned width and
+horizontal position stay within the current display's visible frame.
+
+Each reservation is one record in user defaults: Finder's process ID and
+launch date, the window's ID, the original and last reported frames, the dock
+side and display, and any write in progress; it holds no paths or titles.
+Before every Accessibility write, MacEase saves the frame it is about to
+write; after the write, and also after a refusal, it saves the frame Finder
+reports. A rounded or refused size or position, and a quit between the write
+and the report, therefore leave a record that can still return the width. A
+restore is saved the same way and the record is deleted only once Finder
+reports a changed frame; a refused restore stays owed. When Accessibility is
+lost or Finder is in native full screen, the record stays saved. A tracker for
+the same Finder run adopts it for that window instead of taking more space and
+returns the width once the preview is off. If tracking ends while the window is
+in native full screen, a one-second check waits for the window to leave full
+screen, returns the width and stops; it also stops once the window closes,
+Finder quits or Accessibility fails. Records for windows that no longer exist
+are deleted when tracking starts, and records from another Finder run are
+ignored (ADR 0095). In native full screen the pane overlays the trailing edge
+and its divider changes only the overlay.
 
 A single compiled NSAppleScript runs on a serial background queue with at most
 one request in flight. The script reads the front-window ID and the selection
 URL descriptors, validates local file URLs, and detects a front-window change
-during the script. Items without a local file URL are skipped but still
-counted; a non-empty selection with no usable item is unavailable. The script
+during the script. Items without a local file URL, including items whose URL
+Finder fails to return, are skipped but still counted; a non-empty selection
+with no usable item is unavailable. The script
 also returns the front window's folder and view mode inside `try` blocks for
 the storage bar (section 25.2). MacEase asks macOS for
 Finder Automation consent only after a user action: turning the preview on, or
 Try Again. At launch, an undetermined consent shows the Automation notice
-instead of a prompt, and a request that may ask is never dropped behind silent
-polls (ADR 0068 describes the consent call). The newest silent request that
-arrives while one is in flight runs next, after any waiting consent request,
-and still checks that its window is current. The two-second timeout applies only
+instead of a prompt (ADR 0068 describes the consent call). While one request is
+in flight, only the newest later request waits; it runs next, may ask for
+consent if any request it replaced could, and still checks that its window is
+current. The two-second timeout applies only
 to selection reads. Polling runs every 250 ms only while the panel is docked and
 Finder is frontmost; turning on, window changes and focus changes request an
 immediate read. Window IDs and a selection generation reject stale results.
@@ -3577,11 +3594,13 @@ next poll while the current preview stays visible; after three consecutive
 failures (0.75 seconds) the panel shows the problem and backs off for two
 seconds. When a read returns the same selection, MacEase compares the selected
 file's identifier, size, modification date, readability and download status
-off the main thread and inspects it again if any changed, so a save at the
-same path or a read failure that has since cleared updates while Finder is in
-front. Denied Automation shows its notice at once and stops polling until Try
-Again. Changing the file types or trusted folders in Settings re-evaluates the
-current selection at once; appearance settings apply without reloading.
+off the main thread, no sooner than a second after the last inspection, and
+inspects it again if any changed, so a save at the same path or a read failure
+that has since cleared updates while Finder is in front, and a file that keeps
+changing reloads at most once a second. Denied Automation shows its notice at
+once and stops polling until Try Again. Changing the file types or trusted
+folders in Settings re-evaluates the current selection at once; appearance
+settings apply without reloading.
 
 The Accessibility prompt appears only when the user turns the preview on; it is
 never shown at launch. Until Accessibility is granted, a centered titled,
@@ -3604,27 +3623,28 @@ then collapse labels to icons before anything truncates. One-line notes, such as
 a name mismatch or a restriction, sit under the bar with their full text as a
 tooltip. Images, video, PDF and Quick Look fill the panel edge to edge. The
 panel waits only for the file kind, not for metadata, decoding or folder walks.
-While the next file is inspected, the previous preview stays visible but
-stops taking clicks and control actions at once, and its playback or
-conversion stops; after 200 ms it dims to 40% with a small spinner tied to the
-current selection, without a cross-fade. The stepper and close button stay
-available. When the previewed file changes, VoiceOver announces "name, kind"
-using the file system's kind, queued after current speech. With a multiple
-selection, Command-Option-Left and Command-Option-Right step through it, and
-Space plays or pauses media and animations. These panel shortcuts give way to
-the first responder: they do nothing while focus is in text, a field editor,
-web content or any responder holding a copyable selection, including Live
-Text, PDF and web selections, and under Full Keyboard Access Space stays with
-the focused control. Tooltips name the shortcuts.
+While the next file is inspected, the previous preview stays visible but stops
+taking clicks, control actions and Space at once, and its media loading,
+playback or conversion stops; after 200 ms it dims to 40% with a small spinner
+tied to the current selection, without a cross-fade. The stepper and close
+button stay available. When the previewed file changes, VoiceOver announces
+"name, kind" using the file system's kind, queued after current speech. With a
+multiple selection, Command-Option-Left and Command-Option-Right step through
+it, and Space plays or pauses media and animations. These panel shortcuts give
+way to the first responder: they do nothing while focus is in text, a field
+editor, web content or any responder holding a copyable selection, including
+Live Text, PDF and web selections, and under Full Keyboard Access Space stays
+with the focused control. Tooltips name the shortcuts.
 
 **Viewer selection.** A folder or package always uses QLPreviewView, even when
-named like a file, and so do Finder aliases and symbolic links, including
-broken ones, so their names never route link bytes to a specialized viewer. Regular files resolve by UTType conformance and extension:
-PDF; HTML (`html`, `htm`, `xhtml`); property lists; JSON; Markdown (`md`,
-`markdown`, `mdx`); SVG; fonts (`ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2`);
-images; audio; video, including MKV, WebM, AVI, WMV, ASF, FLV, Ogg video, MPEG,
-VOB, M2TS, 3GP and RealMedia; archives (`zip`, `tar`, `tgz`, `tbz`, `tbz2`, `txz`, `gz`, `bz2`, `xz`);
-and text, covering source code, plain text, CSV and TSV, XML and a list of
+named like a file, and so do Finder aliases and symbolic links, including broken
+ones, so their names never route link bytes to a specialized viewer. Regular
+files resolve by UTType conformance and extension: PDF; HTML (`html`, `htm`,
+`xhtml`); property lists; JSON; Markdown (`md`, `markdown`, `mdx`); SVG; fonts
+(`ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2`); images; audio; video, including
+MKV, WebM, AVI, WMV, ASF, FLV, Ogg video, MPEG, VOB, M2TS, 3GP and RealMedia;
+archives (`zip`, `tar`, `tgz`, `tbz`, `tbz2`, `txz`, `gz`, `bz2`, `xz`); and
+text, covering source code, plain text, CSV and TSV, XML and a list of
 configuration, script and source extensions. Files without a telling extension
 open as text by exact name, case-insensitively: `Makefile`, `GNUmakefile`,
 `CMakeLists.txt`, `Dockerfile`, `Containerfile`, `Gemfile`, `Rakefile`,
@@ -4155,6 +4175,16 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Finder Preview saves each Finder reservation before writing,
+  settles it on the frame Finder reports, deletes it only after a confirmed
+  restore, limits a restore to the current display, ties records to Finder's
+  launch, drops records for closed windows and waits for full screen to end
+  after tracking stops (ADR 0095). The pane stays within the visible frame's
+  height.
+- 2026-12-07: Finder Preview keeps only the newest queued selection read and
+  carries a waiting consent request into it, records a Finder item whose URL
+  fails as missing, keeps Space and the first media load away from the
+  outgoing viewer and reloads a changing file at most once a second.
 - 2026-12-07: Finder Preview skips selected items that have no local file URL
   instead of failing the whole selection, and still counts them.
 - 2026-12-07: The outgoing Finder Preview stops taking actions and stops its
