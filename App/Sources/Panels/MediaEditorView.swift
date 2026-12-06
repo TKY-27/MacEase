@@ -66,8 +66,6 @@ struct MediaEditorView: View {
 
     private static let preparingDelay = Duration.milliseconds(300)
     private static let previewInset = CGSize(width: 48, height: 40)
-    /// Room the floating markup palette covers.
-    private static let paletteBand = 80.0
 
     private var workspace: some View {
         VStack(spacing: 0) {
@@ -103,7 +101,7 @@ struct MediaEditorView: View {
 
     private var showsMarkupPalette: Bool { model.category == .markup && !model.original && model.ready }
 
-    private var paletteBand: Double { showsMarkupPalette ? Self.paletteBand : 0 }
+    private var paletteBand: Double { showsMarkupPalette ? EditorMarkupPalette.clearance : 0 }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {

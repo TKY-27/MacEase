@@ -93,6 +93,8 @@ struct EditorRuler: Equatable {
 struct EditorRulerView: View {
     @Bindable var model: MediaEditorModel
     let size: CGSize
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var moveOrigin: CGPoint?
     @State private var rotationOrigin: Double?
     private static let tickSpacing = 10.0
@@ -146,8 +148,9 @@ struct EditorRulerView: View {
     }
 
     private func bar(_ ruler: EditorRuler) -> some View {
-        ZStack {
-            Rectangle().fill(.white.opacity(0.72))
+        let strong = contrast == .increased
+        return ZStack {
+            Rectangle().fill(.white.opacity(reduceTransparency || strong ? 1 : 0.72))
             Canvas { context, canvas in
                 let middle = canvas.width / 2
                 let count = Int(middle / Self.tickSpacing)
@@ -158,14 +161,14 @@ struct EditorRulerView: View {
                     for edge in [0.0, canvas.height - height] {
                         context.fill(
                             Path(CGRect(x: x - 0.5, y: edge, width: 1, height: height)),
-                            with: .color(.black.opacity(0.7)))
+                            with: .color(.black.opacity(strong ? 1 : 0.7)))
                     }
                 }
             }
             Text(ruler.degreesText)
-                .font(.callout.monospacedDigit().weight(.semibold))
+                .font(.callout.monospacedDigit().weight(strong ? .bold : .semibold))
                 .foregroundStyle(.black)
-            Rectangle().strokeBorder(.black.opacity(0.35), lineWidth: 1)
+            Rectangle().strokeBorder(.black.opacity(strong ? 0.9 : 0.35), lineWidth: strong ? 1.5 : 1)
         }
         .contentShape(Rectangle())
         .pointerStyle(.grabIdle)
@@ -177,7 +180,7 @@ struct EditorRulerView: View {
             .foregroundStyle(.black)
             .frame(width: Self.handleSize, height: Self.handleSize)
             .background(.white, in: Circle())
-            .overlay(Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1))
+            .overlay(Circle().strokeBorder(.black.opacity(contrast == .increased ? 0.9 : 0.35), lineWidth: 1))
             .contentShape(Circle())
             .help("Drag to rotate the ruler")
     }
