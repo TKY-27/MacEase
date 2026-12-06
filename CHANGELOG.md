@@ -69,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Finder Preview gives back the width it took after a height change, a
   refused window move, lost Accessibility, full screen or an unexpected quit,
   and no longer narrows the same Finder window twice.
+- Finder Preview no longer opens off screen beside a Finder window that spans
+  two displays.
 
 ### Build
 

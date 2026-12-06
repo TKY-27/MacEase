@@ -103,18 +103,16 @@ enum FinderPreviewGeometry {
     static func attach(window: CGRect, screen: CGRect, width: CGFloat) -> Split {
         let pane = paneWidth(width, window: window, screen: screen)
         var finder = window
-        if window.width - pane >= finderFloor {
-            finder.size.width -= pane
-            return Split(finder: finder, dock: .right)
-        }
-        finder.size.width = min(window.width, screen.width - pane)
-        let rightX = min(window.minX, screen.maxX - pane - finder.width)
-        let leftX = max(window.minX, screen.minX + pane)
-        if leftX - window.minX < window.minX - rightX {
-            finder.origin.x = min(screen.maxX - finder.width, leftX)
+        let wanted = window.width - pane >= finderFloor ? window.width - pane : window.width
+        finder.size.width = min(wanted, screen.width - pane)
+        // Stay on screen, moving Finder least.
+        let rightX = min(max(window.minX, screen.minX), screen.maxX - pane - finder.width)
+        let leftX = max(min(window.minX, screen.maxX - finder.width), screen.minX + pane)
+        if abs(leftX - window.minX) < abs(rightX - window.minX) {
+            finder.origin.x = leftX
             return Split(finder: finder, dock: .left)
         }
-        finder.origin.x = max(screen.minX, rightX)
+        finder.origin.x = rightX
         return Split(finder: finder, dock: .right)
     }
 

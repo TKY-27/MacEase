@@ -136,6 +136,32 @@ final class FinderPreviewGeometryTests: XCTestCase {
         XCTAssertEqual(otherFinder.original, finder)
     }
 
+    func testFirstPlacementStaysOnTheChosenDisplayWhenFinderSpansTwo() {
+        let cases: [(CGRect, CGRect, CGRect, FinderPreviewGeometry.Dock)] = [
+            (
+                CGRect(x: 0, y: 0, width: 1440, height: 900), CGRect(x: 770, y: 100, width: 1000, height: 600),
+                CGRect(x: 770, y: 100, width: 640, height: 600), .left
+            ),
+            (
+                CGRect(x: -1440, y: 0, width: 1440, height: 900), CGRect(x: -670, y: 100, width: 1000, height: 600),
+                CGRect(x: -670, y: 100, width: 640, height: 600), .left
+            ),
+            (
+                CGRect(x: 0, y: 0, width: 1440, height: 900), CGRect(x: -330, y: 100, width: 1000, height: 600),
+                CGRect(x: 0, y: 100, width: 640, height: 600), .right
+            ),
+        ]
+        for (screen, window, finder, dock) in cases {
+            let planned = FinderPreviewGeometry.reserve(
+                nil, finder: 1, window: 7, current: window, screen: screen, width: 360)
+            XCTAssertEqual(planned.applied, finder, "\(window)")
+            XCTAssertEqual(planned.dock, dock, "\(window)")
+            let pane = FinderPreviewGeometry.placement(window: finder, screen: screen, width: 360, dock: dock)
+            XCTAssertTrue(FinderPreviewGeometry.fits(pane.frame, on: screen), "\(pane.frame)")
+            XCTAssertEqual(planned.restoring(finder), window)
+        }
+    }
+
     func testFullScreenOverlayClampsWidthAndPreservesFinder() {
         for (proposed, expected) in [(100.0, 280.0), (360.0, 360.0), (2000.0, 800.0)] {
             let pane = FinderPreviewGeometry.placement(window: screen, screen: screen, width: proposed, dock: .inset)
@@ -157,6 +183,12 @@ final class FinderPreviewGeometryTests: XCTestCase {
             let planned = FinderPreviewGeometry.reserve(
                 nil, finder: 1, window: 7, current: finder, screen: layout.screen, width: layout.paneWidth)
             var held = Self.commit(planned, to: &finder, failing: failing)
+            if failing == nil {
+                let pane = FinderPreviewGeometry.placement(
+                    window: finder, screen: layout.screen, width: layout.paneWidth, dock: held.dock)
+                XCTAssertTrue(
+                    FinderPreviewGeometry.fits(pane.frame, on: layout.screen), "seed \(seed) left the screen")
+            }
             if random.next() % 3 == 0 {
                 // Access lost; record read back later.
                 let saved = try JSONDecoder().decode(

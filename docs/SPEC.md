@@ -3533,8 +3533,9 @@ Outside native full screen, MacEase uses Accessibility to narrow Finder and put
 the pane flush against its right edge, inside the window's original footprint.
 The file list keeps at least 600 points for the sidebar and files. If the
 original window is too narrow, the pair grows onto the visible screen, on the
-side requiring the least movement of Finder. An already smaller Finder window
-can keep its width. Screen limits can reduce the displayed pane width. After a
+side requiring the least movement of Finder. The first placement already keeps
+the pair on the chosen display's visible frame when the window spans two
+displays. An already smaller Finder window can keep its width. Screen limits can reduce the displayed pane width. After a
 drag or tile leaves the pane off screen, it switches sides if there is room or
 fits the split to the available space. The display with the largest window
 intersection supplies the visible frame. Global top-left coordinates use the
@@ -4143,6 +4144,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: The first Finder Preview placement keeps the pane on the chosen
+  display when the Finder window spans two displays.
 - 2026-12-07: Finder Preview returns only the width it took, keeps that debt
   through moves and height changes, records only accepted writes and keeps an
   unreturned reservation across Accessibility loss, full screen and an
