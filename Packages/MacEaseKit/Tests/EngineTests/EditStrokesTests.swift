@@ -88,6 +88,42 @@ import Testing
         #expect(painted > 20)
     }
 
+    @Test func pencilGrainIsTheSameOnEveryRedraw() throws {
+        let overlay = EditOverlay(
+            mark: .stroke(
+                EditStroke(
+                    ink: .pencil, color: .black, size: .extraLarge, opacity: 1,
+                    points: stride(from: 0.1, through: 0.9, by: 0.01).map {
+                        EditPoint(x: $0, y: 0.5 + 0.2 * sin($0 * 9))
+                    })))
+        let renders = try (0..<8).map { _ in try pixelData(render([overlay], background: Self.white, size: 300)) }
+        #expect(Set(renders).count == 1)
+    }
+
+    @Test func inkPaintsItsDeclaredWidthAndOpacity() throws {
+        let side = 1000
+        for ink in EditStroke.Ink.allCases {
+            for opacity in [1.0, 0.5] {
+                let overlay = EditOverlay(
+                    mark: .stroke(
+                        EditStroke(
+                            ink: ink, color: .black, size: .large, opacity: opacity,
+                            points: [EditPoint(x: 0.1, y: 0.5), EditPoint(x: 0.9, y: 0.5)])))
+                let rendered = try render([overlay], background: Self.white, size: side)
+                var coverage = 0.0
+                for y in (side / 2 - 40)...(side / 2 + 40) {
+                    coverage += 1 - Double(try ImageFixtures.pixel(rendered, x: side / 2, y: y)[0]) / 255
+                }
+                let width = Double(side) * MarkSize.large.strokeFraction * (ink == .marker ? 3 : 1)
+                #expect(
+                    abs(coverage / opacity - width) <= width * 0.25,
+                    "\(ink) at \(opacity) painted \(coverage / opacity) of \(width)")
+                let centre = 1 - Double(try ImageFixtures.pixel(rendered, x: side / 2, y: side / 2)[0]) / 255
+                #expect(abs(centre - opacity) <= 0.1, "\(ink) at \(opacity) has alpha \(centre)")
+            }
+        }
+    }
+
     @Test func strokeLimitsAreEnforced() throws {
         func stroke(points: Int) -> EditOverlay {
             EditOverlay(
@@ -147,12 +183,21 @@ import Testing
     }
 
     private func render(_ marks: [EditMark], background: CGColor, size: Int) throws -> CGImage {
+        try render(marks.map { EditOverlay(mark: $0) }, background: background, size: size)
+    }
+
+    private func pixelData(_ image: CGImage) throws -> Data {
+        guard let data = image.dataProvider?.data else { throw EngineError.encodeFailed("no pixels") }
+        return data as Data
+    }
+
+    private func render(_ overlays: [EditOverlay], background: CGColor, size: Int) throws -> CGImage {
         let source = try ImageFixtures.canvas(width: size, height: size) { context in
             context.setFillColor(background)
             context.fill(CGRect(x: 0, y: 0, width: size, height: size))
         }
         var edit = ImageEdit()
-        edit.overlays = marks.map { EditOverlay(mark: $0) }
+        edit.overlays = overlays
         return try ImagePixels.render(PhotoEditing.image(source, edit: edit, automaticFilters: []), like: source)
     }
 }

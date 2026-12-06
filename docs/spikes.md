@@ -1823,3 +1823,18 @@ output scale. After that change, `scripts/bench.sh editor.photo` (release,
 960 px preview of a 12 MP HEIC, 20 runs) measured 200 strokes of 300 points at
 median 41.6 ms / p95 51.6 ms, against 20.4 ms / 23.6 ms for one redaction
 plus 49 text items on the same run.
+
+Follow-up, same day, `swift test` debug build. Black ink at opacity 0.5 over
+white, large size on a 1000 px canvas, measured at the centre of the stroke:
+
+| Ink | Ink alpha 0.5, linear Core Image blend | Layer alpha 0.5, encoded sRGB blend |
+| --- | ---: | ---: |
+| Pen | 190 (looks 26 %) | 128 (50 %) |
+| Marker | 188 (26 %) | 128 (50 %) |
+| Pencil | 0 (ink alpha ignored) | 128 (50 %) |
+
+The live stroke is a SwiftUI path blended in encoded sRGB, so the old render
+looked half as strong after release. Annotation layers are now composited in
+extended sRGB, and translucent strokes draw opaque ink at layer alpha. Eight
+renders of one pencil overlay gave 8 different byte hashes before a fixed
+`randomSeed` per overlay identifier and 1 after.

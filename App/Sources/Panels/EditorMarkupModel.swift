@@ -74,7 +74,7 @@ struct InkStyle: Equatable {
     var opacity: Double
 
     func viewWidth(for ink: EditStroke.Ink, in size: CGSize) -> CGFloat {
-        min(size.width, size.height) * self.size.strokeFraction * (ink == .marker ? 3 : 1)
+        ink.width(self.size, shortSide: min(size.width, size.height))
     }
 
     static let defaults: [EditStroke.Ink: InkStyle] = [

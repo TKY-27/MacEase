@@ -350,6 +350,43 @@ import Testing
             }
         }
         #expect(Double(totalError) / Double(samples) < 8)
+
+        // The mean hides a missing mark.
+        let pencil = stride(from: 0.2, through: 0.8, by: 0.02).map { EditPoint(x: $0, y: 0.4 + 0.1 * sin($0 * 12)) }
+        let arrow = stride(from: 0.25, through: 0.7, by: 0.05).map { EditPoint(x: $0, y: 0.7) }
+        let box = stride(from: 0.2, through: 0.8, by: 0.05).map { EditPoint(x: $0, y: 0.85) }
+        let marks: [(String, [EditPoint], ([UInt8]) -> Bool)] = [
+            ("pencil", pencil, { Int($0[2]) - Int($0[0]) > 40 }),
+            ("arrow", arrow, { Int($0[0]) - Int($0[1]) > 60 }),
+            ("box", box, { Int($0[1]) - Int($0[0]) > 60 }),
+        ]
+        for (name, points, isInk) in marks {
+            var inkedPreview = 0
+            var inkedExport = 0
+            var regionError = 0
+            var regionSamples = 0
+            for point in points {
+                let x = Int((point.x - 0.1) / 0.8 * Double(preview.width))
+                let y = Int((point.y - 0.1) / 0.8 * Double(preview.height))
+                var previewHit = false
+                var exportHit = false
+                for dy in -2...2 {
+                    for dx in -2...2 {
+                        let left = try ImageFixtures.pixel(preview, x: x + dx, y: y + dy)
+                        let right = try ImageFixtures.pixel(scaledExport, x: x + dx, y: y + dy)
+                        previewHit = previewHit || isInk(left)
+                        exportHit = exportHit || isInk(right)
+                        for channel in 0..<3 { regionError += abs(Int(left[channel]) - Int(right[channel])) }
+                        regionSamples += 3
+                    }
+                }
+                if previewHit { inkedPreview += 1 }
+                if exportHit { inkedExport += 1 }
+            }
+            #expect(inkedPreview >= points.count * 9 / 10, "\(name) missing from the preview")
+            #expect(inkedExport >= points.count * 9 / 10, "\(name) missing from the export")
+            #expect(Double(regionError) / Double(regionSamples) < 24, "\(name) differs around its path")
+        }
     }
 
     @Test func hdrPhotoWithOverlayForcesNewSDRFile() async throws {

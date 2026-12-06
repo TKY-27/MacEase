@@ -107,7 +107,10 @@ public struct EditStroke: Codable, Hashable, Sendable {
             }
         }
 
-        var widthFactor: CGFloat { self == .marker ? 3 : 1 }
+        /// Painted width; the live stroke matches it.
+        public func width(_ size: MarkSize, shortSide: Double) -> Double {
+            Double(EditOverlay.strokeWidth(for: size, shortSide: shortSide)) * (self == .marker ? 3 : 1)
+        }
 
         /// Inverts PencilKit's measured width (docs/spikes.md).
         func pointSize(forWidth width: CGFloat) -> CGFloat {
@@ -228,7 +231,7 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
         try mark.validate()
     }
 
-    fileprivate static func strokeWidth(for size: MarkSize, shortSide: Double) -> CGFloat {
+    static func strokeWidth(for size: MarkSize, shortSide: Double) -> CGFloat {
         CGFloat(max(minimumStrokeWidth, shortSide * size.strokeFraction))
     }
 
@@ -378,15 +381,16 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
 
     /// Batched: one PencilKit drawing per run.
     fileprivate static func drawStrokes(
-        _ strokes: [EditStroke], in context: CGContext, pixelScale: CGFloat,
+        _ strokes: [EditOverlay], opacity: Double, in context: CGContext, pixelScale: CGFloat,
         geometry: EditGeometry, canvas: CGSize, outputSize: CGSize, includingCrop: Bool
     ) throws {
         let shortSide = Double(min(outputSize.width, outputSize.height))
         // PencilKit thins small widths; scale up.
         let virtualScale = CGFloat(inkVirtualShortSide / shortSide)
         let drawing = PKDrawing(
-            strokes: strokes.map { stroke in
-                let width = strokeWidth(for: stroke.size, shortSide: shortSide) * stroke.ink.widthFactor
+            strokes: strokes.compactMap { overlay -> PKStroke? in
+                guard case .stroke(let stroke) = overlay.mark else { return nil }
+                let width = CGFloat(stroke.ink.width(stroke.size, shortSide: shortSide))
                 let pointSize = stroke.ink.pointSize(forWidth: width * virtualScale)
                 let points = stroke.points.enumerated().map { index, point in
                     let mapped = geometry.outputPoint(point, canvas: canvas, includingCrop: includingCrop)
@@ -398,11 +402,11 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
                         opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
                 }
                 let color = NSColor(
-                    srgbRed: stroke.color.red, green: stroke.color.green, blue: stroke.color.blue,
-                    alpha: stroke.opacity)
+                    srgbRed: stroke.color.red, green: stroke.color.green, blue: stroke.color.blue, alpha: 1)
                 return PKStroke(
                     ink: PKInk(stroke.ink.inkType, color: color),
-                    path: PKStrokePath(controlPoints: points, creationDate: .distantPast))
+                    path: PKStrokePath(controlPoints: points, creationDate: .distantPast), transform: .identity,
+                    mask: nil, randomSeed: randomSeed(overlay.id))
             })
         let virtualOutput = CGRect(
             x: 0, y: 0, width: outputSize.width * virtualScale, height: outputSize.height * virtualScale)
@@ -422,9 +426,19 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
                 forProposedRect: &rect, context: nil, hints: nil)
         }
         guard let image else { throw EngineError.encodeFailed("ink rasterization failed") }
+        context.saveGState()
+        context.setAlpha(opacity)
         context.draw(
             image,
             in: CGRect(x: bounds.minX, y: outputSize.height - bounds.maxY, width: bounds.width, height: bounds.height))
+        context.restoreGState()
+    }
+
+    /// Pencil grain stays put across redraws.
+    private static func randomSeed(_ id: UUID) -> UInt32 {
+        withUnsafeBytes(of: id.uuid) { bytes in
+            bytes.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
+        }
     }
 
     private static func pixelPoint(
@@ -550,7 +564,7 @@ extension [EditOverlay] {
             extent.origin == .zero
             ? layer
             : layer.transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
-        return positioned.composited(over: image).cropped(to: extent)
+        return try image.overlaid(by: positioned).cropped(to: extent)
     }
 
     func annotationLayer(
@@ -572,20 +586,27 @@ extension [EditOverlay] {
         let outputSize = fullOutputSize ?? (includingCrop ? geometry.outputSize(canvas) : geometry.canvasSize(canvas))
         let pixelScale = CGFloat(width) / outputSize.width
         context.scaleBy(x: pixelScale, y: CGFloat(height) / outputSize.height)
-        var strokes: [EditStroke] = []
-        func drawPendingStrokes() throws {
-            guard !strokes.isEmpty else { return }
+        var strokes: [EditOverlay] = []
+        func drawStrokes(_ run: [EditOverlay], opacity: Double = 1) throws {
+            guard !run.isEmpty else { return }
             try EditOverlay.drawStrokes(
-                strokes, in: context, pixelScale: pixelScale, geometry: geometry, canvas: canvas,
+                run, opacity: opacity, in: context, pixelScale: pixelScale, geometry: geometry, canvas: canvas,
                 outputSize: outputSize, includingCrop: includingCrop)
-            strokes.removeAll()
         }
         for overlay in annotations {
+            // Pencil ignores ink alpha.
             if case .stroke(let stroke) = overlay.mark {
-                strokes.append(stroke)
+                if stroke.opacity >= 1 {
+                    strokes.append(overlay)
+                } else {
+                    try drawStrokes(strokes)
+                    strokes.removeAll()
+                    try drawStrokes([overlay], opacity: stroke.opacity)
+                }
                 continue
             }
-            try drawPendingStrokes()
+            try drawStrokes(strokes)
+            strokes.removeAll()
             switch overlay.mark {
             case .redaction, .stroke:
                 break
@@ -604,9 +625,21 @@ extension [EditOverlay] {
                     outputSize: outputSize, includingCrop: includingCrop)
             }
         }
-        try drawPendingStrokes()
+        try drawStrokes(strokes)
         guard let rendered = context.makeImage() else { return nil }
         return CIImage(cgImage: rendered)
+    }
+}
+
+extension CIImage {
+    /// Blends like the live stroke: encoded sRGB.
+    func overlaid(by annotations: CIImage) throws -> CIImage {
+        guard let space = CGColorSpace(name: CGColorSpace.extendedSRGB),
+            let base = matchedFromWorkingSpace(to: space),
+            let layer = annotations.matchedFromWorkingSpace(to: space),
+            let blended = layer.composited(over: base).matchedToWorkingSpace(from: space)
+        else { throw EngineError.encodeFailed("annotation blending unavailable") }
+        return blended
     }
 }
 

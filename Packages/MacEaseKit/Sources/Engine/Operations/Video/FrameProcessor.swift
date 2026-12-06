@@ -229,7 +229,7 @@ final class FrameProcessor {
         let extent = CGRect(x: 0, y: 0, width: size.width, height: size.height)
         image = image.cropped(to: extent)
         if let layer = try annotationLayer(for: overlays, outputSize: extent.size, canvas: canvasSize) {
-            image = layer.composited(over: image).cropped(to: extent)
+            image = try image.overlaid(by: layer).cropped(to: extent)
         }
         if fade < 1 { image = image.fadedToBlack(fade) }
         if let background { image = image.composited(over: background) }
