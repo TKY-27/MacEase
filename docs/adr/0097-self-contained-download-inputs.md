@@ -28,7 +28,10 @@ such streams to FFmpeg. Formats whose protocol yt-dlp 2026.11.23 cannot fetch
 without FFmpeg or an external program (RTMP, WebSocket and live-only
 protocols) are not offered: analysis and the format selector share one list
 (`MediaDownloader.fetchableProtocols`), checked by a test against the pinned
-downloader table. QuickTime external references stay off through the pinned
+downloader table. HLS formats parsed from a manifest the native downloader
+would hand to FFmpeg (an encryption method other than AES-128, such as
+SAMPLE-AES) get the unfetchable protocol `m3u8_ffmpeg`, and yt-dlp's FFmpeg
+downloader refuses any transfer it is still handed. QuickTime external references stay off through the pinned
 demuxer defaults.
 
 ## Consequences
@@ -38,6 +41,6 @@ secondary read. Ordinary MP4, WebM, Matroska, MPEG-TS, audio and subtitle
 outputs, merges and fixups keep working. Plain and AES-128 HLS, DASH, ISM and
 HDS download natively; native AES is slower than a compiled library. A source
 offered only over an excluded protocol is refused at analysis with a specific
-reason. A stream yt-dlp still hands to FFmpeg mid-transfer (for example an
-HLS feature its native downloader rejects) fails with that same reason instead
-of bypassing the socket guard.
+reason. A stream yt-dlp still hands to FFmpeg mid-transfer (for example a
+SAMPLE-AES variant behind a master playlist) fails with that same reason, and
+FFmpeg is never started to fetch it.

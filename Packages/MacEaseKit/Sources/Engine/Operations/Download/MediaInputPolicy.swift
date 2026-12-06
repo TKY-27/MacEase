@@ -10,13 +10,30 @@ enum MediaInputPolicy {
         restrictions + ["-i", StagedMediaFallback.fileURI(for: file)]
     }
 
+    private static let ffmpegOnlyHLS = "m3u8_ffmpeg"
+
     /// Same restrictions for yt-dlp's own FFmpeg runs.
     /// FFmpeg never fetches, so HLS decrypts natively.
+    /// FFmpeg-only HLS gets an unfetchable protocol.
     static let pythonHook = """
         import os, subprocess, sys
         if sys.argv[1:2] == ['yt_dlp']:
             from yt_dlp.downloader.external import FFmpegFD
+            from yt_dlp.downloader.hls import HlsFD
+            from yt_dlp.extractor.common import InfoExtractor
             FFmpegFD.available = classmethod(lambda cls, path=None: False)
+            def _macease_no_fetch(self, filename, info_dict):
+                self.report_error('MacEase never lets FFmpeg fetch media')
+                return False
+            FFmpegFD.real_download = _macease_no_fetch
+            _macease_parse_m3u8 = InfoExtractor._parse_m3u8_formats_and_subtitles
+            def _macease_mark_m3u8(self, document, *rest, **named):
+                formats, subtitles = _macease_parse_m3u8(self, document, *rest, **named)
+                if not HlsFD.can_download(document, {}) and not HlsFD._has_drm(document):
+                    for found in formats:
+                        found['protocol'] = '\(ffmpegOnlyHLS)'
+                return formats, subtitles
+            InfoExtractor._parse_m3u8_formats_and_subtitles = _macease_mark_m3u8
         _MACEASE_INPUTS = [\(restrictions.map { "'" + $0 + "'" }.joined(separator: ", "))]
         _macease_popen = subprocess.Popen.__init__
         def _macease_restricted(self, args, *rest, **named):

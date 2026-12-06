@@ -116,6 +116,59 @@ import Testing
         }
     }
 
+    /// SAMPLE-AES needs FFmpeg, which never fetches.
+    @Test func sampleAESHLSIsRefusedAndNeverReachesFFmpeg() async throws {
+        let tools = try tools()
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let site = folder.appending(path: "site", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: false)
+        let key = site.appending(path: "enc.key")
+        try Data((0..<16).map(UInt8.init)).write(to: key)
+        let keyInfo = folder.appending(path: "key-info")
+        try Data("enc.key\n\(key.path)\n000102030405060708090a0b0c0d0e0f\n".utf8).write(to: keyInfo)
+        let playlist = site.appending(path: "playlist.m3u8")
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2",
+                "-c:a", "aac", "-f", "hls", "-hls_time", "1", "-hls_list_size", "0", "-hls_key_info_file",
+                keyInfo.path, playlist.path,
+            ], directory: folder, tools: tools, captureOutput: false)
+        let encrypted = try String(contentsOf: playlist, encoding: .utf8)
+        try Data(encrypted.replacingOccurrences(of: "METHOD=AES-128", with: "METHOD=SAMPLE-AES").utf8)
+            .write(to: playlist)
+        // Masters hide the key until transfer.
+        try Data("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=200000,CODECS=\"mp4a.40.2\"\nplaylist.m3u8\n".utf8)
+            .write(to: site.appending(path: "master.m3u8"))
+        let loopback = try MediaDownloadPolicyTests.loopbackTools(tools, in: folder)
+        let ffmpeg = loopback.directory.appending(path: "ffmpeg")
+        let calls = folder.appending(path: "ffmpeg-calls")
+        try FileManager.default.removeItem(at: ffmpeg)
+        try Data("#!/bin/sh\nprintf '%s\\n' \"$@\" >> '\(calls.path)'\nexec '\(tools.ffmpeg.path)' \"$@\"\n".utf8)
+            .write(to: ffmpeg)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: ffmpeg.path)
+        try await Self.serving(site, tools: tools) { port in
+            let downloader = try MediaDownloader(tools: loopback)
+            let media = try #require(URL(string: "http://127.1:\(port)/playlist.m3u8"))
+            #expect(
+                try await downloader.analyze(urls: [media]).failures.map(\.message) == [
+                    MediaToolProcess.streamOnlyMessage
+                ])
+            let master = try #require(URL(string: "http://127.1:\(port)/master.m3u8"))
+            let source = try #require(try await downloader.analyze(urls: [master]).sources.first)
+            let destination = folder.appending(path: "destination", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+            let engine = try JobEngine(supportDirectory: folder.appending(path: "support"), concurrency: 1)
+            let request = MediaDownloadRequest(
+                destination: destination, selections: [MediaDownloadSelection(source: source)])
+            let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+            #expect(outcome.outcomes.first == .failed(.decodeFailed(MediaToolProcess.streamOnlyMessage)))
+        }
+        let arguments = (try? String(contentsOf: calls, encoding: .utf8)) ?? ""
+        #expect(!arguments.contains("http"), "\(arguments)")
+    }
+
     /// Loopback file server; `methods` extend its handler.
     static func serving(
         _ folder: URL, tools: MediaDownloadTools, methods: String = "", _ body: (String) async throws -> Void

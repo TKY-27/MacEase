@@ -3289,7 +3289,9 @@ media, including inside yt-dlp's merges and fixups, only as self-contained
 local files with a fixed demuxer list, and never fetch from the network;
 yt-dlp uses its native downloaders, including for AES-128 HLS, and analysis
 refuses sources offered only over protocols those cannot fetch (RTMP and
-similar) with a specific reason (ADR 0097). Keep resolved URLs and download requests
+similar, and HLS whose manifest uses an encryption method other than AES-128,
+such as SAMPLE-AES) with a specific reason; yt-dlp's FFmpeg downloader refuses
+every transfer it is handed (ADR 0097). Keep resolved URLs and download requests
 session-only and omit credentials or query strings from logs. Downloads are
 explicit network requests, not telemetry.
 
@@ -4191,6 +4193,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: SAMPLE-AES and other HLS only FFmpeg could read are refused at
+  analysis when the manifest shows it, and FFmpeg never receives a transfer.
 - 2026-12-07: Analysis reads a page's DRM mark from before format selection, so
   a protected page with clear formats is refused at analysis, as at transfer.
 - 2026-12-07: Gallery routes come from the extractor class, so direct image
