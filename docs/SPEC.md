@@ -3412,7 +3412,8 @@ the pinned gallery-dl names the URL's extractor offline (`--extractor-info`),
 and only single post, album and image routes pass, minus account-wide routes
 with such names; a Flickr album route needs an album ID. Validate decoded images before
 publishing a new folder. Its `MacEase Source.json` records source page URL,
-retrieval time, tool and filenames. Video/audio outputs store the page URL in
+retrieval time, tool and filenames. A direct file link is recorded without its query or fragment.
+Video/audio outputs store the page URL in
 `com.apple.metadata:kMDItemWhereFroms`.
 
 Recorded links are editable metadata and do not establish authorship or authenticity.
@@ -4155,6 +4156,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Provenance records a direct media or image link without its
+  query or fragment, which often carry expiring signatures; pages keep theirs.
 - 2026-12-07: Download failure rows state the download reason in English and
   Japanese, classified from the terminal diagnostic line rather than any warning.
 - 2026-12-07: MKV without re-encoding keeps every video, audio and subtitle

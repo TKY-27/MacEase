@@ -473,6 +473,44 @@ import Testing
         }
     }
 
+    /// Direct files drop signatures; pages stay.
+    @Test func provenanceDropsSignedQueriesFromDirectFilesOnly() throws {
+        let seed: UInt64 = 0x9B0F_ACE5
+        var random = SeededRandom(seed: seed)
+        let files = ["mp4", "M4A", "jpg", "webm", "m3u8"]
+        let pages = ["", "watch", "video/123", "p/abc.html", "embed/x.php"]
+        for _ in 0..<300 {
+            let isFile = random.next() % 2 == 0
+            let path =
+                isFile
+                ? "/media/v\(random.next() % 100).\(files[Int(random.next() % 5)])"
+                : "/\(pages[Int(random.next() % 5)])"
+            let query = ["", "?v=abc", "?X-Amz-Signature=secret&Expires=1", "?a=1&a=2"][Int(random.next() % 4)]
+            let fragment = ["", "#t=10", "#token=secret"][Int(random.next() % 3)]
+            let page = try #require(URL(string: "https://cdn.example.com" + path + query + fragment))
+            let durable = try FileOrigin.durable(page)
+            #expect(try FileOrigin.durable(durable) == durable, "seed \(seed): \(page)")
+            if isFile {
+                #expect(durable.absoluteString == "https://cdn.example.com" + path, "seed \(seed): \(page)")
+            } else {
+                #expect(durable == page, "seed \(seed): \(page)")
+            }
+        }
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "clip.mp4")
+        try Data().write(to: file)
+        let signed = try #require(URL(string: "https://cdn.example.com/clip.mp4?Signature=secret"))
+        try FileOrigin.record(signed, onStagedFile: file)
+        let size = getxattr(file.path, "com.apple.metadata:kMDItemWhereFroms", nil, 0, 0, 0)
+        var stored = Data(count: max(size, 0))
+        _ = stored.withUnsafeMutableBytes {
+            getxattr(file.path, "com.apple.metadata:kMDItemWhereFroms", $0.baseAddress, size, 0, 0)
+        }
+        let origins = try PropertyListSerialization.propertyList(from: stored, format: nil) as? [String]
+        #expect(origins == ["https://cdn.example.com/clip.mp4"])
+    }
+
     @Test func escapesFilterDelimitersInMediaIdentity() async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
         defer { fixture.remove() }
