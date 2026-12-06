@@ -109,6 +109,19 @@ extension MediaEditorModelTests {
 }
 
 extension MediaEditorModelTests {
+    func testNewMarkupStringsHaveJapanese() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "ja", ofType: "lproj"))
+        let japanese = try XCTUnwrap(Bundle(path: path))
+        for key in [
+            "Drag to rotate the ruler", "Add Text, Shape or Redaction (T inserts text)",
+            "This edit holds as much drawing as it can. Erase or delete a drawing to draw more.",
+        ] {
+            XCTAssertNotEqual(japanese.localizedString(forKey: key, value: nil, table: nil), key)
+        }
+    }
+}
+
+extension MediaEditorModelTests {
     fileprivate func markupEventually(_ condition: () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(30)
         while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }

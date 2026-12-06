@@ -19023,16 +19023,6 @@
         }
       }
     },
-    "Box": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "枠"
-          }
-        }
-      }
-    },
     "Arrow": {
       "localizations": {
         "ja": {
@@ -19213,96 +19203,6 @@
         }
       }
     },
-    "Tool": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ツール"
-          }
-        }
-      }
-    },
-    "Add %@ Region": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@領域を追加"
-          }
-        }
-      }
-    },
-    "Add Box": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "枠を追加"
-          }
-        }
-      }
-    },
-    "Add Arrow": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "矢印を追加"
-          }
-        }
-      }
-    },
-    "Add Text": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "テキストを追加"
-          }
-        }
-      }
-    },
-    "Select, move and resize markup.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "マークアップを選択、移動、サイズ変更します。"
-          }
-        }
-      }
-    },
-    "Drag over the area to hide.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "隠したい範囲をドラッグします。"
-          }
-        }
-      }
-    },
-    "Drag in the preview to draw.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレビュー上をドラッグして描きます。"
-          }
-        }
-      }
-    },
-    "Click in the preview to add text.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレビュー上をクリックしてテキストを追加します。"
-          }
-        }
-      }
-    },
     "Redaction": {
       "localizations": {
         "ja": {
@@ -19329,66 +19229,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "モザイクとぼかしは一部を復元される場合があります。塗りつぶしは復元できません。"
-          }
-        }
-      }
-    },
-    "Red": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "赤"
-          }
-        }
-      }
-    },
-    "Yellow": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "黄"
-          }
-        }
-      }
-    },
-    "Green": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "緑"
-          }
-        }
-      }
-    },
-    "Blue": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "青"
-          }
-        }
-      }
-    },
-    "White": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "白"
-          }
-        }
-      }
-    },
-    "Black": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "黒"
           }
         }
       }
@@ -19539,86 +19379,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "削除（⌫）"
-          }
-        }
-      }
-    },
-    "Position (%)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "位置（%）"
-          }
-        }
-      }
-    },
-    "Start X": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "始点X"
-          }
-        }
-      }
-    },
-    "Start Y": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "始点Y"
-          }
-        }
-      }
-    },
-    "End X": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "終点X"
-          }
-        }
-      }
-    },
-    "End Y": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "終点Y"
-          }
-        }
-      }
-    },
-    "X": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "X"
-          }
-        }
-      }
-    },
-    "Y": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Y"
-          }
-        }
-      }
-    },
-    "Measured on the original frame, before crop and rotation.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "切り取りと回転の前の、元のフレームを基準にした値です。"
           }
         }
       }
@@ -23342,16 +23102,6 @@
         }
       }
     },
-    "Add Text or Shape (T inserts text)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "テキストや図形を追加（Tでテキスト）"
-          }
-        }
-      }
-    },
     "Click again for the redaction style": {
       "localizations": {
         "ja": {
@@ -23418,6 +23168,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@でコピー"
+          }
+        }
+      }
+    },
+    "Add Text, Shape or Redaction (T inserts text)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テキスト、図形、マスクを追加（Tでテキスト）"
+          }
+        }
+      }
+    },
+    "Drag to rotate the ruler": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドラッグして定規を回転"
+          }
+        }
+      }
+    },
+    "This edit holds as much drawing as it can. Erase or delete a drawing to draw more.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これ以上は描画できません。描画を消すか削除すると、続けて描けます。"
           }
         }
       }

@@ -84,8 +84,13 @@ struct EditorRuler: Equatable {
         return clipped
     }
 
-    var degreesText: String {
-        Measurement(value: angle.rounded(), unit: UnitAngle.degrees).formatted(.measurement(width: .narrow))
+    var degreesText: String { formattedAngle(width: .narrow) }
+
+    /// Spoken form, such as “30 degrees”.
+    var spokenAngle: String { formattedAngle(width: .wide) }
+
+    private func formattedAngle(width: Measurement<UnitAngle>.FormatStyle.UnitWidth) -> String {
+        Measurement(value: angle.rounded(), unit: UnitAngle.degrees).formatted(.measurement(width: width))
     }
 }
 
@@ -132,7 +137,7 @@ struct EditorRulerView: View {
             )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Ruler"))
-            .accessibilityValue(Text("\(Int(ruler.angle.rounded())) degrees"))
+            .accessibilityValue(Text(ruler.spokenAngle))
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment: model.rotateRuler(by: EditorRuler.largeKeyStep)

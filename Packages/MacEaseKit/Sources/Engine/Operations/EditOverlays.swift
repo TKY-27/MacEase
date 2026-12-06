@@ -33,7 +33,6 @@ public struct MarkColor: Codable, Hashable, Sendable {
     public static let blue = MarkColor(red: 0.14, green: 0.50, blue: 0.98)
     public static let white = MarkColor(red: 1, green: 1, blue: 1)
     public static let black = MarkColor(red: 0, green: 0, blue: 0)
-    public static let presets = [red, yellow, green, blue, white, black]
 
     /// sRGB components in 0...1.
     public var red: Double
