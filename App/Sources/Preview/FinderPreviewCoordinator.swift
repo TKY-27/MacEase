@@ -48,6 +48,8 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     private var trustTimer: Timer?
     private var activationObserver: (any NSObjectProtocol)?
     private var kindTask: Task<Void, Never>?
+    private var inspectedVersion: FileVersion?
+    private var versionCheck: Task<Void, Never>?
     private var generation: UInt64 = 0 {
         didSet { state.generation = generation }
     }
@@ -532,7 +534,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             }
             guard forPreview else { return }
             state.notice = nil
-            guard selection.urls != state.urls else { return }
+            guard selection.urls != state.urls else { return recheckSelectedFile() }
             let previous = state.selectedURL
             state.urls = selection.urls
             select(previous.flatMap { selection.urls.firstIndex(of: $0) } ?? 0)
@@ -578,6 +580,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         generation &+= 1
         kindTask?.cancel()
         kindTask = nil
+        inspectedVersion = nil
         state.urls = []
         state.selectedIndex = 0
         state.kind = nil
@@ -586,9 +589,24 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         state.fileFailure = nil
     }
 
+    // Finder reports the same URL after edits.
+    private func recheckSelectedFile() {
+        guard versionCheck == nil, !state.isLoading, let url = state.selectedURL, let inspected = inspectedVersion
+        else { return }
+        let requestedGeneration = generation
+        versionCheck = Task { [weak self] in
+            let version = await Task.detached { FileVersion(url) }.value
+            guard let self else { return }
+            versionCheck = nil
+            guard generation == requestedGeneration, version != inspected else { return }
+            select(state.selectedIndex)
+        }
+    }
+
     private func select(_ index: Int) {
         generation &+= 1
         kindTask?.cancel()
+        inspectedVersion = nil
         state.selectedIndex = index
         state.kind = nil
         state.trust = nil
@@ -600,13 +618,22 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         let trustedFolders = settings.finderPreview.trustedFolders
         kindTask = Task { [weak self] in
             do {
-                let (kind, trust, detected) = try await offMain {
+                let (version, inspection) = try await offMain {
+                    // Before reading, so later edits differ.
+                    let version = FileVersion(url)
                     try Task.checkCancellation()
-                    let (kind, detected) = try PreviewKind.inspectContent(url, disabled: disabledKinds)
-                    try Task.checkCancellation()
-                    return (kind, PreviewTrust.evaluate(url, trustedFolders: trustedFolders), detected)
+                    return (
+                        version,
+                        Result {
+                            let (kind, detected) = try PreviewKind.inspectContent(url, disabled: disabledKinds)
+                            try Task.checkCancellation()
+                            return (kind, PreviewTrust.evaluate(url, trustedFolders: trustedFolders), detected)
+                        }
+                    )
                 }
                 guard !Task.isCancelled, let self, generation == requestedGeneration else { return }
+                inspectedVersion = version
+                let (kind, trust, detected) = try inspection.get()
                 state.trust = trust
                 state.detected = detected
                 state.kind = kind
@@ -616,6 +643,28 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
                 logger.error("Preview file inspection failed: \(error.localizedDescription, privacy: .private)")
                 state.fileFailure = String(localized: "This file could not be read.")
             }
+        }
+    }
+}
+
+// Edits, replacement and access changes alter it.
+private enum FileVersion: Equatable, Sendable {
+    case present(file: UInt64?, size: Int?, modified: Date?, readable: Bool?, download: String?)
+    case unavailable(Int)
+
+    init(_ url: URL) {
+        var url = url
+        url.removeAllCachedResourceValues()
+        do {
+            let values = try url.resourceValues(forKeys: [
+                .fileIdentifierKey, .fileSizeKey, .contentModificationDateKey, .isReadableKey,
+                .ubiquitousItemDownloadingStatusKey,
+            ])
+            self = .present(
+                file: values.fileIdentifier, size: values.fileSize, modified: values.contentModificationDate,
+                readable: values.isReadable, download: values.ubiquitousItemDownloadingStatus?.rawValue)
+        } catch {
+            self = .unavailable((error as NSError).code)
         }
     }
 }

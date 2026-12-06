@@ -71,6 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and no longer narrows the same Finder window twice.
 - Finder Preview no longer opens off screen beside a Finder window that spans
   two displays.
+- Finder Preview reloads a selected file that was saved or replaced at the same
+  path, and recovers from a read error once the file becomes readable.
 
 ### Build
 

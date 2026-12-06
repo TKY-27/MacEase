@@ -99,8 +99,9 @@ restart MacEase, and retry. This does not require Full Disk Access.
 
 Turn on **Finder Preview** from the MacEase menu in Finder, the menu bar menu
 or **Settings > Finder Windows**. A light panel then docks beside the front
-Finder window whenever one is visible, follows the selection, and comes back
-after Finder or MacEase relaunches. The close button or Command-W turns it off
+Finder window whenever one is visible, follows the selection, reloads a
+selected file that changes while Finder is in front, and comes back after
+Finder or MacEase relaunches. The close button or Command-W turns it off
 again. Closing a Finder window keeps the setting on. MacEase narrows a wide
 Finder window to make room for the preview. A narrow window gains a pane
 beside it. Drag the divider to give either side more space. Turning the preview

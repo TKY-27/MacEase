@@ -3571,7 +3571,11 @@ immediate read. Window IDs and a selection generation reject stale results.
 Timeouts, an unavailable Finder and window-ID races are retried quietly on the
 next poll while the current preview stays visible; after three consecutive
 failures (0.75 seconds) the panel shows the problem and backs off for two
-seconds. Denied Automation shows its notice at once and stops polling until Try
+seconds. When a read returns the same selection, MacEase compares the selected
+file's identifier, size, modification date, readability and download status
+off the main thread and inspects it again if any changed, so a save at the
+same path or a read failure that has since cleared updates while Finder is in
+front. Denied Automation shows its notice at once and stops polling until Try
 Again. Changing the file types or trusted folders in Settings re-evaluates the
 current selection at once; appearance settings apply without reloading.
 
@@ -4144,6 +4148,9 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Finder Preview reloads the selected file when it changes at the
+  same path and retries a failed read once the file changes or becomes
+  readable.
 - 2026-12-07: The first Finder Preview placement keeps the pane on the chosen
   display when the Finder window spans two displays.
 - 2026-12-07: Finder Preview returns only the width it took, keeps that debt

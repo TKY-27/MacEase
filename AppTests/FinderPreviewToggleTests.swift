@@ -216,6 +216,60 @@ final class FinderPreviewToggleTests: XCTestCase {
         XCTAssertEqual(coordinator.state.generation, stableGeneration)
     }
 
+    func testRewritingTheSelectedFileReloadsItsPreview() async throws {
+        let directory = try PreviewFixtures.directory(self)
+        let note = directory.appendingPathComponent("note.txt")
+        try Data("hello".utf8).write(to: note)
+        let coordinator = FinderPreviewCoordinator(
+            settings: SettingsStore(defaults: try makeIsolatedDefaults()),
+            staging: StagingArea(supportDirectory: directory))
+        let selection = FinderSelectionReader.Selection(windowID: 42, urls: [note])
+        coordinator.applySelectionResult(.success(selection), trackedWindowID: 42)
+        try await waitUntil { coordinator.state.kind == .text }
+
+        let unchanged = coordinator.state.generation
+        coordinator.applySelectionResult(.success(selection), trackedWindowID: 42)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(coordinator.state.generation, unchanged)
+
+        try Data("HELLO".utf8).write(to: note, options: .atomic)
+        coordinator.applySelectionResult(.success(selection), trackedWindowID: 42)
+        try await waitUntil {
+            coordinator.state.generation > unchanged
+                && coordinator.state.shown?.generation == coordinator.state.generation
+        }
+
+        let replaced = coordinator.state.generation
+        try FileManager.default.removeItem(at: note)
+        try Data("world".utf8).write(to: note)
+        coordinator.applySelectionResult(.success(selection), trackedWindowID: 42)
+        try await waitUntil {
+            coordinator.state.generation > replaced
+                && coordinator.state.shown?.generation == coordinator.state.generation
+        }
+        XCTAssertEqual(coordinator.state.selectedURL, note)
+    }
+
+    func testReadFailureRecoversWhenTheSameFileBecomesReadable() async throws {
+        let directory = try PreviewFixtures.directory(self)
+        let note = directory.appendingPathComponent("locked.txt")
+        try Data("hello".utf8).write(to: note)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: note.path)
+        addTeardownBlock {
+            try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: note.path)
+        }
+        let coordinator = FinderPreviewCoordinator(
+            settings: SettingsStore(defaults: try makeIsolatedDefaults()),
+            staging: StagingArea(supportDirectory: directory))
+        let selection = FinderSelectionReader.Selection(windowID: 42, urls: [note])
+        coordinator.applySelectionResult(.success(selection), trackedWindowID: 42)
+        try await waitUntil { coordinator.state.fileFailure != nil }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: note.path)
+        coordinator.applySelectionResult(.success(selection), trackedWindowID: 42)
+        try await waitUntil { coordinator.state.kind == .text && coordinator.state.fileFailure == nil }
+    }
+
     private func waitUntil(
         timeout: Duration = .seconds(2),
         condition: @MainActor () -> Bool
