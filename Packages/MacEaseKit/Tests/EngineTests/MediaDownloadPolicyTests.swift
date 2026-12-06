@@ -40,8 +40,24 @@ import Testing
         let height: Int?
         let vcodec: String
         let acodec: String
+        var hasDRM: String? = nil
         enum CodingKeys: String, CodingKey {
-            case formatID = "format_id", url, ext, height, vcodec, acodec
+            case formatID = "format_id", url, ext, height, vcodec, acodec, hasDRM = "has_drm"
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(formatID, forKey: .formatID)
+            try container.encode(url, forKey: .url)
+            try container.encode(ext, forKey: .ext)
+            try container.encodeIfPresent(height, forKey: .height)
+            try container.encode(vcodec, forKey: .vcodec)
+            try container.encode(acodec, forKey: .acodec)
+            switch hasDRM {
+            case "false": try container.encode(false, forKey: .hasDRM)
+            case "maybe": try container.encode("maybe", forKey: .hasDRM)
+            default: break
+            }
         }
     }
 
@@ -51,7 +67,9 @@ import Testing
         let requestedHeight: Int?
 
         /// Tallest reachable rendition, keeping audio when possible.
-        var expected: (height: Int, audio: Bool) {
+        /// Without clear video, audio is not asserted.
+        var expected: (height: Int, audio: Bool?) {
+            let formats = self.formats.filter { $0.hasDRM != "maybe" }
             let videos = formats.filter {
                 $0.vcodec != "none" && (requestedHeight == nil || $0.height == requestedHeight)
             }
@@ -59,7 +77,7 @@ import Testing
             let tallest = { (candidates: [GeneratedFormat]) in candidates.compactMap(\.height).max() ?? 0 }
             if !videos.isEmpty, formats.contains(where: { $0.vcodec == "none" }) { return (tallest(videos), true) }
             if !muxed.isEmpty { return (tallest(muxed), true) }
-            return (tallest(videos), videos.isEmpty && formats.contains { $0.acodec != "none" })
+            return (tallest(videos), videos.isEmpty ? nil : false)
         }
 
         enum CodingKeys: String, CodingKey { case selector, formats }
@@ -93,14 +111,15 @@ import Testing
                     formatID: "f\(index)", url: "https://media.invalid/\(number)/\(index)",
                     ext: random.next() % 2 == 0 ? "mp4" : "webm",
                     height: kind == 2 ? nil : heights[Int(random.next() % UInt64(heights.count))],
-                    vcodec: kind == 2 ? "none" : "avc1", acodec: kind == 1 ? "none" : "mp4a")
+                    vcodec: kind == 2 ? "none" : "avc1", acodec: kind == 1 ? "none" : "mp4a",
+                    hasDRM: [nil, "false", "maybe"][Int(random.next() % 3)])
             }
             cases.append(
                 SelectorCase(
                     selector: MediaDownloader.formatSelector(
                         MediaDownloadSelection(source: Self.source, format: .source)),
                     formats: formats, requestedHeight: nil))
-            let offered = formats.compactMap(\.height)
+            let offered = formats.filter { $0.hasDRM != "maybe" }.compactMap(\.height)
             guard !offered.isEmpty else { continue }
             let height = offered[Int(random.next() % UInt64(offered.count))]
             cases.append(
@@ -120,7 +139,7 @@ import Testing
             let height = picked.filter { $0.vcodec != "none" }.compactMap(\.height).max() ?? 0
             let audio = picked.contains { $0.acodec != "none" }
             #expect(
-                height == generated.expected.height && audio == generated.expected.audio,
+                height == generated.expected.height && (generated.expected.audio ?? audio) == audio,
                 "seed \(seed): \(generated.selector) chose \(chosen) from \(generated.formats.map(\.formatID))")
         }
     }

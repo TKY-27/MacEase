@@ -3194,7 +3194,8 @@ The Format menu groups No Re-encoding (Original Format, MKV) and Converts If
 Needed (the rest). M4A and MP3 offer Quality: Standard (192 kbps AAC or VBR
 MP3), 128, 256 or 320 kbps, applied only when the audio is converted. When
 selected items share no resolution, a caption says each downloads at its best.
-Resolutions come from available source formats. Disclose required re-encoding;
+Resolutions come from available source formats whose DRM status is clear;
+renditions marked protected or possibly protected are never offered or chosen. Disclose required re-encoding;
 never silently change requested quality or format. Subtitles default off; select
 language, authored or automatic captions, and SRT or VTT sidecars.
 
@@ -4150,6 +4151,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Analysis keeps clear renditions when others are marked
+  possibly DRM-protected; transfers never choose the uncertain ones.
 - 2026-12-07: Images refuses profile, search, feed and album-index routes
   before fetching any page, using the pinned extractor's route name.
 - 2026-12-07: Downloaded media opens only as self-contained local files in

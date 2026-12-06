@@ -324,11 +324,13 @@ public struct MediaDownloader: Sendable {
     }
 
     static func formatSelector(_ selection: MediaDownloadSelection) -> String {
-        if selection.format.audioOnly { return "bestaudio/best" }
+        // Uncertain DRM status is never chosen.
+        let clear = "[has_drm!=?maybe]"
+        if selection.format.audioOnly { return "ba\(clear)/b\(clear)" }
         // Muxed renditions compete before adding audio.
-        guard let height = selection.resolution else { return "bv*+ba/b" }
-        let filter = "[height=\(height)]"
-        return "bv*\(filter)+ba/b\(filter)/bv*\(filter)"
+        guard let height = selection.resolution else { return "bv*\(clear)+ba\(clear)/b\(clear)/bv*\(clear)" }
+        let filter = clear + "[height=\(height)]"
+        return "bv*\(filter)+ba\(clear)/b\(filter)/bv*\(filter)"
     }
 
     private func convert(_ input: URL, selection: MediaDownloadSelection, directory: URL, context: ItemContext)
@@ -534,7 +536,7 @@ public struct MediaDownloader: Sendable {
         let automaticCaptions: [String: [Track]]?
         let isLive: Bool?
         let liveStatus: String?
-        let hasDRM: Bool?
+        let hasDRM: Protection?
         let thumbnail: String?
         enum CodingKeys: String, CodingKey {
             case id, title, duration, entries, formats, subtitles, height, width, ext, thumbnail
@@ -543,11 +545,26 @@ public struct MediaDownloader: Sendable {
             case playlistCount = "playlist_count"
         }
         struct Track: Decodable {}
+
+        /// yt-dlp reports `true`, `false` or `"maybe"`.
+        enum Protection: Decodable {
+            case clear, protected, uncertain
+
+            init(from decoder: any Decoder) throws {
+                let value = try decoder.singleValueContainer()
+                if let flag = try? value.decode(Bool.self) {
+                    self = flag ? .protected : .clear
+                } else {
+                    self = .uncertain
+                }
+            }
+        }
+
         struct Format: Decodable {
             let height: Double?
             let width: Double?
             let ext: String?
-            let hasDRM: Bool?
+            let hasDRM: Protection?
             let videoCodec: String?
             let audioCodec: String?
             enum CodingKeys: String, CodingKey {
@@ -573,7 +590,7 @@ public struct MediaDownloader: Sendable {
                     try entry?.sources(fallback: parent, playlist: true, index: offset + 1, depth: depth + 1) ?? []
                 }
             }
-            guard isLive != true, liveStatus != "is_live", liveStatus != "is_upcoming", hasDRM != true else {
+            guard isLive != true, liveStatus != "is_live", liveStatus != "is_upcoming", hasDRM != .protected else {
                 throw EngineError.decodeFailed("Live, upcoming and DRM-protected media are unsupported")
             }
             let pageText = webpageURL ?? fallback.absoluteString
@@ -583,7 +600,7 @@ public struct MediaDownloader: Sendable {
             else {
                 throw EngineError.decodeFailed("Media metadata is incomplete")
             }
-            let usable = (formats ?? []).filter { $0.hasDRM != true }
+            let usable = (formats ?? []).filter { ($0.hasDRM ?? .clear) == .clear }
             if let formats, !formats.isEmpty, usable.isEmpty {
                 throw EngineError.decodeFailed("DRM-protected media is unsupported")
             }

@@ -46,12 +46,39 @@ import Testing
             return
         }
         let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
-        #expect(arguments.contains("bv*[height=720]+ba/b[height=720]/bv*[height=720]"))
+        #expect(
+            arguments.contains(
+                "bv*[has_drm!=?maybe][height=720]+ba[has_drm!=?maybe]/b[has_drm!=?maybe][height=720]"
+                    + "/bv*[has_drm!=?maybe][height=720]"))
         #expect(arguments.contains("--abort-on-unavailable-fragments"))
         #expect(arguments.contains("--xff\nnever"))
         #expect(arguments.contains("--downloader\nnative"))
         let calls = try String(contentsOf: fixture.root.appending(path: "calls"), encoding: .utf8)
         #expect(calls.split(separator: "\n").count == 2)
+    }
+
+    @Test func uncertainDRMRenditionsAreSkippedWhileClearOnesStayOffered() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let metadata = """
+            {"id":"mixed","title":"Mixed","webpage_url":"https://example.com/video","has_drm":"maybe","formats":[
+              {"height":1080,"ext":"mp4","vcodec":"h264","has_drm":"maybe"},
+              {"height":720,"ext":"mp4","vcodec":"h264","has_drm":false},
+              {"height":480,"ext":"mp4","vcodec":"h264","has_drm":true}]}
+            """
+        try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let analysis = try await downloader.analyze(urls: [try #require(URL(string: "https://example.com/video"))])
+        #expect(analysis.failures.isEmpty)
+        #expect(analysis.sources.first?.resolutions == [720])
+        let uncertainOnly = """
+            {"id":"maybe","title":"Maybe","webpage_url":"https://example.com/video","formats":[
+              {"height":1080,"ext":"mp4","vcodec":"h264","has_drm":"maybe"},
+              {"height":720,"ext":"mp4","vcodec":"h264","has_drm":7}]}
+            """
+        try Data(uncertainOnly.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let refused = try await downloader.analyze(urls: [try #require(URL(string: "https://example.com/video"))])
+        #expect(refused.failures.map(\.message) == ["DRM-protected media is unsupported"])
     }
 
     @Test(arguments: [
