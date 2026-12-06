@@ -527,8 +527,11 @@ public enum VideoSegmentReverser {
             let start = frameRanges[group.lowerBound].lowerBound
             switch input.backend {
             case .asset(let asset, let video?, _):
+                // Restore the exact sample boundary before seeking.
+                let scale = try await video.load(.naturalTimeScale)
+                let startTime = CMTime(value: start, timescale: SampleBuffers.nanosecondScale)
                 let range = CMTimeRange(
-                    start: CMTime(value: start, timescale: SampleBuffers.nanosecondScale),
+                    start: CMTimeConvertScale(startTime, timescale: scale, method: .roundHalfAwayFromZero),
                     end: CMTime(value: input.duration, timescale: SampleBuffers.nanosecondScale))
                 let mode: AssetTrackReader.Mode = hdr != nil ? .hdrFrames : track.hasAlpha ? .frames : .nativeFrames
                 let reader = try AssetTrackReader(
