@@ -66,6 +66,8 @@ struct MediaEditorView: View {
 
     private static let preparingDelay = Duration.milliseconds(300)
     private static let previewInset = CGSize(width: 48, height: 40)
+    /// Room the floating markup palette covers.
+    private static let paletteBand = 80.0
 
     private var workspace: some View {
         VStack(spacing: 0) {
@@ -100,6 +102,8 @@ struct MediaEditorView: View {
     private var showsInspector: Bool { model.isVideo || model.category != .markup }
 
     private var showsMarkupPalette: Bool { model.category == .markup && !model.original && model.ready }
+
+    private var paletteBand: Double { showsMarkupPalette ? Self.paletteBand : 0 }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
@@ -218,7 +222,8 @@ struct MediaEditorView: View {
         GeometryReader { proxy in
             let fitScale = min(
                 (proxy.size.width - Self.previewInset.width) * displayScale / model.previewSize.width,
-                (proxy.size.height - Self.previewInset.height) * displayScale / model.previewSize.height)
+                (proxy.size.height - Self.previewInset.height - paletteBand) * displayScale
+                    / model.previewSize.height)
             ZStack {
                 Color.black.opacity(0.55)
                 if model.isVideo || model.image != nil {
@@ -229,7 +234,7 @@ struct MediaEditorView: View {
                             width: model.image?.width ?? 1, height: model.image?.height ?? 1)
                     let scale = min(
                         (proxy.size.width - Self.previewInset.width) / imageSize.width,
-                        (proxy.size.height - Self.previewInset.height) / imageSize.height)
+                        (proxy.size.height - Self.previewInset.height - paletteBand) / imageSize.height)
                     let zoom = model.category == .crop || model.isVideo ? 1 : model.livePhotoZoom(pinch: pinch)
                     let size = CGSize(width: imageSize.width * scale * zoom, height: imageSize.height * scale * zoom)
                     ScrollView([.horizontal, .vertical]) {
@@ -253,9 +258,10 @@ struct MediaEditorView: View {
                             }
                         }
                         .frame(width: size.width, height: size.height)
-                        .frame(minWidth: proxy.size.width, minHeight: proxy.size.height)
+                        .frame(minWidth: proxy.size.width, minHeight: proxy.size.height - paletteBand)
                     }
                     .scrollIndicators(zoom > 1 ? .automatic : .never)
+                    .safeAreaPadding(.bottom, paletteBand)
                     .gesture(
                         MagnifyGesture()
                             .updating($pinch) { value, pinch, _ in pinch = value.magnification }
@@ -291,7 +297,7 @@ struct MediaEditorView: View {
                 if !model.isVideo { model.updatePhotoFitScale(fit) }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .overlay(alignment: .bottom) {
             if showsMarkupPalette { EditorMarkupPalette(model: model) }
         }
     }

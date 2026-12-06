@@ -90,7 +90,7 @@ struct EditorMarkupOverlay: View {
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-                EditorRulerView(model: model, size: size).transition(.opacity)
+                EditorRulerView(model: model, size: size).clipped().transition(.opacity)
                 ForEach(candidates, id: \.id) { overlay in
                     accessibilityElement(overlay, size: size)
                 }
