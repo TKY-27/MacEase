@@ -282,6 +282,8 @@ extension MediaEditorModel {
     private static let defaultOverlayRect = CGRect(x: 0.35, y: 0.4, width: 0.3, height: 0.2)
     private static let defaultArrow = (from: CGPoint(x: 0.38, y: 0.62), to: CGPoint(x: 0.62, y: 0.38))
     private static let markupStyleSettle = Duration.milliseconds(600)
+    /// View points; well under a screen pixel.
+    private static let inkTolerance = 0.25
 
     var markupOverlays: [EditOverlay] { isVideo ? values.overlays.map(\.overlay) : values.photo.overlays }
     var selectedOverlay: EditOverlay? { markupOverlays.first { $0.id == values.selectedOverlayID } }
@@ -354,12 +356,30 @@ extension MediaEditorModel {
         guard let ink = markupTool.ink, let style = inkStyles[ink], let first = viewPoints.first,
             let last = viewPoints.last, size.width > 0, size.height > 0
         else { return nil }
+        let budget = min(EditStroke.maximumPoints, remainingStrokePoints)
+        guard budget > 0 else { return nil }
         let raw = straight ? [first, last] : viewPoints
         let drawn = ruler?.guide(raw, in: size, inkWidth: style.viewWidth(for: ink, in: size)) ?? raw
-        // Even sampling keeps the point limit.
-        let stride = max(1, Int((Double(drawn.count) / Double(EditStroke.maximumPoints)).rounded(.up)))
-        var sampled = Swift.stride(from: 0, to: drawn.count, by: stride).map { drawn[$0] }
-        if let end = drawn.last, sampled.last != end { sampled[sampled.count - 1] = end }
+        guard !drawn.isEmpty else { return nil }
+        // Douglas–Peucker: ink smooths what this drops.
+        var kept = Set([0, drawn.count - 1])
+        var spans = drawn.count > 2 ? [(0, drawn.count - 1)] : []
+        while let (start, end) = spans.popLast() {
+            var farthest = start
+            var reach = 0.0
+            for index in (start + 1)..<end {
+                let distance = EditorMarkupOverlay.distance(from: drawn[index], to: drawn[start], drawn[end])
+                if distance > reach { (farthest, reach) = (index, distance) }
+            }
+            guard reach > Self.inkTolerance else { continue }
+            kept.insert(farthest)
+            spans += [(start, farthest), (farthest, end)]
+        }
+        let simplified = kept.sorted().map { drawn[$0] }
+        // Even sampling keeps within the point budget.
+        let stride = max(1, Int((Double(simplified.count) / Double(budget)).rounded(.up)))
+        var sampled = Swift.stride(from: 0, to: simplified.count, by: stride).map { simplified[$0] }
+        if let end = simplified.last, sampled.last != end { sampled[sampled.count - 1] = end }
         let points = sampled.map {
             canvasPoint(
                 CGPoint(x: min(max(0, $0.x / size.width), 1), y: min(max(0, $0.y / size.height), 1)))
@@ -369,8 +389,39 @@ extension MediaEditorModel {
             selecting: false)
     }
 
+    /// One engine limit for the whole edit.
+    var remainingStrokePoints: Int {
+        max(0, EditOverlay.maximumTotalStrokePoints - markupOverlays.strokePointCount)
+    }
+
+    /// Strokes shown when the drag starts.
+    func erasableStrokes(in size: CGSize) -> [UUID: CGRect] {
+        let visible = visibleOverlayIDs
+        var bounds: [UUID: CGRect] = [:]
+        for overlay in markupOverlays where visible.contains(overlay.id) {
+            guard case .stroke(let stroke) = overlay.mark else { continue }
+            let box = stroke.bounds
+            // Corners suffice: canvas-to-view mapping is affine.
+            let corners = [
+                EditPoint(x: box.x, y: box.y), EditPoint(x: box.x + box.width, y: box.y),
+                EditPoint(x: box.x, y: box.y + box.height), EditPoint(x: box.x + box.width, y: box.y + box.height),
+            ].map { outputPoint($0) }
+            let xs = corners.map { $0.x * size.width }
+            let ys = corners.map { $0.y * size.height }
+            let left = xs.min() ?? 0
+            let top = ys.min() ?? 0
+            let reach = stroke.ink.width(stroke.size, shortSide: min(size.width, size.height)) / 2
+            bounds[overlay.id] = CGRect(x: left, y: top, width: (xs.max() ?? 0) - left, height: (ys.max() ?? 0) - top)
+                .insetBy(dx: -reach, dy: -reach)
+        }
+        return bounds
+    }
+
     /// Erases strokes only; other markup stays.
-    func eraseStrokes(along path: [CGPoint], in size: CGSize, radius: CGFloat, in interaction: EditorInteraction) {
+    func eraseStrokes(
+        along path: [CGPoint], among candidates: [UUID: CGRect], in size: CGSize, radius: CGFloat,
+        in interaction: EditorInteraction
+    ) {
         guard let end = path.last else { return }
         var samples: [CGPoint] = [end]
         for (start, stop) in zip(path, path.dropFirst()) {
@@ -380,18 +431,29 @@ extension MediaEditorModel {
                 return CGPoint(x: start.x + (stop.x - start.x) * t, y: start.y + (stop.y - start.y) * t)
             }
         }
+        let left = samples.map(\.x).min() ?? 0
+        let top = samples.map(\.y).min() ?? 0
+        let swept = CGRect(
+            x: left, y: top, width: (samples.map(\.x).max() ?? 0) - left, height: (samples.map(\.y).max() ?? 0) - top
+        ).insetBy(dx: -radius, dy: -radius)
         let shortSide = min(size.width, size.height)
         let erased = Set(
             markupOverlays.filter { overlay in
-                guard case .stroke(let stroke) = overlay.mark else { return false }
-                let reach = radius + shortSide * stroke.size.strokeFraction * (stroke.ink == .marker ? 1.5 : 0.5)
+                guard let box = candidates[overlay.id], box.intersects(swept),
+                    case .stroke(let stroke) = overlay.mark
+                else { return false }
+                let reach = radius + stroke.ink.width(stroke.size, shortSide: shortSide) / 2
                 let points = stroke.points.map {
                     let output = outputPoint($0)
                     return CGPoint(x: output.x * size.width, y: output.y * size.height)
                 }
                 let segments = points.count == 1 ? [(points[0], points[0])] : Array(zip(points, points.dropFirst()))
-                return samples.contains { sample in
-                    segments.contains { EditorMarkupOverlay.distance(from: sample, to: $0, $1) <= reach }
+                return segments.contains { start, stop in
+                    CGRect(
+                        x: min(start.x, stop.x), y: min(start.y, stop.y), width: abs(stop.x - start.x),
+                        height: abs(stop.y - start.y)
+                    ).insetBy(dx: -reach, dy: -reach).intersects(swept)
+                        && samples.contains { EditorMarkupOverlay.distance(from: $0, to: start, stop) <= reach }
                 }
             }.map(\.id))
         guard !erased.isEmpty else { return }
@@ -483,6 +545,7 @@ extension MediaEditorModel {
     @discardableResult
     func addOverlay(_ mark: EditMark, in interaction: EditorInteraction? = nil, selecting: Bool = true) -> UUID? {
         guard canAddOverlay, (try? mark.validate()) != nil else { return nil }
+        if case .stroke(let stroke) = mark, stroke.points.count > remainingStrokePoints { return nil }
         let overlay = EditOverlay(mark: mark)
         let selection = selecting ? overlay.id : values.selectedOverlayID
         if isVideo {

@@ -54,13 +54,13 @@ struct EditorMarkupOverlay: View {
         case scalingText(UUID, EditMark, center: CGPoint, start: Double, EditorInteraction)
         case endpoint(UUID, EditMark, from: Bool, EditorInteraction)
         case inking(LiveInk, under: UUID?)
-        case erasing(last: CGPoint, EditorInteraction)
+        case erasing(last: CGPoint, among: [UUID: CGRect], EditorInteraction)
         case ignored
 
         var interaction: EditorInteraction? {
             switch self {
             case .creating(_, _, let token), .moving(_, _, _, _, _, let token), .resizing(_, _, _, _, let token),
-                .scalingText(_, _, _, _, let token), .endpoint(_, _, _, let token), .erasing(_, let token):
+                .scalingText(_, _, _, _, let token), .endpoint(_, _, _, let token), .erasing(_, _, let token):
                 token
             case .pending, .inking, .ignored: nil
             }
@@ -311,8 +311,7 @@ struct EditorMarkupOverlay: View {
                 <= max(Self.lineHitDistance, min(size.width, size.height) * markSize.strokeFraction)
         case .stroke(let stroke):
             let tolerance = max(
-                Self.lineHitDistance,
-                min(size.width, size.height) * stroke.size.strokeFraction * (stroke.ink == .marker ? 1.5 : 0.5))
+                Self.lineHitDistance, stroke.ink.width(stroke.size, shortSide: min(size.width, size.height)) / 2)
             let points = stroke.points.map { viewPoint($0, size) }
             guard let first = points.first else { return false }
             return zip(points, points.dropFirst()).contains { Self.distance(from: point, to: $0, $1) <= tolerance }
@@ -416,15 +415,16 @@ struct EditorMarkupOverlay: View {
     private func begin(at point: CGPoint, size: CGSize) -> MarkupDrag {
         if model.editingTextID != nil { model.editingTextID = nil }
         // Drags always draw; a plain click selects.
-        if let ink = model.markupTool.ink, let style = model.inkStyles[ink] {
+        if let ink = model.markupTool.ink, let style = model.inkStyles[ink], model.remainingStrokePoints > 0 {
             let under: UUID? =
                 if case .body(let id, _) = target(at: point, size: size) { id } else { nil }
             return .inking(LiveInk(points: [clamped(point, size)], ink: ink, style: style), under: under)
         }
         if model.markupTool == .eraser {
             let token = model.beginInteraction()
-            model.eraseStrokes(along: [point], in: size, radius: Self.eraserRadius, in: token)
-            return .erasing(last: point, token)
+            let candidates = model.erasableStrokes(in: size)
+            model.eraseStrokes(along: [point], among: candidates, in: size, radius: Self.eraserRadius, in: token)
+            return .erasing(last: point, among: candidates, token)
         }
         switch target(at: point, size: size) {
         case .handle(let id, let rect, let handle, let location):
@@ -528,10 +528,10 @@ struct EditorMarkupOverlay: View {
                 return
             }
             drag = .inking(LiveInk(points: points, ink: live.ink, style: live.style), under: under)
-        case .erasing(let last, let token):
+        case .erasing(let last, let candidates, let token):
             hover = point
-            model.eraseStrokes(along: [last, point], in: size, radius: Self.eraserRadius, in: token)
-            drag = .erasing(last: point, token)
+            model.eraseStrokes(along: [last, point], among: candidates, in: size, radius: Self.eraserRadius, in: token)
+            drag = .erasing(last: point, among: candidates, token)
         case .ignored, .none: break
         }
     }
@@ -554,7 +554,7 @@ struct EditorMarkupOverlay: View {
                 model.editingTextID = id
             }
         case .creating(_, _, let token), .resizing(_, _, _, _, let token), .scalingText(_, _, _, _, let token),
-            .endpoint(_, _, _, let token), .erasing(_, let token):
+            .endpoint(_, _, _, let token), .erasing(_, _, let token):
             model.endInteraction(token)
         case .ignored, .none: break
         }

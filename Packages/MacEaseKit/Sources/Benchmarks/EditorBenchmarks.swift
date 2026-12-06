@@ -37,17 +37,21 @@ func benchmarkEditorPhoto() async throws {
     let textCounts = [1, 50]
     let strokeCount = 200
     let strokePoints = 300
-    let strokes = (0..<strokeCount).map { index in
-        EditOverlay(
-            mark: .stroke(
-                EditStroke(
-                    ink: EditStroke.Ink.allCases[index % EditStroke.Ink.allCases.count], color: .red, size: .medium,
-                    opacity: 1,
-                    points: (0..<strokePoints).map { step in
-                        let t = Double(step) / Double(strokePoints - 1)
-                        return EditPoint(x: 0.05 + 0.9 * t, y: 0.5 + 0.4 * sin(t * 6 + Double(index)))
-                    })))
+    func strokes(_ strokeCount: Int, _ strokePoints: Int) -> [EditOverlay] {
+        (0..<strokeCount).map { index in
+            EditOverlay(
+                mark: .stroke(
+                    EditStroke(
+                        ink: EditStroke.Ink.allCases[index % EditStroke.Ink.allCases.count], color: .red, size: .medium,
+                        opacity: 1,
+                        points: (0..<strokePoints).map { step in
+                            let t = Double(step) / Double(strokePoints - 1)
+                            return EditPoint(x: 0.05 + 0.9 * t, y: 0.5 + 0.4 * sin(t * 6 + Double(index)))
+                        })))
+        }
     }
+    let limitStrokes = (EditOverlay.maximumTotalStrokePoints - 1) / EditStroke.maximumPoints + 1
+    let limitPoints = EditOverlay.maximumTotalStrokePoints / limitStrokes
     let cases =
         textCounts.map { count in
             (
@@ -62,7 +66,10 @@ func benchmarkEditorPhoto() async throws {
                                 color: .white, size: .small))
                 }
             )
-        } + [("photo_strokes=\(strokeCount)x\(strokePoints)", strokes)]
+        } + [
+            ("photo_strokes=\(strokeCount)x\(strokePoints)", strokes(strokeCount, strokePoints)),
+            ("photo_strokes=\(limitStrokes)x\(limitPoints)", strokes(limitStrokes, limitPoints)),
+        ]
     for (label, overlays) in cases {
         var edit = ImageEdit()
         edit.overlays = overlays

@@ -1838,3 +1838,13 @@ looked half as strong after release. Annotation layers are now composited in
 extended sRGB, and translucent strokes draw opaque ink at layer alpha. Eight
 renders of one pencil overlay gave 8 different byte hashes before a fixed
 `randomSeed` per overlay identifier and 1 after.
+
+Stroke budget, same day. `scripts/bench.sh editor.photo` (release, 960 px
+preview of a 12 MP HEIC, 20 runs) measured 200 strokes of 300 points at median
+33.0 ms / p95 34.8 ms and the 100,000-point limit (25 strokes of 4,000) at
+median 48.8 ms / p95 49.5 ms. Dropping points within 0.25 view points of the
+path at capture kept 65 of 600 points of a drawn circle, 63 of 300 of a smooth
+curve and 106 of 240 of a jittery 120 Hz stroke. At the limit, one eraser drag
+event took a median 299 ms (debug build, main thread) when it scanned every
+point; with each stroke's view bounds computed once per drag (16 ms) it took a
+median 7 µs.

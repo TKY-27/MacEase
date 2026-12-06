@@ -70,6 +70,12 @@ extension MediaEditorModel {
             ? String(localized: "Up to \(EditOverlay.maximumCount) items.") : nil
     }
 
+    var inkUnavailableReason: String? {
+        remainingStrokePoints > 0
+            ? nil
+            : String(localized: "This edit holds as much drawing as it can. Erase or delete a drawing to draw more.")
+    }
+
     var overlayBoundaryUnavailableReason: String? {
         guard !editingLocked, selectedTimedOverlay != nil, timeline != nil, !canSetOverlayBoundary else { return nil }
         return String(localized: "Move the playhead into this video to set the range from it.")

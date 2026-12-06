@@ -107,8 +107,10 @@ extension MediaEditorModelTests {
         XCTAssertEqual(model.markupOverlays.count, 5)
         model.markupTool = .eraser
         let drag = model.beginInteraction()
-        model.eraseStrokes(along: [CGPoint(x: 60, y: 150)], in: view, radius: 12, in: drag)
-        model.eraseStrokes(along: [CGPoint(x: 60, y: 150), CGPoint(x: 340, y: 150)], in: view, radius: 12, in: drag)
+        let strokes = model.erasableStrokes(in: view)
+        model.eraseStrokes(along: [CGPoint(x: 60, y: 150)], among: strokes, in: view, radius: 12, in: drag)
+        model.eraseStrokes(
+            along: [CGPoint(x: 60, y: 150), CGPoint(x: 340, y: 150)], among: strokes, in: view, radius: 12, in: drag)
         model.endInteraction(drag)
         XCTAssertEqual(model.markupOverlays.count, 2)
         XCTAssertTrue(model.markupOverlays.contains { $0.id == redactionID }, "redactions are never erased")

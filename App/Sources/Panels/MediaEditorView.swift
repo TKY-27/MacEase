@@ -278,6 +278,14 @@ struct MediaEditorView: View {
                                 .background(.regularMaterial, in: Capsule())
                         }
                         Spacer()
+                        if showsMarkupPalette, model.markupTool.ink != nil, let reason = model.inkUnavailableReason {
+                            ProblemLabel(text: reason)
+                                .font(.callout)
+                                .lineLimit(2)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(.regularMaterial, in: Capsule())
+                        }
                         if !showsInspector { markupStatus }
                         if showsPreparing {
                             HStack(spacing: 6) {

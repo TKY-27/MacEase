@@ -465,12 +465,16 @@ public struct TimedOverlay: Codable, Hashable, Sendable, Identifiable {
 }
 
 extension [EditOverlay] {
-    func validate() throws {
-        let strokePoints = reduce(0) { total, overlay in
+    /// Counted against `maximumTotalStrokePoints`.
+    public var strokePointCount: Int {
+        reduce(0) { total, overlay in
             if case .stroke(let stroke) = overlay.mark { return total + stroke.points.count }
             return total
         }
-        guard count <= EditOverlay.maximumCount, strokePoints <= EditOverlay.maximumTotalStrokePoints else {
+    }
+
+    func validate() throws {
+        guard count <= EditOverlay.maximumCount, strokePointCount <= EditOverlay.maximumTotalStrokePoints else {
             throw EngineError.invalidInput(.invalidNumericParameter)
         }
         var identifiers = Set<UUID>()
