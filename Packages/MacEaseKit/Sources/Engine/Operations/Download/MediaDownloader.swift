@@ -161,6 +161,8 @@ public struct MediaDownloader: Sendable {
         import urllib.error, urllib.request
         class _HTTPSOnly(urllib.request.HTTPRedirectHandler):
             def redirect_request(self, request, response, code, message, headers, address):
+                # urllib would read the whole body.
+                response.close()
                 if not address.lower().startswith('https://'):
                     raise urllib.error.HTTPError(address, code, 'Insecure redirect', headers, response)
                 return super().redirect_request(request, response, code, message, headers, address)

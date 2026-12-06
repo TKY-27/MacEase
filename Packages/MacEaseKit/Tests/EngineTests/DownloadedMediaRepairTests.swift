@@ -70,7 +70,7 @@ import Testing
         let fragment = try Data(contentsOf: missing)
         try FileManager.default.removeItem(at: missing)
         let loopback = try MediaDownloadPolicyTests.loopbackTools(tools, in: folder)
-        try await serving(folder, tools: tools) { port in
+        try await Self.serving(folder, tools: tools) { port in
             try await verifyIncompleteDownload(port: port, folder: folder, tools: loopback) {
                 try fragment.write(to: missing)
             }
@@ -98,7 +98,7 @@ import Testing
         let playlist = try String(contentsOf: site.appending(path: "playlist.m3u8"), encoding: .utf8)
         #expect(playlist.contains("#EXT-X-KEY:METHOD=AES-128"))
         let loopback = try MediaDownloadPolicyTests.loopbackTools(tools, in: folder)
-        try await serving(site, tools: tools) { port in
+        try await Self.serving(site, tools: tools) { port in
             let page = try #require(URL(string: "http://127.1:\(port)/playlist.m3u8"))
             let downloader = try MediaDownloader(tools: loopback)
             let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
@@ -116,9 +116,9 @@ import Testing
         }
     }
 
-    /// Serves `folder` on loopback during `body`.
-    private func serving(
-        _ folder: URL, tools: MediaDownloadTools, _ body: (String) async throws -> Void
+    /// Loopback file server; `methods` extend its handler.
+    static func serving(
+        _ folder: URL, tools: MediaDownloadTools, methods: String = "", _ body: (String) async throws -> Void
     ) async throws {
         let server = Process()
         let endpoint = Pipe()
@@ -129,6 +129,7 @@ import Testing
             import functools,http.server,sys
             class Quiet(http.server.SimpleHTTPRequestHandler):
                 def log_message(self,*args): pass
+                \(methods)
             server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=sys.argv[1]))
             print(server.server_port,flush=True)
             server.serve_forever()

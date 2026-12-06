@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import ImageIO
 import Testing
 
 @testable import Engine
@@ -102,6 +103,63 @@ import Testing
         for text in ["https://127.0.0.1/t.jpg", "https://localhost/t.jpg", "http://images.example.com/t.jpg"] {
             await #expect(throws: EngineError.invalidInput(.malformed("Thumbnail URL must be public HTTPS"))) {
                 _ = try await downloader.thumbnail(at: try #require(URL(string: text)))
+            }
+        }
+    }
+
+    /// Redirect bodies stay unread; images stay capped.
+    @Test func thumbnailRedirectsNeverReadTheRedirectBody() async throws {
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let image = try #require(
+            CGContext(
+                data: nil, width: 64, height: 48, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .makeImage())
+        let encoded = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(encoded, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        try (encoded as Data).write(to: folder.appending(path: "image.png"))
+        try Data(count: 4_000_001).write(to: folder.appending(path: "large.png"))
+        let pinned = try MediaDownloadPolicyTests.pinnedTools()
+        // An endless body stalls any reader.
+        let methods = """
+            def do_GET(self):
+                    import time
+                    if not self.path.startswith('/to/'): return super().do_GET()
+                    self.send_response(302)
+                    self.send_header('Location', 'https://images.example.com:%d/%s' % (self.server.server_port, self.path[4:]))
+                    self.end_headers()
+                    while True:
+                        self.wfile.write(b'x' * 65536)
+                        time.sleep(0.01)
+            """
+        try await DownloadedMediaRepairTests.serving(folder, tools: pinned, methods: methods) { port in
+            // Plain TCP stands in for TLS.
+            let downloader = try MediaDownloader(
+                tools: MediaDownloadPolicyTests.wrappedTools(
+                    pinned, in: folder,
+                    prefix: """
+                        import http.client, ipaddress, socket
+                        class _Plain(http.client.HTTPConnection):
+                            def __init__(self, host, port=None, *, context=None, **named):
+                                super().__init__(host, port, **named)
+                        http.client.HTTPSConnection = _Plain
+                        socket.getaddrinfo = lambda host, port, *rest, **named: [
+                            (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', port))]
+                        _network = ipaddress.ip_network
+                        ipaddress.ip_network = lambda block, *rest: _network(
+                            '255.255.255.255/32' if block == '127.0.0.0/8' else block, *rest)
+                        """))
+            let started = ContinuousClock.now
+            let thumbnail = try await downloader.thumbnail(
+                at: try #require(URL(string: "https://images.example.com:\(port)/to/image.png")))
+            #expect(thumbnail.width == 64)
+            #expect(ContinuousClock.now - started < .seconds(15))
+            await #expect(throws: EngineError.decodeFailed("Thumbnail is too large")) {
+                _ = try await downloader.thumbnail(
+                    at: try #require(URL(string: "https://images.example.com:\(port)/to/large.png")))
             }
         }
     }
