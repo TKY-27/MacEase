@@ -573,11 +573,6 @@ enum UserMessages {
                 localized:
                     "Couldn’t convert “\(file)”: line \(line) contains characters unsupported by Shift_JIS. Use UTF-8 or allow character replacement."
             )
-        case .blankCSVHeader(let column):
-            String(
-                localized:
-                    "Couldn’t convert “\(file)”: column \(column) has a blank header. Give the column a name and retry."
-            )
         case .emptyInput:
             String(localized: "Couldn’t process “\(file)”: the file is empty. Choose a file with content.")
         case .imageNotAnimated:

@@ -13581,16 +13581,6 @@
         }
       }
     },
-    "Couldn’t convert “%@”: column %lld has a blank header. Give the column a name and retry.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「%1$@」を変換できませんでした。%2$lld列目の見出しに名前を入力して、もう一度お試しください。"
-          }
-        }
-      }
-    },
     "Couldn’t convert “%@”: line %lld contains characters unsupported by Shift_JIS. Use UTF-8 or allow character replacement.": {
       "localizations": {
         "ja": {

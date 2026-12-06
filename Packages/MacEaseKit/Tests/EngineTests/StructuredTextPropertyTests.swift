@@ -4,25 +4,58 @@ import Testing
 @testable import Engine
 
 struct StructuredTextPropertyTests {
-    @Test func objectConversionsRejectMissingOrDuplicateColumnNames() throws {
+    @Test func csvConversionsPreserveCellsUnderUniqueHeaders() throws {
+        let seed: UInt64 = 6006
+        var random = SeededRandom(seed: seed)
+        for index in 0..<64 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let count = Int.random(in: 3...12, using: &random)
+            var headers = (0..<count).map { "col\($0)" }
+            let blank = ["", " ", "　"][(index / 4) % 3]
+            if index % 4 != 0 { headers[0] = blank }
+            if index % 4 == 2 { headers[1] = blank }
+            if index % 4 == 3 { headers[0] = headers[1] }
+            headers.shuffle(using: &random)
+            let cells = headers.map { _ in "value<&\(random.next())" }
+            let csv = Data((headers.joined(separator: ",") + "\n" + cells.joined(separator: ",")).utf8)
+            let groups = Dictionary(grouping: headers, by: { $0 })
+            if let duplicate = groups.first(where: { $0.value.count > 1 }) {
+                for conversion in [TextConversion.csvToJSON, .csvToXML] {
+                    #expect(
+                        throws: EngineError.invalidInput(
+                            .malformed("CSV header repeats column name: \(duplicate.key)")), label
+                    ) {
+                        try TextConverter.convert(csv, conversion, settings: TextSettings(), title: "Columns")
+                    }
+                }
+            } else {
+                let json = try TextConverter.convert(csv, .csvToJSON, settings: TextSettings(), title: "Columns")
+                let rows = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: String]]
+                #expect(rows == [Dictionary(uniqueKeysWithValues: zip(headers, cells))], label)
+                let xml = try TextConverter.convert(csv, .csvToXML, settings: TextSettings(), title: "Columns")
+                let nodes = try XMLDocument(xmlString: xml).nodes(forXPath: "/rows/row/*")
+                #expect(nodes.map(\.name) == headers.map { $0 == blank ? "_" : $0 }, label)
+                #expect(nodes.map(\.stringValue) == cells, label)
+            }
+        }
+    }
+
+    @Test func pandasIndexColumnKeepsItsValues() throws {
+        let csv = Data(",name,score\n0,Alice,9\n1,Bob,8\n".utf8)
+        let json = try TextConverter.convert(csv, .csvToJSON, settings: TextSettings(), title: "Scores")
+        #expect(
+            try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: String]]
+                == [["": "0", "name": "Alice", "score": "9"], ["": "1", "name": "Bob", "score": "8"]])
+        let xml = try TextConverter.convert(csv, .csvToXML, settings: TextSettings(), title: "Scores")
+        #expect(try XMLDocument(xmlString: xml).nodes(forXPath: "/rows/row/_").map(\.stringValue) == ["0", "1"])
+    }
+
+    @Test func duplicateReservedJSONKeysAreRejected() throws {
         let seed: UInt64 = 6006
         var random = SeededRandom(seed: seed)
         for index in 0..<24 {
             let label: Comment = "seed \(seed) case \(index)"
-            let name = index == 0 ? "a" : "key\(random.next())"
-            let position = Int.random(in: 0...1, using: &random)
-            var headers = [name, name]
-            if index.isMultiple(of: 2) { headers[position] = ["", " ", "　"][(index / 2) % 3] }
-            let csv = Data((index == 0 ? "\n1" : headers.joined(separator: ",") + "\n1,2").utf8)
-            let reason: InvalidInput =
-                index.isMultiple(of: 2)
-                ? .blankCSVHeader(column: index == 0 ? 1 : position + 1)
-                : .malformed("CSV header repeats column name: \(name)")
-            for conversion in [TextConversion.csvToJSON, .csvToXML] {
-                #expect(throws: EngineError.invalidInput(reason), label) {
-                    try TextConverter.convert(csv, conversion, settings: TextSettings(), title: "Columns")
-                }
-            }
+            let name = "key\(random.next())"
             let key = index.isMultiple(of: 2) ? "@id" : "#text"
             let duplicate = "{\"\(name)\":{\"\(key)\":\"first\",\"\(key)\":\"second\"}}"
             #expect(
