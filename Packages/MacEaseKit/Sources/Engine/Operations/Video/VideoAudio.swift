@@ -85,9 +85,7 @@ final class VideoPCMSource {
         switch input.backend {
         case .asset(let asset, _, let audio):
             guard let audio else { throw EngineError.decodeFailed("missing audio track") }
-            let range = CMTimeRange(
-                start: CMTime(value: start, timescale: SampleBuffers.nanosecondScale),
-                end: Transcoder.readerTime(end))
+            let range = Transcoder.readerRange(start: start, end: end, track: track)
             source = .asset(
                 try AssetTrackReader(asset: asset, track: audio, number: track.number, mode: .pcm, range: range))
             decoder = nil

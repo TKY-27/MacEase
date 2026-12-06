@@ -47,3 +47,23 @@ ffmpeg -i ffmpeg-h264-aac.mp4 -i heaac.m4a -map 0:v -map 1:a -c copy -movflags +
 
 `ffmpeg-h264-heaac-v2.mp4` muxes the same tone as HE-AAC v2 (`afconvert -d aacp -b 32000`).
 Its description reports 22.05 kHz mono; parametric stereo decodes to 44.1 kHz stereo.
+
+## Fractional seek fixtures
+
+`seek-30.mov` and `seek-30000_1001.mov` contain six individually identifiable
+H.264 keyframes and mono 30 kHz PCM. Each video frame spans exactly 1000 or
+1001 audio samples. The first and second cuts round in opposite directions
+when expressed in nanoseconds.
+
+```sh
+for name in 30 30000_1001; do
+    case "$name" in
+        30) rate=30; duration=0.2 ;;
+        30000_1001) rate=30000/1001; duration=0.2002 ;;
+    esac
+    ffmpeg -f lavfi -i "nullsrc=s=32x32:r=$rate,geq=lum='20+25*N':cb=128:cr=128" \
+        -f lavfi -i "aevalsrc='0.8*sin(2*PI*337*t)':s=30000" -t "$duration" \
+        -c:v libx264 -preset ultrafast -g 1 -threads:v 1 -pix_fmt yuv420p \
+        -video_track_timescale 30000 -c:a pcm_s16le "seek-$name.mov"
+done
+```

@@ -61,6 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- PCM trims preserve exact sample boundaries when copying and decoding audio.
+
 - Reverse keeps every frame when a GOP starts between whole nanoseconds.
 
 - Invalid UTF-16 files no longer appear as MP3 audio.
