@@ -362,16 +362,48 @@ import Testing
         let tools = try Self.pinnedTools()
         let folder = try TestVolume.makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
+        let remux = try await Self.remuxToMKV(subtitles: ["mov_text"], in: folder, tools: tools)
+        guard case .succeeded(let outputs, _) = remux.outcome.outcomes.first, let output = outputs.first else {
+            Issue.record("MKV conversion failed: \(remux.outcome.outcomes)")
+            return
+        }
+        let probe = try await MediaToolProcess().run(
+            executable: tools.ffprobe,
+            arguments: [
+                "-v", "error", "-show_entries", "stream=codec_type:stream_tags=language", "-of", "csv=p=0", output.path,
+            ], directory: folder, tools: tools)
+        #expect(
+            String(decoding: probe.stdout, as: UTF8.self).split(separator: "\n") == [
+                "video", "audio,eng", "audio,jpn", "subtitle",
+            ])
+    }
+
+    /// Matroska cannot hold TTML; nothing publishes.
+    @Test func mkvRefusesMixedSubtitlesItCannotKeep() async throws {
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let remux = try await Self.remuxToMKV(subtitles: ["mov_text", "ttml"], in: folder, tools: Self.pinnedTools())
+        #expect(remux.outcome.outcomes.first == .failed(.decodeFailed(MediaDownloader.mkvSubtitleMessage)))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: remux.destination.path).isEmpty)
+    }
+
+    /// Two audio languages, then `subtitles`.
+    private static func remuxToMKV(subtitles: [String], in folder: URL, tools: MediaDownloadTools) async throws
+        -> (outcome: BatchOutcome, destination: URL)
+    {
         let captions = folder.appending(path: "captions.srt")
         try Data("1\n00:00:00,000 --> 00:00:01,000\nHello\n".utf8).write(to: captions)
         let source = folder.appending(path: "source.mp4")
+        let inputs = subtitles.flatMap { _ in ["-i", captions.path] }
+        let maps = (0..<(3 + subtitles.count)).flatMap { ["-map", String($0)] }
+        let codecs = subtitles.enumerated().flatMap { ["-c:s:\($0.offset)", $0.element] }
         _ = try await MediaToolProcess().run(
             executable: tools.ffmpeg,
             arguments: [
                 "-v", "error", "-f", "lavfi", "-i", "testsrc=d=1:s=64x48", "-f", "lavfi", "-i", "sine=d=1:f=440",
-                "-f", "lavfi", "-i", "sine=d=1:f=880", "-i", captions.path, "-map", "0", "-map", "1", "-map", "2",
-                "-map", "3", "-c:v", "mpeg4", "-c:a", "aac", "-c:s", "mov_text", "-metadata:s:a:0", "language=eng",
-                "-metadata:s:a:1", "language=jpn", source.path,
+                "-f", "lavfi", "-i", "sine=d=1:f=880",
+            ] + inputs + maps + ["-c:v", "mpeg4", "-c:a", "aac"] + codecs + [
+                "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=jpn", source.path,
             ], directory: folder, tools: tools)
         let metadata = #"{"id":"m","title":"Multi","webpage_url":"https://example.com/video","duration":1}"#
         let bin = try Self.wrappedTools(tools, in: folder, prefix: "")
@@ -390,20 +422,7 @@ import Testing
         let engine = try JobEngine(supportDirectory: folder.appending(path: "support"), concurrency: 1)
         let request = MediaDownloadRequest(
             destination: destination, selections: [MediaDownloadSelection(source: analyzed, format: .mkv)])
-        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
-        guard case .succeeded(let outputs, _) = outcome.outcomes.first, let output = outputs.first else {
-            Issue.record("MKV conversion failed: \(outcome.outcomes)")
-            return
-        }
-        let probe = try await MediaToolProcess().run(
-            executable: tools.ffprobe,
-            arguments: [
-                "-v", "error", "-show_entries", "stream=codec_type:stream_tags=language", "-of", "csv=p=0", output.path,
-            ], directory: folder, tools: tools)
-        #expect(
-            String(decoding: probe.stdout, as: UTF8.self).split(separator: "\n") == [
-                "video", "audio,eng", "audio,jpn", "subtitle",
-            ])
+        return (await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }, destination)
     }
 
     /// Generated URLs: normalization is idempotent and case-blind.

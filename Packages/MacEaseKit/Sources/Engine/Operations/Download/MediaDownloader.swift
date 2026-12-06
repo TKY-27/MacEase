@@ -28,6 +28,12 @@ public struct MediaDownloader: Sendable {
     private let tools: MediaDownloadTools
     public static let selectionLimit = 512
     public static let selectionLimitMessage = "Select at most 512 items to download"
+    static let mkvSubtitleMessage = "MKV cannot hold one of this media’s subtitle tracks; choose Original Format"
+    /// FFmpeg's Matroska subtitle tags; MP4 text converts.
+    private static let matroskaSubtitles: Set = [
+        "arib_caption", "ass", "dvb_subtitle", "dvd_subtitle", "hdmv_pgs_subtitle", "hdmv_text_subtitle", "mov_text",
+        "ssa", "subrip", "text", "webvtt",
+    ]
 
     public init(tools: MediaDownloadTools? = nil) throws {
         self.tools = try tools ?? .bundled()
@@ -386,9 +392,12 @@ public struct MediaDownloader: Sendable {
         case .mkv:
             arguments += ["-map", "0:v?", "-map", "0:a?", "-map", "0:s?", "-c", "copy"]
             let subtitles = probe.streams.filter { $0.codecType == "subtitle" }
+            guard subtitles.allSatisfy({ Self.matroskaSubtitles.contains($0.codecName ?? "") }) else {
+                throw EngineError.decodeFailed(Self.mkvSubtitleMessage)
+            }
             // Matroska cannot carry MP4 timed text.
-            if !subtitles.isEmpty, subtitles.allSatisfy({ $0.codecName == "mov_text" }) {
-                arguments += ["-c:s", "srt"]
+            for (position, subtitle) in subtitles.enumerated() where subtitle.codecName == "mov_text" {
+                arguments += ["-c:s:\(position)", "srt"]
             }
         case .webm:
             arguments += [

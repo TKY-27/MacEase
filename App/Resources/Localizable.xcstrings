@@ -24673,6 +24673,16 @@
           }
         }
       }
+    },
+    "MKV cannot hold one of this media’s subtitle tracks; choose Original Format": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このメディアの字幕トラックの一部は MKV に格納できません。元の形式を選んでください。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

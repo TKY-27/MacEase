@@ -3207,7 +3207,8 @@ ahead of site preference and quality hints (`--format-sort height
 --format-sort-force`), so portrait video ranks by its long side. A requested
 height keeps that height, silent only when no audio can join it. Also offer MP4, MKV, WebM, original audio, M4A, MP3, WAV and FLAC.
 The Format menu groups No Re-encoding (Original Format, MKV, which keeps every
-video, audio and subtitle track) and Converts If
+video, audio and subtitle track, converting each MP4 timed-text track to SRT and
+refusing before conversion when a track has no Matroska form, such as TTML) and Converts If
 Needed (the rest). M4A and MP3 offer Quality: Standard (192 kbps AAC or VBR
 MP3), 128, 256 or 320 kbps, applied only when the audio is converted. When
 selected items share no resolution, a caption says each downloads at its best.
@@ -4186,6 +4187,9 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: MKV converts each MP4 timed-text track to SRT individually and
+  refuses, before converting, media with a subtitle track Matroska cannot hold.
 
 - 2026-12-07: Images admits only a reviewed allow table of gallery-dl routes,
   named from the pinned registry; profile media tabs are refused, Mastodon
