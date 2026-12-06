@@ -555,7 +555,16 @@ public struct MediaDownloader: Sendable {
             case isLive = "is_live", liveStatus = "live_status", hasDRM = "has_drm"
             case playlistCount = "playlist_count"
         }
-        struct Track: Decodable {}
+        struct Track: Decodable {
+            let ext: String?
+        }
+
+        /// Languages with a WebVTT or SRT track.
+        private static func savable(_ tracks: [String: [Track]]?) -> [String] {
+            (tracks ?? [:]).filter { language, versions in
+                MediaDownloader.safeLanguage(language) && versions.contains { ["vtt", "srt"].contains($0.ext) }
+            }.map(\.key)
+        }
 
         /// yt-dlp reports `true`, `false` or `"maybe"`.
         enum Protection: Decodable {
@@ -651,12 +660,8 @@ public struct MediaDownloader: Sendable {
                         else { return nil }
                         return MediaVideoDimensions(width: Int(width), height: Int(height))
                     })
-            let authored = (subtitles ?? [:]).keys.filter(MediaDownloader.safeLanguage).map {
-                MediaSubtitle(language: $0, automatic: false)
-            }
-            let automatic = (automaticCaptions ?? [:]).keys.filter(MediaDownloader.safeLanguage).map {
-                MediaSubtitle(language: $0, automatic: true)
-            }
+            let authored = Self.savable(subtitles).map { MediaSubtitle(language: $0, automatic: false) }
+            let automatic = Self.savable(automaticCaptions).map { MediaSubtitle(language: $0, automatic: true) }
             let extensions = Set(
                 (usable.filter { $0.videoCodec != "none" || $0.audioCodec != "none" }.compactMap(\.ext)
                     + (ext.map { [$0] } ?? [])).filter {

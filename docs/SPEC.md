@@ -3197,7 +3197,8 @@ selected items share no resolution, a caption says each downloads at its best.
 Resolutions come from available source formats whose DRM status is clear;
 renditions marked protected or possibly protected are never offered or chosen. Disclose required re-encoding;
 never silently change requested quality or format. Subtitles default off; select
-language, authored or automatic captions, and SRT or VTT sidecars.
+language, authored or automatic captions, and SRT or VTT sidecars. Only
+languages with a WebVTT or SRT track are offered.
 
 Dropping browser links onto the window appends HTTP(S) URLs and analyzes them.
 On opening with an empty URL field, the window asks the system whether the
@@ -4153,6 +4154,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Offer a subtitle language only when it has a WebVTT or SRT
+  track, so every offered choice can produce its sidecar.
 - 2026-12-07: Probe playlists for a 513th entry so an unreported total cannot
   truncate silently; more than 512 selected items disable Download with a reason.
 - 2026-12-07: A live, upcoming, protected or incomplete playlist entry is

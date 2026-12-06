@@ -397,6 +397,25 @@ import Testing
             MediaDownloadRequest(destination: fixture.destination, selections: Array(selections.prefix(512))))
     }
 
+    @Test func offersOnlySubtitleLanguagesWithASavableTrack() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let metadata = """
+            {"id":"s","title":"S","webpage_url":"https://example.com/video",
+             "subtitles":{"en":[{"ext":"vtt"}],"fr":[],"de":[{"ext":"json3"}],"es":[{"ext":"ttml"},{"ext":"srt"}]},
+             "automatic_captions":{"ja":[{"ext":"vtt"}],"ko":[{"ext":"srv3"}],"en":[{"ext":"srt"}]}}
+            """
+        try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        #expect(
+            source.subtitles == [
+                MediaSubtitle(language: "en", automatic: false), MediaSubtitle(language: "en", automatic: true),
+                MediaSubtitle(language: "es", automatic: false), MediaSubtitle(language: "ja", automatic: true),
+            ])
+    }
+
     @Test func escapesFilterDelimitersInMediaIdentity() async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
         defer { fixture.remove() }
@@ -633,7 +652,7 @@ private struct DownloadFixture {
         let bin = self.root.appending(path: "bin", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let metadata =
-            #"{"id":"fixture","title":"Fixture","webpage_url":"https://example.com/video","duration":10,"formats":[{"height":1080,"ext":"mp4"},{"height":720,"ext":"webm"}],"subtitles":{"en":[]},"automatic_captions":{"ja":[]}}"#
+            #"{"id":"fixture","title":"Fixture","webpage_url":"https://example.com/video","duration":10,"formats":[{"height":1080,"ext":"mp4"},{"height":720,"ext":"webm"}],"subtitles":{"en":[{"ext":"vtt"}]},"automatic_captions":{"ja":[{"ext":"vtt"}]}}"#
         try Data(metadata.utf8).write(to: self.root.appending(path: "metadata"))
         let launcher = """
             #!/bin/sh
