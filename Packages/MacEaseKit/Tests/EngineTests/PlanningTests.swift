@@ -91,6 +91,33 @@ private func temporaryFolder() throws -> URL {
         return await engine.run(batch, settings: settings) { _ in }
     }
 
+    @Test func generatedBase64PreservesBytesAndRejectsMisplacedPadding() async throws {
+        let seed: UInt64 = 6004
+        var random = SeededRandom(seed: seed)
+        for index in 0..<18 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let folder = try temporaryFolder()
+            let source = folder.appending(path: "payload.b64")
+            let count = index == 0 ? 3 * (1 << 18) : Int.random(in: 1...3000, using: &random)
+            let bytes = Data((0..<count).map { _ in UInt8(truncatingIfNeeded: random.next()) })
+            var encoded = bytes.base64EncodedData()
+            let split = index == 0 ? encoded.count : Int.random(in: 0...encoded.count, using: &random)
+            encoded.insert(contentsOf: [9, 10, 13, 32], at: split)
+            try encoded.write(to: source)
+            let good = try await run(.decode, input: source)
+            let output = folder.appending(path: "payload")
+            #expect(good.outcomes == [.succeeded(outputs: [output], warnings: [])], label)
+            #expect(try Data(contentsOf: output) == bytes, label)
+            try FileManager.default.removeItem(at: output)
+            encoded.insert(contentsOf: Data("=a===".utf8), at: split)
+            try encoded.write(to: source)
+            let bad = try await run(.decode, input: source)
+            #expect(bad.outcomes == [.failed(.invalidInput(.malformed("This file is not valid Base64.")))], label)
+            #expect(try Data(contentsOf: source) == encoded, label)
+            #expect(!FileManager.default.fileExists(atPath: output.path), label)
+        }
+    }
+
     @Test func roundTripsEmptyTinyAndLargeFiles() async throws {
         for size in [0, 1, (1 << 20) + 123] {
             let folder = try temporaryFolder()
