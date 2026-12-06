@@ -4151,6 +4151,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: A transfer receipt must report its own page and ID before
+  commit (ADR 0092); a missing or null page no longer inherits the request's.
 - 2026-12-07: Analysis keeps clear renditions when others are marked
   possibly DRM-protected; transfers never choose the uncertain ones.
 - 2026-12-07: Images refuses profile, search, feed and album-index routes

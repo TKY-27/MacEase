@@ -279,7 +279,11 @@ public struct MediaDownloader: Sendable {
             let size = attributes.fileSize, size <= Limits.receiptBytes
         else { throw EngineError.decodeFailed("Media metadata exceeds limit") }
         let fetched = try JSONDecoder().decode(Metadata.self, from: Data(contentsOf: receipt))
-        guard let verified = try fetched.sources(fallback: source.webpageURL).first, verified.id == source.id else {
+        // The transfer must report its page.
+        guard fetched.entries == nil, let reported = fetched.webpageURL,
+            let verified = try fetched.sources(fallback: try Self.validateURL(reported)).first,
+            verified.id == source.id
+        else {
             throw EngineError.decodeFailed("The selected media is no longer available")
         }
         let downloaded = try outputs(in: directory)

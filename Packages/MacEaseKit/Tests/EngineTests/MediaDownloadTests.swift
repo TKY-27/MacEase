@@ -392,6 +392,23 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
     }
 
+    @Test(arguments: [
+        #"{"id":"fixture","title":"Fixture"}"#, #"{"id":"fixture","title":"Fixture","webpage_url":null}"#,
+    ])
+    func receiptWithoutItsOwnPageCannotCommit(metadata: String) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let analysis = try await downloader.analyze(urls: [try #require(URL(string: "https://example.com/video"))])
+        let selected = try #require(analysis.sources.first)
+        let request = MediaDownloadRequest(destination: fixture.destination, selections: [.init(source: selected)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        #expect(outcome.outcomes == [.failed(.decodeFailed("The selected media is no longer available"))])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
+    }
+
     @Test func rejectsSymlinkOutputBeforeCommit() async throws {
         let fixture = try DownloadFixture()
         defer { fixture.remove() }
