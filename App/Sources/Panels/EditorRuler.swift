@@ -49,12 +49,39 @@ struct EditorRuler: Equatable {
         let half = Self.width / 2
         guard abs(offset) > half, abs(offset) <= half + Self.edgeReach else { return points }
         let line = (offset < 0 ? -1 : 1) * (half + inkWidth / 2)
-        return points.map { point in
+        let projected = points.map { point in
             let distance = (point.x - origin.x) * along.dx + (point.y - origin.y) * along.dy
             return CGPoint(
                 x: origin.x + distance * along.dx + line * across.dx,
                 y: origin.y + distance * along.dy + line * across.dy)
         }
+        let image = CGRect(origin: .zero, size: size)
+        guard projected.count > 1 else { return projected.filter { image.contains($0) } }
+        // Clipping, not clamping, keeps the edge straight.
+        var clipped: [CGPoint] = []
+        segments: for (start, end) in zip(projected, projected.dropFirst()) {
+            let dx = end.x - start.x
+            let dy = end.y - start.y
+            var entry = 0.0
+            var exit = 1.0
+            for (p, q) in [
+                (-dx, start.x - image.minX), (dx, image.maxX - start.x), (-dy, start.y - image.minY),
+                (dy, image.maxY - start.y),
+            ] {
+                if p == 0 {
+                    if q < 0 { continue segments }
+                } else if p < 0 {
+                    entry = max(entry, q / p)
+                } else {
+                    exit = min(exit, q / p)
+                }
+            }
+            guard entry <= exit else { continue }
+            let first = CGPoint(x: start.x + dx * entry, y: start.y + dy * entry)
+            if clipped.last != first { clipped.append(first) }
+            clipped.append(CGPoint(x: start.x + dx * exit, y: start.y + dy * exit))
+        }
+        return clipped
     }
 
     var degreesText: String {

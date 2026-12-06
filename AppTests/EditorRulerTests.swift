@@ -94,4 +94,34 @@ extension MediaEditorModelTests {
             XCTAssertEqual(model.outputPoint(point).y * view.height, expected, accuracy: 1e-6)
         }
     }
+
+    func testGuidedDiagonalStaysStraightUpToTheImageEdge() async throws {
+        let model = try await photoModel()
+        let view = CGSize(width: 400, height: 300)
+        model.markupTool = .pen
+        model.toggleRuler()
+        model.ruler?.angle = 30
+        let ruler = try XCTUnwrap(model.ruler)
+        let centre = ruler.centerPoint(in: view)
+        let offset = EditorRuler.width / 2 + 8
+        let start = CGPoint(x: centre.x + ruler.normal.dx * offset, y: centre.y + ruler.normal.dy * offset)
+        let drag = (0...40).map { step in
+            CGPoint(
+                x: min(max(0, start.x + Double(step) * 10 * ruler.direction.dx), view.width),
+                y: min(max(0, start.y + Double(step) * 10 * ruler.direction.dy), view.height))
+        }
+        model.addStroke(viewPoints: drag, in: view)
+        guard case .stroke(let stroke) = model.markupOverlays.first?.mark else { return XCTFail("no stroke") }
+        let points = stroke.points.map {
+            let output = model.outputPoint($0)
+            return CGPoint(x: output.x * view.width, y: output.y * view.height)
+        }
+        let first = try XCTUnwrap(points.first)
+        for point in points {
+            let across = (point.x - first.x) * ruler.normal.dx + (point.y - first.y) * ruler.normal.dy
+            XCTAssertEqual(across, 0, accuracy: 0.01, "bent away from the edge at \(point)")
+        }
+        let end = try XCTUnwrap(points.last)
+        XCTAssertTrue(end.y < 0.01 || end.x > view.width - 0.01, "ends where the edge leaves the image")
+    }
 }
