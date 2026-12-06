@@ -506,6 +506,8 @@ do {
         benchmarkServiceEntries()
     } else if arguments == ["text.convert.batchEligibility"] {
         try await benchmarkBatchEligibility()
+    } else if arguments == ["text.lines.shortRecords"] {
+        try await benchmarkShortRecords()
     } else if arguments.first == "editor.photo" {
         try await benchmarkEditorPhoto()
     } else if arguments.first == "editor.timeline", arguments.count == 3 {

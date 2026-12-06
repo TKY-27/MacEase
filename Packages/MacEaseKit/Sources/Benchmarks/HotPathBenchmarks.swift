@@ -39,3 +39,21 @@ func benchmarkBatchEligibility() async throws {
     }
     print("text.convert.batchEligibility rejected=\(count) seconds=\(seconds)")
 }
+
+func benchmarkShortRecords() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "MacEaseLines-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let count = 100_000
+    let source = folder.appending(path: "lines.txt")
+    let original = Data(String(repeating: "alpha  \n", count: count).utf8)
+    try original.write(to: source)
+    let start = ContinuousClock.now
+    let outputs = try await run(.textLines, preset: "trim", on: source)
+    let seconds = (ContinuousClock.now - start) / .seconds(1)
+    guard let output = outputs.first,
+        try Data(contentsOf: output) == Data(String(repeating: "alpha\n", count: count).utf8),
+        try Data(contentsOf: source) == original
+    else { throw BenchError(description: "Trim returned unexpected bytes") }
+    print("text.lines.shortRecords lines=\(count) seconds=\(seconds)")
+}
