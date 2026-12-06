@@ -38,9 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resolve the selected page once, and segmented streams fetch up to four fragments at a time.
 - TOML import accepts TOML 1.1 syntax, including multiline inline tables and
   times with omitted seconds.
-- Finder Preview reserves room beside the file list. Drag the divider to
-  adjust the split. The preview and storage bar follow Finder at display
-  refresh during motion.
+- Finder Preview never moves or resizes Finder windows. It sits beside the
+  Finder window when the screen has room and otherwise lies over the window's
+  right edge. Drag its outer edge to change its width. The preview and storage
+  bar follow Finder at display refresh during motion.
 - Skip unused modification-date reads during duplicate scans.
 - Reuse encoding detection in Finder text previews.
 - Use less memory to compute line numbers in large Finder text previews.
@@ -66,12 +67,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reject empty Opus packets in audio files.
 - Reject Ogg pages that complete audio packets without a valid granule position.
 - Stop folder compression if an input file changes while being archived.
-- Finder Preview gives back the width it took after a height change, a
-  refused or adjusted window resize, lost Accessibility, full screen, turning
-  off both Finder Preview and the storage bar during full screen or a quit in
-  the middle of a resize, and no longer narrows the same Finder window twice.
-- Finder Preview no longer makes Finder wider than its display when it gives
-  the width back after Finder moved to a smaller display.
 - Finder Preview no longer opens off screen beside a Finder window that spans
   two displays, or extends below the screen beside a Finder window that does.
 - Finder Preview reloads a selected file that was saved or replaced at the same
@@ -88,6 +83,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   while the next one is loading.
 - One Finder item without a local file URL no longer stops Finder Preview and
   the storage bar from showing the rest of the selection.
+- Turning Finder Preview off while its Automation request is waiting no longer
+  lets the storage bar ask for Automation consent.
 
 ### Build
 

@@ -102,17 +102,11 @@ or **Settings > Finder Windows**. A light panel then docks beside the front
 Finder window whenever one is visible, follows the selection, reloads a
 selected file that changes while Finder is in front, and comes back after
 Finder or MacEase relaunches. The close button or Command-W turns it off
-again. Closing a Finder window keeps the setting on. MacEase narrows a wide
-Finder window to make room for the preview. A narrow window gains a pane
-beside it. Drag the divider to give either side more space. Turning the preview
-off, switching windows or quitting MacEase returns the width unless you changed
-Finder's width yourself; moving Finder or changing its height still gets it
-back. If MacEase can't return it at once, for example without Accessibility
-or after an unexpected quit, it returns it the next time it follows that
-window and doesn't narrow Finder again. If Finder is in full screen when the
-preview turns off, the width comes back when Finder leaves full screen while
-MacEase is running. If Finder has moved to a smaller display, it gets back
-only as much width as that display shows. Full-screen Finder uses an overlay.
+again. Closing a Finder window keeps the setting on. MacEase never moves or
+resizes Finder windows. When the screen has room, the panel sits beside the
+Finder window, on the right unless only the left has room; when it doesn't,
+including in full screen, the panel lies over the right edge of the Finder
+window. Drag the panel's edge away from Finder to change its width.
 With several files selected, the arrows in its top bar or Command-Option-Left
 and Command-Option-Right step through them.
 
@@ -154,7 +148,7 @@ folder: their HTML renders sealed from the text alone, Markdown shows no images,
 and media is not converted. A file whose name doesn't match its content gets a
 warning, and binary content with a text name isn't shown.
 
-Finder Preview needs **Accessibility** to follow and resize Finder windows
+Finder Preview needs **Accessibility** to follow Finder windows
 and **Automation** for Finder to follow the selection. macOS asks for them only
 when you turn the preview on; **Settings > Finder Windows** shows both and
 links to System Settings. Each file type can be switched back to the macOS
@@ -822,7 +816,7 @@ Open **Settings** from the menu bar icon. Changes apply immediately.
 | **Apple Intelligence** | Enabled with its on-device model available, only for Apple Intelligence rename and organization features. Local upscaling and audio enhancement do not require it. |
 | **Speech and Translation assets** | Supported, installed Speech language assets for transcription and Translation models for translated subtitles. MacEase reports missing assets. |
 | **Java runtime** | Discoverable by macOS, only for JAR decompilation |
-| **Accessibility** | Only for Finder Preview and the storage bar, to follow Finder windows and resize them for the preview. Asked when you turn Finder Preview on |
+| **Accessibility** | Only for Finder Preview and the storage bar, to follow Finder windows. Asked when you turn Finder Preview on |
 | **Automation (Finder)** | Only for Finder Preview and the storage bar, to read the Finder selection. Asked after you turn Finder Preview on or choose Try Again |
 
 Processing runs on your Mac. Automatic update checks contact GitHub once a day

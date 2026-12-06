@@ -3497,7 +3497,7 @@ after confirming they have no active work.
 Finder Preview is a host-owned panel, not a Finder Quick Look extension. Its
 presence follows one saved setting, `finderPreview.enabled` (off by default and
 after Reset All Settings), rather than an open or closed panel (ADR 0072).
-While the setting is on, the panel docks beside the front Finder window whenever
+While the setting is on, the panel docks to the front Finder window whenever
 one is visible. It hides when there is no Finder window, when the window is
 minimized, hidden or on another Space, and when Finder quits, and it returns by
 itself for a new window, a Finder relaunch, a MacEase relaunch or a login.
@@ -3515,10 +3515,12 @@ The docked panel is borderless and nonactivating, can become key but not main,
 uses normal window level, joins the active Space and full-screen spaces as an
 auxiliary window, and becomes key only when a control needs keyboard input, so
 clicking a button or the player leaves Finder's keyboard focus alone. Clicking
-or selecting in text or a rendered page makes the panel key. It sits flush
-against the Finder window with the same top and height. Its content is clipped
-to Finder's 16-point continuous corner radius on the outer corners only, keeps
-the system window shadow, and draws a one-pixel separator on the joined edge.
+or selecting in text or a rendered page makes the panel key, so a panel lying
+over Finder never takes Finder's keyboard focus when the selection changes.
+Beside Finder it sits flush against the window, clips its content to Finder's
+16-point continuous corner radius on the outer corners only and draws a
+one-pixel separator on the joined edge; over Finder it rounds all four corners.
+It keeps the system window shadow.
 On attachment, Accessibility identifies the focused Finder window. Its PID,
 normal window layer and bounds identify the corresponding CGWindowID. MacEase
 keeps that ID until the target changes. Both panels take their frames from
@@ -3529,48 +3531,28 @@ and minimization notifications, workspace events and a half-second visibility
 check cover the window lifecycle. Ordering happens on attachment, reappearance
 or when focus puts Finder in front of a panel. Frame changes have no animation.
 
-Outside native full screen, MacEase uses Accessibility to narrow Finder and put
-the pane flush against its right edge, inside the window's original footprint.
-The file list keeps at least 600 points for the sidebar and files. If the
-original window is too narrow, the pair grows onto the visible screen, on the
-side requiring the least movement of Finder. The first placement already keeps
-the pair on the chosen display's visible frame when the window spans two
-displays, and the pane is cut to that frame's height when Finder extends above
-or below it. An already smaller Finder window can keep its width. Screen limits
-can reduce the displayed pane width. After a
-drag or tile leaves the pane off screen, it switches sides if there is room or
-fits the split to the available space. The display with the largest window
-intersection supplies the visible frame. Global top-left coordinates use the
-primary screen's top for conversion to AppKit.
+MacEase never moves or resizes Finder windows: Accessibility only reads them,
+and nothing sets an Accessibility attribute or performs an action on a Finder
+element (ADR 0095). One pure function places the pane from Finder's frame, the
+visible frame of the display with the largest window intersection, the
+preferred width and the side the pane is on. When that side has room on the
+visible frame, the pane sits flush beside Finder there; otherwise it moves to
+the other side if that has room. A new pane, and one coming back from overlap,
+tries the right side first. With no room on either side, native full screen
+included, the pane lies over Finder's right edge, clamped inside the visible
+frame. Its height is Finder's height cut to the visible frame, and a window
+with no vertical overlap with that frame hides the pane. Global top-left
+coordinates use the primary screen's top for conversion to AppKit.
 
-Dragging the joined edge trades width between Finder and the preview while
-keeping the outside edges fixed. Preferred pane width defaults to 360 points,
-with a usual minimum of 280 and a cap of half the usable screen width. Only a
-user adjustment saves the preference. When the preview turns off, switches
-windows or MacEase quits normally, it returns the width it took at the
-window's current position and height. Moving Finder or changing its height
-keeps that debt; changing its width relinquishes it. If Finder is now on a
-display other than the one where the width was taken, the returned width and
-horizontal position stay within the current display's visible frame.
-
-Each reservation is one record in user defaults: Finder's process ID and
-launch date, the window's ID, the original and last reported frames, the dock
-side and display, and any write in progress; it holds no paths or titles.
-Before every Accessibility write, MacEase saves the frame it is about to
-write; after the write, and also after a refusal, it saves the frame Finder
-reports. A rounded or refused size or position, and a quit between the write
-and the report, therefore leave a record that can still return the width. A
-restore is saved the same way and the record is deleted only once Finder
-reports a changed frame; a refused restore stays owed. When Accessibility is
-lost or Finder is in native full screen, the record stays saved. A tracker for
-the same Finder run adopts it for that window instead of taking more space and
-returns the width once the preview is off. If tracking ends while the window is
-in native full screen, a one-second check waits for the window to leave full
-screen, returns the width and stops; it also stops once the window closes,
-Finder quits or Accessibility fails. Records for windows that no longer exist
-are deleted when tracking starts, and records from another Finder run are
-ignored (ADR 0095). In native full screen the pane overlays the trailing edge
-and its divider changes only the overlay.
+Preferred pane width defaults to 360 points, with a usual minimum of 280 and a
+cap of half the visible frame's width. Dragging the edge away from Finder
+changes it: the outer edge beside Finder, the leading edge over Finder. A pane
+beside Finder stops at the screen edge, so a drag never changes sides;
+narrowing a pane over Finder until a side has room puts it beside Finder. Only
+a user adjustment saves the preference. Turning the preview off, switching
+windows and quitting leave Finder exactly as it is. Launch removes the
+`finderPreview.reservations` key that development builds used, without
+reading it.
 
 A single compiled NSAppleScript runs on a serial background queue with at most
 one request in flight. The script reads the front-window ID and the selection
@@ -3585,7 +3567,8 @@ Try Again. At launch, an undetermined consent shows the Automation notice
 instead of a prompt (ADR 0068 describes the consent call). While one request is
 in flight, only the newest later request waits; it runs next, may ask for
 consent if any request it replaced could, and still checks that its window is
-current. The two-second timeout applies only
+current. Turning the preview off withdraws that permission from a waiting
+request, so a storage-bar read never asks. The two-second timeout applies only
 to selection reads. Polling runs every 250 ms only while the panel is docked and
 Finder is frontmost; turning on, window changes and focus changes request an
 immediate read. Window IDs and a selection generation reject stale results.
@@ -4030,9 +4013,9 @@ still need calibration against a live Finder window. Its outer bottom corners us
 Finder's 16-point continuous radius. In icon view, and whenever the view mode is
 unknown, the strip leaves the trailing 149 points uncovered with a square
 trailing corner so that Finder's icon-size slider stays visible and usable;
-list, column and gallery views extend to the trailing edge. A full-screen overlay
-preview trims the strip to the uncovered side with a square cut corner; right
-and left docking leave it whole. A strip narrower than 160 points is not shown.
+list, column and gallery views extend to the trailing edge. A preview lying over
+Finder, in native full screen or on a crowded screen, trims the strip to the
+uncovered side with a square cut corner; a preview beside Finder leaves it whole. A strip narrower than 160 points is not shown.
 
 From left to right it shows the volume name (middle-truncated at 180 points), a
 72 × 6-point capsule whose used part is the system accent colour over a
@@ -4175,6 +4158,11 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Finder Preview never moves or resizes Finder windows. The pane
+  sits beside Finder when the visible frame has room and otherwise lies over
+  Finder's right edge; its outer edge sets the width. Finder width records,
+  their restore and the full-screen watch are removed, and turning the preview
+  off withdraws a waiting consent request (ADR 0095).
 - 2026-12-07: Finder Preview saves each Finder reservation before writing,
   settles it on the frame Finder reports, deletes it only after a confirmed
   restore, limits a restore to the current display, ties records to Finder's
