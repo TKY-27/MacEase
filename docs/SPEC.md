@@ -3544,9 +3544,16 @@ Dragging the joined edge trades width between Finder and the preview while
 keeping the outside edges fixed. Preferred pane width defaults to 360 points,
 with a usual minimum of 280 and a cap of half the usable screen width. Only a
 user adjustment saves the preference. When the preview turns off, switches
-windows or MacEase quits normally, it returns the space it took, preserving
-later moves and respecting independent Finder resizes. In native full screen
-the pane overlays the trailing edge and its divider changes only the overlay.
+windows or MacEase quits normally, it returns the width it took at the
+window's current position and height. Moving Finder or changing its height
+keeps that debt; changing its width relinquishes it. MacEase records only the
+sizes and positions Finder accepted, so a refused or partial write stays
+restorable. When Accessibility is lost, Finder is in native full screen or
+MacEase exits without restoring, the record is kept in user defaults with
+Finder's process ID and the window's ID. The next tracker that sees that
+window adopts it instead of taking more space, and returns the width once the
+preview is off (ADR 0094). In native full screen the pane overlays the
+trailing edge and its divider changes only the overlay.
 
 A single compiled NSAppleScript runs on a serial background queue with at most
 one request in flight. The script reads the front-window ID and the selection
@@ -4136,6 +4143,10 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Finder Preview returns only the width it took, keeps that debt
+  through moves and height changes, records only accepted writes and keeps an
+  unreturned reservation across Accessibility loss, full screen and an
+  unexpected exit instead of narrowing Finder again (ADR 0094).
 - 2026-12-03: Update the isolated media runtime to FFmpeg 9.0.3,
   OpenSSL 3.5.10 and dav1d 1.5.5 for upstream security and reliability fixes.
 - 2026-12-03: Bind the installer to the signed release DMG and publish a

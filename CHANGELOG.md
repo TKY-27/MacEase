@@ -66,6 +66,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reject empty Opus packets in audio files.
 - Reject Ogg pages that complete audio packets without a valid granule position.
 - Stop folder compression if an input file changes while being archived.
+- Finder Preview gives back the width it took after a height change, a
+  refused window move, lost Accessibility, full screen or an unexpected quit,
+  and no longer narrows the same Finder window twice.
 
 ### Build
 

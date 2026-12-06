@@ -24,9 +24,15 @@ final class FinderWindowTracker: NSObject {
     private weak var motionScreen: NSScreen?
     private var motionUntil: CFTimeInterval = 0
     private var mouseMonitor: Any?
-    private var originalFrame: CGRect?
-    private var split: FinderPreviewGeometry.Split?
-    var paneDock: FinderPreviewGeometry.Dock { split?.dock ?? .right }
+    private static let reservationsKey = "finderPreview.reservations"
+    private var reservation: FinderPreviewGeometry.Reservation? {
+        didSet { saveReservations() }
+    }
+    // Owed space survives access loss and relaunch.
+    private var parked: [FinderPreviewGeometry.Reservation] = [] {
+        didSet { saveReservations() }
+    }
+    var paneDock: FinderPreviewGeometry.Dock { reservation?.dock ?? .right }
 
     private var minimized = false
     private var visibilityTimer: Timer?
@@ -50,6 +56,7 @@ final class FinderWindowTracker: NSObject {
         guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
         else { throw TrackingError.finderUnavailable }
         self.finder = finder
+        loadReservations(finder: finder.processIdentifier)
         let application = AXUIElementCreateApplication(finder.processIdentifier)
         self.application = application
         var created: AXObserver?
@@ -148,8 +155,8 @@ final class FinderWindowTracker: NSObject {
     // Another Finder window may take focus.
     private func windowClosed() {
         if let observer { removeWindowNotifications(observer) }
-        originalFrame = nil
-        split = nil
+        reservation = nil
+        if let id = target?.id { _ = unpark(id) }
         window = nil
         target = nil
         focusPending = true
@@ -189,7 +196,7 @@ final class FinderWindowTracker: NSObject {
             if NSEvent.pressedMouseButtons & 1 == 0 && CACurrentMediaTime() >= motionUntil {
                 displayLink?.invalidate()
                 displayLink = nil
-                if split != nil { changed?() }
+                if reservation != nil { changed?() }
             }
         } catch { report(error) }
     }
@@ -298,10 +305,12 @@ final class FinderWindowTracker: NSObject {
             if fullScreen == nil, frame.size != previous?.frame.size, overlay != (frame.size == screen.frame.size) {
                 overlay = try Self.isFullScreen(window)
             }
-            if !overlay, let split, originalFrame != nil, split.finder.size != frame.size,
-                try Self.bounds(window).size != split.finder.size
-            {
-                originalFrame = nil
+            if !overlay, var reservation, reservation.window == id, reservation.applied.width != frame.width {
+                let current = try Self.appKitBounds(window)
+                if current.width != reservation.applied.width {
+                    reservation.plan(current, from: current)
+                    self.reservation = reservation
+                }
             }
         }
         target = Target(
@@ -314,64 +323,104 @@ final class FinderWindowTracker: NSObject {
     }
 
     func reservePane(width: CGFloat) throws {
-        guard let window, let target, !target.fullScreen else { return }
-        if let split {
+        guard let window, let target, let finder, !target.fullScreen else { return }
+        if let reservation, reservation.window == target.id {
             guard displayLink == nil else { return }
             let frame = FinderPreviewGeometry.placement(
-                window: target.frame, screen: target.screen, width: width, dock: split.dock
+                window: target.frame, screen: target.screen, width: width, dock: reservation.dock
             ).frame
-            if frame.minX >= target.screen.minX && frame.maxX <= target.screen.maxX { return }
+            if FinderPreviewGeometry.fits(frame, on: target.screen) { return }
         }
         guard try !Self.isFullScreen(window) else { return }
         let current = try Self.appKitBounds(window)
-        let proposed = FinderPreviewGeometry.attach(
-            window: current, screen: target.screen, width: width, currentDock: split?.dock)
-        if let originalFrame, let split {
-            self.originalFrame = split.restoring(originalFrame, current: current) ?? current
-        } else {
-            originalFrame = current
-        }
-        split = proposed
-        try Self.apply(proposed.finder, to: window, current: current)
-        split = .init(finder: try Self.appKitBounds(window), dock: proposed.dock)
+        if let reservation, reservation.window != target.id { park(reservation) }
+        let held = reservation?.window == target.id ? reservation : unpark(target.id)
+        let planned = FinderPreviewGeometry.reserve(
+            held, finder: finder.processIdentifier, window: target.id, current: current, screen: target.screen,
+            width: width)
+        let applied = try commit(planned, to: window, from: current)
         wakeMotion()
-        if proposed.finder != current { try sample(target.id, fullScreen: false) }
+        if applied != current { try sample(target.id, fullScreen: false) }
     }
 
     func resizePane(placement: FinderPreviewGeometry.Placement, delta: CGFloat) throws -> CGFloat {
-        guard let target, let window else { throw TrackingError.invalidAttribute }
+        guard let target, let window, let finder else { throw TrackingError.invalidAttribute }
         let current = try Self.appKitBounds(window)
-        let (finder, width) = FinderPreviewGeometry.resize(
+        let (frame, width) = FinderPreviewGeometry.resize(
             window: current, placement: placement, screen: target.screen, delta: delta)
         guard placement.dock != .inset, try !Self.isFullScreen(window) else { return width }
-        if current.size != split?.finder.size { originalFrame = nil }
-        if let split, let originalFrame {
-            self.originalFrame = originalFrame.offsetBy(
-                dx: current.minX - split.finder.minX, dy: current.minY - split.finder.minY)
-        }
-        split = .init(finder: finder, dock: placement.dock)
-        try Self.apply(finder, to: window, current: current)
-        let applied = try Self.appKitBounds(window)
-        split = .init(finder: applied, dock: placement.dock)
+        var planned =
+            reservation.flatMap { $0.window == target.id ? $0 : nil }
+            ?? .init(
+                finder: finder.processIdentifier, window: target.id, original: current, applied: current,
+                dock: placement.dock)
+        planned.plan(frame, from: current)
+        planned.dock = placement.dock
+        let applied = try commit(planned, to: window, from: current)
         wakeMotion()
         try sample(target.id, fullScreen: false)
         return placement.frame.width + current.width - applied.width
     }
 
+    // Keeps what Finder accepted despite failures.
+    private func commit(
+        _ planned: FinderPreviewGeometry.Reservation, to window: AXUIElement, from current: CGRect
+    ) throws -> CGRect {
+        var accepted = planned
+        accepted.applied = current
+        defer { reservation = accepted }
+        try Self.apply(planned.applied, to: window, acknowledged: &accepted.applied)
+        accepted.applied = try Self.appKitBounds(window)
+        return accepted.applied
+    }
+
     func releasePane() {
-        defer {
-            split = nil
-            originalFrame = nil
-        }
-        guard let split, let originalFrame, let window else { return }
+        guard let held = reservation ?? target.flatMap({ unpark($0.id) }) else { return }
+        reservation = nil
+        guard let window else { return park(held) }
+        var pending = held
         do {
-            guard try !Self.isFullScreen(window) else { return }
+            // Full screen hides the windowed frame.
+            guard try !Self.isFullScreen(window) else { return park(held) }
             let current = try Self.appKitBounds(window)
-            if let restored = split.restoring(originalFrame, current: current) {
-                try Self.apply(restored, to: window, current: current)
-            }
+            guard let restored = held.restoring(current) else { return }
+            pending.original = restored
+            pending.applied = current
+            try Self.apply(restored, to: window, acknowledged: &pending.applied)
         } catch {
+            park(pending)
             logger.error("Could not restore Finder window: \(error.localizedDescription, privacy: .private)")
+        }
+    }
+
+    private func park(_ reservation: FinderPreviewGeometry.Reservation) {
+        parked.removeAll { $0.window == reservation.window }
+        parked.append(reservation)
+    }
+
+    private func unpark(_ window: CGWindowID) -> FinderPreviewGeometry.Reservation? {
+        guard let index = parked.firstIndex(where: { $0.window == window }) else { return nil }
+        return parked.remove(at: index)
+    }
+
+    private func loadReservations(finder: pid_t) {
+        guard let saved = UserDefaults.standard.data(forKey: Self.reservationsKey) else { return }
+        do {
+            // Window IDs mean nothing to another Finder.
+            parked = try JSONDecoder().decode([FinderPreviewGeometry.Reservation].self, from: saved)
+                .filter { $0.finder == finder }
+        } catch {
+            logger.error("Could not read Finder reservations: \(error.localizedDescription, privacy: .private)")
+            parked = []
+        }
+    }
+
+    private func saveReservations() {
+        do {
+            let all = parked + (reservation.map { [$0] } ?? [])
+            UserDefaults.standard.set(try JSONEncoder().encode(all), forKey: Self.reservationsKey)
+        } catch {
+            logger.error("Could not save Finder reservations: \(error.localizedDescription, privacy: .private)")
         }
     }
 
@@ -384,20 +433,25 @@ final class FinderWindowTracker: NSObject {
         return FinderPreviewGeometry.appKitFrame(axFrame: try bounds(window), primaryScreenTop: primary.frame.maxY)
     }
 
-    private static func apply(_ frame: CGRect, to window: AXUIElement, current: CGRect) throws {
+    private static func apply(_ frame: CGRect, to window: AXUIElement, acknowledged: inout CGRect) throws {
         guard let primary = NSScreen.screens.first else { throw TrackingError.invalidAttribute }
-        var size = frame.size
-        var origin = CGPoint(x: frame.minX, y: primary.frame.maxY - frame.maxY)
-        if frame.size != current.size {
-            guard let value = AXValueCreate(.cgSize, &size) else { throw TrackingError.invalidAttribute }
-            let status = AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value)
-            guard status == .success else { throw TrackingError.accessibility(status) }
-        }
-        if frame.origin != current.origin {
-            guard let value = AXValueCreate(.cgPoint, &origin) else { throw TrackingError.invalidAttribute }
-            let status = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
-            guard status == .success else { throw TrackingError.accessibility(status) }
-        }
+        try FinderPreviewGeometry.write(
+            frame, over: &acknowledged,
+            size: { size in
+                var size = size
+                guard let value = AXValueCreate(.cgSize, &size) else { throw TrackingError.invalidAttribute }
+                try set(window, kAXSizeAttribute, value)
+            },
+            origin: { origin in
+                var position = CGPoint(x: origin.x, y: primary.frame.maxY - origin.y - frame.height)
+                guard let value = AXValueCreate(.cgPoint, &position) else { throw TrackingError.invalidAttribute }
+                try set(window, kAXPositionAttribute, value)
+            })
+    }
+
+    private static func set(_ window: AXUIElement, _ attribute: String, _ value: AXValue) throws {
+        let status = AXUIElementSetAttributeValue(window, attribute as CFString, value)
+        guard status == .success else { throw TrackingError.accessibility(status) }
     }
 
     private func report(_ error: any Error) {

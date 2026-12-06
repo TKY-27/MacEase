@@ -104,8 +104,12 @@ after Finder or MacEase relaunches. The close button or Command-W turns it off
 again. Closing a Finder window keeps the setting on. MacEase narrows a wide
 Finder window to make room for the preview. A narrow window gains a pane
 beside it. Drag the divider to give either side more space. Turning the preview
-off, switching windows or quitting MacEase returns the space unless you resized
-Finder yourself. Full-screen Finder uses an overlay. With
+off, switching windows or quitting MacEase returns the width unless you changed
+Finder's width yourself; moving Finder or changing its height still gets it
+back. If MacEase can't return it at once, for example without Accessibility,
+in full screen or after an unexpected quit, it returns it the next time it
+follows that window and doesn't narrow Finder again. Full-screen Finder uses
+an overlay. With
 several files selected, the arrows in its top bar or Command-Option-Left and
 Command-Option-Right step through them.
 
