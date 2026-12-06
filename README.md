@@ -99,15 +99,18 @@ restart MacEase, and retry. This does not require Full Disk Access.
 
 Turn on **Finder Preview** from the MacEase menu in Finder, the menu bar menu
 or **Settings > Finder Windows**. A light panel then docks beside the front
-Finder window whenever one is visible, follows the selection, and comes back
-after Finder or MacEase relaunches. The close button or Command-W turns it off
-again. Closing a Finder window keeps the setting on. MacEase narrows a wide
-Finder window to make room for the preview. A narrow window gains a pane
-beside it. Drag the divider to give either side more space. Turning the preview
-off, switching windows or quitting MacEase returns the space unless you resized
-Finder yourself. Full-screen Finder uses an overlay. With
-several files selected, the arrows in its top bar or Command-Option-Left and
-Command-Option-Right step through them.
+Finder window whenever one is visible, follows the selection, reloads a
+selected file that changes while Finder is in front, and comes back after
+Finder or MacEase relaunches. The close button or Command-W turns it off
+again. Closing a Finder window keeps the setting on. MacEase never moves or
+resizes Finder windows. When the screen has room, the panel sits beside the
+Finder window, first on the right unless only the left has room. It then stays
+on its current side while that side has room, even if the other side frees up.
+When neither side has room, including in full screen, the panel lies over the
+right edge of the Finder window until a side has room again. Drag the panel's
+edge away from Finder to change its width.
+With several files selected, the arrows in its top bar or Command-Option-Left
+and Command-Option-Right step through them.
 
 The panel shows the file itself. Text and code have line numbers, syntax
 highlighting for 47 languages and an encoding menu (including UTF-16, UTF-32,
@@ -147,7 +150,7 @@ folder: their HTML renders sealed from the text alone, Markdown shows no images,
 and media is not converted. A file whose name doesn't match its content gets a
 warning, and binary content with a text name isn't shown.
 
-Finder Preview needs **Accessibility** to follow and resize Finder windows
+Finder Preview needs **Accessibility** to follow Finder windows
 and **Automation** for Finder to follow the selection. macOS asks for them only
 when you turn the preview on; **Settings > Finder Windows** shows both and
 links to System Settings. Each file type can be switched back to the macOS
@@ -813,7 +816,7 @@ Open **Settings** from the menu bar icon. Changes apply immediately.
 | **Finder extension** | Needed for the direct right-click menu. Selected files can also be processed through Finder Services. |
 | **Apple Intelligence** | Enabled with its on-device model available, only for Apple Intelligence rename and organization features. Local upscaling and audio enhancement do not require it. |
 | **Speech and Translation assets** | Supported, installed Speech language assets for transcription and Translation models for translated subtitles. MacEase reports missing assets. |
-| **Accessibility** | Only for Finder Preview and the storage bar, to follow Finder windows and resize them for the preview. Asked when you turn Finder Preview on |
+| **Accessibility** | Only for Finder Preview and the storage bar, to follow Finder windows. Asked when you turn Finder Preview on |
 | **Automation (Finder)** | Only for Finder Preview and the storage bar, to read the Finder selection. Asked after you turn Finder Preview on or choose Try Again |
 
 Processing runs on your Mac. Automatic update checks contact GitHub once a day

@@ -72,9 +72,10 @@ final class FinderPreviewPanel: NSPanel {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // Caps Lock must not block Command-W.
         let closes =
-            event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
-            && event.charactersIgnoringModifiers == "w"
+            event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command
+            && event.charactersIgnoringModifiers?.lowercased() == "w"
         guard closes, let closeRequested else { return super.performKeyEquivalent(with: event) }
         closeRequested()
         return true
@@ -96,15 +97,32 @@ final class FinderPreviewPanel: NSPanel {
     }
 }
 
+extension NSWindow {
+    // Ordering above new Finder windows can fail.
+    func raiseAboveIfBehind(_ finderWindow: CGWindowID) {
+        guard isVisible, let stack = NSWindow.windowNumbers(options: .allApplications),
+            Self.isBehind(windowNumber, finderWindow, frontToBack: stack)
+        else { return }
+        order(.above, relativeTo: Int(finderWindow))
+    }
+
+    static func isBehind(_ window: Int, _ finderWindow: CGWindowID, frontToBack stack: [NSNumber]) -> Bool {
+        guard let finderIndex = stack.firstIndex(of: NSNumber(value: finderWindow)),
+            let index = stack.firstIndex(of: NSNumber(value: window))
+        else { return false }
+        return index > finderIndex
+    }
+}
+
 struct PreviewResizeEdge: NSViewRepresentable {
-    let leading: Bool
+    let left: Bool
     let resize: (CGFloat) -> Void
 
-    func makeNSView(context: Context) -> ResizeView { ResizeView(leading: leading, resize: resize) }
+    func makeNSView(context: Context) -> ResizeView { ResizeView(left: left, resize: resize) }
 
     func updateNSView(_ nsView: ResizeView, context: Context) {
         nsView.resize = resize
-        nsView.leading = leading
+        nsView.left = left
     }
 
     @MainActor
@@ -112,7 +130,7 @@ struct PreviewResizeEdge: NSViewRepresentable {
         private static let gripSize = NSSize(width: 3, height: 36)
         private static let gripInset: CGFloat = 3
         var resize: (CGFloat) -> Void
-        var leading: Bool {
+        var left: Bool {
             didSet { needsDisplay = true }
         }
         private var previousX: CGFloat = 0
@@ -120,8 +138,8 @@ struct PreviewResizeEdge: NSViewRepresentable {
             didSet { needsDisplay = true }
         }
 
-        init(leading: Bool, resize: @escaping (CGFloat) -> Void) {
-            self.leading = leading
+        init(left: Bool, resize: @escaping (CGFloat) -> Void) {
+            self.left = left
             self.resize = resize
             super.init(frame: .zero)
         }
@@ -129,7 +147,7 @@ struct PreviewResizeEdge: NSViewRepresentable {
         required init?(coder: NSCoder) { nil }
 
         private var cursor: NSCursor {
-            NSCursor.frameResize(position: leading ? .left : .right, directions: .all)
+            NSCursor.frameResize(position: left ? .left : .right, directions: .all)
         }
 
         override func updateTrackingAreas() {
@@ -166,7 +184,7 @@ struct PreviewResizeEdge: NSViewRepresentable {
         override func draw(_ dirtyRect: NSRect) {
             guard highlighted else { return }
             let size = Self.gripSize
-            let x = leading ? Self.gripInset : bounds.width - Self.gripInset - size.width
+            let x = left ? Self.gripInset : bounds.width - Self.gripInset - size.width
             let grip = NSRect(x: x, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
             NSColor.tertiaryLabelColor.setFill()
             NSBezierPath(roundedRect: grip, xRadius: size.width / 2, yRadius: size.width / 2).fill()

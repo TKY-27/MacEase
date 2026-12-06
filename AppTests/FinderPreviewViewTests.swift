@@ -135,6 +135,32 @@ final class FinderPreviewViewTests: XCTestCase {
                 firstResponder: NSTextView(), in: window, fullKeyboardAccess: false))
     }
 
+    func testSpaceDoesNothingInADisabledViewer() async throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: -5_000, y: 0, width: 100, height: 100), styleMask: [.borderless],
+            backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        var presses = 0
+        let host = NSHostingView(rootView: SpaceProbe(disabled: false) { presses += 1 })
+        window.contentView = host
+        window.orderFrontRegardless()
+        let space = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+        try await waitUntil {
+            window.layoutIfNeeded()
+            return window.performKeyEquivalent(with: space)
+        }
+        XCTAssertEqual(presses, 1)
+
+        host.rootView = SpaceProbe(disabled: true) { presses += 1 }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(window.performKeyEquivalent(with: space))
+        XCTAssertEqual(presses, 1)
+    }
+
     func testLoadingIndicatorBelongsToTheGenerationThatWaited() {
         let state = FinderPreviewState()
         state.urls = [first, second]
@@ -171,8 +197,77 @@ final class FinderPreviewViewTests: XCTestCase {
         XCTAssertTrue(spoken.hasSuffix(folderKind), spoken)
     }
 
+    func testPreviousFileStopsTakingClicksWhileTheNextFileLoads() async throws {
+        let directory = try PreviewFixtures.directory(self)
+        let note = directory.appendingPathComponent("note.txt")
+        try Data("hello".utf8).write(to: note)
+        let state = FinderPreviewState()
+        state.urls = [note, second]
+        state.generation = 1
+        state.trust = PreviewTrust(level: .standard, resolvedPath: note.path)
+        state.kind = .text
+        let (window, host) = try await hostPanel(state) { _ in }
+        defer { window.orderOut(nil) }
+        let point = host.convert(NSPoint(x: host.bounds.midX, y: host.bounds.height * 0.25), to: host.superview)
+        try await waitUntil { Self.isInScrollView(host.hitTest(point)) }
+
+        state.generation = 2
+        state.selectedIndex = 1
+        state.kind = nil
+        state.trust = nil
+        try await waitUntil {
+            window.layoutIfNeeded()
+            return !Self.isInScrollView(host.hitTest(point))
+        }
+    }
+
+    func testDividerAndGripStayOnPhysicalSidesInEitherLayoutDirection() async throws {
+        let cases: [(FinderPreviewGeometry.Dock, Bool, LayoutDirection)] = [
+            (.left, true, .rightToLeft), (.right, false, .rightToLeft), (.left, true, .leftToRight),
+            (.right, false, .leftToRight),
+        ]
+        for (dock, gripOnLeft, direction) in cases {
+            let state = FinderPreviewState()
+            state.dock = dock
+            let (window, host) = try await hostPanel(state, layoutDirection: direction) { _ in }
+            defer { window.orderOut(nil) }
+            let grip = try XCTUnwrap(Self.descendant(of: host) { $0 is PreviewResizeEdge.ResizeView })
+            let frame = grip.convert(grip.bounds, to: host)
+            XCTAssertEqual(
+                gripOnLeft ? frame.minX : host.bounds.maxX - frame.maxX, 0, accuracy: 0.5, "\(dock) \(direction)")
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            func brightness(_ x: Int) throws -> CGFloat {
+                let color = try XCTUnwrap(bitmap.colorAt(x: x, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.deviceRGB))
+                return color.brightnessComponent
+            }
+            let (left, right) = (try brightness(0), try brightness(bitmap.pixelsWide - 1))
+            // The separator darkens the edge facing Finder.
+            XCTAssertNotEqual(left, right, accuracy: 0.01, "\(dock) \(direction)")
+            XCTAssertEqual(left > right, gripOnLeft, "\(dock) \(direction) divider is on the wrong edge")
+        }
+    }
+
+    private static func descendant(of view: NSView, where matches: (NSView) -> Bool) -> NSView? {
+        for subview in view.subviews {
+            if matches(subview) { return subview }
+            if let found = descendant(of: subview, where: matches) { return found }
+        }
+        return nil
+    }
+
+    private static func isInScrollView(_ view: NSView?) -> Bool {
+        var current = view
+        while let view = current {
+            if view is NSScrollView { return true }
+            current = view.superview
+        }
+        return false
+    }
+
     private func hostPanel(
-        _ state: FinderPreviewState, select: @escaping (Int) -> Void
+        _ state: FinderPreviewState, layoutDirection: LayoutDirection = .leftToRight,
+        select: @escaping (Int) -> Void
     ) async throws -> (NSWindow, NSHostingView<some View>) {
         let settings = SettingsStore(defaults: try makeIsolatedDefaults())
         let staging = StagingArea(
@@ -185,7 +280,9 @@ final class FinderPreviewViewTests: XCTestCase {
             rootView: FinderPreviewView(
                 state: state, settings: settings, staging: staging, close: {}, retry: {}, select: select,
                 resize: { _ in }
-            ).onAppear { mounted = true })
+            )
+            .environment(\.layoutDirection, layoutDirection)
+            .onAppear { mounted = true })
         window.contentView = host
         window.orderFrontRegardless()
         try await waitUntil {
@@ -227,5 +324,20 @@ private final class CopyableSelectionView: NSView, NSMenuItemValidation {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         menuItem.action == #selector(copy(_:)) && hasSelection
+    }
+}
+
+private struct SpaceProbe: View {
+    let disabled: Bool
+    let pressed: () -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 100, height: 100)
+            .previewShortcut(.playPause) {
+                pressed()
+                return true
+            }
+            .disabled(disabled)
     }
 }

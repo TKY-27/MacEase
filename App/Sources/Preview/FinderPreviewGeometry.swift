@@ -1,30 +1,21 @@
-import Foundation
+import CoreGraphics
 
 enum FinderPreviewGeometry {
     static let defaultWidth: CGFloat = 360
     static let minimumWidth: CGFloat = 280
-    // Preserve sidebar and file-list space.
-    static let finderFloor: CGFloat = 600
+    // Outlasts pointer jitter and rounding (ADR 0095).
+    static let hysteresis: CGFloat = 8
 
     enum Dock: Equatable {
         case right, left, inset
 
-        var resizesLeadingEdge: Bool { self != .left }
+        // The edge away from Finder moves.
+        var resizesLeftEdge: Bool { self != .right }
     }
 
     struct Placement: Equatable {
         let frame: CGRect
         let dock: Dock
-    }
-
-    struct Split {
-        let finder: CGRect
-        let dock: Dock
-
-        func restoring(_ original: CGRect, current: CGRect) -> CGRect? {
-            guard current.size == finder.size, original != finder else { return nil }
-            return original.offsetBy(dx: current.minX - finder.minX, dy: current.minY - finder.minY)
-        }
     }
 
     static func appKitFrame(axFrame: CGRect, primaryScreenTop: CGFloat) -> CGRect {
@@ -33,61 +24,52 @@ enum FinderPreviewGeometry {
             width: axFrame.width, height: axFrame.height)
     }
 
-    private static func paneWidth(_ width: CGFloat, window: CGRect, screen: CGRect, overlay: Bool = false) -> CGFloat {
-        let preferred = min(screen.width / 2, max(minimumWidth, width))
-        guard !overlay else { return preferred }
-        let floor = min(finderFloor, window.width, screen.width - 1)
-        return min(preferred, screen.width - floor)
+    private static func paneWidth(_ width: CGFloat, screen: CGRect) -> CGFloat {
+        min(screen.width / 2, max(minimumWidth, width))
     }
 
-    static func attach(window: CGRect, screen: CGRect, width: CGFloat, currentDock: Dock? = nil) -> Split {
-        let pane = paneWidth(width, window: window, screen: screen)
-        if let currentDock {
-            for side in [currentDock, currentDock == .right ? .left : .right] {
-                let frame = placement(window: window, screen: screen, width: width, dock: side).frame
-                if frame.minX >= screen.minX && frame.maxX <= screen.maxX {
-                    return Split(finder: window, dock: side)
-                }
-            }
+    /// The display holding most of Finder.
+    static func display(for window: CGRect, among frames: [CGRect], current: CGRect?) -> Int? {
+        // The current display counts as slightly larger.
+        func share(_ frame: CGRect) -> CGFloat {
+            overlap(frame == current ? frame.insetBy(dx: -hysteresis, dy: -hysteresis) : frame, window)
         }
-        var finder = window
-        if window.width - pane >= finderFloor {
-            finder.size.width -= pane
-            return Split(finder: finder, dock: .right)
-        }
-        finder.size.width = min(window.width, screen.width - pane)
-        let rightX = min(window.minX, screen.maxX - pane - finder.width)
-        let leftX = max(window.minX, screen.minX + pane)
-        if leftX - window.minX < window.minX - rightX {
-            finder.origin.x = min(screen.maxX - finder.width, leftX)
-            return Split(finder: finder, dock: .left)
-        }
-        finder.origin.x = max(screen.minX, rightX)
-        return Split(finder: finder, dock: .right)
+        return frames.indices.max { share(frames[$0]) < share(frames[$1]) }
     }
 
-    static func placement(window: CGRect, screen: CGRect, width: CGFloat, dock: Dock = .right) -> Placement {
-        let resolved = paneWidth(width, window: window, screen: screen, overlay: dock == .inset)
-        let x: CGFloat
-        switch dock {
-        case .right: x = window.maxX
-        case .left: x = window.minX - resolved
-        case .inset: x = window.maxX - resolved
-        }
-        return Placement(
-            frame: CGRect(x: x, y: window.minY, width: resolved, height: window.height), dock: dock)
+    private static func overlap(_ lhs: CGRect, _ rhs: CGRect) -> CGFloat {
+        let shared = lhs.intersection(rhs)
+        return shared.isNull ? 0 : shared.width * shared.height
     }
 
-    static func resize(window: CGRect, placement: Placement, screen: CGRect, delta: CGFloat) -> (CGRect, CGFloat) {
-        let current = placement.frame.width
-        let proposed = paneWidth(
-            current + (placement.dock.resizesLeadingEdge ? -delta : delta), window: window, screen: screen,
-            overlay: placement.dock == .inset)
-        guard placement.dock != .inset else { return (window, proposed) }
-        let width = min(proposed, current + max(0, window.width - finderFloor))
-        var finder = window
-        finder.size.width += current - width
-        if placement.dock == .left { finder.origin.x += width - current }
-        return (finder, width)
+    /// Beside Finder when room allows, else overlapping.
+    static func placement(window: CGRect, screen: CGRect, width: CGFloat, preferring current: Dock? = nil)
+        -> Placement?
+    {
+        // Finder may extend past the visible frame.
+        let bottom = max(window.minY, screen.minY)
+        let top = min(window.maxY, screen.maxY)
+        guard top > bottom else { return nil }
+        let pane = paneWidth(width, screen: screen)
+        func frame(_ x: CGFloat) -> CGRect { CGRect(x: x, y: bottom, width: pane, height: top - bottom) }
+        let sides = [(window.maxX, Dock.right), (window.minX - pane, .left)]
+        // Leaving overlap needs clear room.
+        let room = current == .inset ? screen.insetBy(dx: hysteresis, dy: 0) : screen
+        // Keeps its side while it fits.
+        for (x, dock) in current == .left ? sides.reversed() : sides where x >= room.minX && x + pane <= room.maxX {
+            return Placement(frame: frame(x), dock: dock)
+        }
+        return Placement(frame: frame(min(max(window.maxX - pane, screen.minX), screen.maxX - pane)), dock: .inset)
+    }
+
+    static func resize(_ placement: Placement, window: CGRect, screen: CGRect, delta: CGFloat) -> CGFloat {
+        let width = paneWidth(
+            placement.frame.width + (placement.dock.resizesLeftEdge ? -delta : delta), screen: screen)
+        // Beside panes stop at the screen.
+        switch placement.dock {
+        case .right: return min(width, screen.maxX - window.maxX)
+        case .left: return min(width, window.minX - screen.minX)
+        case .inset: return width
+        }
     }
 }

@@ -18,6 +18,10 @@ final class FinderSelectionReader {
         /// Nil for Recents, searches and similar windows.
         var folder: URL? = nil
         var view: FinderWindowView = .unknown
+        // Includes items without a local file URL.
+        var skipped = 0
+
+        var count: Int { urls.count + skipped }
     }
 
     enum Failure: Error {
@@ -42,8 +46,7 @@ final class FinderSelectionReader {
     private let readSelection: @Sendable () -> Result<Selection, Failure>
     private let queue = DispatchQueue(label: "io.github.tky27.MacEase.finder-selection", qos: .userInitiated)
     private var inFlight = false
-    private var inFlightAsking = false
-    private var pendingAsking: PendingRequest?
+    private var pending: PendingRequest?
     private var authorized = false
 
     init() {
@@ -65,24 +68,27 @@ final class FinderSelectionReader {
         asking: Bool, isCurrent: @escaping @MainActor () -> Bool,
         completion: @escaping @MainActor (Result<Selection, Failure>) -> Void
     ) {
-        let request = PendingRequest(asking: asking, isCurrent: isCurrent, completion: completion)
         guard !inFlight else {
-            // Never drop user-initiated consent behind silent polls.
-            if asking, !inFlightAsking { pendingAsking = request }
+            // The newest runs; a queued prompt survives.
+            pending = PendingRequest(
+                asking: asking || pending?.asking == true, isCurrent: isCurrent, completion: completion)
             return
         }
-        start(request)
+        start(PendingRequest(asking: asking, isCurrent: isCurrent, completion: completion))
+    }
+
+    // Preview turned off; strip polls stay silent.
+    func cancelConsentRequests() {
+        pending = pending.map { PendingRequest(asking: false, isCurrent: $0.isCurrent, completion: $0.completion) }
     }
 
     private func start(_ request: PendingRequest) {
         inFlight = true
-        inFlightAsking = request.asking
         Task {
             defer {
                 inFlight = false
-                inFlightAsking = false
-                if let next = pendingAsking {
-                    pendingAsking = nil
+                if let next = pending {
+                    pending = nil
                     start(next)
                 }
             }
@@ -125,16 +131,18 @@ final class FinderSelectionReader {
         var urls: [URL] = []
         if selection.numberOfItems > 0 {
             for index in 1...selection.numberOfItems {
-                guard let descriptor = selection.atIndex(index), let url = localFileURL(descriptor) else {
-                    return .failure(.unavailable)
-                }
-                urls.append(url)
+                if let url = selection.atIndex(index).flatMap(localFileURL) { urls.append(url) }
             }
+            // One odd item never hides the rest.
+            guard !urls.isEmpty else { return .failure(.unavailable) }
         }
         // Recents and searches report no folder.
         let folder = response.atIndex(3).flatMap(localFileURL)
         let view = response.atIndex(4).map(windowView) ?? .unknown
-        return .success(Selection(windowID: UInt32(identifier.int32Value), urls: urls, folder: folder, view: view))
+        return .success(
+            Selection(
+                windowID: UInt32(identifier.int32Value), urls: urls, folder: folder, view: view,
+                skipped: selection.numberOfItems - urls.count))
     }
 
     nonisolated private static func localFileURL(_ descriptor: NSAppleEventDescriptor) -> URL? {
@@ -177,7 +185,11 @@ final class FinderSelectionReader {
                     set windowID to id of front window
                     set selectedURLs to {}
                     repeat with selectedFile in (get selection)
-                        set end of selectedURLs to URL of selectedFile
+                        try
+                            set end of selectedURLs to URL of selectedFile
+                        on error
+                            set end of selectedURLs to missing value
+                        end try
                     end repeat
                     set folderURL to ""
                     try

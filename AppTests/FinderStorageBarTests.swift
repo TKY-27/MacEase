@@ -52,7 +52,7 @@ final class FinderStorageBarGeometryTests: XCTestCase {
         let right = CGRect(x: 100, y: 200, width: 900, height: 700)
         let left = CGRect(x: 700, y: 200, width: 900, height: 700)
         for (window, dock) in [(right, FinderPreviewGeometry.Dock.right), (left, .left)] {
-            let preview = FinderPreviewGeometry.placement(window: window, screen: screen, width: 360, dock: dock)
+            let preview = try XCTUnwrap(FinderPreviewGeometry.placement(window: window, screen: screen, width: 360))
             XCTAssertEqual(preview.dock, dock)
             let strip = try XCTUnwrap(
                 FinderStorageBarGeometry.placement(window: window, preview: preview, statusBarShown: true, view: .list))
@@ -63,7 +63,7 @@ final class FinderStorageBarGeometryTests: XCTestCase {
 
     func testInsetPreviewTrimsTheStripAndSquaresTheCutCorner() throws {
         let screen = CGRect(x: 0, y: 30, width: 1600, height: 950)
-        let preview = FinderPreviewGeometry.placement(window: screen, screen: screen, width: 360, dock: .inset)
+        let preview = try XCTUnwrap(FinderPreviewGeometry.placement(window: screen, screen: screen, width: 360))
         XCTAssertEqual(preview.dock, .inset)
         let strip = try XCTUnwrap(
             FinderStorageBarGeometry.placement(window: screen, preview: preview, statusBarShown: true, view: .list))
@@ -98,7 +98,7 @@ final class FinderStorageBarGeometryTests: XCTestCase {
         XCTAssertFalse(iconStrip.roundsTrailingCorner)
     }
 
-    func testTooLittleRoomHidesTheStrip() {
+    func testTooLittleRoomHidesTheStrip() throws {
         let tiny = CGRect(x: 0, y: 0, width: 150, height: 300)
         XCTAssertNil(
             FinderStorageBarGeometry.placement(window: tiny, preview: nil, statusBarShown: true, view: .list))
@@ -114,7 +114,8 @@ final class FinderStorageBarGeometryTests: XCTestCase {
         XCTAssertNil(
             FinderStorageBarGeometry.placement(window: short, preview: nil, statusBarShown: true, view: .list))
         let smallScreen = CGRect(x: 0, y: 0, width: 300, height: 600)
-        let inset = FinderPreviewGeometry.placement(window: smallScreen, screen: smallScreen, width: 360, dock: .inset)
+        let inset = try XCTUnwrap(
+            FinderPreviewGeometry.placement(window: smallScreen, screen: smallScreen, width: 360))
         XCTAssertEqual(inset.dock, .inset)
         XCTAssertNil(
             FinderStorageBarGeometry.placement(window: smallScreen, preview: inset, statusBarShown: true, view: .list))
@@ -192,6 +193,20 @@ final class FinderSelectionReaderParsingTests: XCTestCase {
         for (descriptor, expected) in viewCases {
             XCTAssertEqual(FinderSelectionReader.windowView(descriptor), expected)
         }
+    }
+
+    func testUnusableItemIsSkippedButStillCounted() throws {
+        let response = makeResponse(
+            windowID: 12,
+            selection: [
+                NSAppleEventDescriptor(string: "file:///Users/test/a.txt"),
+                NSAppleEventDescriptor(typeCode: 0x6D73_6E67),
+                NSAppleEventDescriptor(string: "file:///Users/test/b.txt"),
+            ],
+            folder: NSAppleEventDescriptor(string: "file:///Users/test/"), view: NSAppleEventDescriptor(string: ""))
+        let parsed = try FinderSelectionReader.parse(response).get()
+        XCTAssertEqual(parsed.urls.map(\.path), ["/Users/test/a.txt", "/Users/test/b.txt"])
+        XCTAssertEqual(parsed.count, 3)
     }
 
     func testRejectsRemoteHostMissingValueAndZeroWindowInSelection() {
@@ -774,6 +789,83 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.storageBar.model.showsStartupDisk)
     }
 
+    func testReadRequestedWhileBusyRunsAfterTheStaleOneIsRejected() async throws {
+        let releaseFirst = DispatchSemaphore(value: 0)
+        let reads = AtomicCounter()
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil },
+            readSelection: {
+                reads.increment()
+                if reads.value == 1 { releaseFirst.wait() }
+                return .success(.init(windowID: UInt32(reads.value), urls: []))
+            })
+        let probe = ReadProbe()
+        reader.read(asking: false, isCurrent: { probe.target == 1 }, completion: probe.record)
+        try await waitUntil { reads.value == 1 }
+
+        probe.target = 2
+        reader.read(asking: false, isCurrent: { probe.target == 2 }, completion: probe.record)
+        releaseFirst.signal()
+        try await waitUntil { probe.applied == [2] }
+    }
+
+    func testRejectedReadNeverAsksFinderWhichWindowIsInFront() async throws {
+        let (store, _) = try makeStore()
+        let directory = try PreviewFixtures.directory(self)
+        let releaseFirst = DispatchSemaphore(value: 0)
+        let reads = AtomicCounter()
+        let frontChecks = AtomicCounter()
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil },
+            readSelection: {
+                reads.increment()
+                if reads.value == 1 { releaseFirst.wait() }
+                return .success(.init(windowID: 43, urls: [], folder: directory, view: .list))
+            })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: directory),
+            storageBar: FinderStorageBar(readsStatusBar: { true }),
+            reader: reader, isTrusted: { true }, finderIsFrontmost: { true },
+            frontWindowMatches: {
+                frontChecks.increment()
+                return true
+            })
+        addTeardownBlock { @MainActor in coordinator.stop() }
+        coordinator.storageBar.start()
+        let screen = CGRect(x: 0, y: 0, width: 1600, height: 1000)
+        let frame = CGRect(x: 100, y: 100, width: 900, height: 600)
+        coordinator.followTrackedWindow(.init(id: 42, frame: frame, screen: screen, visible: true))
+        try await waitUntil { reads.value == 1 }
+        let checksBeforeSwitch = frontChecks.value
+
+        coordinator.followTrackedWindow(.init(id: 43, frame: frame, screen: screen, visible: true))
+        releaseFirst.signal()
+        try await waitUntil { reads.value == 2 && frontChecks.value >= checksBeforeSwitch + 2 }
+        try await Task.sleep(for: .milliseconds(100))
+        // Only the second read checks twice.
+        XCTAssertEqual(frontChecks.value, checksBeforeSwitch + 2)
+    }
+
+    func testAskingReadRequestedWhileAnAskingReadIsBusyStillRuns() async throws {
+        let releaseFirst = DispatchSemaphore(value: 0)
+        let reads = AtomicCounter()
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil },
+            readSelection: {
+                reads.increment()
+                if reads.value == 1 { releaseFirst.wait() }
+                return .success(.init(windowID: UInt32(reads.value), urls: []))
+            })
+        let probe = ReadProbe()
+        reader.read(asking: true, isCurrent: { probe.target == 1 }, completion: probe.record)
+        try await waitUntil { reads.value == 1 }
+
+        probe.target = 2
+        reader.read(asking: true, isCurrent: { probe.target == 2 }, completion: probe.record)
+        releaseFirst.signal()
+        try await waitUntil { probe.applied == [2] }
+    }
+
     func testStripSilentDenialStopsRetryingAndDoesNotSwallowPreviewConsent() async throws {
         let (store, _) = try makeStore()
         let directory = try PreviewFixtures.directory(self)
@@ -816,6 +908,46 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
         try await waitUntil { askingCalls.value == 1 && coordinator.state.kind == .text }
         XCTAssertNil(coordinator.state.notice)
         XCTAssertEqual(coordinator.storageBar.model.selectionCount, 1)
+    }
+
+    func testTurningPreviewOffWithdrawsItsQueuedConsentPrompt() async throws {
+        let (store, _) = try makeStore()
+        let directory = try PreviewFixtures.directory(self)
+        let releaseFirst = DispatchSemaphore(value: 0)
+        let prompts = OSAllocatedUnfairLock<[Bool]>(initialState: [])
+        let reader = FinderSelectionReader(
+            requestConsent: { asking in
+                let count = prompts.withLock {
+                    $0.append(asking)
+                    return $0.count
+                }
+                if count == 1 { releaseFirst.wait() }
+                return .automationDenied
+            },
+            readSelection: { .failure(.automationDenied) })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: directory),
+            storageBar: FinderStorageBar(readsStatusBar: { true }),
+            reader: reader, isTrusted: { true }, finderIsFrontmost: { true }, frontWindowMatches: { true })
+        addTeardownBlock { @MainActor in coordinator.stop() }
+        coordinator.storageBar.start()
+        coordinator.followTrackedWindow(
+            .init(
+                id: 42, frame: CGRect(x: 100, y: 100, width: 900, height: 600),
+                screen: CGRect(x: 0, y: 0, width: 1600, height: 1000), visible: true))
+        coordinator.start()
+        try await waitUntil { prompts.withLock { $0 } == [false] }
+
+        for enabled in [true, false] {
+            let generation = coordinator.state.generation
+            store.finderPreviewEnabled = enabled
+            try await waitUntil { coordinator.state.generation != generation }
+        }
+        coordinator.pollSelectionForTesting(immediate: true)
+        releaseFirst.signal()
+
+        try await waitUntil { prompts.withLock { $0.count } == 2 }
+        XCTAssertEqual(prompts.withLock { $0 }, [false, false])
     }
 
     func testStripOnlyTransientFailuresDoNotFlashNoticeWhenPreviewTurnsOn() async throws {
@@ -948,5 +1080,15 @@ private func waitUntil(timeout: Duration = .seconds(3), condition: @MainActor ()
             return
         }
         try await Task.sleep(for: .milliseconds(10))
+    }
+}
+
+@MainActor
+private final class ReadProbe {
+    var target = 1
+    var applied: [UInt32] = []
+
+    func record(_ result: Result<FinderSelectionReader.Selection, FinderSelectionReader.Failure>) {
+        if case .success(let selection) = result { applied.append(selection.windowID) }
     }
 }

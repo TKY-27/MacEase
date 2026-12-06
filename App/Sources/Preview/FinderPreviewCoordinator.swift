@@ -29,6 +29,8 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     private static let selectionInterval: TimeInterval = 0.25
     private static let trustInterval: TimeInterval = 1
     private static let failureBackoff: TimeInterval = 2
+    // Growing files rebuild the viewer this rarely.
+    private static let reloadInterval: Duration = .seconds(1)
     // Surface transient failures after three polls.
     static let transientFailureThreshold = 3
 
@@ -48,12 +50,16 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     private var trustTimer: Timer?
     private var activationObserver: (any NSObjectProtocol)?
     private var kindTask: Task<Void, Never>?
+    private var inspectedVersion: FileVersion?
+    private var inspectedAt = ContinuousClock.now
+    private var versionCheck: Task<Void, Never>?
     private var generation: UInt64 = 0 {
         didSet { state.generation = generation }
     }
     private var targetID: CGWindowID?
     private var placement: FinderPreviewGeometry.Placement?
     private var trusted = false
+    private var appliedEnabled = false
     private var trackingFailed = false
     // Consent prompts follow only a user action.
     private var mayAskConsent = false
@@ -94,6 +100,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         ) { [weak self] _ in
             Task { @MainActor in self?.applicationDidBecomeActive() }
         }
+        appliedEnabled = settings.finderPreviewEnabled
         observeEnabled()
         observeStorageBarEnabled()
         attach(prompting: false)
@@ -173,13 +180,16 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
 
     private func enabledDidChange() {
         enabledChanged?()
+        // Same-turn off and on cancel out.
+        guard settings.finderPreviewEnabled != appliedEnabled else { return }
+        appliedEnabled = settings.finderPreviewEnabled
         guard settings.finderPreviewEnabled else {
+            reader.cancelConsentRequests()
             guard tracksFinder else { return detach() }
             mayAskConsent = false
             consecutiveSelectionFailures = 0
             clearSelection()
             state.notice = nil
-            tracker?.releasePane()
             dismissPanel()
             return updateStorageBar()
         }
@@ -231,14 +241,9 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         }
         tracker.focused = { [weak self] in
             guard let self else { return }
-            if self.tracker?.finderIsFrontmost == true, let id = self.trackedWindow?.id,
-                let order = NSWindow.windowNumbers(options: .allApplications),
-                let finderIndex = order.firstIndex(of: NSNumber(value: id))
-            {
-                for panel in [self.panel as NSPanel?, self.storageBar.panel].compactMap({ $0 }) where panel.isVisible {
-                    if let index = order.firstIndex(of: NSNumber(value: panel.windowNumber)), index > finderIndex {
-                        panel.order(.above, relativeTo: Int(id))
-                    }
+            if self.finderFrontmost, let id = self.trackedWindow?.id {
+                for panel in [self.panel as NSPanel?, self.storageBar.panel].compactMap({ $0 }) {
+                    panel.raiseAboveIfBehind(id)
                 }
             }
             self.readSelection(immediate: true)
@@ -252,8 +257,11 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             logger.error("Finder preview could not dock: \(error.localizedDescription, privacy: .private)")
             return trackingStopped()
         }
+        // Starting can fail and stop tracking synchronously.
+        guard self.tracker === tracker else { return }
+        pollTimer?.invalidate()
         pollTimer = Timer.scheduledTimer(withTimeInterval: Self.selectionInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.readSelection() }
+            Task { @MainActor in self?.poll() }
         }
     }
 
@@ -393,16 +401,15 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             state.docked = true
         }
         let panel = preparedPanel(docked: true)
-        do {
-            try tracker?.reservePane(width: panel.previewWidth)
-        } catch {
-            logger.error("Could not fit Finder window: \(error.localizedDescription, privacy: .private)")
-            return trackingStopped()
-        }
         guard let target = trackedWindow, target.visible else { return }
-        let placement = FinderPreviewGeometry.placement(
-            window: target.frame, screen: target.screen, width: panel.previewWidth,
-            dock: target.fullScreen ? .inset : tracker?.paneDock ?? .right)
+        guard
+            let placement = FinderPreviewGeometry.placement(
+                window: target.frame, screen: target.screen, width: panel.previewWidth,
+                preferring: self.placement?.dock)
+        else {
+            self.placement = nil
+            return panel.orderOut(nil)
+        }
         self.placement = placement
         if state.dock != placement.dock { state.dock = placement.dock }
         panel.dock(placement, above: target.id)
@@ -435,15 +442,10 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func resize(by pointerDelta: CGFloat) {
-        guard let panel, let placement, let tracker else { return }
-        do {
-            let width = try tracker.resizePane(placement: placement, delta: pointerDelta)
-            panel.setPreviewWidth(width)
-            followWindow()
-        } catch {
-            logger.error("Could not resize Finder window: \(error.localizedDescription, privacy: .private)")
-            trackingStopped()
-        }
+        guard let panel, let placement, let target = trackedWindow else { return }
+        panel.setPreviewWidth(
+            FinderPreviewGeometry.resize(placement, window: target.frame, screen: target.screen, delta: pointerDelta))
+        followWindow()
     }
 
     private func followWindow(forceSelectionRead: Bool = false) {
@@ -453,6 +455,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             consecutiveSelectionFailures = 0
             clearSelection()
             targetID = windowID
+            placement = nil
             if state.notice != .automation { state.notice = nil }
         }
         let wasVisible = panel?.isVisible == true || storageBar.wantsSelection
@@ -469,6 +472,14 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     }
 
     func pollSelectionForTesting(immediate: Bool = false) {
+        poll(immediate: immediate)
+    }
+
+    private var finderFrontmost: Bool { finderIsFrontmostCheck?() ?? (tracker?.finderIsFrontmost == true) }
+
+    private func poll(immediate: Bool = false) {
+        // Behind Finder, its close button is unreachable.
+        if placement?.dock == .inset, finderFrontmost, let id = trackedWindow?.id { panel?.raiseAboveIfBehind(id) }
         readSelection(immediate: immediate)
     }
 
@@ -477,7 +488,6 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         let previewActive = settings.finderPreviewEnabled && previewDocked
         let storageBarActive = settings.finderStorageBarEnabled && storageBar.wantsSelection
         guard previewActive || storageBarActive else { return }
-        let finderFrontmost = finderIsFrontmostCheck?() ?? (tracker?.finderIsFrontmost == true)
         guard immediate || finderFrontmost else { return }
         if previewActive {
             guard state.notice != .automation, Date() >= retryAfter else { return }
@@ -490,11 +500,10 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         reader.read(
             asking: asking,
             isCurrent: { [weak self] in
-                guard let self else { return false }
-                let frontMatches = self.frontWindowMatchesCheck?() ?? (self.tracker?.frontWindowMatchesTarget() == true)
-                guard generation == requestedGeneration, targetID == requestedWindowID, frontMatches else {
-                    return false
-                }
+                // Stale requests never reach the tracker.
+                guard let self, generation == requestedGeneration, targetID == requestedWindowID,
+                    self.frontWindowMatchesCheck?() ?? (self.tracker?.frontWindowMatchesTarget() == true)
+                else { return false }
                 if previewActive {
                     return settings.finderPreviewEnabled && previewDocked
                 }
@@ -525,11 +534,11 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             if settings.finderStorageBarEnabled {
                 storageBar.setView(selection.view)
                 storageBar.model.update(
-                    selectionCount: selection.urls.count, folder: selection.folder ?? selection.urls.first)
+                    selectionCount: selection.count, folder: selection.folder ?? selection.urls.first)
             }
             guard forPreview else { return }
             state.notice = nil
-            guard selection.urls != state.urls else { return }
+            guard selection.urls != state.urls else { return recheckSelectedFile() }
             let previous = state.selectedURL
             state.urls = selection.urls
             select(previous.flatMap { selection.urls.firstIndex(of: $0) } ?? 0)
@@ -575,6 +584,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         generation &+= 1
         kindTask?.cancel()
         kindTask = nil
+        inspectedVersion = nil
         state.urls = []
         state.selectedIndex = 0
         state.kind = nil
@@ -583,9 +593,31 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         state.fileFailure = nil
     }
 
+    // Finder reports the same URL after edits.
+    private func recheckSelectedFile() {
+        guard versionCheck == nil, !state.isLoading, let url = state.selectedURL, let inspected = inspectedVersion
+        else { return }
+        let requestedGeneration = generation
+        let due = inspectedAt.advanced(by: Self.reloadInterval)
+        versionCheck = Task { [weak self] in
+            do {
+                try await Task.sleep(until: due)
+            } catch {
+                self?.versionCheck = nil
+                return
+            }
+            let version = await Task.detached { FileVersion(url) }.value
+            guard let self else { return }
+            versionCheck = nil
+            guard generation == requestedGeneration, version != inspected else { return }
+            select(state.selectedIndex)
+        }
+    }
+
     private func select(_ index: Int) {
         generation &+= 1
         kindTask?.cancel()
+        inspectedVersion = nil
         state.selectedIndex = index
         state.kind = nil
         state.trust = nil
@@ -597,13 +629,23 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         let trustedFolders = settings.finderPreview.trustedFolders
         kindTask = Task { [weak self] in
             do {
-                let (kind, trust, detected) = try await offMain {
+                let (version, inspection) = try await offMain {
+                    // Before reading, so later edits differ.
+                    let version = FileVersion(url)
                     try Task.checkCancellation()
-                    let (kind, detected) = try PreviewKind.inspectContent(url, disabled: disabledKinds)
-                    try Task.checkCancellation()
-                    return (kind, PreviewTrust.evaluate(url, trustedFolders: trustedFolders), detected)
+                    return (
+                        version,
+                        Result {
+                            let (kind, detected) = try PreviewKind.inspectContent(url, disabled: disabledKinds)
+                            try Task.checkCancellation()
+                            return (kind, PreviewTrust.evaluate(url, trustedFolders: trustedFolders), detected)
+                        }
+                    )
                 }
                 guard !Task.isCancelled, let self, generation == requestedGeneration else { return }
+                inspectedVersion = version
+                inspectedAt = .now
+                let (kind, trust, detected) = try inspection.get()
                 state.trust = trust
                 state.detected = detected
                 state.kind = kind
@@ -613,6 +655,28 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
                 logger.error("Preview file inspection failed: \(error.localizedDescription, privacy: .private)")
                 state.fileFailure = String(localized: "This file could not be read.")
             }
+        }
+    }
+}
+
+// Edits, replacement and access changes alter it.
+private enum FileVersion: Equatable, Sendable {
+    case present(file: UInt64?, size: Int?, modified: Date?, readable: Bool?, download: String?)
+    case unavailable(Int)
+
+    init(_ url: URL) {
+        var url = url
+        url.removeAllCachedResourceValues()
+        do {
+            let values = try url.resourceValues(forKeys: [
+                .fileIdentifierKey, .fileSizeKey, .contentModificationDateKey, .isReadableKey,
+                .ubiquitousItemDownloadingStatusKey,
+            ])
+            self = .present(
+                file: values.fileIdentifier, size: values.fileSize, modified: values.contentModificationDate,
+                readable: values.isReadable, download: values.ubiquitousItemDownloadingStatus?.rawValue)
+        } catch {
+            self = .unavailable((error as NSError).code)
         }
     }
 }
