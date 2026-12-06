@@ -19842,13 +19842,13 @@
         }
       }
     },
-    "Folder background only.": {
+    "One selected folder or folder background.": {
       "comment": "Fixed Finder menu item note",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フォルダの背景でのみ表示されます。"
+            "value": "選択した1つのフォルダまたはフォルダの背景。"
           }
         }
       }

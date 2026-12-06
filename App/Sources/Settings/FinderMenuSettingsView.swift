@@ -111,6 +111,8 @@ struct FinderMenuSettingsView: View {
         }
     }
 
+    static var mediaDownloadNote: String { String(localized: "One selected folder or folder background.") }
+
     private static let footerSpacing: CGFloat = 6
 
     private func groupRow(
@@ -145,7 +147,7 @@ struct FinderMenuSettingsView: View {
             return String(localized: "No templates selected", comment: "Menu item visibility note")
         }
         if group.rawValue == OperationID.folderDownloadMedia.menuGroupID(preset: nil) {
-            return String(localized: "Folder background only.")
+            return Self.mediaDownloadNote
         }
         switch content?.operation?.requirement {
         case .appleIntelligence:

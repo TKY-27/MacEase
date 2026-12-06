@@ -660,6 +660,32 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
             arrangement: arrangement)
     }()
 
+    @Test func olderMenuTagsKeepTheirSelectionMode() throws {
+        let catalog = MenuFile(
+            token: shown.token, hostAvailable: true, entries: shown.entries, kinds: [:],
+            commands: [MenuCommandItem(group: MenuGroupID(.copyPath), title: "Copy Path", placement: .primary)])
+        let pairs: [(MenuBuilds.SelectionMode, MenuBuilds.SelectionMode)] = [
+            (.items, .container), (.container, .items),
+        ]
+        for (firstMode, nextMode) in pairs {
+            var builds = MenuBuilds()
+            let recorded = builds.record(catalog, selectionMode: firstMode)
+            let first = try #require(recorded)
+            let action = try #require(catalog.commandActions.first)
+            let command = try #require(builds.commandTag(action, firstTag: first))
+            _ = builds.record(catalog, selectionMode: nextMode)
+            let selected = ["/selected.txt"]
+            let target = ["/folder"]
+            let entryMode = try #require(builds.selectionMode(tag: first))
+            let commandMode = try #require(builds.selectionMode(tag: command))
+            let entryPaths = entryMode == .items ? selected : target
+            let commandPaths = commandMode == .items ? selected : target
+            let expected = firstMode == .items ? selected : target
+            #expect(builds.request(tag: first, paths: entryPaths)?.paths == expected)
+            #expect(builds.commandRequest(tag: command, paths: commandPaths)?.paths == expected)
+        }
+    }
+
     @Test func clicksSendTheVersionTheirMenuWasBuiltFrom() throws {
         #expect(shown.catalogVersion != rewritten.catalogVersion)
         var builds = MenuBuilds()
