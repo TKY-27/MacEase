@@ -1,4 +1,4 @@
-# ADR 0094: Keep Finder's reservation until it is returned
+# ADR 0095: Keep Finder's reservation until it is returned
 
 Date: 2026-12-07
 Status: Accepted. Supersedes the restoration consequences of ADR 0088.

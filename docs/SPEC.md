@@ -3553,7 +3553,7 @@ restorable. When Accessibility is lost, Finder is in native full screen or
 MacEase exits without restoring, the record is kept in user defaults with
 Finder's process ID and the window's ID. The next tracker that sees that
 window adopts it instead of taking more space, and returns the width once the
-preview is off (ADR 0094). In native full screen the pane overlays the
+preview is off (ADR 0095). In native full screen the pane overlays the
 trailing edge and its divider changes only the overlay.
 
 A single compiled NSAppleScript runs on a serial background queue with at most
@@ -4171,7 +4171,7 @@ Staging is removed on completion, cancellation and the next launch.
 - 2026-12-07: Finder Preview returns only the width it took, keeps that debt
   through moves and height changes, records only accepted writes and keeps an
   unreturned reservation across Accessibility loss, full screen and an
-  unexpected exit instead of narrowing Finder again (ADR 0094).
+  unexpected exit instead of narrowing Finder again (ADR 0095).
 - 2026-12-03: Update the isolated media runtime to FFmpeg 9.0.3,
   OpenSSL 3.5.10 and dav1d 1.5.5 for upstream security and reliability fixes.
 - 2026-12-03: Bind the installer to the signed release DMG and publish a
