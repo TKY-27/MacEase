@@ -4544,6 +4544,18 @@
         }
       }
     },
+    "MPEG audio": {
+      "comment": "Detected file format",
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPEGオーディオ"
+          }
+        }
+      }
+    },
     "MPEG video": {
       "comment": "Detected file format",
       "extractionState": "manual",

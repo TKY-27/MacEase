@@ -3627,8 +3627,11 @@ format's localized name. Identification reports PDF only with `%PDF-` at offset
 zero, distinguishes Mach-O and universal binaries from Java class files, treats
 C0 control bytes other than tab, line breaks, form feed and ESC as binary, and
 shares the text test with the encoding detection below. A byte order mark
-requires decodable text. Untagged MP3 requires a second Layer III header with
-the same MPEG version and sample rate at the calculated frame boundary.
+requires decodable text. Untagged MPEG audio requires headers for two consecutive frames. The
+second header must match the MPEG version, layer and sample rate at the
+calculated frame boundary. Layer III is displayed as MP3 and Layers I and II
+as MPEG audio. Free-format streams (bitrate index 0) and untagged fragments
+too short to contain the second frame's header are not identified as MP3.
 
 **Trust.** A file is restricted when the symbolic link itself or its resolved
 target carries `com.apple.quarantine`; an attribute that cannot be read counts
