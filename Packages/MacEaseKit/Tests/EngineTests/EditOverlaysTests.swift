@@ -341,6 +341,105 @@ import Testing
         #expect(center[0] < 10 && center[1] < 10 && center[2] < 10)
     }
 
+    @Test func generatedRedactionsMatchAPaintedSourceAfterGeometry() throws {
+        let seed: UInt64 = 10001
+        var random = SeededRandom(seed: seed)
+        for index in 0..<24 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let width = index == 1 ? 8 : Int.random(in: 8...38, using: &random)
+            let height = index == 1 ? 8 : Int.random(in: 8...38, using: &random)
+            let x = Int.random(in: 0..<width - 1, using: &random)
+            let y = Int.random(in: 0..<height - 1, using: &random)
+            let right = Int.random(in: x + 1..<width, using: &random)
+            let bottom = Int.random(in: y + 1..<height, using: &random)
+            let rect = EditCrop(
+                x: (Double(x) + 0.75) / Double(width), y: (Double(y) + 0.75) / Double(height),
+                width: (Double(right - x) - 0.5) / Double(width), height: (Double(bottom - y) - 0.5) / Double(height))
+            let rgba = (0..<width * height).flatMap { _ in
+                [UInt8.random(in: 80...250, using: &random), 70, 130, 255]
+            }
+            let pixels = PixelBuffer(width: width, height: height, rgba: rgba)
+            var painted = pixels
+            for row in y...bottom {
+                for column in x...right {
+                    let offset = (row * width + column) * 4
+                    painted.rgba.replaceSubrange(offset..<offset + 3, with: [0, 0, 0])
+                }
+            }
+            let original = try pixels.makeCGImage()
+            let masked = try painted.makeCGImage()
+            var edit = ImageEdit()
+            edit.geometry.quarterTurns = index % 4
+            edit.geometry.flipHorizontal = Bool.random(using: &random)
+            edit.geometry.flipVertical = Bool.random(using: &random)
+            edit.geometry.straighten = index.isMultiple(of: 2) ? 0 : Double.random(in: -18...18, using: &random)
+            edit.geometry.crop = EditCrop(x: 0.1, y: 0.05, width: 0.85, height: 0.9)
+            let expected = try ImagePixels.render(
+                PhotoEditing.image(masked, edit: edit, automaticFilters: []), like: masked)
+            edit.overlays = [EditOverlay(mark: .redaction(rect: rect, style: .solid))]
+            let actual = try ImagePixels.render(
+                PhotoEditing.image(original, edit: edit, automaticFilters: []), like: original)
+            let reference = try PixelBuffer(cgImage: expected)
+            let result = try PixelBuffer(cgImage: actual)
+            let difference = result.rgba.indices.first { result.rgba[$0] != reference.rgba[$0] }
+            #expect(
+                difference == nil,
+                "seed \(seed) case \(index) \(width)x\(height), mask \(x)...\(right), \(y)...\(bottom), angle \(edit.geometry.straighten)"
+            )
+            let alternate = try ImagePixels.render(
+                PhotoEditing.image(masked, edit: edit, automaticFilters: []), like: masked)
+            let concealed = try PixelBuffer(cgImage: alternate)
+            let leaked = result.rgba.indices.first { result.rgba[$0] != concealed.rgba[$0] }
+            #expect(leaked == nil, label)
+        }
+    }
+
+    @Test func generatedMosaicBlocksAverageOnlySelectedPixels() throws {
+        let seed: UInt64 = 10002
+        var random = SeededRandom(seed: seed)
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+        for index in 0..<24 {
+            let side = index == 0 ? 128 : 32 * Int.random(in: 2...5, using: &random)
+            let block = side / 32
+            let width = index.isMultiple(of: 2) ? block : block - 1
+            let x = index == 0 ? 0 : Int.random(in: 0..<side - width, using: &random)
+            let y = index == 0 ? 0 : Int.random(in: 0..<side - block, using: &random)
+            var rgba = Array(repeating: UInt8(255), count: side * side * 4)
+            var sum = 0
+            for row in y..<y + block {
+                for column in x..<x + width {
+                    let level =
+                        index == 0
+                        ? (row == y && column == x ? UInt8(255) : 0) : UInt8.random(in: 0...255, using: &random)
+                    let offset = (row * side + column) * 4
+                    rgba.replaceSubrange(offset..<offset + 3, with: [level, level, level])
+                    sum += Int(level)
+                }
+            }
+            let canvas = CIImage(
+                bitmapData: Data(rgba), bytesPerRow: side * 4, size: CGSize(width: side, height: side),
+                format: .RGBA8, colorSpace: nil)
+            let size = Double(side)
+            let rect = EditCrop(
+                x: (Double(x) + 0.125) / size, y: (Double(y) + 0.125) / size,
+                width: (Double(width) - 0.25) / size, height: (Double(block) - 0.25) / size)
+            let overlay = EditOverlay(mark: .redaction(rect: rect, style: .mosaic))
+            let output = [overlay].redacting(canvas)
+            var actual = rgba
+            context.render(
+                output, toBitmap: &actual, rowBytes: side * 4, bounds: canvas.extent, format: .RGBA8, colorSpace: nil)
+            let mean = Int((Double(sum) / Double(width * block)).rounded())
+            let matches = (0..<side * side).allSatisfy { pixel in
+                let selected = (x..<x + width).contains(pixel % side) && (y..<y + block).contains(pixel / side)
+                return selected ? abs(Int(actual[pixel * 4]) - mean) <= 1 : actual[pixel * 4] == rgba[pixel * 4]
+            }
+            #expect(
+                matches,
+                "seed \(seed) case \(index), \(width)x\(block), expected \(mean), first pixel \(actual[(y * side + x) * 4])"
+            )
+        }
+    }
+
     @Test func fractionalRedactionsCoverEveryEdgeAndReplaceTranslucentPixels() throws {
         let source = try ImageFixtures.canvas(width: 100, height: 100) { context in
             context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.5))
