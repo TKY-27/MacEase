@@ -1180,17 +1180,21 @@ row. Images fit without enlargement, rounding to the nearest whole pixel
 (minimum one). Grid images are centered, with an odd extra pixel on the right
 or bottom. Padding and empty cells are transparent. There are no gutters.
 
-The host uses ImageIO for one raster at a time. PNG retains alpha, lossless
-sources and grid padding. A filled, opaque layout of JPEG, HEIC or AVIF photos
-uses the configured JPEG quality (85 by default). Other sources use PNG.
-Output is tagged sRGB, or Display P3 when any input is wide gamut. HDR sources
-require an SDR copy first. The canvas and largest decoded thumbnail must fit
-the shared 1 GB working buffer limit in section 13. JPEG edges are limited to
-65,500 pixels. Excess size fails before allocating the canvas.
+The host draws one ImageIO thumbnail at a time. A filled, opaque layout of
+JPEG, HEIC, HEIF or AVIF photos uses the configured JPEG quality (85 by
+default). Alpha, grid padding, other source formats or a canvas edge over
+65,500 pixels select PNG. The canvas and largest decoded thumbnail must fit
+the shared 1 GB working buffer limit in section 13.
+
+The result is SDR, tagged sRGB or Display P3 when any input is wide gamut.
+For Apple and ISO gain-map photos, Join draws the SDR base, omits the gain
+map and shows the existing HDR-to-SDR notice in Activity. Native HDR pixels
+and HDR metadata without a usable SDR base require an SDR copy first.
 
 Section 4.1 filename-only pruning hides Join for mixed kinds, GIF, APNG,
-WebP, HEICS, vector images and icon containers. The host rejects any actual
-multiframe or multipage source, including APNG stored with a PNG extension.
+WebP, HEICS, vector images and icon containers. The host rejects multiframe
+or multipage sources, including APNG with a PNG extension. HDR and sequence
+refusals identify the offending file.
 
 Image property-loss checks apply to conversion, compression and platform
 presets, geometry, background edits, metadata re-encoding, and icon/PDF exports.
@@ -4095,6 +4099,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Join gain-map photos using their SDR bases, accept generic HEIF photos, use PNG above the JPEG edge limit and name refused inputs (ADR 0099).
 
 - 2026-12-07: Add Join Images under More with vertical, horizontal and grid layouts (ADR 0099).
 

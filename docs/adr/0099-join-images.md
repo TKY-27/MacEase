@@ -14,15 +14,19 @@ budget without opening files.
 Group Vertical, Horizontal and Grid under one More entry. Use natural filename
 order for layout and output naming. Match the smallest common dimension to
 avoid enlargement. Use PNG for lossless sources, alpha and transparent grid
-padding. Use the image settings' JPEG quality for opaque photographic inputs.
+padding. Use the configured JPEG quality for opaque JPEG, HEIC, HEIF and AVIF
+photos. Switch to PNG for edges above 65,500 pixels within the memory budget.
 
 Read oriented dimensions and color information before allocating one bounded
-canvas. Draw one ImageIO thumbnail at a time into sRGB or Display P3. HDR
-inputs require an explicit SDR conversion before joining.
+canvas. Draw one ImageIO thumbnail at a time into sRGB or Display P3. The
+joined result is SDR. Draw the SDR base of Apple and ISO gain-map photos and
+omit their gain maps. Activity reports the existing HDR-to-SDR notice once
+per join. Native HDR pixels and HDR metadata without a usable SDR base
+require an SDR copy first.
 
 ## Consequences
 
 Undo removes one derived file. The sources and existing siblings are preserved.
 Finder omits recognized animation extensions, including still WebP and GIF.
 A sequence stored with an ordinary image extension can appear in the menu.
-The host rejects it before publishing an output.
+The host names the offending file when refusing a sequence or HDR input.

@@ -47,3 +47,8 @@ ffmpeg -i ffmpeg-h264-aac.mp4 -i heaac.m4a -map 0:v -map 1:a -c copy -movflags +
 
 `ffmpeg-h264-heaac-v2.mp4` muxes the same tone as HE-AAC v2 (`afconvert -d aacp -b 32000`).
 Its description reports 22.05 kHz mono; parametric stereo decodes to 44.1 kHz stereo.
+
+## Join photo fixtures
+
+- `opaque-mif1.heif` contains one opaque, lossy HEVC image from ImageIO.
+  Its general `mif1` branding makes ImageIO identify it as `public.heif`.

@@ -899,19 +899,53 @@
         }
       }
     },
-    "The joined image would be too large. Choose fewer or smaller images.": {
+    "“%@” contains multiple frames or pages. Choose still images to join.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The joined image would be too large. Choose fewer or smaller images."
+            "value": "“%@” contains multiple frames or pages. Choose still images to join."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "結合後の画像が大きすぎます。画像の枚数を減らすか、小さい画像を選んでください。"
+            "value": "「%@」には複数のフレームまたはページがあります。結合するには静止画を選んでください。"
+          }
+        }
+      }
+    },
+    "“%@” has no usable SDR base image. Convert a copy to SDR before joining.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” has no usable SDR base image. Convert a copy to SDR before joining."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」には結合に使えるSDR画像がありません。SDRに変換したコピーを選んでください。"
+          }
+        }
+      }
+    },
+    "The joined image exceeds the memory limit. Choose fewer or smaller images.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The joined image exceeds the memory limit. Choose fewer or smaller images."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像の結合に必要なメモリが上限を超えます。画像の枚数を減らすか、小さい画像を選んでください。"
           }
         }
       }

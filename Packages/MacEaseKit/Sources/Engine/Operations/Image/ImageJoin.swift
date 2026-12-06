@@ -8,6 +8,7 @@ enum ImageJoin {
     private struct Input {
         let size: CGSize
         let wideGamut: Bool
+        let hasGainMap: Bool
         let needsPNG: Bool
 
         init(_ url: URL) throws {
@@ -20,10 +21,11 @@ enum ImageJoin {
                 let identifier = CGImageSourceGetType(source),
                 let type = UTType(identifier as String)
             else { throw EngineError.decodeFailed(url.lastPathComponent) }
-            guard !ImageSDR.hasHDRPixels(image),
-                !ImageSDR.hasHDRMetadata(CGImageSourceCopyMetadataAtIndex(source, 0, nil)),
-                try !ImageGainMap.contains(in: source, at: 0)
-            else { throw EngineError.hdrConversionUnsupported }
+            guard !ImageSDR.hasHDRPixels(image) else { throw EngineError.imageJoinHDR(url.lastPathComponent) }
+            hasGainMap = try ImageGainMap.contains(in: source, at: 0)
+            guard hasGainMap || !ImageSDR.hasHDRMetadata(CGImageSourceCopyMetadataAtIndex(source, 0, nil)) else {
+                throw EngineError.imageJoinHDR(url.lastPathComponent)
+            }
             let orientation =
                 properties[kCGImagePropertyOrientation] as? UInt32 ?? CGImagePropertyOrientation.up.rawValue
             guard let direction = CGImagePropertyOrientation(rawValue: orientation) else {
@@ -38,7 +40,8 @@ enum ImageJoin {
                 ?? ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
             needsPNG =
                 alpha
-                || !(type.conforms(to: .jpeg) || type.conforms(to: .heic) || ImageFormat(contentType: type) == .avif)
+                || !(type.conforms(to: .jpeg) || type.conforms(to: .heic) || type.conforms(to: .heif)
+                    || ImageFormat(contentType: type) == .avif)
         }
     }
 
@@ -46,7 +49,9 @@ enum ImageJoin {
         try Task.checkCancellation()
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
         else { throw EngineError.decodeFailed(url.lastPathComponent) }
-        guard CGImageSourceGetCount(source) == 1 else { throw EngineError.imageSequenceUnsupported }
+        let count = CGImageSourceGetCount(source)
+        guard count > 0 else { throw EngineError.decodeFailed(url.lastPathComponent) }
+        guard count == 1 else { throw EngineError.imageJoinSequence(url.lastPathComponent) }
         return source
     }
 
@@ -57,7 +62,6 @@ enum ImageJoin {
         }
         let inputs = try ordered.map { url in try autoreleasepool { try Input(url) } }
         let plan = layout.placement(for: inputs.map(\.size))
-        let format: ImageFormat = plan.padding || inputs.contains(where: \.needsPNG) ? .png : .jpeg
         let width = Int(plan.size.width)
         let height = Int(plan.size.height)
         do {
@@ -71,9 +75,8 @@ enum ImageJoin {
             throw EngineError.invalidInput(.joinedImageTooLarge)
         }
         let jpegEdgeLimit = 65_500
-        guard format != .jpeg || max(width, height) <= jpegEdgeLimit else {
-            throw EngineError.invalidInput(.joinedImageTooLarge)
-        }
+        let needsPNG = max(width, height) > jpegEdgeLimit || plan.padding || inputs.contains(where: \.needsPNG)
+        let format: ImageFormat = needsPNG ? .png : .jpeg
         let spaceName = inputs.contains(where: \.wideGamut) ? CGColorSpace.displayP3 : CGColorSpace.sRGB
         let alpha: CGImageAlphaInfo = format == .png ? .premultipliedLast : .noneSkipLast
         guard let space = CGColorSpace(name: spaceName),
@@ -120,7 +123,8 @@ enum ImageJoin {
         try ImageFiles.write(
             [result], type: format.contentType, to: staged,
             properties: format == .jpeg ? [kCGImageDestinationLossyCompressionQuality: quality] : [:])
-        return .derived(nextTo: first, outputs: [StagedFile(url: staged, name: name, check: .image)])
+        if inputs.contains(where: \.hasGainMap) { context.warn(.imageToneMappedToSDR) }
+        return .derived(nextTo: first, outputs: [StagedFile(url: staged, name: name, check: .sdrImage)])
     }
 }
 

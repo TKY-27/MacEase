@@ -117,11 +117,22 @@ import UniformTypeIdentifiers
         #expect(mixed.outcomes == [.failed(.invalidInput(.unsupportedFileType))])
         let frames = try [solid(8, 8, CGColor(gray: 0, alpha: 1)), solid(8, 8, CGColor(gray: 1, alpha: 1))]
         let sequence = try Fixture.write(
-            frames, as: .png, to: folder.appending(path: "animation.png"),
+            frames, as: .png, to: folder.appending(path: "sequence.png"),
             frameProperties: [kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGDelayTime: 0.2]])
-        let hdr = folder.appending(path: "hdr.jpg")
-        try ImageGainMapIntegrationTests.fixture(hdr, variant: .isoMono, heic: false)
-        for (input, failure) in [(sequence, EngineError.imageSequenceUnsupported), (hdr, .hdrConversionUnsupported)] {
+        var refusals = [(sequence, EngineError.imageJoinSequence(sequence.lastPathComponent))]
+        for (index, spaceName) in [CGColorSpace.itur_2100_PQ, CGColorSpace.itur_2100_HLG, CGColorSpace.sRGB]
+            .enumerated()
+        {
+            let hdr = folder.appending(path: "hdr\(index).png")
+            let space = try #require(CGColorSpace(name: spaceName))
+            if spaceName == CGColorSpace.sRGB {
+                try ImageSDRTests.writeRamp(hdr, colorSpace: space)
+            } else {
+                try Fixture.write([ImageSDRTests.ramp(space)], as: .png, to: hdr)
+            }
+            refusals.append((hdr, .imageJoinHDR(hdr.lastPathComponent)))
+        }
+        for (input, failure) in refusals {
             let result = try await Fixture.run(.imageJoin, preset: "vertical", inputs: [first, input])
             #expect(result.outcomes == [.failed(failure)])
             #expect(result.record == nil)

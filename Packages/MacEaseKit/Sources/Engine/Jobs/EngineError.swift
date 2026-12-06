@@ -21,6 +21,8 @@ public enum EngineError: Error, Equatable, Sendable {
     case audioCopyTimingUnsupported
     case imageGainMapUnsupported
     case imageSequenceUnsupported
+    case imageJoinSequence(String)
+    case imageJoinHDR(String)
     case imageLoopCountUnsupported
     case imageTransparencyUnsupported
     case imageHDRUnsupported
