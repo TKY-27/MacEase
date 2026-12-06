@@ -100,6 +100,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Images accepts Mastodon posts and gallery folders, and region-restricted
   media and failed galleries state their own reason.
 - More than 512 selected items disable Download with a reason instead of failing.
+- Images accepts direct image links, a source offering fetchable audio beside
+  RTMP-only video downloads that audio, SAMPLE-AES HLS is refused with a
+  reason instead of failing mid-transfer, and region restrictions keep their
+  reason when yt-dlp adds advice after the error.
 - Ogg files with damaged bytes between pages can yield audio after the gap.
 
 - Reject malformed Base64 padding without creating a decoded file.
