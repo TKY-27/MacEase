@@ -486,7 +486,7 @@ extension [EditOverlay] {
         }
     }
 
-    func redacting(_ canvas: CIImage, fullCanvasSize: CGSize? = nil) -> CIImage {
+    func redacting(_ canvas: CIImage, fullCanvasSize: CGSize? = nil) throws -> CIImage {
         let redactions = compactMap { overlay -> (EditCrop, RedactionStyle)? in
             guard case .redaction(let rect, let style) = overlay.mark else { return nil }
             return (rect, style)
@@ -512,23 +512,7 @@ extension [EditOverlay] {
             switch style {
             case .mosaic:
                 let block = Swift.max(1, referenceShortSide * EditOverlay.mosaicBlockFraction) * renderScale
-                if region.width < block || region.height < block {
-                    replacement = current.cropped(to: region)
-                        .applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: region)])
-                        .clampedToExtent().cropped(to: region)
-                } else {
-                    // Pixellate samples; the box averages each block.
-                    replacement = current.cropped(to: region).clampedToExtent()
-                        .applyingFilter("CIBoxBlur", parameters: [kCIInputRadiusKey: block])
-                        .applyingFilter(
-                            "CIPixellate",
-                            parameters: [
-                                kCIInputCenterKey: CIVector(x: region.minX, y: region.minY),
-                                kCIInputScaleKey: block,
-                            ]
-                        )
-                        .cropped(to: region)
-                }
+                replacement = try MosaicBlocks.apply(to: current, region: region, block: block)
             case .blur:
                 let radius =
                     Swift.min(

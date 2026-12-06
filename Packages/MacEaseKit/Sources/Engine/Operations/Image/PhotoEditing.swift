@@ -118,7 +118,7 @@ public actor PhotoEditorSource {
                     height: max(1, Int(Double(source.height) * scale)))
         } else {
             // Redact before resampling to prevent pixel leakage.
-            let image = redactions.redacting(CIImage(cgImage: source))
+            let image = try redactions.redacting(CIImage(cgImage: source))
                 .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             guard
                 let rendered = context.createCGImage(
@@ -160,7 +160,7 @@ enum PhotoEditing {
     ) throws -> CIImage {
         let sourceImage = CIImage(cgImage: source)
         let canvasSize = sourceImage.extent.size
-        let redacted = edit.overlays.redacting(sourceImage)
+        let redacted = try edit.overlays.redacting(sourceImage)
         var image = edit.geometry.applying(to: redacted, includingCrop: includingCrop)
         for filter in automaticFilters {
             filter.setValue(image, forKey: kCIInputImageKey)

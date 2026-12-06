@@ -222,7 +222,7 @@ final class FrameProcessor {
             image = image.composited(over: CIImage(color: .black).cropped(to: canvas)).cropped(to: canvas)
         }
         let canvasSize = image.extent.size
-        if !overlays.isEmpty { image = overlays.redacting(image) }
+        if !overlays.isEmpty { image = try overlays.redacting(image) }
         if let editorGeometry { image = editorGeometry.applying(to: image) }
         if let adjustments { image = adjustments.applying(to: image) }
         image = image.transformed(by: scale)

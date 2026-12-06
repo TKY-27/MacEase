@@ -1458,9 +1458,11 @@ flips, in normalized top-left coordinates (ADR 0070). Redactions are rendered
 into the source pixels before geometry and colour adjustments, so they stay on
 the covered content after a later crop or rotation; a rectangle drawn on a
 straightened image stores its bounding box, so it covers at least the dragged
-area. Redaction extents round outward to whole pixels. Mosaic averages each
-block before pixellating, and a region narrower than one block uses its own
-area average; pixels outside the region stay unchanged at every preview scale.
+area. Redaction extents round outward to whole pixels. Mosaic divides the
+region into blocks starting at its bottom-left corner and replaces each block
+with the mean of the pixels it covers; blocks at the region's edges and regions
+narrower than one block average only the pixels inside the region. Pixels
+outside the region stay unchanged at every preview scale.
 Shapes, lines and text are drawn after geometry and colour on the output, upright
 and never mirrored, text outlined in black or white by contrast. Strokes are
 drawn at the same stage but follow rotation, flips and straightening like
@@ -4172,6 +4174,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Mosaic blocks are exact means of the pixels they cover.
 
 - 2026-12-07: Require consistent frame headers to identify untagged MP3 (ADR 0100).
 

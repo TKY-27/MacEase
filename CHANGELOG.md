@@ -83,6 +83,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Mosaic blocks are true averages of the pixels they cover.
+
 - PCM trims preserve exact sample boundaries when copying and decoding audio.
 
 - Reverse keeps every frame when a GOP starts between whole nanoseconds.

@@ -256,7 +256,7 @@ public struct VideoEditorPlayback: @unchecked Sendable {
                 activeOverlays = []
             }
             let canvasSize = canvas.extent.size
-            if !activeOverlays.isEmpty { canvas = activeOverlays.redacting(canvas, fullCanvasSize: sourceSize) }
+            if !activeOverlays.isEmpty { canvas = try activeOverlays.redacting(canvas, fullCanvasSize: sourceSize) }
             var image = geometry.applying(to: canvas)
             let adjustments = segment.adjustments
             image = adjustments.applying(to: image)

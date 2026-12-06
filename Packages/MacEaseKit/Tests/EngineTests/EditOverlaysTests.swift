@@ -491,7 +491,7 @@ import Testing
                 x: (Double(x) + 0.125) / size, y: (Double(y) + 0.125) / size,
                 width: (Double(width) - 0.25) / size, height: (Double(block) - 0.25) / size)
             let overlay = EditOverlay(mark: .redaction(rect: rect, style: .mosaic))
-            let output = [overlay].redacting(canvas)
+            let output = try [overlay].redacting(canvas)
             var actual = rgba
             context.render(
                 output, toBitmap: &actual, rowBytes: side * 4, bounds: canvas.extent, format: .RGBA8, colorSpace: nil)
@@ -503,6 +503,56 @@ import Testing
             #expect(
                 matches,
                 "seed \(seed) case \(index), \(width)x\(block), expected \(mean), first pixel \(actual[(y * side + x) * 4])"
+            )
+        }
+    }
+
+    @Test func generatedMosaicGridsAverageEveryPartialBlock() throws {
+        let seed: UInt64 = 10003
+        var random = SeededRandom(seed: seed)
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+        for index in 0..<16 {
+            let width = Int.random(in: 64...160, using: &random)
+            let height = Int.random(in: 64...160, using: &random)
+            let rgba = (0..<width * height).flatMap { _ in
+                let level = UInt8.random(in: 0...255, using: &random)
+                return [level, level, level, 255]
+            }
+            let left = Int.random(in: 0..<width - 1, using: &random)
+            let right = Int.random(in: left + 1...width, using: &random)
+            let top = Int.random(in: 0..<height - 1, using: &random)
+            let bottom = Int.random(in: top + 1...height, using: &random)
+            let rect = EditCrop(
+                x: (Double(left) + 0.25) / Double(width), y: (Double(top) + 0.25) / Double(height),
+                width: (Double(right - left) - 0.5) / Double(width),
+                height: (Double(bottom - top) - 0.5) / Double(height))
+            let block = Double(min(width, height)) / 32
+            var blocks: [[Int]: [Int]] = [:]
+            for row in top..<bottom {
+                for column in left..<right {
+                    let key = [
+                        Int(floor((Double(column) + 0.5 - Double(left)) / block)),
+                        Int(floor((Double(height - 1 - row) + 0.5 - Double(height - bottom)) / block)),
+                    ]
+                    blocks[key, default: []].append(row * width + column)
+                }
+            }
+            let canvas = CIImage(
+                bitmapData: Data(rgba), bytesPerRow: width * 4, size: CGSize(width: width, height: height),
+                format: .RGBA8, colorSpace: nil)
+            let output = try [EditOverlay(mark: .redaction(rect: rect, style: .mosaic))].redacting(canvas)
+            var actual = rgba
+            context.render(
+                output, toBitmap: &actual, rowBytes: width * 4, bounds: canvas.extent, format: .RGBA8, colorSpace: nil)
+            var expected = rgba
+            for pixels in blocks.values {
+                let mean = Double(pixels.reduce(0) { $0 + Int(rgba[$1 * 4]) }) / Double(pixels.count)
+                for pixel in pixels { expected[pixel * 4] = UInt8(mean.rounded()) }
+            }
+            let mismatch = (0..<width * height).first { abs(Int(actual[$0 * 4]) - Int(expected[$0 * 4])) > 1 }
+            #expect(
+                mismatch == nil,
+                "seed \(seed) case \(index) \(width)x\(height), columns \(left)..<\(right), rows \(top)..<\(bottom), pixel \(mismatch ?? -1)"
             )
         }
     }
