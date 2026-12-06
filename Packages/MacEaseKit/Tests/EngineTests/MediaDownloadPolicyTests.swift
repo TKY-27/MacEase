@@ -244,6 +244,54 @@ import Testing
         #expect(routes.contains("flickr:album") && routes.contains("flickr:user"))
     }
 
+    @Test func mkvKeepsEveryAudioAndSubtitleTrack() async throws {
+        let tools = try Self.pinnedTools()
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let captions = folder.appending(path: "captions.srt")
+        try Data("1\n00:00:00,000 --> 00:00:01,000\nHello\n".utf8).write(to: captions)
+        let source = folder.appending(path: "source.mp4")
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-v", "error", "-f", "lavfi", "-i", "testsrc=d=1:s=64x48", "-f", "lavfi", "-i", "sine=d=1:f=440",
+                "-f", "lavfi", "-i", "sine=d=1:f=880", "-i", captions.path, "-map", "0", "-map", "1", "-map", "2",
+                "-map", "3", "-c:v", "mpeg4", "-c:a", "aac", "-c:s", "mov_text", "-metadata:s:a:0", "language=eng",
+                "-metadata:s:a:1", "language=jpn", source.path,
+            ], directory: folder, tools: tools)
+        let metadata = #"{"id":"m","title":"Multi","webpage_url":"https://example.com/video","duration":1}"#
+        let bin = try Self.wrappedTools(tools, in: folder, prefix: "")
+        let fake = """
+            #!/bin/sh
+            case "$*" in *--dump-single-json*) printf '%s' '\(metadata)'; exit 0;; esac
+            printf '%s' '\(metadata)' > selected.json
+            cp '\(source.path)' download.mp4
+            """
+        try Data(fake.utf8).write(to: bin.python)
+        let downloader = try MediaDownloader(tools: bin)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let analyzed = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let destination = folder.appending(path: "destination", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+        let engine = try JobEngine(supportDirectory: folder.appending(path: "support"), concurrency: 1)
+        let request = MediaDownloadRequest(
+            destination: destination, selections: [MediaDownloadSelection(source: analyzed, format: .mkv)])
+        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded(let outputs, _) = outcome.outcomes.first, let output = outputs.first else {
+            Issue.record("MKV conversion failed: \(outcome.outcomes)")
+            return
+        }
+        let probe = try await MediaToolProcess().run(
+            executable: tools.ffprobe,
+            arguments: [
+                "-v", "error", "-show_entries", "stream=codec_type:stream_tags=language", "-of", "csv=p=0", output.path,
+            ], directory: folder, tools: tools)
+        #expect(
+            String(decoding: probe.stdout, as: UTF8.self).split(separator: "\n") == [
+                "video", "audio,eng", "audio,jpn", "subtitle",
+            ])
+    }
+
     /// Concat list posing as media.
     private static func referenceFixture(tools: MediaDownloadTools) async throws -> (folder: URL, reference: URL) {
         let folder = try TestVolume.makeFolder()

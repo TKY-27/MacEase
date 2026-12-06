@@ -360,7 +360,13 @@ public struct MediaDownloader: Sendable {
                 "-c:a", ["aac", "alac", "mp3", "ac3", "eac3"].contains(audio ?? "") ? "copy" : "aac",
                 "-movflags", "+faststart",
             ]
-        case .mkv: arguments += ["-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy"]
+        case .mkv:
+            arguments += ["-map", "0:v?", "-map", "0:a?", "-map", "0:s?", "-c", "copy"]
+            let subtitles = probe.streams.filter { $0.codecType == "subtitle" }
+            // Matroska cannot carry MP4 timed text.
+            if !subtitles.isEmpty, subtitles.allSatisfy({ $0.codecName == "mov_text" }) {
+                arguments += ["-c:s", "srt"]
+            }
         case .webm:
             arguments += [
                 "-map", "0:v:0", "-map", "0:a:0?", "-c:v",
