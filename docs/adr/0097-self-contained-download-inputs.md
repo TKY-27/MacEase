@@ -1,4 +1,4 @@
-# ADR 0095: Self-contained download inputs
+# ADR 0097: Self-contained download inputs
 
 Date: 2026-12-07
 Status: Accepted
@@ -18,7 +18,7 @@ yt-dlp exposes no option for the inputs of its FFprobe calls.
 Every FFmpeg and FFprobe open of downloaded media uses
 `-protocol_whitelist file`, a `file:` input and the fallback's self-contained
 demuxer list plus WebVTT and SRT (`MediaInputPolicy`). The same Python launcher
-that guards sockets (ADR 0094) rewrites yt-dlp's FFmpeg and FFprobe command
+that guards sockets (ADR 0096) rewrites yt-dlp's FFmpeg and FFprobe command
 lines to insert those options before every input. yt-dlp uses its native
 downloaders (`--downloader native`), so FFmpeg never fetches from the network.
 QuickTime external references stay off through the pinned demuxer defaults.

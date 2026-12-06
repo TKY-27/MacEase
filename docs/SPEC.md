@@ -3214,7 +3214,7 @@ analysis, rows show the source's thumbnail: HTTPS-only URLs without credentials,
 fetched with an ephemeral session (no cookies), at most 4 MB each, four at a
 time and 64 per analysis, decoded to 320 pixels. Failed thumbnails keep the
 placeholder. Thumbnails connect without proxies and only after every
-address their host resolves to is public, on each redirect too (ADR 0094).
+address their host resolves to is public, on each redirect too (ADR 0096).
 
 Queue at most two downloads concurrently. Native HLS/DASH transfers may fetch up to
 four fragments concurrently per download. Cancel stops child processes and
@@ -3262,10 +3262,10 @@ metadata and output-name boundaries. Never fake a geographic origin
 reachable addresses: the helpers refuse any socket connection to a loopback,
 private, link-local, shared, multicast or other special-purpose address,
 whatever the URL, redirect or DNS answer, and connect without system proxies.
-LAN and intranet sources are unsupported (ADR 0094). FFmpeg and FFprobe open downloaded
+LAN and intranet sources are unsupported (ADR 0096). FFmpeg and FFprobe open downloaded
 media, including inside yt-dlp's merges and fixups, only as self-contained
 local files with a fixed demuxer list, and never fetch from the network;
-yt-dlp uses its native downloaders (ADR 0095). Keep resolved URLs and download requests
+yt-dlp uses its native downloaders (ADR 0097). Keep resolved URLs and download requests
 session-only and omit credentials or query strings from logs. Downloads are
 explicit network requests, not telemetry.
 
@@ -4184,9 +4184,9 @@ Staging is removed on completion, cancellation and the next launch.
 - 2026-12-07: Images refuses profile, search, feed and album-index routes
   before fetching any page, using the pinned extractor's route name.
 - 2026-12-07: Downloaded media opens only as self-contained local files in
-  every FFmpeg and FFprobe run, including yt-dlp's own (ADR 0095).
+  every FFmpeg and FFprobe run, including yt-dlp's own (ADR 0097).
 - 2026-12-07: Download helpers and thumbnails connect only to public
-  addresses, checked per connection, and ignore system proxies (ADR 0094).
+  addresses, checked per connection, and ignore system proxies (ADR 0096).
 - 2026-12-07: Best video compares muxed and video-only renditions, so a
   1080p muxed file wins over 360p video plus separate audio.
 - 2026-12-07: yt-dlp never fakes a geographic origin header.

@@ -1,4 +1,4 @@
-# ADR 0094: Public-only download network
+# ADR 0096: Public-only download network
 
 Date: 2026-12-07
 Status: Accepted
