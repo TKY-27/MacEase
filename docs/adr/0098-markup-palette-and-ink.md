@@ -1,4 +1,4 @@
-# ADR 0094: Markup palette and ink
+# ADR 0098: Markup palette and ink
 
 Date: 2026-12-07
 Status: Accepted

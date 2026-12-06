@@ -4184,14 +4184,14 @@ Staging is removed on completion, cancellation and the next launch.
 ## Changelog
 
 - 2026-12-07: The menu bar adds Pick Color from Screen, copying HEX with RGB
-  and HSL for the last pick (ADR 0094).
+  and HSL for the last pick (ADR 0098).
 - 2026-12-07: Markup adds pen, marker and pencil strokes rendered with
   PencilKit inside the engine, an eraser that removes whole strokes only and a
-  ruler that strokes follow (ADR 0094).
+  ruler that strokes follow (ADR 0098).
 - 2026-12-07: Markup tools move from the inspector to a floating palette with
   a colour well, an Add menu, ellipses, plain lines, in-place text and five
   sizes. Photo Markup hides the inspector; markup holds up to 500 items
-  (ADR 0094).
+  (ADR 0098).
 
 - 2026-12-03: Update the isolated media runtime to FFmpeg 9.0.3,
   OpenSSL 3.5.10 and dav1d 1.5.5 for upstream security and reliability fixes.
