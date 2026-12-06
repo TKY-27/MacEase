@@ -24643,6 +24643,36 @@
           }
         }
       }
+    },
+    "This media is not available in your region; MacEase does not disguise your location": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このメディアはお住まいの地域では利用できません。MacEase は接続元の地域を偽装しません。"
+          }
+        }
+      }
+    },
+    "The gallery was not found; it may have been removed or made private": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーが見つかりません。削除されたか非公開になった可能性があります。"
+          }
+        }
+      }
+    },
+    "The gallery could not be read from this website": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このウェブサイトからギャラリーを読み取れませんでした。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -34,6 +34,29 @@ import Testing
     }
 
     @Test(arguments: [
+        (#"[[-1,{"error":"HttpError","message":"Failed to connect: [Errno 61] refused"}]]"#, "network"),
+        (#"[[-1,{"error":"HttpError","message":"'429 Too Many Requests' for 'https://x.invalid/'"}]]"#, "refused"),
+        (#"[[-1,{"error":"HttpError","message":"'404 Not Found' for 'https://x.invalid/'"}]]"#, "missing"),
+        (#"[[-1,{"error":"NotFoundError","message":"Requested gallery could not be found"}]]"#, "missing"),
+        (#"[[-1,{"error":"AuthRequired","message":"Account credentials required"}]]"#, "login"),
+        (#"[[-1,{"error":"HttpError","message":"MacEase refused a non-public network address"}]]"#, "private"),
+        (#"[[-1,{"error":"KeyError","message":"'images'"}]]"#, "unreadable"),
+        (#"[[6,"https://example.com/child",{}]]"#, "listing"),
+    ])
+    func galleryFailuresKeepTheirReason(_ encoded: String, reason: String) throws {
+        let expected = [
+            "network": MediaToolProcess.networkMessage, "refused": MediaToolProcess.refusedMessage,
+            "missing": GalleryDownloader.missingGalleryMessage, "login": MediaToolProcess.loginMessage,
+            "private": MediaToolProcess.privateAddressMessage, "unreadable": GalleryDownloader.unreadableGalleryMessage,
+            "listing": GalleryDownloader.directGalleryMessage,
+        ]
+        let page = try #require(URL(string: "https://example.com/gallery"))
+        #expect(throws: EngineError.decodeFailed(try #require(expected[reason]))) {
+            _ = try GalleryDownloader.source(from: Data(encoded.utf8), page: page)
+        }
+    }
+
+    @Test(arguments: [
         ("", false), ("[gallery-dl][error] Unsupported URL", false), ("flickr:user", false),
         ("deviantart:gallery", false), ("imgur:album", true), ("directlink:", true), ("flickr:album", false),
         ("bluesky:media", false), ("mastodon:status", true), ("deviantart:folder", true),

@@ -66,6 +66,11 @@ final class MediaToolProcess: Sendable {
     static let timedOutMessage = "Media tool timed out without progress"
     static let privateAddressMessage =
         "This link leads to a private or local network address; only public websites are supported"
+    static let loginMessage = "This media requires login; only public media is supported"
+    static let refusedMessage = "The website refused the request or applied a rate limit"
+    static let networkMessage = "The network transfer failed; retry when the connection is available"
+    static let regionMessage =
+        "This media is not available in your region; MacEase does not disguise your location"
     static let streamOnlyMessage =
         "This media is only offered in a streaming format MacEase does not download, such as RTMP"
     private static let captureLimit = 32 * 1_024 * 1_024
@@ -283,14 +288,18 @@ final class MediaToolProcess: Sendable {
             reason = privateAddressMessage
         } else if message.contains("will be delegated to ffmpeg") {
             reason = streamOnlyMessage
+        } else if ["geo restrict", "geo-restrict", "from your location", "available in your country"].contains(
+            where: terminal.contains)
+        {
+            reason = regionMessage
         } else if terminal.contains("sign in") || terminal.contains("login") || terminal.contains("private video") {
-            reason = "This media requires login; only public media is supported"
+            reason = loginMessage
         } else if terminal.contains(#/\bhttp(?: error)?:? (?:403|429)\b/#) {
-            reason = "The website refused the request or applied a rate limit"
+            reason = refusedMessage
         } else if terminal.contains("unsupported url") {
             reason = "This website or URL is unsupported"
         } else if terminal.contains("timed out") || terminal.contains("unable to download") {
-            reason = "The network transfer failed; retry when the connection is available"
+            reason = networkMessage
         } else if terminal.contains("requested format") {
             reason = "The selected format or resolution is unavailable"
         } else {

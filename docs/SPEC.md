@@ -3159,7 +3159,16 @@ never promise every site works. Sites decide availability: login, age and
 subscription walls, DRM, regional restrictions, removal, 403 refusals, 429 rate
 limits, expiring CDN tokens and redesigns that break the pinned extractors until
 the next release end a download with that reason. MacEase does not retry around
-them, fake an origin, or reach LAN, intranet or proxy-only sources.
+them, fake an origin, or reach LAN, intranet or proxy-only sources. Known
+limitation: helpers connect directly and ignore system proxies, so a network
+that allows web access only through a proxy cannot download.
+
+Failure reasons are distinct, in English and Japanese: login required, region
+restriction, refusal or rate limit, network failure, unsupported site or URL,
+unavailable format, private or local address, a streaming format MacEase does
+not download, DRM protection, a gallery that is not found or cannot be read,
+and a URL that is not a single gallery. Any other tool failure reports its exit
+status.
 
 ### 22.1 Finder and download window
 
@@ -3203,7 +3212,10 @@ Needed (the rest). M4A and MP3 offer Quality: Standard (192 kbps AAC or VBR
 MP3), 128, 256 or 320 kbps, applied only when the audio is converted. When
 selected items share no resolution, a caption says each downloads at its best.
 Resolutions come from available source formats whose DRM status is clear;
-renditions marked protected or possibly protected are never offered or chosen. Disclose required re-encoding;
+renditions marked protected or possibly protected are never offered or chosen.
+Without a format list the page is its own rendition. A page marked protected,
+or with no clear rendition, is refused at analysis; transfer applies the same
+rule, so a page marked possibly protected downloads from its clear renditions. Disclose required re-encoding;
 never silently change requested quality or format. Subtitles default off; select
 language, authored or automatic captions, and SRT or VTT sidecars. Only
 languages with a WebVTT or SRT track are offered.
@@ -3224,7 +3236,11 @@ four fragments concurrently per download. Cancel stops child processes and
 removes uncommitted staging. Retry only failed selections, never successful or
 explicitly cancelled ones; resolve fresh media URLs from the original page: the submitted URL for
 standalone and shared-page selections, the entry's own page for other playlist
-entries.
+entries. Entries keep yt-dlp's own playlist position. An entry is on a shared
+page when its page is the playlist's, the submitted URL, or another listed
+entry's, counting entries analysis skips. When yt-dlp exits with an error but
+prints a complete playlist, analysis lists the available entries and leaves out
+the unavailable ones; any other failed analysis reports its reason.
 Completed downloads support Show in Finder and Undo through normal history.
 
 ### 22.2 Runtime and file safety
@@ -3418,11 +3434,16 @@ commit path. Public URLs only; no login or DRM circumvention.
 Image acquisition accepts direct posts/albums with 1–512 images. Analyze with
 `--dump-json`; reject errors, child-gallery/recursive records and excess images.
 Profile and collection crawling is unsupported: before any page is fetched,
-the pinned gallery-dl names the URL's extractor offline (`--extractor-info`),
-and only single post, album and image routes pass, minus account-wide routes
-with such names; a Flickr album route needs an album ID. Validate decoded images before
-publishing a new folder. Its `MacEase Source.json` records source page URL,
-retrieval time, tool and filenames. A direct file link is recorded without its query or fragment.
+the pinned gallery-dl names the URL's extractor offline from its own registry
+(extractor module and subcategory), and only routes in a reviewed allow table
+of single posts, albums, images and gallery folders pass; every other route,
+including profile media tabs, is refused (ADR 0098). A Flickr album route needs
+an album ID. A test fails when the pinned registry's routes change, until the
+table is reviewed. Gallery-dl error records keep their own reason. Validate
+decoded images before publishing a new folder. Its `MacEase Source.json`
+records source page URL, retrieval time, tool and filenames. Recorded links
+keep query and fragment only for pages a site-specific extractor recognised;
+direct files and yt-dlp's generic results are recorded without them.
 Video/audio outputs store the page URL in
 `com.apple.metadata:kMDItemWhereFroms`.
 
@@ -4165,6 +4186,28 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Images admits only a reviewed allow table of gallery-dl routes,
+  named from the pinned registry; profile media tabs are refused, Mastodon
+  posts and gallery folders pass (ADR 0098).
+- 2026-12-07: Distinct download failure reasons for region restriction,
+  streaming-only formats, and gallery error records (ADR 0098).
+- 2026-12-07: Downloads connect directly and ignore system proxies; stated as a
+  known limitation.
+- 2026-12-07: Recorded source links drop query and fragment unless a
+  site-specific extractor recognised the page.
+- 2026-12-07: Analysis keeps a complete playlist printed by a failed run and
+  uses yt-dlp's own entry positions for shared pages.
+- 2026-12-07: AES-128 HLS downloads natively; sources offered only over
+  protocols that need FFmpeg or an external program are refused at analysis
+  (ADR 0097).
+- 2026-12-07: One DRM rule for analysis and transfer: a page marked possibly
+  protected downloads from its clear renditions.
+- 2026-12-07: Best video sorts by height ahead of site preference hints.
+- 2026-12-07: Thumbnails are fetched under the same connect-time address guard
+  as the download helpers (ADR 0096).
+- 2026-12-07: Both address guards follow the IANA special-purpose registries
+  from one table (ADR 0096).
 
 - 2026-12-07: URL intake lowercases scheme and host, keeps path, query and
   fragment bytes, and rejects malformed percent escapes.

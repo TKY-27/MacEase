@@ -530,8 +530,13 @@ downloaded as ordinary videos. Sites decide availability: sign-in, age or
 subscription walls, DRM, regional restrictions, refusals and rate limits end a
 download with that reason, and MacEase never fakes a location. Downloads reach
 only public internet addresses, connect directly rather than through a system
-proxy, and cannot fetch from a local network or intranet. **Images** accepts a
-single post, album or image; profiles, searches and feeds are refused.
+proxy, and cannot fetch from a local network or intranet. Known limitation: on a
+network that allows web access only through a proxy, downloads fail. Encrypted
+(AES-128) HLS streams download normally; sources offered only over RTMP or
+similar streaming protocols are refused when analyzed, with that reason.
+**Images** accepts a single post, album, image or gallery folder from a
+reviewed list of gallery-dl routes; profiles, profile media tabs, searches and
+feeds are refused before any page is fetched.
 
 Local file processing stays on your Mac. Download analysis and retrieval contact
 the requested sites and their media hosts; update checks contact GitHub. Update
@@ -543,7 +548,9 @@ In **Images** mode, gallery-dl accepts direct public post or album URLs containi
 1–512 images. Recursive profile, collection and child-gallery crawling is not
 supported. Images are verified before a new folder is published, with a
 `MacEase Source.json` record of the page URL, retrieval time and filenames.
-Video/audio downloads record the page URL in the file's WhereFroms attribute.
+Video/audio downloads record the page URL in the file's WhereFroms attribute;
+links to direct files or pages no site extractor recognised are recorded
+without their query or fragment.
 Recorded links are editable metadata, not proof of authorship or authenticity; MacEase
 does not automatically research the web.
 

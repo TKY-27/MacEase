@@ -37,7 +37,9 @@ HTTPS-only redirects, so the address checked is the address connected.
 
 Redirects, embedded players, CDN hops and dual-stack answers keep working
 when every connection goes to a public address. Sources on a LAN, an intranet
-or behind a mandatory proxy are refused. The separately authorized local
+or behind a mandatory proxy are refused. Known limitation: downloads connect
+directly and ignore system proxies, so a network that allows web access only
+through a proxy cannot download; proxy support is not built. The separately authorized local
 sharing feature is unaffected. Each thumbnail costs one short Python
 launch. Both guards read one table; a test checks
 both against registry examples written separately from it, so a registry

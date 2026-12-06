@@ -20,6 +20,8 @@ struct GalleryDownloader: Sendable {
     }
 
     static let directGalleryMessage = "Use a direct post or album URL containing up to 512 images"
+    static let missingGalleryMessage = "The gallery was not found; it may have been removed or made private"
+    static let unreadableGalleryMessage = "The gallery could not be read from this website"
 
     /// One post, album or folder; gallery-dl 1.32.20.
     static let allowedRoutes: Set = [
@@ -112,9 +114,10 @@ struct GalleryDownloader: Sendable {
 
     static func source(from encoded: Data, page: URL) throws -> MediaSource {
         let records = try JSONDecoder().decode([Record].self, from: encoded)
-        guard !records.contains(where: { $0.kind == -1 || $0.kind == 6 }) else {
-            throw EngineError.decodeFailed(directGalleryMessage)
+        if let failure = records.lazy.compactMap(\.failure).first {
+            throw EngineError.decodeFailed(failureReason(failure))
         }
+        guard !records.contains(where: { $0.kind == 6 }) else { throw EngineError.decodeFailed(directGalleryMessage) }
         let images = records.filter { $0.kind == 3 }
         guard !images.isEmpty, images.count <= maximumImages else {
             throw EngineError.decodeFailed("Choose a gallery containing 1 to 512 images")
@@ -133,6 +136,24 @@ struct GalleryDownloader: Sendable {
             duration: nil, resolutions: [], subtitles: [], isPlaylistEntry: true,
             thumbnailURL: thumbnail.flatMap { MediaDownloader.isThumbnailURL($0) ? $0 : nil },
             galleryCount: images.count)
+    }
+
+    /// gallery-dl reports the exception class.
+    private static func failureReason(_ failure: Failure) -> String {
+        let message = failure.message ?? ""
+        if message.contains(PublicNetwork.refusal) { return MediaToolProcess.privateAddressMessage }
+        switch failure.error {
+        case "AuthenticationError", "AuthorizationError", "AuthRequired": return MediaToolProcess.loginMessage
+        case "NotFoundError": return missingGalleryMessage
+        case "ChallengeError": return MediaToolProcess.refusedMessage
+        case "HttpError":
+            switch message.prefixMatch(of: #/'(\d{3}) /#)?.1 {
+            case "403", "429": return MediaToolProcess.refusedMessage
+            case "404", "410": return missingGalleryMessage
+            default: return MediaToolProcess.networkMessage
+            }
+        default: return unreadableGalleryMessage
+        }
     }
 
     func download(_ source: MediaSource, destination: URL, context: ItemContext) async throws -> ItemResult {
@@ -204,10 +225,12 @@ struct GalleryDownloader: Sendable {
         let kind: Int
         let address: String?
         let attributes: Attributes?
+        let failure: Failure?
 
         init(from decoder: any Decoder) throws {
             var fields = try decoder.unkeyedContainer()
             kind = try fields.decode(Int.self)
+            failure = kind == -1 ? try fields.decode(Failure.self) : nil
             if kind == 3 || kind == 6 {
                 address = try fields.decode(String.self)
                 attributes = try fields.decode(Attributes.self)
@@ -216,6 +239,11 @@ struct GalleryDownloader: Sendable {
                 attributes = kind == 2 ? try fields.decode(Attributes.self) : nil
             }
         }
+    }
+
+    private struct Failure: Decodable {
+        let error: String?
+        let message: String?
     }
 
     private struct Attributes: Decodable {

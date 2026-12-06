@@ -566,6 +566,14 @@ import Testing
                 "The selected format or resolution is unavailable"
             ),
             ("ERROR: [site] v429: Video unavailable", "Media tool failed (exit 1)"),
+            (
+                "ERROR: [site] g1: This video is not available from your location due to geo restriction",
+                MediaToolProcess.regionMessage
+            ),
+            (
+                "ERROR: [site] g2: The uploader has not made this video available in your country",
+                MediaToolProcess.regionMessage
+            ),
         ]
         let distractors = [
             "WARNING: [site] id 429abc: falling back", "[download] 403 fragments of 1000", "WARNING: title says login",
