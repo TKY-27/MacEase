@@ -497,6 +497,22 @@ extension MediaEditorModel {
         return markupTool.ink.flatMap { inkStyles[$0]?.opacity }
     }
 
+    /// Selected mask's style, else the default.
+    var activeRedactionStyle: RedactionStyle {
+        if case .redaction(_, let style) = selectedOverlay?.mark { return style }
+        return redactionStyle
+    }
+
+    /// Restyles a selected mask in place.
+    func setActiveRedactionStyle(_ style: RedactionStyle) {
+        guard let selected = selectedOverlay, case .redaction(let rect, let current) = selected.mark else {
+            redactionStyle = style
+            return
+        }
+        guard current != style else { return }
+        updateOverlay(selected.id, .redaction(rect: rect, style: style))
+    }
+
     func setActiveColor(_ color: MarkColor) {
         if let selected = selectedOverlay, let mark = selected.mark.with(color: color) {
             updateOverlay(selected.id, mark, in: markupStyleChange())

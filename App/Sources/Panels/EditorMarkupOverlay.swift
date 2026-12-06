@@ -162,6 +162,14 @@ struct EditorMarkupOverlay: View {
             if case .text = selected.mark {
                 Button("Edit Text") { model.editingTextID = selected.id }
             }
+            if case .redaction(_, let style) = selected.mark {
+                Picker(
+                    "Redaction style",
+                    selection: Binding(get: { style }, set: model.setActiveRedactionStyle)
+                ) {
+                    ForEach(RedactionStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            }
             if let current = selected.mark.size {
                 Picker("Thickness", selection: Binding(get: { current }, set: { model.setActiveSize($0) })) {
                     ForEach(MarkSize.allCases, id: \.self) { Text($0.title).tag($0) }
