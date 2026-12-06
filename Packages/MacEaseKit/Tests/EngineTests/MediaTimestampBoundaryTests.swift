@@ -8,6 +8,30 @@ import Testing
 @Suite struct MediaTimestampBoundaryTests {
     private let timestampScale: UInt64 = 270_000_000_000_000
 
+    @Test func packetEndsFollowCheckedIntegerArithmetic() async throws {
+        let seed: UInt64 = 7003
+        var random = SeededRandom(seed: seed)
+        for index in 0..<24 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let start = UInt64.random(in: 15_000...32_767, using: &random)
+            let ticks = UInt64.random(in: 1...32_767, using: &random)
+            let block = element([0xA1], [0x81, 0, 0, 0x80, 1])
+            let group = element([0xA0], block + element([0x9B], unsigned: ticks))
+            let url = try writeContainer(
+                "generated.mkv",
+                clusters: [element([0x1F, 0x43, 0xB6, 0x75], element([0xE7], unsigned: start) + group)])
+            let end = (start + ticks) * timestampScale
+            if end > UInt64(Int64.max) {
+                await #expect(throws: EngineError.decodeFailed("media duration out of range"), label) {
+                    try await MediaInput.open(url)
+                }
+            } else {
+                let input = try await MediaInput.open(url)
+                #expect(input.duration == Int64(end), label)
+            }
+        }
+    }
+
     @Test func rejectsFrameSpacingBeyondInt64() async throws {
         let url = try writeContainer(
             "frame-spacing.mkv",

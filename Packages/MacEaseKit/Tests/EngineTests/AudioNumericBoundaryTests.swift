@@ -6,6 +6,30 @@ import Testing
 @testable import Engine
 
 @Suite struct AudioNumericBoundaryTests {
+    @Test func bitrateFloorsAndPacketPaddingRespectEncoderBounds() throws {
+        let seed: UInt64 = 7002
+        var random = SeededRandom(seed: seed)
+        for index in 0..<64 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let requested = [Int.min, Int.max, Int.random(in: -200...1000, using: &random)][index % 3]
+            let supported = [128, 192, 256, 320]
+            let selected = try AudioFormat.mp3.nearestKilobits(requested, sampleRate: 48_000, channels: 2)
+            #expect(supported.contains(selected), label)
+            #expect(selected <= requested || selected == 128, label)
+            #expect(!supported.contains { $0 > selected && $0 <= requested }, label)
+            let frames = Int.random(in: 1...64, using: &random)
+            let track = MediaTrack(
+                number: 1, kind: .audio(sampleRate: 48_000, channels: 2),
+                codec: .pcm(bits: 16, float: false, bigEndian: false))
+            let decoder = try AudioPacketDecoder(track: track)
+            var packet = MediaPacket(track: 1, timestamp: 0, isKeyframe: true, payload: Data(count: frames * 4))
+            let milliseconds = Int.random(in: 0...3, using: &random)
+            packet.discardPadding = index.isMultiple(of: 4) ? .max : Int64(milliseconds) * 1_000_000
+            let expected = index.isMultiple(of: 4) ? 0 : max(0, frames - milliseconds * 48) * 2
+            #expect(try decoder.decode(packet).count == expected, label)
+        }
+    }
+
     @Test(arguments: [0, -1, 9, 4_294_967_296, Int.max])
     func pcmRejectsInvalidChannels(channels: Int) {
         #expect(throws: FormatError.corrupt("Audio channel count out of range")) {

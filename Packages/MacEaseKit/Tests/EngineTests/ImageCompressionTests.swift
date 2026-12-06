@@ -36,6 +36,31 @@ private func expectTargetHit(for format: ImageFormat, minimumShare: Double = acc
 }
 
 @Suite(.serialized) struct ImageCompressionTests {
+    @Test func generatedJPEGTargetsBoundTheWrittenFileOrReportTheMinimum() async throws {
+        let seed: UInt64 = 7004
+        var random = SeededRandom(seed: seed)
+        let root = try TestVolume.makeFolder()
+        for index in 0..<6 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let width = Int.random(in: 64...160, using: &random)
+            let source = try Fixture.write(
+                [try Fixture.photo(width: width, height: 96)], as: .jpeg, to: root.appending(path: "\(index).jpg"))
+            let original = try Data(contentsOf: source)
+            let target = index.isMultiple(of: 2) ? 256 : Int64(original.count / 2)
+            let result = try await Fixture.run(
+                .imageCompress, compression(.bytes(target), downscale: false), inputs: [source], outputMode: .newFile)
+            switch try #require(result.outcomes.first, label) {
+            case .succeeded(let outputs, _):
+                let output = try #require(outputs.first, label)
+                #expect(try Fixture.fileSize(output) <= target, label)
+                #expect(try Fixture.image(output).width == width, label)
+            case .failed(.targetUnreachable(let minimum)): #expect(minimum > target, label)
+            default: Issue.record("seed \(seed) case \(index): \(result.outcomes)")
+            }
+            #expect(try Data(contentsOf: source) == original, label)
+        }
+    }
+
     @Test(arguments: [ImageFormat.jpeg, .webp, .jxl])
     func qualityFormatsLandJustUnderTheTarget(format: ImageFormat) async throws {
         try await expectTargetHit(for: format)

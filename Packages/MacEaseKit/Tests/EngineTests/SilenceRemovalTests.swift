@@ -14,6 +14,42 @@ import Testing
     private static let loudDecibels = -10.0
     private static let quietDecibels = -60.0
 
+    @Test func generatedSilenceCutsStayInsideQuietSamples() throws {
+        let seed: UInt64 = 7001
+        var random = SeededRandom(seed: seed)
+        for index in 0..<96 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let count = Int.random(in: 2...64, using: &random)
+            let window = 0.25
+            let duration = Double(count) * window
+            var samples = (0..<count).map { _ in Bool.random(using: &random) ? -60.0 : -10.0 }
+            if index.isMultiple(of: 4) { samples = Array(repeating: -.infinity, count: count) }
+            let rule = SilenceRule(minimumDuration: 0.5)
+            let levels = AudioLevels(decibels: samples, window: window, duration: duration)
+            let cuts = try levels.silentRanges(rule)
+            if index.isMultiple(of: 4) { #expect(cuts == [0..<duration], label) }
+            var previous = 0.0
+            for cut in cuts {
+                #expect(previous <= cut.lowerBound && cut.upperBound <= duration && !cut.isEmpty, label)
+                #expect(
+                    cut.upperBound - cut.lowerBound + 2 * SilenceRule.padding >= rule.minimumDuration - 1e-10, label)
+                previous = cut.upperBound
+            }
+            for (position, level) in samples.enumerated() {
+                let middle = (Double(position) + 0.5) * window
+                let nextQuiet = position + 1 < count && samples[position + 1] <= rule.threshold
+                let previousQuiet = position > 0 && samples[position - 1] <= rule.threshold
+                #expect(
+                    cuts.contains { $0.contains(middle) } == (level <= rule.threshold && (previousQuiet || nextQuiet)),
+                    label)
+            }
+            samples[Int.random(in: samples.indices, using: &random)] = index.isMultiple(of: 2) ? .nan : .infinity
+            #expect(throws: EngineError.invalidInput(.invalidNumericParameter), label) {
+                try AudioLevels(decibels: samples, window: window, duration: duration).silentRanges(rule)
+            }
+        }
+    }
+
     @Test func silenceRuleDefaultsAndValidation() throws {
         let defaults = SilenceRule()
         #expect(defaults.threshold == -40)

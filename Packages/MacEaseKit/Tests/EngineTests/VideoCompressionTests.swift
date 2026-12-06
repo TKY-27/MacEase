@@ -53,6 +53,40 @@ import VideoToolbox
         return url
     }
 
+    @Test func generatedCompressionTargetsRespectResolutionSteps() async throws {
+        let seed: UInt64 = 7009
+        var random = SeededRandom(seed: seed)
+        let tools = try mediaFixtureTools()
+        for index in 0..<4 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let folder = try TestVolume.makeFolder()
+            let url = folder.appending(path: "clip.mp4")
+            let height = Int.random(in: 310...440, using: &random) * 2
+            let width = height * 2
+            _ = try await MediaToolProcess().run(
+                executable: tools.ffmpeg,
+                arguments: [
+                    "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=\(width)x\(height):rate=24",
+                    "-frames:v", "12", "-c:v", "h264_videotoolbox", "-b:v", "4M", url.path,
+                ], directory: folder, tools: tools, captureOutput: false)
+            let original = try Data(contentsOf: url)
+            let target = Int64(original.count / Int.random(in: 2...6, using: &random))
+            let result = try await run(VideoCompression(goal: .bytes(target), allowsDownscale: true), on: url)
+            switch result {
+            case .succeeded(let outputs, _):
+                let output = try #require(outputs.first, label)
+                #expect(try Data(contentsOf: output).count <= target, label)
+                let size = try await MediaInput.open(output).displaySize
+                #expect(size.height == height || (size.height < height && [480, 720].contains(size.height)), label)
+                #expect(size.width == size.height * 2, label)
+            case .failed(.targetUnreachable(let smallest)):
+                #expect(smallest > target, label)
+                #expect(try Data(contentsOf: url) == original, label)
+            default: Issue.record("seed \(seed) case \(index): \(result)")
+            }
+        }
+    }
+
     @Test func everyCompressionAndExtractionMenuPresetResolves() throws {
         for op in [OperationID.videoCompress, .videoExtractAudio] {
             for preset in op.presets {
