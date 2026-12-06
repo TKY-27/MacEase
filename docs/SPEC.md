@@ -1409,7 +1409,8 @@ item selected, the colour well, the selected Select tool's popover and the
 item's context menu (Edit Text, Redaction style, Thickness, Delete) restyle that item, and a
 continuous colour or slider drag is one Undo step; otherwise they set the style
 of new items. Inserted items appear selected at the centre of the visible part
-of the image, sized to it, and the tool returns to Select. Text is one line of 1 to 200 characters, edited in
+of the image, sized to it, and the tool returns to Select; a box too small for
+the 1% minimum at deep zoom grows to it, inside the image. Text is one line of 1 to 200 characters, edited in
 place over the image and applied only after input-method composition is
 committed; new text opens for editing, and clicking selected text again, Return
 or Edit Text reopens it. Committing empty text removes the item. Dragging a

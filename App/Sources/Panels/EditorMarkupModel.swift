@@ -312,18 +312,22 @@ extension MediaEditorModel {
         return EditPoint(x: min(max(0, mapped.x), 1), y: min(max(0, mapped.y), 1))
     }
 
-    /// Covers the dragged area when straightened.
     func canvasRect(fromOutput rect: CGRect) -> EditCrop? {
+        let bounds = canvasBounds(fromOutput: rect)
+        guard bounds.width >= Self.minimumOverlaySide, bounds.height >= Self.minimumOverlaySide else { return nil }
+        return bounds
+    }
+
+    /// Covers the dragged area when straightened.
+    private func canvasBounds(fromOutput rect: CGRect) -> EditCrop {
         let corners = [
             CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
             CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY),
         ].map { canvasPoint($0) }
         let left = corners.map(\.x).min() ?? 0
         let top = corners.map(\.y).min() ?? 0
-        let width = (corners.map(\.x).max() ?? 0) - left
-        let height = (corners.map(\.y).max() ?? 0) - top
-        guard width >= Self.minimumOverlaySide, height >= Self.minimumOverlaySide else { return nil }
-        return EditCrop(x: left, y: top, width: width, height: height)
+        return EditCrop(
+            x: left, y: top, width: (corners.map(\.x).max() ?? 0) - left, height: (corners.map(\.y).max() ?? 0) - top)
     }
 
     func newRedaction(outputRect rect: CGRect) -> EditMark? {
@@ -342,22 +346,27 @@ extension MediaEditorModel {
             width: visible.width * Self.defaultArrowReach, height: visible.height * Self.defaultArrowReach)
         let from = canvasPoint(CGPoint(x: visible.midX - reach.width, y: visible.midY + reach.height))
         let to = canvasPoint(CGPoint(x: visible.midX + reach.width, y: visible.midY - reach.height))
-        let mark: EditMark? =
+        // Deep zoom shows less than the minimum.
+        let bounds = canvasBounds(fromOutput: rect)
+        let width = min(1, max(Self.minimumOverlaySide, bounds.width))
+        let height = min(1, max(Self.minimumOverlaySide, bounds.height))
+        let box = EditCrop(
+            x: min(max(0, bounds.x + (bounds.width - width) / 2), 1 - width),
+            y: min(max(0, bounds.y + (bounds.height - height) / 2), 1 - height), width: width, height: height)
+        let mark: EditMark =
             switch insertion {
             case .text:
                 .text(
                     String(localized: "Text"), at: canvasPoint(CGPoint(x: rect.midX, y: rect.midY)), color: markColor,
                     size: markSize)
-            case .redaction: newRedaction(outputRect: rect)
-            case .rectangle:
-                canvasRect(fromOutput: rect).map { .shape(.rectangle, rect: $0, color: markColor, size: markSize) }
-            case .ellipse:
-                canvasRect(fromOutput: rect).map { .shape(.ellipse, rect: $0, color: markColor, size: markSize) }
+            case .redaction: .redaction(rect: box, style: redactionStyle)
+            case .rectangle: .shape(.rectangle, rect: box, color: markColor, size: markSize)
+            case .ellipse: .shape(.ellipse, rect: box, color: markColor, size: markSize)
             case .line: .line(from: from, to: to, arrowhead: false, color: markColor, size: markSize)
             case .arrow: .line(from: from, to: to, arrowhead: true, color: markColor, size: markSize)
             }
         markupTool = .select
-        guard let mark, let id = addOverlay(mark) else { return }
+        guard let id = addOverlay(mark) else { return }
         if insertion == .text { editingTextID = id }
     }
 

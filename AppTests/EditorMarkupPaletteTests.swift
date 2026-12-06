@@ -23,6 +23,36 @@ extension MediaEditorModelTests {
         XCTAssertFalse(model.canUndo)
     }
 
+    func testInsertedBoxesStayAboveTheMinimumAtEveryZoom() async throws {
+        let model = try await photoModel()
+        model.category = .markup
+        model.sourceSize = CGSize(width: 8_000, height: 6_000)
+        let minimum = MediaEditorModel.minimumOverlaySide
+        let visibleAreas = [
+            CGRect(x: 0, y: 0, width: 1, height: 1),
+            CGRect(x: 0.3, y: 0.3, width: 0.25, height: 0.25),
+            // 400% in a 475 pt tall view.
+            CGRect(x: 0.47, y: 0.48, width: 0.0527, height: 0.0396),
+            CGRect(x: 0.996, y: 0.996, width: 0.004, height: 0.004),
+        ]
+        for visible in visibleAreas {
+            model.markupVisibleRect = visible
+            for insertion in [MarkupInsertion.rectangle, .ellipse, .redaction] {
+                let count = model.markupOverlays.count
+                model.insert(insertion)
+                XCTAssertEqual(model.markupOverlays.count, count + 1, "\(insertion) at \(visible)")
+                let rect = try XCTUnwrap(model.selectedOverlay?.mark.boxRect, "\(insertion) at \(visible)")
+                XCTAssertGreaterThanOrEqual(rect.width, minimum)
+                XCTAssertGreaterThanOrEqual(rect.height, minimum)
+                XCTAssertTrue(
+                    rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= 1 + 1e-9 && rect.y + rect.height <= 1 + 1e-9,
+                    "\(insertion) at \(visible) stays inside the image")
+                XCTAssertLessThanOrEqual(
+                    abs(rect.x + rect.width / 2 - min(max(visible.midX, minimum / 2), 1 - minimum / 2)), 1e-9)
+            }
+        }
+    }
+
     func testColorWellRecoloursOnlyTheSelectionAsOneUndoStep() async throws {
         let model = try await photoModel()
         model.insert(.rectangle)
