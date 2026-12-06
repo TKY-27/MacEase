@@ -72,9 +72,10 @@ final class FinderPreviewPanel: NSPanel {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // Caps Lock must not block Command-W.
         let closes =
-            event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
-            && event.charactersIgnoringModifiers == "w"
+            event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command
+            && event.charactersIgnoringModifiers?.lowercased() == "w"
         guard closes, let closeRequested else { return super.performKeyEquivalent(with: event) }
         closeRequested()
         return true

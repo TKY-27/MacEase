@@ -87,6 +87,25 @@ final class FinderPreviewToggleTests: XCTestCase {
         }
     }
 
+    func testCommandWClosesWithCapsLockButNotWithShift() throws {
+        let defaults = try makeIsolatedDefaults()
+        let panel = FinderPreviewPanel(content: NSView(), docked: true, defaults: defaults)
+        var closeRequests = 0
+        panel.closeRequested = { closeRequests += 1 }
+        let keys: [(String, NSEvent.ModifierFlags, Int)] = [
+            ("W", [.command, .capsLock], 1), ("w", [.command, .capsLock], 2), ("W", [.command, .shift], 2),
+        ]
+        for (characters, modifiers, expected) in keys {
+            let event = try XCTUnwrap(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                    windowNumber: panel.windowNumber, context: nil, characters: characters,
+                    charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 13))
+            _ = panel.performKeyEquivalent(with: event)
+            XCTAssertEqual(closeRequests, expected, "\(characters) \(modifiers)")
+        }
+    }
+
     func testClampedDockKeepsSavedPreferredWidthSeparateFromDisplayedWidth() throws {
         let defaults = try makeIsolatedDefaults()
         let panel = FinderPreviewPanel(content: NSView(), docked: true, defaults: defaults)
