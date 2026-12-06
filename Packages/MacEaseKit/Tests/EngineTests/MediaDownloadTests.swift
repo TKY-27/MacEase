@@ -46,11 +46,143 @@ import Testing
             return
         }
         let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
-        #expect(arguments.contains("bestvideo[height=720]+bestaudio/best[height=720]"))
+        let clear =
+            "[has_drm!=?maybe][protocol~='^(bunnycdn|f4m|http|http_dash_segments|http_dash_segments_generator"
+            + "|https|ism|m3u8|m3u8_native|soopvod)$']"
+        #expect(
+            arguments.contains(
+                "bv*\(clear)[height=720]+ba\(clear)/b\(clear)[height=720]/bv*\(clear)[height=720]"
+                    + "\n--format-sort\nheight\n--format-sort-force"))
         #expect(arguments.contains("--abort-on-unavailable-fragments"))
+        #expect(arguments.contains("--xff\nnever"))
+        #expect(arguments.contains("--downloader\nnative"))
         let calls = try String(contentsOf: fixture.root.appending(path: "calls"), encoding: .utf8)
         #expect(calls.split(separator: "\n").count == 2)
     }
+
+    @Test func uncertainDRMRenditionsAreSkippedWhileClearOnesStayOffered() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let metadata = """
+            {"id":"mixed","title":"Mixed","webpage_url":"https://example.com/video","has_drm":"maybe","formats":[
+              {"height":1080,"ext":"mp4","vcodec":"h264","has_drm":"maybe"},
+              {"height":720,"ext":"mp4","vcodec":"h264","has_drm":false},
+              {"height":480,"ext":"mp4","vcodec":"h264","has_drm":true}]}
+            """
+        try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let analysis = try await downloader.analyze(urls: [try #require(URL(string: "https://example.com/video"))])
+        #expect(analysis.failures.isEmpty)
+        #expect(analysis.sources.first?.resolutions == [720])
+        let uncertainOnly = """
+            {"id":"maybe","title":"Maybe","webpage_url":"https://example.com/video","formats":[
+              {"height":1080,"ext":"mp4","vcodec":"h264","has_drm":"maybe"},
+              {"height":720,"ext":"mp4","vcodec":"h264","has_drm":7}]}
+            """
+        try Data(uncertainOnly.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let refused = try await downloader.analyze(urls: [try #require(URL(string: "https://example.com/video"))])
+        #expect(refused.failures.map(\.message) == ["DRM-protected media is unsupported"])
+    }
+
+    @Test func streamsYtDLPCannotFetchNativelyAreRefusedAtAnalysis() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let mixed = """
+            {"id":"m","title":"M","webpage_url":"https://example.com/video","formats":[
+              {"height":1080,"ext":"flv","vcodec":"h264","acodec":"aac","protocol":"rtmp"},
+              {"height":720,"ext":"mp4","vcodec":"h264","acodec":"aac","protocol":"m3u8_native"}]}
+            """
+        try Data(mixed.utf8).write(to: fixture.root.appending(path: "metadata"))
+        #expect(try await downloader.analyze(urls: [page]).sources.first?.resolutions == [720])
+        let streamOnly = #"{"id":"r","title":"R","webpage_url":"https://example.com/video","protocol":"rtmp_ffmpeg"}"#
+        try Data(streamOnly.utf8).write(to: fixture.root.appending(path: "metadata"))
+        #expect(
+            try await downloader.analyze(urls: [page]).failures.map(\.message) == [MediaToolProcess.streamOnlyMessage])
+    }
+
+    /// Analysis offers what the transfer accepts.
+    @Test func drmEligibilityMatchesThePinnedTransferFilters() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let seed: UInt64 = 0xD5A1_E1E6
+        var random = SeededRandom(seed: seed)
+        let flags = ["", #","has_drm":false"#, #","has_drm":true"#, #","has_drm":"maybe""#]
+        let rendition = #""vcodec":"avc1","acodec":"mp4a","ext":"mp4""#
+        // Page-level DRM over clear formats.
+        var cases = [
+            #"{"id":"v","title":"V","webpage_url":"https://example.com/video","extractor":"generic","#
+                + #""extractor_key":"Generic","has_drm":true,"formats":[{"format_id":"f0","#
+                + #""url":"https://media.invalid/page","height":720,"# + rendition + #","has_drm":false}]}"#
+        ]
+        for number in 0..<120 {
+            let root = flags[Int(random.next() % 4)]
+            let formats = (0..<Int(random.next() % 4)).map { index in
+                #"{"format_id":"f\#(index)","url":"https://media.invalid/\#(number)/\#(index)","height":\#(360 * (index + 1)),"#
+                    + rendition + flags[Int(random.next() % 4)] + "}"
+            }
+            let single = #","url":"https://media.invalid/\#(number)","height":720,"# + rendition
+            let info =
+                #"{"id":"v","title":"V","webpage_url":"https://example.com/video","extractor":"generic","#
+                + #""extractor_key":"Generic""# + root
+                + (formats.isEmpty ? single : #","formats":["# + formats.joined(separator: ",") + "]") + "}"
+            cases.append(info)
+        }
+        let arguments =
+            MediaDownloader.transferFilters(identifier: "v")
+            + MediaDownloader.formatArguments(MediaDownloadSelection(source: Self.fixtureSource))
+        // Analysis reads what the pinned tool prints.
+        let harness = """
+            import copy, json, sys, yt_dlp
+            analysis, transfer = json.loads(sys.argv[2]), json.loads(sys.argv[3])
+            for info in json.load(open(sys.argv[1])):
+                parameters = yt_dlp.parse_options(analysis).ydl_opts
+                parameters.update(quiet=True, no_warnings=True, check_formats=False)
+                with yt_dlp.YoutubeDL(parameters) as ydl:
+                    try:
+                        printed = ydl.sanitize_info(ydl.process_ie_result(copy.deepcopy(info), download=False))
+                    except Exception:
+                        printed = None
+                parameters = yt_dlp.parse_options(transfer).ydl_opts
+                parameters.update(quiet=True, no_warnings=True, simulate=True, check_formats=False)
+                accepted = []
+                with yt_dlp.YoutubeDL(parameters) as ydl:
+                    ydl.process_info = lambda resolved: accepted.append(ydl._match_entry(resolved) is None)
+                    try:
+                        ydl.process_ie_result(info, download=True)
+                    except Exception:
+                        pass
+                print(json.dumps([printed, accepted == [True]]))
+            """
+        let output = try await MediaDownloadPolicyTests.python(
+            harness,
+            [
+                "input.json",
+                String(decoding: try JSONEncoder().encode(MediaDownloader.analysisOptions), as: UTF8.self),
+                String(decoding: try JSONEncoder().encode(arguments), as: UTF8.self),
+            ],
+            input: Data(("[" + cases.joined(separator: ",") + "]").utf8),
+            tools: try MediaDownloadPolicyTests.pinnedTools())
+        let lines = output.split(separator: "\n")
+        try #require(lines.count == cases.count, "seed \(seed)")
+        var offered: Set<Bool> = []
+        for (info, line) in zip(cases, lines) {
+            let stages = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [Any])
+            let printed = try JSONSerialization.data(withJSONObject: stages[0], options: .fragmentsAllowed)
+            try printed.write(to: fixture.root.appending(path: "metadata"))
+            let analyzed = try await !downloader.analyze(urls: [page]).sources.isEmpty
+            #expect(analyzed == (stages[1] as? Bool), "seed \(seed): \(info)")
+            offered.insert(analyzed)
+        }
+        #expect(offered == [true, false], "seed \(seed)")
+    }
+
+    private static let fixtureSource = MediaSource(
+        id: "https://example.com/video#v", webpageURL: URL(filePath: "/"), title: "V", duration: nil,
+        resolutions: [], subtitles: [], isPlaylistEntry: false)
 
     @Test(arguments: [
         ("https://i.example.com/thumb.jpg", true), ("http://i.example.com/thumb.jpg", false),
@@ -59,7 +191,8 @@ import Testing
     func thumbnailsAcceptOnlyPlainHTTPS(thumbnail: String, accepted: Bool) async throws {
         let fixture = try DownloadFixture()
         defer { fixture.remove() }
-        let metadata = #"{"id":"t","title":"T","webpage_url":"https://example.com/video","thumbnail":"\#(thumbnail)"}"#
+        let metadata =
+            #"{"id":"t","title":"T","webpage_url":"https://example.com/video","thumbnail":"\#(thumbnail)"}"#
         try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
         let downloader = try MediaDownloader(tools: fixture.tools)
         let analysis = try await downloader.analyze(urls: [try #require(URL(string: "https://example.com/video"))])
@@ -67,7 +200,7 @@ import Testing
         #expect((source.thumbnailURL?.absoluteString == thumbnail) == accepted)
         #expect(accepted || source.thumbnailURL == nil)
         await #expect(throws: EngineError.self) {
-            _ = try await MediaDownloader.thumbnail(at: try #require(URL(string: "http://127.0.0.1/thumb.jpg")))
+            _ = try await downloader.thumbnail(at: try #require(URL(string: "http://127.0.0.1/thumb.jpg")))
         }
     }
 
@@ -104,9 +237,10 @@ import Testing
         #expect(analysis.failures[0].message == "The website refused the request or applied a rate limit")
         #expect(!analysis.failures[0].message.contains("private"))
         let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
-        #expect(arguments.hasPrefix("-I\n-B\n-m\nyt_dlp\n"))
+        #expect(arguments.hasPrefix("-I\n-B\n-c\n" + PublicNetwork.launcher + "\nyt_dlp\n"))
         #expect(arguments.contains("--ignore-config\n--no-plugin-dirs\n--no-update"))
         #expect(arguments.contains("--no-remote-components"))
+        #expect(arguments.contains("--xff\nnever"))
         #expect(arguments.contains("--no-js-runtimes\n--js-runtimes\nquickjs:" + fixture.tools.quickJS.path))
         #expect(arguments.contains("--\nhttps://example.com/fail?secret=private"))
     }
@@ -229,6 +363,8 @@ import Testing
         }
         let arguments = try String(contentsOf: fixture.root.appending(path: "conversion-arguments"), encoding: .utf8)
         #expect(arguments.contains("-c:v\ncopy\n-c:a\ncopy"))
+        #expect(arguments.contains("-protocol_whitelist\nfile\n-format_whitelist\n"))
+        #expect(arguments.contains(",webvtt,srt\n-i\nfile:"))
         #expect(!arguments.contains("h264_videotoolbox"))
     }
 
@@ -295,6 +431,323 @@ import Testing
         #expect(!arguments.contains("--no-playlist"))
     }
 
+    @Test func embeddedSourceIsFetchedAgainFromTheSubmittedPage() async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let metadata = #"{"id":"clip","title":"Clip","webpage_url":"https://player.example.net/embed/clip"}"#
+        try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let landing = try #require(URL(string: "https://example.com/article"))
+        let source = try #require(try await downloader.analyze(urls: [landing]).sources.first)
+        #expect(source.id == "https://player.example.net/embed/clip#clip")
+        let request = MediaDownloadRequest(
+            destination: fixture.destination,
+            selections: [MediaDownloadSelection(source: source, subtitle: nil)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded = outcome.outcomes.first else {
+            Issue.record("Embedded download failed: \(outcome.outcomes)")
+            return
+        }
+        let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
+        #expect(arguments.hasSuffix("--\nhttps://example.com/article\n"))
+        #expect(source.requestedPage == landing)
+    }
+
+    @Test func playlistWithAnUnavailableChildKeepsItsOtherEntries() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        try Data().write(to: fixture.root.appending(path: "partial"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/playlist"))
+        let pageField = #""webpage_url":"https://example.com/playlist""#
+        let listing =
+            #"{"_type":"playlist","entries":[null,{"id":"v2","title":"V","playlist_index":2,\#(pageField)},"#
+            + #"{"id":"v3","title":"V","playlist_index":3,\#(pageField)}],\#(pageField)}"#
+        try Data(listing.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let analysis = try await downloader.analyze(urls: [page])
+        #expect(analysis.failures.isEmpty)
+        #expect(analysis.sources.map(\.playlistIndex) == [2, 3])
+        let single = #"{"id":"v","title":"V",\#(pageField)}"#
+        try Data(single.utf8).write(to: fixture.root.appending(path: "metadata"))
+        #expect(try await downloader.analyze(urls: [page]).sources.isEmpty)
+        try Data(#"{"entries":[null,"#.utf8).write(to: fixture.root.appending(path: "metadata"))
+        #expect(try await downloader.analyze(urls: [page]).failures.count == 1)
+    }
+
+    /// Failed runs keep only whole playlists.
+    @Test(arguments: [
+        (#""_type":"playlist","playlist_count":3,"entries":[null,\#(child(2)),\#(child(3))]"#, true),
+        (#""_type":"playlist","entries":[null,\#(child(2))]"#, true),
+        (#""_type":"playlist","playlist_count":3,"entries":[null,\#(child(2))]"#, false),
+        (#""playlist_count":2,"entries":[null,\#(child(2))]"#, false),
+        (#""_type":"video","entries":[null,\#(child(2))]"#, false),
+    ])
+    func failedRunKeepsOnlyCompletePlaylists(fields: String, kept: Bool) async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        try Data().write(to: fixture.root.appending(path: "partial"))
+        let listing = "{" + fields + #","webpage_url":"https://example.com/playlist"}"#
+        try Data(listing.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let analysis = try await downloader.analyze(urls: [try #require(URL(string: "https://example.com/playlist"))])
+        #expect(analysis.sources.isEmpty != kept)
+        #expect(analysis.failures.map(\.message) == (kept ? [] : ["Media tool failed (exit 1)"]))
+    }
+
+    private static func child(_ index: Int) -> String {
+        #"{"id":"v\#(index)","title":"V","playlist_index":\#(index),"webpage_url":"https://example.com/playlist"}"#
+    }
+
+    /// A lone eligible child keeps its index.
+    @Test func aliasOfASharedPageKeepsTheSubmittedListAndPosition() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let alias = try #require(URL(string: "https://example.com/s/alias"))
+        let pageField = #""webpage_url":"https://example.com/post""#
+        let listing =
+            #"{"entries":[{"id":"l1","title":"L","is_live":true,\#(pageField)},"#
+            + #"{"id":"v2","title":"V","playlist_index":2,\#(pageField)}],\#(pageField)}"#
+        try Data(listing.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let source = try #require(try await downloader.analyze(urls: [alias]).sources.first)
+        #expect(source.playlistIndex == 2)
+        #expect(source.requestedPage == alias)
+        let request = MediaDownloadRequest(
+            destination: fixture.destination, selections: [MediaDownloadSelection(source: source)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded = outcome.outcomes.first else {
+            Issue.record("Shared-page entry failed: \(outcome.outcomes)")
+            return
+        }
+        let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
+        #expect(arguments.contains("--playlist-items\n2\n"))
+        #expect(arguments.hasSuffix("--\nhttps://example.com/s/alias\n"))
+    }
+
+    /// Generated orders keep exactly eligible entries.
+    @Test func ineligibleSiblingsNeverHideEligibleEntries() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/playlist"))
+        let seed: UInt64 = 0x51B1_1265
+        var random = SeededRandom(seed: seed)
+        let pageField = #""webpage_url":"https://example.com/playlist""#
+        let kinds: [(json: (Int) -> String, eligible: Bool)] = [
+            ({ #"{"id":"v\#($0)","title":"V",\#(pageField)}"# }, true),
+            ({ _ in "null" }, false),
+            ({ #"{"id":"u\#($0)","title":"U","live_status":"is_upcoming",\#(pageField)}"# }, false),
+            ({ #"{"id":"l\#($0)","title":"L","is_live":true,\#(pageField)}"# }, false),
+            ({ #"{"id":"d\#($0)","title":"D",\#(pageField),"formats":[{"height":720,"has_drm":true}]}"# }, false),
+            ({ #"{"id":"m\#($0)",\#(pageField)}"# }, false),
+        ]
+        for _ in 0..<24 {
+            let chosen = (0..<Int(1 + random.next() % 6)).map { _ in Int(random.next() % UInt64(kinds.count)) }
+            let entries = chosen.enumerated().map { kinds[$0.element].json($0.offset + 1) }
+            let metadata = #"{"entries":["# + entries.joined(separator: ",") + "]," + pageField + "}"
+            try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
+            let analysis = try await downloader.analyze(urls: [page])
+            let expected = chosen.enumerated().filter { kinds[$0.element].eligible }.map { $0.offset + 1 }
+            #expect(analysis.sources.map(\.playlistIndex) == expected.map(Optional.some), "seed \(seed): \(metadata)")
+            #expect(analysis.sources.map(\.title).allSatisfy { $0 == "V" }, "seed \(seed): \(metadata)")
+            #expect(analysis.failures.count == (expected.isEmpty ? 1 : 0), "seed \(seed): \(metadata)")
+        }
+    }
+
+    @Test func selectionLimitIsExplicitAndUnknownTotalsAreProbed() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
+        #expect(arguments.contains("--playlist-end\n513\n"))
+        let selections = Array(repeating: MediaDownloadSelection(source: source), count: 513)
+        #expect(throws: EngineError.invalidInput(.malformed(MediaDownloader.selectionLimitMessage))) {
+            try downloader.makeBatch(MediaDownloadRequest(destination: fixture.destination, selections: selections))
+        }
+        _ = try downloader.makeBatch(
+            MediaDownloadRequest(destination: fixture.destination, selections: Array(selections.prefix(512))))
+    }
+
+    @Test func offersOnlySubtitleLanguagesWithASavableTrack() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let metadata = """
+            {"id":"s","title":"S","webpage_url":"https://example.com/video",
+             "subtitles":{"en":[{"ext":"vtt"}],"fr":[],"de":[{"ext":"json3"}],"es":[{"ext":"ttml"},{"ext":"srt"}]},
+             "automatic_captions":{"ja":[{"ext":"vtt"}],"ko":[{"ext":"srv3"}],"en":[{"ext":"srt"}]}}
+            """
+        try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        #expect(
+            source.subtitles == [
+                MediaSubtitle(language: "en", automatic: false), MediaSubtitle(language: "en", automatic: true),
+                MediaSubtitle(language: "es", automatic: false), MediaSubtitle(language: "ja", automatic: true),
+            ])
+    }
+
+    /// Distracting warnings never decide the reason.
+    @Test func failureReasonComesFromTheTerminalLine() {
+        let seed: UInt64 = 0x7E2A_1A57
+        var random = SeededRandom(seed: seed)
+        let terminals = [
+            (
+                "ERROR: [site] abc: Unable to download webpage: HTTP Error 429: Too Many Requests",
+                "The website refused the request or applied a rate limit"
+            ),
+            ("ERROR: [site] abc: HTTP Error 403: Forbidden", "The website refused the request or applied a rate limit"),
+            ("ERROR: Unsupported URL: https://example.com/429", "This website or URL is unsupported"),
+            (
+                "ERROR: [site] 403429: Private video. Sign in if you've been granted access",
+                "This media requires login; only public media is supported"
+            ),
+            (
+                "ERROR: [site] v403: Requested format is not available",
+                "The selected format or resolution is unavailable"
+            ),
+            ("ERROR: [site] v429: Video unavailable", "Media tool failed (exit 1)"),
+            (
+                "ERROR: [site] g1: This video is not available from your location due to geo restriction",
+                MediaToolProcess.regionMessage
+            ),
+            (
+                "ERROR: [site] g2: The uploader has not made this video available in your country",
+                MediaToolProcess.regionMessage
+            ),
+        ]
+        let distractors = [
+            "WARNING: [site] id 429abc: falling back", "[download] 403 fragments of 1000", "WARNING: title says login",
+            "WARNING: unsupported url in description", "[info] request timed out once; retrying",
+            "WARNING: Requested format list incomplete",
+        ]
+        for _ in 0..<200 {
+            let (terminal, expected) = terminals[Int(random.next() % UInt64(terminals.count))]
+            let prefix = (0..<Int(random.next() % 40)).map { _ in distractors[Int(random.next() % 6)] }
+            let text = (prefix + [terminal, ""]).joined(separator: "\n")
+            #expect(
+                MediaToolProcess.classifyExitFailure(diagnostics: text, status: 1)
+                    == .exited(status: 1, reason: expected),
+                "seed \(seed): \(text)")
+        }
+    }
+
+    /// The pinned yt-dlp ends with VPN advice.
+    @Test func regionRestrictionSurvivesThePinnedToolsAdvice() async throws {
+        let tools = try MediaDownloadPolicyTests.pinnedTools()
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let options = Array(MediaDownloader.toolArguments(tools).drop { $0 != "--ignore-config" })
+        let script = """
+            import sys, yt_dlp
+            from yt_dlp.extractor.common import InfoExtractor
+            class RegionIE(InfoExtractor):
+                _VALID_URL = r'https://region\\.invalid/(?P<id>\\w+)'
+                def _real_extract(self, url):
+                    self.raise_geo_restricted(countries=['US', 'JP'])
+            with yt_dlp.YoutubeDL(yt_dlp.parse_options(sys.argv[1:]).ydl_opts) as ydl:
+                ydl.add_info_extractor(RegionIE())
+                ydl.extract_info('https://region.invalid/v', ie_key='Region', download=False)
+            sys.exit(ydl._download_retcode)
+            """
+        await #expect(throws: EngineError.decodeFailed(MediaToolProcess.regionMessage)) {
+            _ = try await MediaToolProcess().run(
+                executable: tools.python, arguments: ["-I", "-B", "-c", script] + options, directory: folder,
+                tools: tools)
+        }
+    }
+
+    @Test func terminalCauseSurvivesALongWarningPrefix() async throws {
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let fixture = try DownloadFixture(root: folder)
+        let noisy = folder.appending(path: "noisy")
+        let script = """
+            #!/bin/sh
+            i=0
+            while [ $i -lt 2000 ]; do echo "WARNING: [site] fragment $i retried after a slow response" >&2; i=$((i + 1)); done
+            echo "ERROR: [site] abc: HTTP Error 429: Too Many Requests" >&2
+            exit 1
+            """
+        try Data(script.utf8).write(to: noisy)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: noisy.path)
+        await #expect(throws: EngineError.decodeFailed("The website refused the request or applied a rate limit")) {
+            _ = try await MediaToolProcess().run(
+                executable: noisy, arguments: [], directory: folder, tools: fixture.tools)
+        }
+    }
+
+    @Test(arguments: [
+        ("Generic", "https://cdn.example.com/download?token=secret#t=1", "https://cdn.example.com/download"),
+        ("Youtube", "https://www.youtube.com/watch?v=abc#t=1", "https://www.youtube.com/watch?v=abc#t=1"),
+    ])
+    func provenanceKeepsQueriesOnlyOnRecognisedPages(extractor: String, page: String, recorded: String)
+        async throws
+    {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let metadata = #"{"id":"s","title":"S","webpage_url":"\#(page)","extractor_key":"\#(extractor)"}"#
+        try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let submitted = try #require(URL(string: page))
+        let source = try #require(try await downloader.analyze(urls: [submitted]).sources.first)
+        let request = MediaDownloadRequest(
+            destination: fixture.destination, selections: [MediaDownloadSelection(source: source)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded(let outputs, _) = outcome.outcomes.first, let output = outputs.first else {
+            Issue.record("Download failed: \(outcome.outcomes)")
+            return
+        }
+        let attribute = try FinderAttributes.extendedAttribute("com.apple.metadata:kMDItemWhereFroms", of: output)
+        let links = try PropertyListSerialization.propertyList(from: try #require(attribute), format: nil) as? [String]
+        #expect(links == [recorded])
+    }
+
+    /// Direct files drop signatures; pages stay.
+    @Test func provenanceDropsSignedQueriesFromDirectFilesOnly() throws {
+        let seed: UInt64 = 0x9B0F_ACE5
+        var random = SeededRandom(seed: seed)
+        let files = ["mp4", "M4A", "jpg", "webm", "m3u8"]
+        let pages = ["", "watch", "video/123", "p/abc.html", "embed/x.php"]
+        for _ in 0..<300 {
+            let isFile = random.next() % 2 == 0
+            let path =
+                isFile
+                ? "/media/v\(random.next() % 100).\(files[Int(random.next() % 5)])"
+                : "/\(pages[Int(random.next() % 5)])"
+            let query = ["", "?v=abc", "?X-Amz-Signature=secret&Expires=1", "?a=1&a=2"][Int(random.next() % 4)]
+            let fragment = ["", "#t=10", "#token=secret"][Int(random.next() % 3)]
+            let page = try #require(URL(string: "https://cdn.example.com" + path + query + fragment))
+            let durable = try FileOrigin.durable(page, isPage: true)
+            #expect(try FileOrigin.durable(durable, isPage: true) == durable, "seed \(seed): \(page)")
+            let unrecognised = try FileOrigin.durable(page, isPage: false)
+            #expect(unrecognised.absoluteString == "https://cdn.example.com" + path, "seed \(seed): \(page)")
+            if isFile {
+                #expect(durable.absoluteString == "https://cdn.example.com" + path, "seed \(seed): \(page)")
+            } else {
+                #expect(durable == page, "seed \(seed): \(page)")
+            }
+        }
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "clip.mp4")
+        try Data().write(to: file)
+        let signed = try #require(URL(string: "https://cdn.example.com/clip.mp4?Signature=secret"))
+        try FileOrigin.record(signed, isPage: true, onStagedFile: file)
+        let size = getxattr(file.path, "com.apple.metadata:kMDItemWhereFroms", nil, 0, 0, 0)
+        var stored = Data(count: max(size, 0))
+        _ = stored.withUnsafeMutableBytes {
+            getxattr(file.path, "com.apple.metadata:kMDItemWhereFroms", $0.baseAddress, size, 0, 0)
+        }
+        let origins = try PropertyListSerialization.propertyList(from: stored, format: nil) as? [String]
+        #expect(origins == ["https://cdn.example.com/clip.mp4"])
+    }
+
     @Test func escapesFilterDelimitersInMediaIdentity() async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
         defer { fixture.remove() }
@@ -353,6 +806,23 @@ import Testing
         let selected = try #require(analysis.sources.first)
         let changed = #"{"id":"fixture","title":"Other page","webpage_url":"https://example.com/elsewhere"}"#
         try Data(changed.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let request = MediaDownloadRequest(destination: fixture.destination, selections: [.init(source: selected)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        #expect(outcome.outcomes == [.failed(.decodeFailed("The selected media is no longer available"))])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
+    }
+
+    @Test(arguments: [
+        #"{"id":"fixture","title":"Fixture"}"#, #"{"id":"fixture","title":"Fixture","webpage_url":null}"#,
+    ])
+    func receiptWithoutItsOwnPageCannotCommit(metadata: String) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let analysis = try await downloader.analyze(urls: [try #require(URL(string: "https://example.com/video"))])
+        let selected = try #require(analysis.sources.first)
         let request = MediaDownloadRequest(destination: fixture.destination, selections: [.init(source: selected)])
         let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
         let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
@@ -514,7 +984,7 @@ private struct DownloadFixture {
         let bin = self.root.appending(path: "bin", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let metadata =
-            #"{"id":"fixture","title":"Fixture","webpage_url":"https://example.com/video","duration":10,"formats":[{"height":1080,"ext":"mp4"},{"height":720,"ext":"webm"}],"subtitles":{"en":[]},"automatic_captions":{"ja":[]}}"#
+            #"{"id":"fixture","title":"Fixture","webpage_url":"https://example.com/video","duration":10,"formats":[{"height":1080,"ext":"mp4"},{"height":720,"ext":"webm"}],"subtitles":{"en":[{"ext":"vtt"}]},"automatic_captions":{"ja":[{"ext":"vtt"}]}}"#
         try Data(metadata.utf8).write(to: self.root.appending(path: "metadata"))
         let launcher = """
             #!/bin/sh
@@ -525,6 +995,7 @@ private struct DownloadFixture {
               *example.com/fail*) printf 'HTTP 403 https://private.example/?secret=private' >&2; exit 1;;
               *--dump-single-json*)
                 if [ -f "$fixture/changed" ]; then printf '{"id":"different","title":"Changed"}'; else cat "$fixture/metadata"; fi
+                if [ -f "$fixture/partial" ]; then echo "ERROR: [site] gone: Video unavailable" >&2; exit 1; fi
                 exit 0;;
             esac
             if [ -f "$fixture/changed" ]; then exit 0; fi

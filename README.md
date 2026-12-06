@@ -494,7 +494,8 @@ that a link exists until you click it. Results show each video's thumbnail.
 Playlist entries start unselected; choose the entries you want before downloading.
 
 Best-quality video in its original format is the default. The Format menu groups
-choices into **No Re-encoding** (Original Format, MKV) and **Converts If Needed**
+choices into **No Re-encoding** (Original Format, and MKV, which keeps every
+video, audio and subtitle track) and **Converts If Needed**
 (MP4, WebM, M4A, MP3, WAV, FLAC). M4A and MP3 add a **Quality** choice of
 Standard, 128, 256 or 320 kbps, applied when the audio is converted. Available resolutions come from actual video streams and show pixel dimensions, including portrait video. With multiple selections, only common resolutions are listed; when none are shared, the window explains that each item downloads at its best. A source offering one resolution cannot supply other native resolutions.
 Compatible streams are copied; a format with incompatible codecs requires
@@ -510,7 +511,17 @@ uncommitted partial files after failure or cancellation. Missing media fragments
 Supported public sites are those handled by the bundled yt-dlp, including YouTube
 and TikTok; provider changes can break support. Cookies, sign-in, DRM removal and
 recording ongoing live streams are not supported. Published live archives can be
-downloaded as ordinary videos.
+downloaded as ordinary videos. Sites decide availability: sign-in, age or
+subscription walls, DRM, regional restrictions, refusals and rate limits end a
+download with that reason, and MacEase never fakes a location. Downloads reach
+only public internet addresses, connect directly rather than through a system
+proxy, and cannot fetch from a local network or intranet. Known limitation: on a
+network that allows web access only through a proxy, downloads fail. Encrypted
+(AES-128) HLS streams download normally; sources offered only over RTMP or
+similar streaming protocols are refused when analyzed, with that reason.
+**Images** accepts a single post, album, image or gallery folder from a
+reviewed list of gallery-dl routes; profiles, profile media tabs, searches and
+feeds are refused before any page is fetched.
 
 Local file processing stays on your Mac. Download analysis and retrieval contact
 the requested sites and their media hosts; update checks contact GitHub. Update
@@ -522,7 +533,9 @@ In **Images** mode, gallery-dl accepts direct public post or album URLs containi
 1–512 images. Recursive profile, collection and child-gallery crawling is not
 supported. Images are verified before a new folder is published, with a
 `MacEase Source.json` record of the page URL, retrieval time and filenames.
-Video/audio downloads record the page URL in the file's WhereFroms attribute.
+Video/audio downloads record the page URL in the file's WhereFroms attribute;
+links to direct files or pages no site extractor recognised are recorded
+without their query or fragment.
 Recorded links are editable metadata, not proof of authorship or authenticity; MacEase
 does not automatically research the web.
 

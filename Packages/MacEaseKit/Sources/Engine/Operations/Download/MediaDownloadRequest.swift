@@ -24,12 +24,19 @@ public struct MediaSource: Identifiable, Hashable, Sendable {
     /// HTTPS only.
     public let thumbnailURL: URL?
     public let galleryCount: Int?
+    /// The URL the user submitted; session only.
+    public let requestedPage: URL
+
+    /// Where a transfer resolves again.
+    var resolverPage: URL { playlistIndex != nil || !isPlaylistEntry ? requestedPage : webpageURL }
 
     public init(
         id: String, webpageURL: URL, title: String, duration: Double?, resolutions: [Int],
         subtitles: [MediaSubtitle], isPlaylistEntry: Bool, availableFormats: [String] = [], playlistIndex: Int? = nil,
-        videoDimensions: [MediaVideoDimensions] = [], thumbnailURL: URL? = nil, galleryCount: Int? = nil
+        videoDimensions: [MediaVideoDimensions] = [], thumbnailURL: URL? = nil, galleryCount: Int? = nil,
+        requestedPage: URL? = nil
     ) {
+        self.requestedPage = requestedPage ?? webpageURL
         self.thumbnailURL = thumbnailURL
         self.galleryCount = galleryCount
         self.id = id

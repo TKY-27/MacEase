@@ -82,7 +82,8 @@ final class MediaDownloadModel {
     var selectedSources: [MediaSource] { sources.filter { selectedIDs.contains($0.id) } }
     var isAudioOnly: Bool { format.audioOnly }
     var canAnalyze: Bool { !closed && !isAnalyzing && !urls.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    var canDownload: Bool { !closed && !isAnalyzing && !selectedSources.isEmpty }
+    var exceedsSelectionLimit: Bool { selectedSources.count > MediaDownloader.selectionLimit }
+    var canDownload: Bool { !closed && !isAnalyzing && !selectedSources.isEmpty && !exceedsSelectionLimit }
 
     var resolutions: [Int] {
         let candidates = selectedSources.isEmpty ? sources : selectedSources
@@ -149,7 +150,7 @@ final class MediaDownloadModel {
                 selectedIDs = Set(analysis.sources.filter { !$0.isPlaylistEntry }.map(\.id))
                 normalizeOptions()
                 isAnalyzing = false
-                loadThumbnails(analysis.sources)
+                loadThumbnails(analysis.sources, downloader: downloader)
             } catch is CancellationError {
                 if generation == expected { isAnalyzing = false }
             } catch {
@@ -160,7 +161,7 @@ final class MediaDownloadModel {
         }
     }
 
-    private func loadThumbnails(_ sources: [MediaSource]) {
+    private func loadThumbnails(_ sources: [MediaSource], downloader: MediaDownloader) {
         thumbnailTask?.cancel()
         let pending = sources.prefix(Self.maximumThumbnails).compactMap { source in
             source.thumbnailURL.map { (source.id, $0) }
@@ -172,7 +173,7 @@ final class MediaDownloadModel {
                     guard let (id, url) = iterator.next() else { return }
                     group.addTask {
                         do {
-                            return (id, try await MediaDownloader.thumbnail(at: url))
+                            return (id, try await downloader.thumbnail(at: url))
                         } catch {
                             Logger(category: "downloads").info(
                                 "Thumbnail unavailable: \(error.localizedDescription, privacy: .private)")
@@ -295,7 +296,7 @@ final class MediaDownloadModel {
         switch outcome(of: download, progress: progress) {
         case .succeeded(let outputs, _): return .done(outputs)
         case .failed(.cancelled): return .cancelled
-        case .failed(let error): return .failed(UserMessages.describeResult(error, file: title))
+        case .failed(let error): return .failed(UserMessages.describeDownloadFailure(error, title: title))
         case .skipped(let reason): return .failed(UserMessages.describe(reason, file: title))
         case nil: break
         }
@@ -450,6 +451,10 @@ struct MediaDownloadView: View {
                 Text("\(model.selectedSources.count) of \(model.sources.count) selected")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                if model.exceedsSelectionLimit {
+                    ProblemLabel(
+                        text: String(localized: String.LocalizationValue(MediaDownloader.selectionLimitMessage)))
+                }
                 Spacer()
                 let allSelected = model.selectedIDs.count == model.sources.count
                 Button(allSelected ? String(localized: "Clear Selection") : String(localized: "Select All")) {

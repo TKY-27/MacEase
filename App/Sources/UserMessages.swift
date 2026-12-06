@@ -27,6 +27,15 @@ enum UserMessages {
         return describe(error, file: file)
     }
 
+    /// Download reasons are already user-facing.
+    static func describeDownloadFailure(_ error: EngineError, title: String) -> String {
+        guard case .decodeFailed(let reason) = error, !reason.isEmpty else {
+            return describeResult(error, file: title)
+        }
+        let localizedReason = String(localized: String.LocalizationValue(reason))
+        return String(localized: "Couldn’t download “\(title)”: \(localizedReason)")
+    }
+
     static func sizeChange(original: Int64, output: Int64) -> String {
         let fraction = Double(output - original) / Double(original)
         if fraction > 0 {

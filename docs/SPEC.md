@@ -3187,7 +3187,21 @@ Version 2.2.0, build 8, retains MIT for MacEase source, Apple Silicon and macOS
 Intel support, older macOS, browser cookies, login integration, DRM removal,
 and recording currently live streams are outside this release. Public live
 archives use the ordinary download path. Website changes can prevent extraction;
-never promise every site works.
+never promise every site works. Sites decide availability: login, age and
+subscription walls, DRM, regional restrictions, removal, 403 refusals, 429 rate
+limits, expiring CDN tokens and redesigns that break the pinned extractors until
+the next release end a download with that reason. MacEase does not retry around
+them, fake an origin, or reach LAN, intranet or proxy-only sources. Known
+limitation: helpers connect directly and ignore system proxies, so a network
+that allows web access only through a proxy cannot download.
+
+Failure reasons are distinct, in English and Japanese: login required, region
+restriction, refusal or rate limit, network failure, unsupported site or URL,
+unavailable format, private or local address, a streaming format MacEase does
+not download, DRM protection, a stream part that could not be downloaded, a
+gallery that is not found or cannot be read,
+and a URL that is not a single gallery. Any other tool failure reports its exit
+status.
 
 ### 22.1 Finder and download window
 
@@ -3198,7 +3212,8 @@ run request and host validation remain mandatory; the extension performs no
 network work. Finder Services provides the same operation where applicable.
 
 A native window starts with one URL field accepting newline-separated HTTP(S)
-URLs; Return or Analyze (⌘R, shown in its tooltip) obtains titles, durations,
+URLs (scheme and host are lowercased; other bytes are kept; malformed percent
+escapes are refused); Return or Analyze (⌘R, shown in its tooltip) obtains titles, durations,
 dimensions and formats. While results are listed, Return in the field downloads
 the selection; editing the URLs clears the results, so Return analyzes again.
 The idle state shows one line and, when applicable, Paste Link from Clipboard. Results
@@ -3219,28 +3234,48 @@ Independent invocations retain their own destination and draft. Native controls,
 lightweight tables and standard title bars follow Finder and Safari conventions.
 
 Default to best available video in its source format, without unnecessary
-re-encoding. Also offer MP4, MKV, WebM, original audio, M4A, MP3, WAV and FLAC.
-The Format menu groups No Re-encoding (Original Format, MKV) and Converts If
+re-encoding. Muxed and video-only renditions compete on height before
+separate audio is added (`bv*+ba/b`); video selections sort by height first,
+ahead of site preference and quality hints (`--format-sort height
+--format-sort-force`), so portrait video ranks by its long side. A requested
+height keeps that height, silent only when no audio can join it. Also offer MP4, MKV, WebM, original audio, M4A, MP3, WAV and FLAC.
+The Format menu groups No Re-encoding (Original Format, MKV, which keeps every
+video, audio and subtitle track, converting each MP4 timed-text track to SRT and
+refusing before conversion when a track has no Matroska form, such as TTML) and Converts If
 Needed (the rest). M4A and MP3 offer Quality: Standard (192 kbps AAC or VBR
 MP3), 128, 256 or 320 kbps, applied only when the audio is converted. When
 selected items share no resolution, a caption says each downloads at its best.
-Resolutions come from available source formats. Disclose required re-encoding;
+Resolutions come from available source formats whose DRM status is clear;
+renditions marked protected or possibly protected are never offered or chosen.
+Without a format list the page is its own rendition. A page marked protected
+(as extracted, before yt-dlp copies the chosen format's mark onto it), or with
+no clear rendition, is refused at analysis; transfer applies the same
+rule, so a page marked possibly protected downloads from its clear renditions. Disclose required re-encoding;
 never silently change requested quality or format. Subtitles default off; select
-language, authored or automatic captions, and SRT or VTT sidecars.
+language, authored or automatic captions, and SRT or VTT sidecars. Only
+languages with a WebVTT or SRT track are offered.
 
 Dropping browser links onto the window appends HTTP(S) URLs and analyzes them.
 On opening with an empty URL field, the window asks the system whether the
 clipboard probably holds a web URL without reading it; only then does it offer
 **Paste Link from Clipboard**, which reads the clipboard when clicked. After an
 analysis, rows show the source's thumbnail: HTTPS-only URLs without credentials,
-fetched with an ephemeral session (no cookies), at most 4 MB each, four at a
-time and 64 per analysis, decoded to 320 pixels. Failed thumbnails keep the
-placeholder.
+fetched by the bundled Python through the same socket guard as the download
+helpers (no cookies, no proxies, HTTPS redirects only), at most 4 MB and 30
+seconds each, four at a time and 64 per analysis, decoded to 320 pixels.
+Failed thumbnails keep the placeholder. The guard checks the address each
+connection actually uses, on the first request and every redirect (ADR 0096).
 
 Queue at most two downloads concurrently. Native HLS/DASH transfers may fetch up to
 four fragments concurrently per download. Cancel stops child processes and
 removes uncommitted staging. Retry only failed selections, never successful or
-explicitly cancelled ones; resolve fresh media URLs from the original page.
+explicitly cancelled ones; resolve fresh media URLs from the original page: the submitted URL for
+standalone and shared-page selections, the entry's own page for other playlist
+entries. Entries keep yt-dlp's own playlist position. An entry is on a shared
+page when its page is the playlist's, the submitted URL, or another listed
+entry's, counting entries analysis skips. When yt-dlp exits with an error but
+prints a complete playlist, analysis lists the available entries and leaves out
+the unavailable ones; any other failed analysis reports its reason.
 Completed downloads support Show in Finder and Undo through normal history.
 
 ### 22.2 Runtime and file safety
@@ -3276,7 +3311,19 @@ instructions, sign nested executable code, and update tools with app releases.
 No runtime self-update, arbitrary user arguments, plugins or user configuration.
 
 Use executable URLs and argument arrays, never a shell. Validate untrusted URL,
-metadata and output-name boundaries. Keep resolved URLs and download requests
+metadata and output-name boundaries. Never fake a geographic origin
+(`--xff never`); a regional refusal is final. Downloads reach only globally
+reachable addresses: the helpers refuse any socket connection to a loopback,
+private, link-local, shared, multicast or other special-purpose address,
+whatever the URL, redirect or DNS answer, and connect without system proxies.
+LAN and intranet sources are unsupported (ADR 0096). FFmpeg and FFprobe open downloaded
+media, including inside yt-dlp's merges and fixups, only as self-contained
+local files with a fixed demuxer list, and never fetch from the network;
+yt-dlp uses its native downloaders, including for AES-128 HLS, and analysis
+refuses sources offered only over protocols those cannot fetch (RTMP and
+similar, and HLS whose manifest uses an encryption method other than AES-128,
+such as SAMPLE-AES) with a specific reason; yt-dlp's FFmpeg downloader refuses
+every transfer it is handed (ADR 0097). Keep resolved URLs and download requests
 session-only and omit credentials or query strings from logs. Downloads are
 explicit network requests, not telemetry.
 
@@ -3423,9 +3470,19 @@ commit path. Public URLs only; no login or DRM circumvention.
 
 Image acquisition accepts direct posts/albums with 1–512 images. Analyze with
 `--dump-json`; reject errors, child-gallery/recursive records and excess images.
-Profile and collection crawling is unsupported. Validate decoded images before
-publishing a new folder. Its `MacEase Source.json` records source page URL,
-retrieval time, tool and filenames. Video/audio outputs store the page URL in
+Profile and collection crawling is unsupported: before any page is fetched,
+the pinned gallery-dl names the URL's extractor offline from its own registry
+(the extractor class's module and subcategory, never a host-derived instance
+name, so direct image links pass), and only routes in a reviewed allow table
+of single posts, albums, images and gallery folders pass; every other route,
+including profile media tabs, is refused (ADR 0100). A Flickr album route needs
+an album ID. A test fails when the pinned registry's routes change, until the
+table is reviewed. Gallery-dl error records keep their own reason. Validate
+decoded images before publishing a new folder. Its `MacEase Source.json`
+records source page URL, retrieval time, tool and filenames. Recorded links
+keep query and fragment only for pages a site-specific extractor recognised;
+direct files and yt-dlp's generic results are recorded without them.
+Video/audio outputs store the page URL in
 `com.apple.metadata:kMDItemWhereFroms`.
 
 Recorded links are editable metadata and do not establish authorship or authenticity.
@@ -4168,6 +4225,72 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Failure reasons come from the tool's last `ERROR:` line, so
+  advice yt-dlp prints after a region restriction no longer hides it.
+- 2026-12-07: A failed analysis run is kept only as a playlist whose entry
+  slots match its declared count; anything else fails with the tool's reason.
+- 2026-12-07: Without a requested resolution, a video format with only
+  fetchable audio downloads that audio instead of selecting nothing.
+- 2026-12-07: SAMPLE-AES and other HLS only FFmpeg could read are refused at
+  analysis when the manifest shows it, and FFmpeg never receives a transfer.
+- 2026-12-07: Analysis reads a page's DRM mark from before format selection, so
+  a protected page with clear formats is refused at analysis, as at transfer.
+- 2026-12-07: Gallery routes come from the extractor class, so direct image
+  links pass; every registry example is classified by the route test.
+- 2026-12-07: MKV converts each MP4 timed-text track to SRT individually and
+  refuses, before converting, media with a subtitle track Matroska cannot hold.
+
+- 2026-12-07: Images admits only a reviewed allow table of gallery-dl routes,
+  named from the pinned registry; profile media tabs are refused, Mastodon
+  posts and gallery folders pass (ADR 0100).
+- 2026-12-07: Distinct download failure reasons for region restriction,
+  streaming-only formats, and gallery error records (ADR 0100).
+- 2026-12-07: Downloads connect directly and ignore system proxies; stated as a
+  known limitation.
+- 2026-12-07: Recorded source links drop query and fragment unless a
+  site-specific extractor recognised the page.
+- 2026-12-07: Analysis keeps a complete playlist printed by a failed run and
+  uses yt-dlp's own entry positions for shared pages.
+- 2026-12-07: AES-128 HLS downloads natively; sources offered only over
+  protocols that need FFmpeg or an external program are refused at analysis
+  (ADR 0097).
+- 2026-12-07: One DRM rule for analysis and transfer: a page marked possibly
+  protected downloads from its clear renditions.
+- 2026-12-07: Best video sorts by height ahead of site preference hints.
+- 2026-12-07: Thumbnails are fetched under the same connect-time address guard
+  as the download helpers (ADR 0096).
+- 2026-12-07: Both address guards follow the IANA special-purpose registries
+  from one table (ADR 0096).
+
+- 2026-12-07: URL intake lowercases scheme and host, keeps path, query and
+  fragment bytes, and rejects malformed percent escapes.
+- 2026-12-07: Provenance records a direct media or image link without its
+  query or fragment, which often carry expiring signatures; pages keep theirs.
+- 2026-12-07: Download failure rows state the download reason in English and
+  Japanese, classified from the terminal diagnostic line rather than any warning.
+- 2026-12-07: MKV without re-encoding keeps every video, audio and subtitle
+  track; MP4 timed text becomes SRT because Matroska cannot carry it.
+- 2026-12-07: Offer a subtitle language only when it has a WebVTT or SRT
+  track, so every offered choice can produce its sidecar.
+- 2026-12-07: Probe playlists for a 513th entry so an unreported total cannot
+  truncate silently; more than 512 selected items disable Download with a reason.
+- 2026-12-07: A live, upcoming, protected or incomplete playlist entry is
+  skipped instead of hiding its eligible siblings.
+- 2026-12-07: Standalone and shared-page selections resolve again from the
+  URL the user submitted, kept for the session, instead of the canonical page.
+- 2026-12-07: A transfer receipt must report its own page and ID before
+  commit (ADR 0092); a missing or null page no longer inherits the request's.
+- 2026-12-07: Analysis keeps clear renditions when others are marked
+  possibly DRM-protected; transfers never choose the uncertain ones.
+- 2026-12-07: Images refuses profile, search, feed and album-index routes
+  before fetching any page, using the pinned extractor's route name.
+- 2026-12-07: Downloaded media opens only as self-contained local files in
+  every FFmpeg and FFprobe run, including yt-dlp's own (ADR 0097).
+- 2026-12-07: Download helpers and thumbnails connect only to public
+  addresses, checked per connection, and ignore system proxies (ADR 0096).
+- 2026-12-07: Best video compares muxed and video-only renditions, so a
+  1080p muxed file wins over 360p video plus separate audio.
+- 2026-12-07: yt-dlp never fakes a geographic origin header.
 - 2026-12-07: Join gain-map photos using their SDR bases, accept generic HEIF photos, use PNG above the JPEG edge limit and name refused inputs (ADR 0099).
 
 - 2026-12-07: Add Join Images under More with vertical, horizontal and grid layouts (ADR 0099).
