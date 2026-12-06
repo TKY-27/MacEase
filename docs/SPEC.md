@@ -855,7 +855,7 @@ installs. Single leaves and count constraints follow section 4.2.
 
 | Kind | Primary groups, in order | More groups |
 | --- | --- | --- |
-| Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Add Backdrop; Make PDF; Make GIF; Make Icon; Extract Frames; Trace to SVG…; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
+| Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Add Backdrop; Make PDF; Make GIF; Make Icon; Extract Frames; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
 | Videos | Edit Video…; Convert; Compress; Resolution; Extract Audio; Thumbnail; Subtitles | Rotate; Playback Speed; Remove Audio; Frame Rate; Background; Extract Frames |
 | Audio | Trim…; Enhance Audio…; Convert; Compress; Normalize Loudness; Subtitles | — |
 | PDFs | Edit Pages…; Merge…; Export as Images; Export as Text; Compress; Rotate; Extract Pages…; Split into Pages | Rename with Apple Intelligence…; Add or Remove Password…; Watermark…; Page Numbers |
@@ -1166,7 +1166,6 @@ network load, plus ICO and ICNS via the in-house readers when ImageIO fails.
 | `image.resize` | 25%, 50%, 75%, long edge 360, 480, 720, 1080, 1920, 2560, 3840 | Transform | Lanczos via Core Image; keeps format, metadata and every animation frame; never upscales unless Allow enlarging is enabled in the Size panel or saved resize settings |
 | `image.compress` | Discord, X, Instagram, Email, Web, High, Medium, Low quality | Transform | Size targets per section 8.10; quality presets map to per-format quality values; PNG uses lossy quantization; keeps format unless the preset requires another (Instagram requires JPEG) |
 | `image.convert` | PNG, JPEG, HEIC, WebP, AVIF, JPEG XL, GIF, TIFF, BMP, TGA, ICO, ICNS, SVG, PDF | Transform (always Derived for RAW/DNG/PSD inputs and PDF output) | Animated inputs retain all frames and timing in GIF, APNG, or animated WebP; incompatible targets fail before writing. Multi-page TIFF to PDF keeps all pages; other targets must preserve all pages or fail; SVG uses Trace or Embedded PNG per Settings; embedded output retains raster appearance and never claims vector tracing |
-| `image.traceSVG` | — | Derived | One static PNG; comparison, color and detail controls, then explicit SVG save; section 8.14 |
 | `image.rotate` | 90° right, 90° left, 180°, extra angle from Settings | Transform | Multiples of 90° on JPEG without gain maps change only the orientation tag (lossless); HDR JPEG rotates base and gain-map pixels together; other angles rotate pixels with transparent corners, or the fill color when the format has no alpha, subject to the HDR preservation guard in section 3.5 |
 | `image.flip` | Horizontal, Vertical | Transform | Pixel flip, orientation reset to 1 |
 | `image.trimBorders` | — | Transform | Removes uniform borders matching the corner color within tolerance |
@@ -2437,30 +2436,11 @@ New-file mode does not relax these boundaries. Explicit exports disclose their
 scope and omissions. Favorites, menu reordering, recursive folder media actions,
 and cloud workflows are not parity requirements.
 
-### 8.14 SVG comparison and ZIP browsing
+### 8.14 ZIP browsing
 
-These Finder actions open ordinary resizable windows at normal level. They
-are result and essential-input windows, not a main document workflow. Each
-window owns its tasks and temporary content independently. English and Japanese,
-keyboard navigation and system appearance settings are supported.
-
-**Trace to SVG.** The menu requires one PNG by extension; the host verifies
-actual static PNG content and refuses animation. Existing Convert > SVG and
-its settings retain their behavior. The dedicated action always traces and
-always saves a Derived file, regardless of the global SVG or output mode.
-Source and SVG share the same display scale. Colors range from 1 to 8, starting
-at the saved SVG color count. Detail starts at Standard. Less uses 1.5 times
-the standard simplification and curve-fitting tolerances; Fine uses half and
-keeps contours below the standard three-pixel area cutoff. Standard retains
-the existing 0.8 simplification and 0.6 fitting tolerances.
-
-Preparation runs off the main actor, supports cancellation, and publishes only
-the latest settings revision. Save remains unavailable during preparation and
-writes the exact complete SVG shown in the comparison. Output uses filled paths,
-not an embedded PNG. Image memory limits and the existing alpha, HDR and metadata
-policies still apply; warnings appear before saving. The original is retained.
-The source's identity, size and modification date are checked again during the
-coordinated export commit. A changed source produces no new output.
+Browse Contents opens a resizable window at normal level. Each window owns its
+tasks and temporary content. It supports English and Japanese, keyboard
+navigation and system appearance settings.
 
 **Browse Contents.** The menu requires one ZIP. A seekable libarchive reader
 lists central-directory metadata without expanding all members. A cancellable
@@ -4135,6 +4115,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Remove the standalone SVG tracing window. Convert retains both SVG modes (ADR 0094).
 
 - 2026-12-03: Update the isolated media runtime to FFmpeg 9.0.3,
   OpenSSL 3.5.10 and dav1d 1.5.5 for upstream security and reliability fixes.

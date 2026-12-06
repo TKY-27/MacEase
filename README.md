@@ -212,7 +212,6 @@ or hidden in **Settings > Finder Menu**.
 | **Compress** | Platform presets, quality levels, or a **Custom Size…** target |
 | **Resolution** | Scale by percentage or long edge, including 720, 480 and 360 px, or enter a **Custom Size…**; low-resolution presets never enlarge |
 | **Upscale Photo…** | Local Swin2SR 2× upscaling for one opaque, 8-bit SDR still image up to 1 MP; always creates a new PNG |
-| **Trace to SVG…** | Compare a static PNG with editable SVG paths; choose 1–8 colors and three detail levels, then save a new file |
 | **Rotate** | Right-angle turns and an extra editable angle; **Flip** horizontally or vertically |
 | **Background** | Remove it, or replace it with a green, blue, or custom color, or a blur |
 | **Add Backdrop** | Save a copy as a PNG with padding, rounded corners and a soft shadow on a light, dark, blue gray or sand backdrop |
@@ -227,11 +226,7 @@ or hidden in **Settings > Finder Menu**.
 TGA conversion appears when ImageIO supports reading and writing it. PSD
 exports use the stored composite and offer PNG, JPEG, or TIFF, keeping the
 layered original. Decodable camera RAW files also keep their originals. SVG
-output can trace paths or embed a PNG. The separate **Trace to SVG…** action opens a
-comparison for one static PNG and always saves editable paths as a new SVG.
-It works best for logos and flat shapes. Photos, editable text, and reconstructed
-gradients are outside its scope. Review any metadata, transparency, or HDR warning
-before saving.
+output can trace paths or embed a PNG.
 
 The photo and video editors use a resizable dark workspace like familiar
 editing apps. The toolbar centres the tools and keeps Compare, Undo/Redo,

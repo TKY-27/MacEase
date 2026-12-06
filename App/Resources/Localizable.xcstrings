@@ -2708,32 +2708,12 @@
         }
       }
     },
-    "Could Not Display SVG": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SVGを表示できませんでした"
-          }
-        }
-      }
-    },
     "Could Not Open Archive": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "アーカイブを開けませんでした"
-          }
-        }
-      }
-    },
-    "Could Not Trace Image": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像をトレースできませんでした"
           }
         }
       }
@@ -3504,16 +3484,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finderメニューのトークン"
-          }
-        }
-      }
-    },
-    "Fine": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "細かめ"
           }
         }
       }
@@ -4332,16 +4302,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Macのメタデータファイルを除外"
-          }
-        }
-      }
-    },
-    "Less": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "少なめ"
           }
         }
       }
@@ -6015,16 +5975,6 @@
         }
       }
     },
-    "Rendering SVG…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SVGを表示中…"
-          }
-        }
-      }
-    },
     "Replace original": {
       "comment": "Output mode",
       "localizations": {
@@ -6240,16 +6190,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "プレビューを再試行"
-          }
-        }
-      }
-    },
-    "Review before saving": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存前に確認"
           }
         }
       }
@@ -7126,16 +7066,6 @@
         }
       }
     },
-    "The SVG preview could not be displayed: %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SVGのプレビューを表示できませんでした：%@"
-          }
-        }
-      }
-    },
     "The ZIP archive contains a path, link or special file that isn’t safe to extract.": {
       "localizations": {
         "ja": {
@@ -7596,16 +7526,6 @@
         }
       }
     },
-    "Traced SVG": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "生成したSVG"
-          }
-        }
-      }
-    },
     "Trace shapes": {
       "comment": "SVG mode",
       "localizations": {
@@ -7613,16 +7533,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "図形をトレース"
-          }
-        }
-      }
-    },
-    "Tracing…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "トレース中…"
           }
         }
       }
@@ -8971,22 +8881,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "PDFを作成"
-          }
-        }
-      }
-    },
-    "menu.op.image.traceSVG": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trace to SVG…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SVGにトレース…"
           }
         }
       }

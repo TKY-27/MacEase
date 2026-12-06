@@ -56,7 +56,6 @@ final class PanelCoordinator {
         case .anyShare: showFileShare(inputs)
         case .anyFindRelated: showRelatedFiles(inputs[0])
         case .imageEdit: showMediaEditor(inputs, isVideo: false)
-        case .imageTraceSVG: showSVGTrace(inputs[0])
         case .archiveBrowse: showArchiveBrowser(inputs[0])
         case .imageResize, .videoResize: showSize(op, inputs)
         case .imageCompress, .videoCompress, .audioCompress: showTargetSize(op, inputs)
@@ -225,15 +224,6 @@ final class PanelCoordinator {
 
     func closeFeatureWindows() async {
         await featureHost.closeAll()
-    }
-
-    private func showSVGTrace(_ source: URL) {
-        let model = SVGTracePanelModel(source: source, settings: store.settings) { [jobs] batch in
-            jobs.run(batch: batch)
-        }
-        featureHost.show(title: MenuStrings.operationName(.imageTraceSVG), onClose: { await model.close() }) {
-            SVGTracePanel(model: model, close: $0)
-        }
     }
 
     private func showArchiveBrowser(_ source: URL) {

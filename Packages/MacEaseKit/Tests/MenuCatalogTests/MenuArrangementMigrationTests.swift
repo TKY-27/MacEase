@@ -50,6 +50,11 @@ import Testing
         #expect(catalog.isCanonical(video[.more], in: .more, of: .video))
     }
 
+    @Test func retiredPlacementAndPresetAreIgnored() {
+        let result = migrate(placements: ["image.traceSVG": .primary], hidden: ["image.traceSVG/"])
+        #expect(result.arrangement.resolved(.image) == MenuGroupCatalog.current.defaultArrangement(.image))
+    }
+
     @Test func renamedPlacementKeysStayIgnoredAsBefore() {
         let result = migrate(placements: ["video.trim": .more])
         #expect(!result.arrangement.isCustomized(.video))
@@ -108,7 +113,7 @@ import Testing
 
     @Test func hideAllFoldsEveryOperationGroup() {
         let result = migrate(
-            placements: ["image.traceSVG": .primary], hidden: Set(OperationID.allCases.flatMap(\.menuEntryKeys)),
+            placements: ["image.trimBorders": .primary], hidden: Set(OperationID.allCases.flatMap(\.menuEntryKeys)),
             extraAngle: true)
         for scope in MenuScope.allCases {
             let resolved = result.arrangement.resolved(scope)

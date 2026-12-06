@@ -27,8 +27,6 @@ enum MenuStrings {
         case .videoSpeed: String(localized: "menu.op.video.speed", defaultValue: "Playback Speed")
         case .archiveHatchExtract:
             String(localized: "menu.op.archive.hatchExtract", defaultValue: "Extract with HatchZip")
-        case .imageTraceSVG:
-            String(localized: "menu.op.image.traceSVG", defaultValue: "Trace to SVG…")
         case .archiveBrowse:
             String(localized: "menu.op.archive.browse", defaultValue: "Browse Contents…")
         case .imageHDRToSDR:
@@ -57,7 +55,8 @@ enum MenuStrings {
         if record.legacyOperation == BatchRecord.legacyFilesMove {
             return String(localized: "menu.op.files.move", defaultValue: "Move Items")
         }
-        return String(localized: "Edit Text")
+        if record.legacyOperation == BatchRecord.legacyTextEdit { return String(localized: "Edit Text") }
+        return String(localized: "Operation")
     }
 
     // Titles replace unreliable Finder Sync checkmarks.

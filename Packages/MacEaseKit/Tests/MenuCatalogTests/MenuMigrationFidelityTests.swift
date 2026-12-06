@@ -23,7 +23,7 @@ import Testing
     private static let placementSets: [[String: MenuPlacement]] = [
         [:],
         ["video.convert": .more, "video.rotate": .primary, "any.checksum": .primary],
-        ["image.enhance": .primary, "image.traceSVG": .primary, "image.edit": .more, "image.convert": .primary],
+        ["image.enhance": .primary, "image.trimBorders": .primary, "image.edit": .more, "image.convert": .primary],
         ["image.toPDF": .primary, "image.aiRename": .primary, "image.ocr": .more],
         ["text.json/minify": .more, "text.encoding": .primary, "text.json/sort": .more],
         [

@@ -4,7 +4,6 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case imageResize = "image.resize"
     case imageCompress = "image.compress"
     case imageConvert = "image.convert"
-    case imageTraceSVG = "image.traceSVG"
     case imageHDRToSDR = "image.hdrToSDR"
     case imageRotate = "image.rotate"
     case imageFlip = "image.flip"
@@ -226,7 +225,7 @@ extension OperationID {
 
     public var maximumSelection: Int? {
         switch self {
-        case .audioTrim, .pdfExtractPages, .pdfEditPages, .pdfPassword, .imageTraceSVG,
+        case .audioTrim, .pdfExtractPages, .pdfEditPages, .pdfPassword,
             .archiveBrowse, .folderDownloadMedia, .folderNewFile, .imageEnhance, .audioEnhance,
             .anyFindRelated, .anyProtect:
             1
@@ -239,7 +238,7 @@ extension OperationID {
     public static let menuOrder: [OperationID] = [
         .imageEdit, .imageConvert, .imageHDRToSDR, .imageCompress, .imageResize, .imageEnhance,
         .imageRotate, .imageFlip, .imageBackground, .imageBackdrop,
-        .imageOCR, .imageToPDF, .imageToGIF, .imageIconSet, .imageFrames, .imageTraceSVG, .imageTrimBorders,
+        .imageOCR, .imageToPDF, .imageToGIF, .imageIconSet, .imageFrames, .imageTrimBorders,
         .imageStripMetadata,
         .imageAIRename,
         .videoEdit, .videoConvert, .videoToGIF, .videoToAnimatedWebP, .videoToAPNG, .videoHDRToSDR,

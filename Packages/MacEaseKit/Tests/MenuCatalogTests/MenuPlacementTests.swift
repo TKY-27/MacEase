@@ -139,7 +139,6 @@ import Testing
             return
         }
         #expect(titles(imageMore).contains("image.enhance"))
-        #expect(titles(imageMore).contains("image.traceSVG"))
     }
 
     @Test func placementsMoveWholeGroupsAndReorderEntries() throws {
@@ -168,12 +167,12 @@ import Testing
     }
 
     @Test func additionalPinsFollowTheFixedPrimaryGroups() {
-        let file = catalog(placements: ["image.enhance": .primary, "image.traceSVG": .primary])
+        let file = catalog(placements: ["image.enhance": .primary, "image.trimBorders": .primary])
         let nodes = MenuLayout.tree(for: file, selection: [source("a.png")]).macEase
         #expect(
             titles(nodes) == [
                 "image.edit", "image.convert", "image.compress", "image.resize", "image.rotate", "image.background",
-                "image.ocr", "image.enhance", "image.traceSVG", "More",
+                "image.ocr", "image.enhance", "image.trimBorders", "More",
             ])
     }
 
@@ -270,7 +269,7 @@ import Testing
             return
         }
         #expect(titles(overflow).contains("video (1): video.fps"))
-        #expect(titles(overflow).contains("image (1): image.traceSVG"))
+        #expect(titles(overflow).contains("image (1): image.trimBorders"))
         #expect(titles(overflow).contains("text (1): text.encoding"))
         #expect(titles(overflow).filter { $0 == "any (3): any.checksum" }.count == 1)
         checkStructure(nodes, level: 2)
