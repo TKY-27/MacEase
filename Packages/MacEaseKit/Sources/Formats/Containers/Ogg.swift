@@ -177,14 +177,16 @@ final class OggPacketReader {
 
     private func nextPage() throws -> ogg_page? {
         var page = ogg_page()
-        while ogg_sync_pageout(sync, &page) != 1 {
+        while true {
             try Task.checkCancellation()
+            let status = ogg_sync_pageout(sync, &page)
+            if status == 1 { return page }
+            if status < 0 { continue }
             let chunk = try fileReader.readChunk(upToCount: Self.readSize) ?? Data()
             guard !chunk.isEmpty else { return nil }
             guard let buffer = ogg_sync_buffer(sync, chunk.count) else { throw FormatError.io("ogg_sync_buffer") }
             chunk.copyBytes(to: UnsafeMutableRawPointer(buffer).assumingMemoryBound(to: UInt8.self), count: chunk.count)
             ogg_sync_wrote(sync, chunk.count)
         }
-        return page
     }
 }
