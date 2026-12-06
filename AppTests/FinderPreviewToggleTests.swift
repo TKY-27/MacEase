@@ -270,6 +270,32 @@ final class FinderPreviewToggleTests: XCTestCase {
         XCTAssertEqual(coordinator.state.selectedURL, note)
     }
 
+    func testGrowingFileReloadsAtMostOncePerSecond() async throws {
+        let directory = try PreviewFixtures.directory(self)
+        let log = directory.appendingPathComponent("build.log")
+        try Data("start\n".utf8).write(to: log)
+        let coordinator = FinderPreviewCoordinator(
+            settings: SettingsStore(defaults: try makeIsolatedDefaults()),
+            staging: StagingArea(supportDirectory: directory))
+        let selection = FinderSelectionReader.Selection(windowID: 42, urls: [log])
+        coordinator.applySelectionResult(.success(selection), trackedWindowID: 42)
+        try await waitUntil { coordinator.state.kind == .text }
+
+        let loaded = coordinator.state.generation
+        let writer = try FileHandle(forWritingTo: log)
+        defer { try? writer.close() }
+        for line in 1...12 {
+            try writer.seekToEnd()
+            try writer.write(contentsOf: Data("line \(line)\n".utf8))
+            coordinator.applySelectionResult(.success(selection), trackedWindowID: 42)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertLessThanOrEqual(coordinator.state.generation - loaded, 2)
+        try await waitUntil {
+            coordinator.state.generation > loaded && coordinator.state.shown?.generation == coordinator.state.generation
+        }
+    }
+
     func testReadFailureRecoversWhenTheSameFileBecomesReadable() async throws {
         let directory = try PreviewFixtures.directory(self)
         let note = directory.appendingPathComponent("locked.txt")

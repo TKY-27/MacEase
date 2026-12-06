@@ -29,6 +29,8 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     private static let selectionInterval: TimeInterval = 0.25
     private static let trustInterval: TimeInterval = 1
     private static let failureBackoff: TimeInterval = 2
+    // Growing files rebuild the viewer this rarely.
+    private static let reloadInterval: Duration = .seconds(1)
     // Surface transient failures after three polls.
     static let transientFailureThreshold = 3
 
@@ -49,6 +51,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     private var activationObserver: (any NSObjectProtocol)?
     private var kindTask: Task<Void, Never>?
     private var inspectedVersion: FileVersion?
+    private var inspectedAt = ContinuousClock.now
     private var versionCheck: Task<Void, Never>?
     private var generation: UInt64 = 0 {
         didSet { state.generation = generation }
@@ -601,7 +604,14 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         guard versionCheck == nil, !state.isLoading, let url = state.selectedURL, let inspected = inspectedVersion
         else { return }
         let requestedGeneration = generation
+        let due = inspectedAt.advanced(by: Self.reloadInterval)
         versionCheck = Task { [weak self] in
+            do {
+                try await Task.sleep(until: due)
+            } catch {
+                self?.versionCheck = nil
+                return
+            }
             let version = await Task.detached { FileVersion(url) }.value
             guard let self else { return }
             versionCheck = nil
@@ -640,6 +650,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
                 }
                 guard !Task.isCancelled, let self, generation == requestedGeneration else { return }
                 inspectedVersion = version
+                inspectedAt = .now
                 let (kind, trust, detected) = try inspection.get()
                 state.trust = trust
                 state.detected = detected
