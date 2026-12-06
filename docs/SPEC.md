@@ -3212,7 +3212,9 @@ address their host resolves to is public, on each redirect too (ADR 0094).
 Queue at most two downloads concurrently. Native HLS/DASH transfers may fetch up to
 four fragments concurrently per download. Cancel stops child processes and
 removes uncommitted staging. Retry only failed selections, never successful or
-explicitly cancelled ones; resolve fresh media URLs from the original page.
+explicitly cancelled ones; resolve fresh media URLs from the original page: the submitted URL for
+standalone and shared-page selections, the entry's own page for other playlist
+entries.
 Completed downloads support Show in Finder and Undo through normal history.
 
 ### 22.2 Runtime and file safety
@@ -4151,6 +4153,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Standalone and shared-page selections resolve again from the
+  URL the user submitted, kept for the session, instead of the canonical page.
 - 2026-12-07: A transfer receipt must report its own page and ID before
   commit (ADR 0092); a missing or null page no longer inherits the request's.
 - 2026-12-07: Analysis keeps clear renditions when others are marked

@@ -76,6 +76,7 @@ public struct MediaDownloader: Sendable {
         }
         let selections = try request.selections.map { selection in
             _ = try Self.validateURL(selection.source.webpageURL.absoluteString)
+            _ = try Self.validateURL(selection.source.requestedPage.absoluteString)
             if selection.source.galleryCount != nil {
                 guard selection.format == .source, selection.resolution == nil, selection.subtitle == nil else {
                     throw EngineError.invalidInput(.malformed("Image galleries keep their original formats"))
@@ -122,7 +123,7 @@ public struct MediaDownloader: Sendable {
                 id: source.id, webpageURL: source.webpageURL, title: source.title, duration: source.duration,
                 resolutions: source.resolutions, subtitles: source.subtitles, isPlaylistEntry: source.isPlaylistEntry,
                 availableFormats: source.availableFormats, playlistIndex: sharedPage ? source.playlistIndex : nil,
-                videoDimensions: source.videoDimensions, thumbnailURL: source.thumbnailURL)
+                videoDimensions: source.videoDimensions, thumbnailURL: source.thumbnailURL, requestedPage: page)
         }
     }
 
@@ -205,7 +206,7 @@ public struct MediaDownloader: Sendable {
         if source.playlistIndex != nil || selection.subtitle != nil
             || (selection.format.audioOnly && selection.resolution != nil)
         {
-            let fresh = try await metadata(source.webpageURL)
+            let fresh = try await metadata(source.resolverPage)
             guard let matched = fresh.first(where: { $0.id == source.id }) else {
                 throw EngineError.decodeFailed("The selected media is no longer available")
             }
@@ -252,7 +253,7 @@ public struct MediaDownloader: Sendable {
                 "--sub-format", "vtt/srt/best",
             ]
         }
-        arguments += ["--", source.webpageURL.absoluteString]
+        arguments += ["--", source.resolverPage.absoluteString]
         let measurement = Mutex((format: "", postprocessing: false))
         _ = try await invoke(arguments, directory: directory, captureOutput: false) { line in
             measurement.withLock { stage in

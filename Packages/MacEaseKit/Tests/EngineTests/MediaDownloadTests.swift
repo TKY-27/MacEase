@@ -327,6 +327,29 @@ import Testing
         #expect(!arguments.contains("--no-playlist"))
     }
 
+    @Test func embeddedSourceIsFetchedAgainFromTheSubmittedPage() async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let metadata = #"{"id":"clip","title":"Clip","webpage_url":"https://player.example.net/embed/clip"}"#
+        try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let landing = try #require(URL(string: "https://example.com/article"))
+        let source = try #require(try await downloader.analyze(urls: [landing]).sources.first)
+        #expect(source.id == "https://player.example.net/embed/clip#clip")
+        let request = MediaDownloadRequest(
+            destination: fixture.destination,
+            selections: [MediaDownloadSelection(source: source, subtitle: nil)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded = outcome.outcomes.first else {
+            Issue.record("Embedded download failed: \(outcome.outcomes)")
+            return
+        }
+        let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
+        #expect(arguments.hasSuffix("--\nhttps://example.com/article\n"))
+        #expect(source.requestedPage == landing)
+    }
+
     @Test func escapesFilterDelimitersInMediaIdentity() async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
         defer { fixture.remove() }
