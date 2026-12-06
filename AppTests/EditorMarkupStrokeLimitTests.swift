@@ -114,6 +114,31 @@ extension MediaEditorModelTests {
         XCTAssertNil(model.inkUnavailableReason, "erasing makes room again")
     }
 
+    func testPointReductionKeepsDetailOfOneSourcePixelAndQuarterViewPoint() async throws {
+        let model = try await photoModel()
+        model.markupTool = .pen
+        func scribble(amplitude: Double) -> [CGPoint] {
+            (0..<40).map {
+                CGPoint(x: 100 + Double($0) * 0.1, y: 100 + ($0.isMultiple(of: 2) ? amplitude : -amplitude))
+            }
+        }
+
+        model.sourceSize = CGSize(width: 12_000, height: 9_000)
+        let zoomedOut = CGSize(width: 600, height: 450)
+        let pixel = zoomedOut.width / model.sourceSize.width
+        let handwriting = scribble(amplitude: 2 * pixel)
+        let small = try XCTUnwrap(model.addStroke(viewPoints: handwriting, in: zoomedOut))
+        assertFollows(
+            try committedViewPoints(model, small, in: zoomedOut), handwriting[...], within: pixel,
+            "12,000 px shown at 600 pt")
+
+        model.sourceSize = CGSize(width: 80, height: 60)
+        let zoomedIn = CGSize(width: 320, height: 240)
+        let wobble = scribble(amplitude: 0.5)
+        let large = try XCTUnwrap(model.addStroke(viewPoints: wobble, in: zoomedIn))
+        assertFollows(try committedViewPoints(model, large, in: zoomedIn), wobble[...], within: 0.25, "400% zoom")
+    }
+
     func testDrawnStrokeKeepsItsShapeWithFarFewerPoints() async throws {
         let model = try await photoModel()
         model.markupTool = .pen

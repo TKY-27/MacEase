@@ -405,6 +405,11 @@ extension MediaEditorModel {
         guard let ink = markupTool.ink, let style = inkStyles[ink] else { return [] }
         let drawn = ruler?.guide(viewPoints, in: size, inkWidth: style.viewWidth(for: ink, in: size)) ?? viewPoints
         guard !drawn.isEmpty else { return [] }
+        // Zoomed out, one source pixel is smaller.
+        let origin = outputPoint(EditPoint())
+        let step = outputPoint(EditPoint(x: 1 / max(1, sourceSize.width), y: 0))
+        let pixel = hypot((step.x - origin.x) * size.width, (step.y - origin.y) * size.height)
+        let tolerance = min(Self.inkTolerance, pixel)
         // Douglas–Peucker: ink smooths what this drops.
         var kept = Set([0, drawn.count - 1])
         var spans = drawn.count > 2 ? [(0, drawn.count - 1)] : []
@@ -415,7 +420,7 @@ extension MediaEditorModel {
                 let distance = EditorMarkupOverlay.distance(from: drawn[index], to: drawn[start], drawn[end])
                 if distance > reach { (farthest, reach) = (index, distance) }
             }
-            guard reach > Self.inkTolerance else { continue }
+            guard reach > tolerance else { continue }
             kept.insert(farthest)
             spans += [(start, farthest), (farthest, end)]
         }

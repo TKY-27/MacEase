@@ -1442,7 +1442,8 @@ drawn at the same stage but follow rotation, flips and straightening like
 content; PencilKit rasterizes their pen, marker and pencil ink inside the
 engine in the light appearance, so black ink stays black in the dark editor,
 and a stroke holds at most 4,096 points with at most 100,000 per edit. Drawing
-drops points within a quarter view point of the stroke's path; when the
+drops points within a quarter view point or one source pixel, whichever is
+smaller, of the stroke's path; when the
 edit's budget runs out during a drag the stroke stops extending there, keeps
 exactly what was drawn and the viewer says so from that moment; once the
 budget is spent, ink tools cannot start a stroke and the viewer says why.
