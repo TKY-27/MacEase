@@ -104,9 +104,11 @@ selected file that changes while Finder is in front, and comes back after
 Finder or MacEase relaunches. The close button or Command-W turns it off
 again. Closing a Finder window keeps the setting on. MacEase never moves or
 resizes Finder windows. When the screen has room, the panel sits beside the
-Finder window, on the right unless only the left has room; when it doesn't,
-including in full screen, the panel lies over the right edge of the Finder
-window. Drag the panel's edge away from Finder to change its width.
+Finder window, first on the right unless only the left has room. It then stays
+on its current side while that side has room, even if the other side frees up.
+When neither side has room, including in full screen, the panel lies over the
+right edge of the Finder window until a side has room again. Drag the panel's
+edge away from Finder to change its width.
 With several files selected, the arrows in its top bar or Command-Option-Left
 and Command-Option-Right step through them.
 

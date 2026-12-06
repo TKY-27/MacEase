@@ -4143,12 +4143,13 @@ Staging is removed on completion, cancellation and the next launch.
   Finder's right edge; its outer edge sets the width. Finder width records,
   their restore and the full-screen watch are removed, and turning the preview
   off withdraws a waiting consent request (ADR 0095).
-- 2026-12-07: Finder Preview saves each Finder reservation before writing,
-  settles it on the frame Finder reports, deletes it only after a confirmed
-  restore, limits a restore to the current display, ties records to Finder's
-  launch, drops records for closed windows and waits for full screen to end
-  after tracking stops (ADR 0095). The pane stays within the visible frame's
-  height.
+- 2026-12-07: Superseded the same day by the decision that Finder Preview
+  never moves or resizes Finder windows (ADR 0095). Previously: Finder Preview
+  saves each Finder reservation before writing, settles it on the frame Finder
+  reports, deletes it only after a confirmed restore, limits a restore to the
+  current display, ties records to Finder's launch, drops records for closed
+  windows and waits for full screen to end after tracking stops. The pane
+  stays within the visible frame's height.
 - 2026-12-07: Finder Preview keeps only the newest queued selection read and
   carries a waiting consent request into it, records a Finder item whose URL
   fails as missing, keeps Space and the first media load away from the
@@ -4166,10 +4167,12 @@ Staging is removed on completion, cancellation and the next launch.
   readable.
 - 2026-12-07: The first Finder Preview placement keeps the pane on the chosen
   display when the Finder window spans two displays.
-- 2026-12-07: Finder Preview returns only the width it took, keeps that debt
-  through moves and height changes, records only accepted writes and keeps an
-  unreturned reservation across Accessibility loss, full screen and an
-  unexpected exit instead of narrowing Finder again (ADR 0095).
+- 2026-12-07: Superseded the same day by the decision that Finder Preview
+  never moves or resizes Finder windows (ADR 0095). Previously: Finder Preview
+  returns only the width it took, keeps that debt through moves and height
+  changes, records only accepted writes and keeps an unreturned reservation
+  across Accessibility loss, full screen and an unexpected exit instead of
+  narrowing Finder again.
 - 2026-12-07: Join gain-map photos using their SDR bases, accept generic HEIF photos, use PNG above the JPEG edge limit and name refused inputs (ADR 0099).
 
 - 2026-12-07: Add Join Images under More with vertical, horizontal and grid layouts (ADR 0099).
