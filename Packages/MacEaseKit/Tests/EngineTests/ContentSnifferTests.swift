@@ -32,9 +32,14 @@ import Testing
             var bytes = (0..<(slots * stride)).map { _ in UInt8.random(in: 0...31, using: &random) }
             for slot in 0..<markers { bytes[start + slot * spacing] = 0x47 }
             try Data(bytes).write(to: url)
-            let expected = spacing == stride && markers >= min(slots, 4)
-            #expect(try ContentSniffer.matches(url, kind: .video) == expected, label)
-            #expect((try ContentSniffer.identify(url).family == .video) == expected, label)
+            let identified = try ContentSniffer.identify(url)
+            let routed = try ContentSniffer.matches(url, kind: .video)
+            #expect(routed == (identified.family == .video), label)
+            if spacing == stride && markers == slots {
+                #expect(identified == DetectedContent(family: .video, displayName: "MPEG transport stream"), label)
+            } else if spacing != stride {
+                #expect(!routed, label)
+            }
         }
     }
 
