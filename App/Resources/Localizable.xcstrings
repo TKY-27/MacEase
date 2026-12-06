@@ -24443,6 +24443,26 @@
           }
         }
       }
+    },
+    "Extra Small": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極小"
+          }
+        }
+      }
+    },
+    "Extra Large": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "特大"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

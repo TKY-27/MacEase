@@ -442,6 +442,64 @@ import Testing
         }
     }
 
+    @Test func arbitraryMarkColorRendersExactly() throws {
+        let color = MarkColor(red: 0.3, green: 0.6, blue: 0.9)
+        let rendered = try render(
+            [.box(rect: EditCrop(x: 0.1, y: 0.1, width: 0.8, height: 0.8), color: color, size: .extraLarge)],
+            background: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+        let pixel = try ImageFixtures.pixel(rendered, x: 100, y: 20)
+        for (channel, expected) in zip(pixel.prefix(3), [color.red, color.green, color.blue]) {
+            #expect(abs(Int(channel) - Int((expected * 255).rounded())) <= 1)
+        }
+    }
+
+    @Test func textOutlineContrastsWithItsFill() {
+        let black = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
+        let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        #expect(MarkColor.white.outlineColor == black)
+        #expect(MarkColor.yellow.outlineColor == black)
+        #expect(MarkColor(red: 0, green: 0, blue: 0.5).outlineColor == white)
+        #expect(MarkColor.black.outlineColor == white)
+    }
+
+    @Test(arguments: [Double.nan, .infinity, -0.01, 1.01])
+    func markColorValidationRejectsOutOfRangeChannels(value: Double) {
+        let colors = [
+            MarkColor(red: value, green: 0, blue: 0), MarkColor(red: 0, green: value, blue: 0),
+            MarkColor(red: 0, green: 0, blue: value),
+        ]
+        for color in colors {
+            var edit = ImageEdit()
+            edit.overlays = [EditOverlay(mark: .text("A", at: EditPoint(x: 0.5, y: 0.5), color: color, size: .small))]
+            #expect(throws: EngineError.self) { try edit.validate() }
+        }
+    }
+
+    @Test func markSizesIncreaseInRenderedWidth() throws {
+        var widths: [Int] = []
+        for size in MarkSize.allCases {
+            let rendered = try render(
+                [.arrow(from: EditPoint(x: 0.1, y: 0.5), to: EditPoint(x: 0.9, y: 0.5), color: .white, size: size)],
+                background: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1), width: 2000, height: 2000)
+            widths.append(try (0..<2000).count { try ImageFixtures.pixel(rendered, x: 600, y: $0)[0] > 127 })
+        }
+        #expect(widths == widths.sorted() && Set(widths).count == widths.count, "\(widths)")
+    }
+
+    private func render(
+        _ marks: [EditMark], background: CGColor, width: Int = 200, height: Int = 200,
+        geometry: EditGeometry = EditGeometry()
+    ) throws -> CGImage {
+        let source = try ImageFixtures.canvas(width: width, height: height) { context in
+            context.setFillColor(background)
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        var edit = ImageEdit()
+        edit.geometry = geometry
+        edit.overlays = marks.map { EditOverlay(mark: $0) }
+        return try ImagePixels.render(PhotoEditing.image(source, edit: edit, automaticFilters: []), like: source)
+    }
+
     private func checkerboard(width: Int, height: Int, tile: Int) throws -> CGImage {
         try ImageFixtures.canvas(width: width, height: height) { context in
             for row in stride(from: 0, to: height, by: tile) {

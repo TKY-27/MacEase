@@ -110,7 +110,7 @@ struct EditorMarkupInspector: View {
     private var annotationStyle: some View {
         InspectorSection(String(localized: "Style")) {
             HStack(spacing: 8) {
-                ForEach(MarkColor.allCases, id: \.self) { color in
+                ForEach(MarkColor.presets, id: \.self) { color in
                     let active = (selected?.mark.color ?? model.markColor) == color
                     Button {
                         model.markColor = color
@@ -451,23 +451,18 @@ extension EditMark {
 
 extension MarkColor {
     var title: String {
-        switch self {
-        case .red: String(localized: "Red")
-        case .yellow: String(localized: "Yellow")
-        case .green: String(localized: "Green")
-        case .blue: String(localized: "Blue")
-        case .white: String(localized: "White")
-        case .black: String(localized: "Black")
-        }
+        NSColor(srgbRed: red, green: green, blue: blue, alpha: 1).accessibilityName
     }
 }
 
 extension MarkSize {
     var title: String {
         switch self {
+        case .extraSmall: String(localized: "Extra Small")
         case .small: String(localized: "Small")
         case .medium: String(localized: "Medium")
         case .large: String(localized: "Large")
+        case .extraLarge: String(localized: "Extra Large")
         }
     }
 }

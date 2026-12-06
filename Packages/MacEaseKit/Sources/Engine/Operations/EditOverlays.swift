@@ -24,44 +24,67 @@ public enum RedactionStyle: String, Codable, CaseIterable, Sendable {
     case mosaic, blur, solid
 }
 
-public enum MarkColor: String, Codable, CaseIterable, Sendable {
-    case red, yellow, green, blue, white, black
+public struct MarkColor: Codable, Hashable, Sendable {
+    public static let red = MarkColor(red: 0.95, green: 0.22, blue: 0.20)
+    public static let yellow = MarkColor(red: 0.98, green: 0.80, blue: 0.12)
+    public static let green = MarkColor(red: 0.18, green: 0.78, blue: 0.35)
+    public static let blue = MarkColor(red: 0.14, green: 0.50, blue: 0.98)
+    public static let white = MarkColor(red: 1, green: 1, blue: 1)
+    public static let black = MarkColor(red: 0, green: 0, blue: 0)
+    public static let presets = [red, yellow, green, blue, white, black]
 
-    public var cgColor: CGColor {
-        switch self {
-        case .red: CGColor(srgbRed: 0.95, green: 0.22, blue: 0.20, alpha: 1)
-        case .yellow: CGColor(srgbRed: 0.98, green: 0.80, blue: 0.12, alpha: 1)
-        case .green: CGColor(srgbRed: 0.18, green: 0.78, blue: 0.35, alpha: 1)
-        case .blue: CGColor(srgbRed: 0.14, green: 0.50, blue: 0.98, alpha: 1)
-        case .white: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-        case .black: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
-        }
+    /// sRGB components in 0...1.
+    public var red: Double
+    public var green: Double
+    public var blue: Double
+
+    public init(red: Double, green: Double, blue: Double) {
+        self.red = red
+        self.green = green
+        self.blue = blue
     }
 
-    public var strokeColor: CGColor {
-        switch self {
-        case .black, .blue: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-        case .red, .yellow, .green, .white: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
+    public var cgColor: CGColor { CGColor(srgbRed: red, green: green, blue: blue, alpha: 1) }
+
+    /// Black or white, whichever contrasts more.
+    public var outlineColor: CGColor {
+        func linear(_ channel: Double) -> Double {
+            channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        let contrastWithBlack = (luminance + 0.05) / 0.05
+        let contrastWithWhite = 1.05 / (luminance + 0.05)
+        return contrastWithBlack >= contrastWithWhite
+            ? CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1) : CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+    }
+
+    func validate() throws {
+        guard [red, green, blue].allSatisfy({ $0.isFinite && (0...1).contains($0) }) else {
+            throw EngineError.invalidInput(.invalidNumericParameter)
         }
     }
 }
 
 public enum MarkSize: String, Codable, CaseIterable, Sendable {
-    case small, medium, large
+    case extraSmall, small, medium, large, extraLarge
 
     public var strokeFraction: Double {
         switch self {
+        case .extraSmall: 0.0025
         case .small: 0.004
         case .medium: 0.0075
         case .large: 0.012
+        case .extraLarge: 0.018
         }
     }
 
     public var fontFraction: Double {
         switch self {
+        case .extraSmall: 0.025
         case .small: 0.035
         case .medium: 0.055
         case .large: 0.08
+        case .extraLarge: 0.11
         }
     }
 }
@@ -81,9 +104,13 @@ public enum EditMark: Codable, Hashable, Sendable {
 
     public func validate() throws {
         switch self {
-        case .redaction(let rect, _), .box(let rect, _, _):
+        case .redaction(let rect, _):
             try rect.validate()
-        case .arrow(let from, let to, _, _):
+        case .box(let rect, let color, _):
+            try rect.validate()
+            try color.validate()
+        case .arrow(let from, let to, let color, _):
+            try color.validate()
             try from.validate()
             try to.validate()
             guard
@@ -91,7 +118,8 @@ public enum EditMark: Codable, Hashable, Sendable {
             else {
                 throw EngineError.invalidInput(.invalidNumericParameter)
             }
-        case .text(let raw, let at, _, _):
+        case .text(let raw, let at, let color, _):
+            try color.validate()
             try at.validate()
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, trimmed.count <= EditOverlay.maximumTextLength,
@@ -244,7 +272,7 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
         let strokeAttributes: [CFString: Any] = [
             kCTFontAttributeName: font,
             kCTForegroundColorAttributeName: color.cgColor,
-            kCTStrokeColorAttributeName: color.strokeColor,
+            kCTStrokeColorAttributeName: color.outlineColor,
             kCTStrokeWidthAttributeName: textStrokePercent,
         ]
         let fillAttributes: [CFString: Any] = [
