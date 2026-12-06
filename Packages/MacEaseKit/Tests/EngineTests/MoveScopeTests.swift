@@ -4,16 +4,9 @@ import Testing
 @testable import Engine
 
 @Suite(.serialized) struct MoveScopeTests {
-    private func workspace() throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appending(path: "MacEaseScope-\(UUID().uuidString.prefix(8))")
-        TestTemporaryFolders.register(root)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-        return root
-    }
-
     @Test(arguments: [false, true])
     func legacyDerivedPublicationCopiesWhenStagingIsOnAnotherVolume(readingSource: Bool) async throws {
-        let root = try workspace()
+        let root = try TestTemporaryFolders.makeFolder()
         let destination = try TestVolume.makeFolder()
         let source = destination.appending(path: "source.txt")
         try Data("source".utf8).write(to: source)
@@ -29,7 +22,7 @@ import Testing
     }
 
     @Test func differentNameReplacePreservesCrossVolumeStagingBehavior() async throws {
-        let root = try workspace()
+        let root = try TestTemporaryFolders.makeFolder()
         let destination = try TestVolume.makeFolder()
         let source = destination.appending(path: "original.txt")
         try Data("original bytes".utf8).write(to: source)
