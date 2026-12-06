@@ -89,16 +89,20 @@ public enum MarkSize: String, Codable, CaseIterable, Sendable {
     }
 }
 
+public enum MarkShape: String, Codable, CaseIterable, Sendable {
+    case rectangle, ellipse
+}
+
 public enum EditMark: Codable, Hashable, Sendable {
     case redaction(rect: EditCrop, style: RedactionStyle)
-    case box(rect: EditCrop, color: MarkColor, size: MarkSize)
-    case arrow(from: EditPoint, to: EditPoint, color: MarkColor, size: MarkSize)
+    case shape(MarkShape, rect: EditCrop, color: MarkColor, size: MarkSize)
+    case line(from: EditPoint, to: EditPoint, arrowhead: Bool, color: MarkColor, size: MarkSize)
     case text(String, at: EditPoint, color: MarkColor, size: MarkSize)
 
     public var isAnnotation: Bool {
         switch self {
         case .redaction: false
-        case .box, .arrow, .text: true
+        case .shape, .line, .text: true
         }
     }
 
@@ -106,10 +110,10 @@ public enum EditMark: Codable, Hashable, Sendable {
         switch self {
         case .redaction(let rect, _):
             try rect.validate()
-        case .box(let rect, let color, _):
+        case .shape(_, let rect, let color, _):
             try rect.validate()
             try color.validate()
-        case .arrow(let from, let to, let color, _):
+        case .line(let from, let to, _, let color, _):
             try color.validate()
             try from.validate()
             try to.validate()
@@ -182,8 +186,8 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
         return CTFontCreateWithFontDescriptor(descriptor, size, nil)
     }
 
-    fileprivate static func drawBox(
-        _ rect: EditCrop, color: MarkColor, size: MarkSize, in context: CGContext,
+    fileprivate static func drawShape(
+        _ shape: MarkShape, _ rect: EditCrop, color: MarkColor, size: MarkSize, in context: CGContext,
         geometry: EditGeometry, canvas: CGSize, outputSize: CGSize, includingCrop: Bool
     ) {
         let corners = [
@@ -210,12 +214,16 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
         context.setStrokeColor(color.cgColor)
         context.setLineWidth(strokeWidth(for: size, shortSide: shortSide))
         context.setLineJoin(.round)
-        context.stroke(CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY))
+        let bounds = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        switch shape {
+        case .rectangle: context.stroke(bounds)
+        case .ellipse: context.strokeEllipse(in: bounds)
+        }
         context.restoreGState()
     }
 
-    fileprivate static func drawArrow(
-        from: EditPoint, to: EditPoint, color: MarkColor, size: MarkSize, in context: CGContext,
+    fileprivate static func drawLine(
+        from: EditPoint, to: EditPoint, arrowhead: Bool, color: MarkColor, size: MarkSize, in context: CGContext,
         geometry: EditGeometry, canvas: CGSize, outputSize: CGSize, includingCrop: Bool
     ) {
         let start = pixelPoint(
@@ -228,6 +236,15 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
         guard length > 0.5 else { return }
         let shortSide = Double(min(outputSize.width, outputSize.height))
         let width = strokeWidth(for: size, shortSide: shortSide)
+        guard arrowhead else {
+            context.saveGState()
+            context.setStrokeColor(color.cgColor)
+            context.setLineWidth(width)
+            context.setLineCap(.round)
+            context.strokeLineSegments(between: [start, end])
+            context.restoreGState()
+            return
+        }
         let headLength = min(length * arrowHeadMaxRatio, Double(width) * arrowHeadLengthScale)
         let headHalfWidth = headLength * arrowHeadWidthRatio
         let ux = dx / length
@@ -443,13 +460,14 @@ extension [EditOverlay] {
             switch overlay.mark {
             case .redaction:
                 break
-            case .box(let rect, let color, let markSize):
-                EditOverlay.drawBox(
-                    rect, color: color, size: markSize, in: context, geometry: geometry, canvas: canvas,
+            case .shape(let shape, let rect, let color, let markSize):
+                EditOverlay.drawShape(
+                    shape, rect, color: color, size: markSize, in: context, geometry: geometry, canvas: canvas,
                     outputSize: outputSize, includingCrop: includingCrop)
-            case .arrow(let from, let to, let color, let markSize):
-                EditOverlay.drawArrow(
-                    from: from, to: to, color: color, size: markSize, in: context, geometry: geometry, canvas: canvas,
+            case .line(let from, let to, let arrowhead, let color, let markSize):
+                EditOverlay.drawLine(
+                    from: from, to: to, arrowhead: arrowhead, color: color, size: markSize, in: context,
+                    geometry: geometry, canvas: canvas,
                     outputSize: outputSize, includingCrop: includingCrop)
             case .text(let raw, let at, let color, let markSize):
                 EditOverlay.drawText(

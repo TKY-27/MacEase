@@ -24463,6 +24463,26 @@
           }
         }
       }
+    },
+    "Ellipse %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "楕円%lld"
+          }
+        }
+      }
+    },
+    "Line %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "線%lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

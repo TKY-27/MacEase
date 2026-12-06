@@ -270,7 +270,7 @@ private struct EditorMarkupPosition: View {
         InspectorSection(String(localized: "Position (%)")) {
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 switch overlay.mark {
-                case .redaction(let rect, _), .box(let rect, _, _):
+                case .redaction(let rect, _), .shape(_, let rect, _, _):
                     row(String(localized: "Left"), "left", rect.x) {
                         rectMark(
                             EditCrop(x: min($0, 1 - rect.width), y: rect.y, width: rect.width, height: rect.height))
@@ -287,18 +287,18 @@ private struct EditorMarkupPosition: View {
                     ) {
                         rectMark(EditCrop(x: rect.x, y: rect.y, width: rect.width, height: min($0, 1 - rect.y)))
                     }
-                case .arrow(let from, let to, let color, let size):
+                case .line(let from, let to, let head, let color, let size):
                     row(String(localized: "Start X"), "start-x", from.x) {
-                        .arrow(from: EditPoint(x: $0, y: from.y), to: to, color: color, size: size)
+                        .line(from: EditPoint(x: $0, y: from.y), to: to, arrowhead: head, color: color, size: size)
                     }
                     row(String(localized: "Start Y"), "start-y", from.y) {
-                        .arrow(from: EditPoint(x: from.x, y: $0), to: to, color: color, size: size)
+                        .line(from: EditPoint(x: from.x, y: $0), to: to, arrowhead: head, color: color, size: size)
                     }
                     row(String(localized: "End X"), "end-x", to.x) {
-                        .arrow(from: from, to: EditPoint(x: $0, y: to.y), color: color, size: size)
+                        .line(from: from, to: EditPoint(x: $0, y: to.y), arrowhead: head, color: color, size: size)
                     }
                     row(String(localized: "End Y"), "end-y", to.y) {
-                        .arrow(from: from, to: EditPoint(x: to.x, y: $0), color: color, size: size)
+                        .line(from: from, to: EditPoint(x: to.x, y: $0), arrowhead: head, color: color, size: size)
                     }
                 case .text(let text, let at, let color, let size):
                     row(String(localized: "X"), "x", at.x) {
@@ -321,8 +321,8 @@ private struct EditorMarkupPosition: View {
     private func rectMark(_ rect: EditCrop) -> EditMark {
         switch overlay.mark {
         case .redaction(_, let style): .redaction(rect: rect, style: style)
-        case .box(_, let color, let size): .box(rect: rect, color: color, size: size)
-        case .arrow, .text: overlay.mark
+        case .shape(let shape, _, let color, let size): .shape(shape, rect: rect, color: color, size: size)
+        case .line, .text: overlay.mark
         }
     }
 
@@ -419,22 +419,23 @@ extension EditMark {
     var color: MarkColor? {
         switch self {
         case .redaction: nil
-        case .box(_, let color, _), .arrow(_, _, let color, _), .text(_, _, let color, _): color
+        case .shape(_, _, let color, _), .line(_, _, _, let color, _), .text(_, _, let color, _): color
         }
     }
 
     var size: MarkSize? {
         switch self {
         case .redaction: nil
-        case .box(_, _, let size), .arrow(_, _, _, let size), .text(_, _, _, let size): size
+        case .shape(_, _, _, let size), .line(_, _, _, _, let size), .text(_, _, _, let size): size
         }
     }
 
     func with(color: MarkColor) -> EditMark? {
         switch self {
         case .redaction: nil
-        case .box(let rect, _, let size): .box(rect: rect, color: color, size: size)
-        case .arrow(let from, let to, _, let size): .arrow(from: from, to: to, color: color, size: size)
+        case .shape(let shape, let rect, _, let size): .shape(shape, rect: rect, color: color, size: size)
+        case .line(let from, let to, let head, _, let size):
+            .line(from: from, to: to, arrowhead: head, color: color, size: size)
         case .text(let text, let at, _, let size): .text(text, at: at, color: color, size: size)
         }
     }
@@ -442,8 +443,9 @@ extension EditMark {
     func with(size: MarkSize) -> EditMark? {
         switch self {
         case .redaction: nil
-        case .box(let rect, let color, _): .box(rect: rect, color: color, size: size)
-        case .arrow(let from, let to, let color, _): .arrow(from: from, to: to, color: color, size: size)
+        case .shape(let shape, let rect, let color, _): .shape(shape, rect: rect, color: color, size: size)
+        case .line(let from, let to, let head, let color, _):
+            .line(from: from, to: to, arrowhead: head, color: color, size: size)
         case .text(let text, let at, let color, _): .text(text, at: at, color: color, size: size)
         }
     }

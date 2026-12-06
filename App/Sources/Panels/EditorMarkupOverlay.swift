@@ -30,15 +30,21 @@ extension EditMark {
     var tool: MarkupTool {
         switch self {
         case .redaction: .redact
-        case .box: .box
-        case .arrow: .arrow
+        case .shape: .box
+        case .line: .arrow
         case .text: .text
         }
     }
 
     var symbol: String {
-        if case .redaction(_, let style) = self { return style.symbol }
-        return tool.symbol
+        switch self {
+        case .redaction(_, let style): style.symbol
+        case .shape(.rectangle, _, _, _): "rectangle"
+        case .shape(.ellipse, _, _, _): "circle"
+        case .line(_, _, true, _, _): "arrow.up.right"
+        case .line(_, _, false, _, _): "line.diagonal"
+        case .text: "textformat"
+        }
     }
 
     func translated(dx: Double, dy: Double) -> EditMark {
@@ -48,16 +54,16 @@ extension EditMark {
             rect.x = clamp(rect.x + dx, 0, 1 - rect.width)
             rect.y = clamp(rect.y + dy, 0, 1 - rect.height)
             return .redaction(rect: rect, style: style)
-        case .box(var rect, let color, let size):
+        case .shape(let shape, var rect, let color, let size):
             rect.x = clamp(rect.x + dx, 0, 1 - rect.width)
             rect.y = clamp(rect.y + dy, 0, 1 - rect.height)
-            return .box(rect: rect, color: color, size: size)
-        case .arrow(let from, let to, let color, let size):
+            return .shape(shape, rect: rect, color: color, size: size)
+        case .line(let from, let to, let arrowhead, let color, let size):
             let x = clamp(dx, -min(from.x, to.x), 1 - max(from.x, to.x))
             let y = clamp(dy, -min(from.y, to.y), 1 - max(from.y, to.y))
-            return .arrow(
-                from: EditPoint(x: from.x + x, y: from.y + y), to: EditPoint(x: to.x + x, y: to.y + y), color: color,
-                size: size)
+            return .line(
+                from: EditPoint(x: from.x + x, y: from.y + y), to: EditPoint(x: to.x + x, y: to.y + y),
+                arrowhead: arrowhead, color: color, size: size)
         case .text(let text, let at, let color, let size):
             return .text(
                 text, at: EditPoint(x: clamp(at.x + dx, 0, 1), y: clamp(at.y + dy, 0, 1)), color: color, size: size)
@@ -75,15 +81,16 @@ extension EditMark {
         }
         switch self {
         case .redaction(let rect, let style): return .redaction(rect: scaledRect(rect), style: style)
-        case .box(let rect, let color, let size): return .box(rect: scaledRect(rect), color: color, size: size)
-        case .arrow(let from, let to, let color, let size):
+        case .shape(let shape, let rect, let color, let size):
+            return .shape(shape, rect: scaledRect(rect), color: color, size: size)
+        case .line(let from, let to, let arrowhead, let color, let size):
             let center = EditPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
             func scaled(_ point: EditPoint) -> EditPoint {
                 EditPoint(
                     x: min(max(0, center.x + (point.x - center.x) * factor), 1),
                     y: min(max(0, center.y + (point.y - center.y) * factor), 1))
             }
-            return .arrow(from: scaled(from), to: scaled(to), color: color, size: size)
+            return .line(from: scaled(from), to: scaled(to), arrowhead: arrowhead, color: color, size: size)
         case .text(let text, let at, let color, let size):
             let sizes = MarkSize.allCases
             let index = sizes.firstIndex(of: size) ?? 0
@@ -162,13 +169,16 @@ extension MediaEditorModel {
         switch tool {
         case .select: return nil
         case .redact: return canvasRect(fromOutput: rect).map { .redaction(rect: $0, style: redactionStyle) }
-        case .box: return canvasRect(fromOutput: rect).map { .box(rect: $0, color: markColor, size: markSize) }
+        case .box:
+            return canvasRect(fromOutput: rect).map {
+                .shape(.rectangle, rect: $0, color: markColor, size: markSize)
+            }
         case .arrow:
             // Signed size keeps the drag direction.
-            let mark = EditMark.arrow(
+            let mark = EditMark.line(
                 from: canvasPoint(rect.origin),
                 to: canvasPoint(CGPoint(x: rect.origin.x + rect.size.width, y: rect.origin.y + rect.size.height)),
-                color: markColor, size: markSize)
+                arrowhead: true, color: markColor, size: markSize)
             return (try? mark.validate()) == nil ? nil : mark
         case .text:
             return .text(
@@ -328,14 +338,19 @@ extension MediaEditorModel {
     }
 
     func overlayName(_ overlay: EditOverlay) -> String {
+        // Redactions share one count across styles.
+        func counter(_ mark: EditMark) -> String { mark.isAnnotation ? mark.symbol : "redaction" }
         let number =
-            markupOverlays.prefix { $0.id != overlay.id }.filter { $0.mark.tool == overlay.mark.tool }.count + 1
+            markupOverlays.prefix { $0.id != overlay.id }.filter { counter($0.mark) == counter(overlay.mark) }.count
+            + 1
         switch overlay.mark {
         case .redaction(_, .mosaic): return String(localized: "Mosaic region \(number)")
         case .redaction(_, .blur): return String(localized: "Blur region \(number)")
         case .redaction(_, .solid): return String(localized: "Solid region \(number)")
-        case .box: return String(localized: "Box \(number)")
-        case .arrow: return String(localized: "Arrow \(number)")
+        case .shape(.rectangle, _, _, _): return String(localized: "Box \(number)")
+        case .shape(.ellipse, _, _, _): return String(localized: "Ellipse \(number)")
+        case .line(_, _, true, _, _): return String(localized: "Arrow \(number)")
+        case .line(_, _, false, _, _): return String(localized: "Line \(number)")
         case .text: return String(localized: "Text \(number)")
         }
     }
@@ -343,12 +358,12 @@ extension MediaEditorModel {
     func overlayDescription(_ overlay: EditOverlay) -> String {
         func percent(_ value: Double) -> String { value.formatted(.percent.precision(.fractionLength(0))) }
         switch overlay.mark {
-        case .redaction(let rect, _), .box(let rect, _, _):
+        case .redaction(let rect, _), .shape(_, let rect, _, _):
             return String(
                 localized:
                     "Left \(percent(rect.x)), top \(percent(rect.y)), width \(percent(rect.width)), height \(percent(rect.height))"
             )
-        case .arrow(let from, let to, _, _):
+        case .line(let from, let to, _, _, _):
             return String(
                 localized: "From \(percent(from.x)), \(percent(from.y)) to \(percent(to.x)), \(percent(to.y))")
         case .text(let text, let at, _, _):
@@ -481,25 +496,27 @@ struct EditorMarkupOverlay: View {
 
     private func handleLocation(_ handle: Handle, _ mark: EditMark, _ size: CGSize) -> CGPoint? {
         switch mark {
-        case .box(let rect, _, _):
+        case .shape(_, let rect, _, _):
             let bounds = boxBounds(rect, size)
             return CGPoint(
                 x: bounds.minX + Double(handle.x + 1) / 2 * bounds.width,
                 y: bounds.minY + Double(handle.y + 1) / 2 * bounds.height)
         case .redaction(let rect, _): return viewPoint(handlePoint(handle, rect), size)
-        case .arrow, .text: return nil
+        case .line, .text: return nil
         }
     }
 
     private func outline(_ mark: EditMark, _ size: CGSize) -> Path {
         switch mark {
-        case .box(let rect, _, _):
+        case .shape(.rectangle, let rect, _, _):
             return Path(boxBounds(rect, size))
+        case .shape(.ellipse, let rect, _, _):
+            return Path(ellipseIn: boxBounds(rect, size))
         case .redaction(let rect, _):
             return Path { path in
                 path.addLines(corners(rect).map { viewPoint($0, size) }); path.closeSubpath()
             }
-        case .arrow(let from, let to, _, _):
+        case .line(let from, let to, _, _, _):
             return Path { path in
                 path.move(to: viewPoint(from, size))
                 path.addLine(to: viewPoint(to, size))
@@ -516,8 +533,8 @@ struct EditorMarkupOverlay: View {
         let outlined =
             switch overlay.mark {
             case .redaction: true
-            case .box, .text: selected || hidden
-            case .arrow: hidden
+            case .shape, .text: selected || hidden
+            case .line: hidden
             }
         if outlined {
             // Dark halo keeps lines visible.
@@ -531,9 +548,9 @@ struct EditorMarkupOverlay: View {
         guard selected else { return }
         let points: [CGPoint]
         switch overlay.mark {
-        case .redaction, .box:
+        case .redaction, .shape:
             points = Handle.all.compactMap { handleLocation($0, overlay.mark, size) }
-        case .arrow(let from, let to, _, _): points = [viewPoint(from, size), viewPoint(to, size)]
+        case .line(let from, let to, _, _, _): points = [viewPoint(from, size), viewPoint(to, size)]
         case .text: points = []
         }
         for point in points {
@@ -548,8 +565,9 @@ struct EditorMarkupOverlay: View {
 
     private func hits(_ mark: EditMark, _ point: CGPoint, _ size: CGSize) -> Bool {
         switch mark {
-        case .redaction, .box, .text: return outline(mark, size).contains(point)
-        case .arrow(let from, let to, _, let markSize):
+        case .redaction, .text: return outline(mark, size).contains(point)
+        case .shape(_, let rect, _, _): return Path(boxBounds(rect, size)).contains(point)
+        case .line(let from, let to, _, _, let markSize):
             let start = viewPoint(from, size)
             let end = viewPoint(to, size)
             let dx = end.x - start.x
@@ -564,14 +582,14 @@ struct EditorMarkupOverlay: View {
     func target(at point: CGPoint, size: CGSize) -> Target {
         if let selected = model.selectedOverlay {
             switch selected.mark {
-            case .redaction(let rect, _), .box(let rect, _, _):
+            case .redaction(let rect, _), .shape(_, let rect, _, _):
                 for handle in Handle.all {
                     guard let location = handleLocation(handle, selected.mark, size) else { continue }
                     if hypot(location.x - point.x, location.y - point.y) <= Self.handleHitRadius {
                         return .handle(selected.id, rect, handle, location)
                     }
                 }
-            case .arrow(let from, let to, _, _):
+            case .line(let from, let to, _, _, _):
                 for (isFrom, end) in [(false, to), (true, from)] {
                     let location = viewPoint(end, size)
                     if hypot(location.x - point.x, location.y - point.y) <= Self.handleHitRadius {
@@ -689,17 +707,20 @@ struct EditorMarkupOverlay: View {
                 let resized = resizedMarkupRect(
                     rect, horizontal: handle.x, vertical: handle.y, to: model.canvasPoint(normalized(point, size)))
                 model.updateOverlay(id, .redaction(rect: resized, style: style), in: token)
-            case .box(_, let color, let markSize):
+            case .shape(let shape, _, let color, let markSize):
                 let resized = model.resizeBox(
                     rect, horizontal: handle.x, vertical: handle.y, from: origin, to: normalized(point, size))
-                model.updateOverlay(id, .box(rect: resized, color: color, size: markSize), in: token)
-            case .arrow, .text: break
+                model.updateOverlay(id, .shape(shape, rect: resized, color: color, size: markSize), in: token)
+            case .line, .text: break
             }
         case .endpoint(let id, let mark, let from, let token):
-            guard case .arrow(let start, let end, let color, let markSize) = mark else { return }
+            guard case .line(let start, let end, let arrowhead, let color, let markSize) = mark else { return }
             let moved = model.canvasPoint(normalized(point, size))
             model.updateOverlay(
-                id, .arrow(from: from ? moved : start, to: from ? end : moved, color: color, size: markSize), in: token)
+                id,
+                .line(
+                    from: from ? moved : start, to: from ? end : moved, arrowhead: arrowhead, color: color,
+                    size: markSize), in: token)
         case .ignored, .none: break
         }
     }

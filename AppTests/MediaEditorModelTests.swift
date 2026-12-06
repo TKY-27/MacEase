@@ -662,16 +662,19 @@ final class MediaEditorModelTests: XCTestCase {
         XCTAssertFalse(model.canUndo)
 
         XCTAssertNil(model.addOverlay(.text("  ", at: EditPoint(x: 0.5, y: 0.5), color: .red, size: .small)))
-        XCTAssertNil(model.addOverlay(.arrow(from: EditPoint(), to: EditPoint(x: 0.001), color: .red, size: .small)))
+        XCTAssertNil(
+            model.addOverlay(
+                .line(from: EditPoint(), to: EditPoint(x: 0.001), arrowhead: true, color: .red, size: .small)))
         XCTAssertTrue(model.markupOverlays.isEmpty, "invalid marks are never added")
         for index in 0..<EditOverlay.maximumCount {
             let x = Double(index % 10) / 10
             XCTAssertNotNil(
                 model.addOverlay(
-                    .box(rect: EditCrop(x: x, y: 0, width: 0.05, height: 0.05), color: .blue, size: .small)))
+                    .shape(
+                        .rectangle, rect: EditCrop(x: x, y: 0, width: 0.05, height: 0.05), color: .blue, size: .small)))
         }
         XCTAssertFalse(model.canAddOverlay)
-        XCTAssertNil(model.addOverlay(.box(rect: rect, color: .blue, size: .small)))
+        XCTAssertNil(model.addOverlay(.shape(.rectangle, rect: rect, color: .blue, size: .small)))
     }
 
     func testMarkupCoordinatesFollowCropRotationFlipAndStraighten() async throws {
@@ -771,7 +774,8 @@ final class MediaEditorModelTests: XCTestCase {
     func testMarkupOnHDRPhotoExplainsTheSDRCopy() async throws {
         let model = try await photoModel(hdr: true)
         XCTAssertNil(model.newFileReason)
-        model.addOverlay(.box(rect: EditCrop(x: 0.1, y: 0.1, width: 0.5, height: 0.5), color: .yellow, size: .medium))
+        model.addOverlay(
+            .shape(.rectangle, rect: EditCrop(x: 0.1, y: 0.1, width: 0.5, height: 0.5), color: .yellow, size: .medium))
         XCTAssertEqual(model.newFileReason, String(localized: "Markup on HDR media saves a new SDR file."))
         XCTAssertTrue(model.forcesNewFile)
         XCTAssertTrue(model.convertsToSDR)
@@ -1585,7 +1589,7 @@ final class MediaEditorModelTests: XCTestCase {
                 $0.photo.geometry.straighten = transform == "straightened" ? 12 : 0
             }
             let rect = EditCrop(x: 0.25, y: 0.3, width: 0.4, height: 0.3)
-            let id = try XCTUnwrap(model.addOverlay(.box(rect: rect, color: .red, size: .medium)))
+            let id = try XCTUnwrap(model.addOverlay(.shape(.rectangle, rect: rect, color: .red, size: .medium)))
             let host = NSHostingView(rootView: EditorMarkupOverlay(model: model))
             let window = NSWindow(
                 contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
@@ -1615,9 +1619,10 @@ final class MediaEditorModelTests: XCTestCase {
                 from: CGPoint(x: location.x / 400, y: location.y / 300),
                 to: CGPoint(x: to.x / 400, y: to.y / 300))
             let interaction = model.beginInteraction()
-            model.updateOverlay(hitID, .box(rect: resizedRect, color: .red, size: .medium), in: interaction)
+            model.updateOverlay(
+                hitID, .shape(.rectangle, rect: resizedRect, color: .red, size: .medium), in: interaction)
             model.endInteraction(interaction)
-            guard case .box(let resized, _, _) = model.selectedOverlay?.mark else {
+            guard case .shape(_, let resized, _, _) = model.selectedOverlay?.mark else {
                 window.close()
                 return XCTFail("handle missed the \(transform) box")
             }
@@ -1631,7 +1636,7 @@ final class MediaEditorModelTests: XCTestCase {
                 XCTAssertEqual(after.height, before.height, accuracy: 0.001, transform)
             }
             model.undo()
-            XCTAssertEqual(model.selectedOverlay?.mark, .box(rect: rect, color: .red, size: .medium))
+            XCTAssertEqual(model.selectedOverlay?.mark, .shape(.rectangle, rect: rect, color: .red, size: .medium))
             window.close()
         }
     }
@@ -1657,7 +1662,7 @@ final class MediaEditorModelTests: XCTestCase {
         model.markColor = .yellow
         let arrow = try XCTUnwrap(
             model.newMark(.arrow, outputRect: CGRect(x: 0.8, y: 0.7, width: -0.6, height: -0.5)))
-        guard case .arrow(let from, let to, _, _) = arrow else { return XCTFail("not an arrow") }
+        guard case .line(let from, let to, _, _, _) = arrow else { return XCTFail("not an arrow") }
         let start = model.outputPoint(from)
         let end = model.outputPoint(to)
         XCTAssertEqual(start.x, 0.8, accuracy: 0.001, "drags from bottom-right")
