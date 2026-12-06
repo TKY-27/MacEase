@@ -3564,7 +3564,9 @@ inside `try` blocks for the storage bar (section 25.2). MacEase asks macOS for
 Finder Automation consent only after a user action: turning the preview on, or
 Try Again. At launch, an undetermined consent shows the Automation notice
 instead of a prompt, and a request that may ask is never dropped behind silent
-polls (ADR 0068 describes the consent call). The two-second timeout applies only
+polls (ADR 0068 describes the consent call). The newest silent request that
+arrives while one is in flight runs next, after any waiting consent request,
+and still checks that its window is current. The two-second timeout applies only
 to selection reads. Polling runs every 250 ms only while the panel is docked and
 Finder is frontmost; turning on, window changes and focus changes request an
 immediate read. Window IDs and a selection generation reject stale results.
@@ -4148,6 +4150,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Finder Preview runs the newest selection read requested while
+  another is in flight instead of dropping it.
 - 2026-12-07: Finder Preview reloads the selected file when it changes at the
   same path and retries a failed read once the file changes or becomes
   readable.

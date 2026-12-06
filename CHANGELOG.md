@@ -75,6 +75,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   path, and recovers from a read error once the file becomes readable.
 - Turning Finder Preview off and on in quick succession no longer leaves the
   current file loading forever.
+- Finder Preview no longer stays blank when you switch Finder windows and then
+  another app while Finder is still answering the previous read.
 
 ### Build
 

@@ -774,6 +774,26 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.storageBar.model.showsStartupDisk)
     }
 
+    func testReadRequestedWhileBusyRunsAfterTheStaleOneIsRejected() async throws {
+        let releaseFirst = DispatchSemaphore(value: 0)
+        let reads = AtomicCounter()
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil },
+            readSelection: {
+                reads.increment()
+                if reads.value == 1 { releaseFirst.wait() }
+                return .success(.init(windowID: UInt32(reads.value), urls: []))
+            })
+        let probe = ReadProbe()
+        reader.read(asking: false, isCurrent: { probe.target == 1 }, completion: probe.record)
+        try await waitUntil { reads.value == 1 }
+
+        probe.target = 2
+        reader.read(asking: false, isCurrent: { probe.target == 2 }, completion: probe.record)
+        releaseFirst.signal()
+        try await waitUntil { probe.applied == [2] }
+    }
+
     func testStripSilentDenialStopsRetryingAndDoesNotSwallowPreviewConsent() async throws {
         let (store, _) = try makeStore()
         let directory = try PreviewFixtures.directory(self)
@@ -948,5 +968,15 @@ private func waitUntil(timeout: Duration = .seconds(3), condition: @MainActor ()
             return
         }
         try await Task.sleep(for: .milliseconds(10))
+    }
+}
+
+@MainActor
+private final class ReadProbe {
+    var target = 1
+    var applied: [UInt32] = []
+
+    func record(_ result: Result<FinderSelectionReader.Selection, FinderSelectionReader.Failure>) {
+        if case .success(let selection) = result { applied.append(selection.windowID) }
     }
 }

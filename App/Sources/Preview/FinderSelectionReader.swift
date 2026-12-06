@@ -44,6 +44,7 @@ final class FinderSelectionReader {
     private var inFlight = false
     private var inFlightAsking = false
     private var pendingAsking: PendingRequest?
+    private var pendingLatest: PendingRequest?
     private var authorized = false
 
     init() {
@@ -68,7 +69,11 @@ final class FinderSelectionReader {
         let request = PendingRequest(asking: asking, isCurrent: isCurrent, completion: completion)
         guard !inFlight else {
             // Never drop user-initiated consent behind silent polls.
-            if asking, !inFlightAsking { pendingAsking = request }
+            if asking, !inFlightAsking {
+                pendingAsking = request
+            } else if !asking {
+                pendingLatest = request
+            }
             return
         }
         start(request)
@@ -81,8 +86,8 @@ final class FinderSelectionReader {
             defer {
                 inFlight = false
                 inFlightAsking = false
-                if let next = pendingAsking {
-                    pendingAsking = nil
+                if let next = pendingAsking ?? pendingLatest {
+                    if next.asking { pendingAsking = nil } else { pendingLatest = nil }
                     start(next)
                 }
             }
