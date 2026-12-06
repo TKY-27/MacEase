@@ -343,9 +343,15 @@ public struct MediaDownloader: Sendable {
         return selection.format.audioOnly ? selector : selector + ["--format-sort", "height", "--format-sort-force"]
     }
 
+    /// yt-dlp 2026.11.23 fetches these without FFmpeg.
+    static let fetchableProtocols: Set = [
+        "bunnycdn", "f4m", "http", "http_dash_segments", "http_dash_segments_generator", "https", "ism", "m3u8",
+        "m3u8_native", "soopvod",
+    ]
+
     static func formatSelector(_ selection: MediaDownloadSelection) -> String {
-        // Uncertain DRM status is never chosen.
-        let clear = "[has_drm!=?maybe]"
+        // Never uncertain DRM or FFmpeg-only streams.
+        let clear = "[has_drm!=?maybe][protocol~='^(" + fetchableProtocols.sorted().joined(separator: "|") + ")$']"
         if selection.format.audioOnly { return "ba\(clear)/b\(clear)" }
         // Muxed renditions compete before adding audio.
         guard let height = selection.resolution else { return "bv*\(clear)+ba\(clear)/b\(clear)/bv*\(clear)" }
@@ -565,10 +571,11 @@ public struct MediaDownloader: Sendable {
         let hasDRM: Protection?
         let videoCodec: String?
         let audioCodec: String?
+        let transport: String?
         let thumbnail: String?
         enum CodingKeys: String, CodingKey {
             case id, title, duration, entries, formats, subtitles, height, width, ext, thumbnail
-            case videoCodec = "vcodec", audioCodec = "acodec"
+            case videoCodec = "vcodec", audioCodec = "acodec", transport = "protocol"
             case webpageURL = "webpage_url", automaticCaptions = "automatic_captions"
             case isLive = "is_live", liveStatus = "live_status", hasDRM = "has_drm"
             case playlistCount = "playlist_count"
@@ -605,8 +612,10 @@ public struct MediaDownloader: Sendable {
             let hasDRM: Protection?
             let videoCodec: String?
             let audioCodec: String?
+            let transport: String?
             enum CodingKeys: String, CodingKey {
                 case height, width, ext, hasDRM = "has_drm", videoCodec = "vcodec", audioCodec = "acodec"
+                case transport = "protocol"
             }
         }
 
@@ -623,7 +632,7 @@ public struct MediaDownloader: Sendable {
             return [
                 Format(
                     height: height, width: width, ext: ext, hasDRM: hasDRM, videoCodec: videoCodec,
-                    audioCodec: audioCodec)
+                    audioCodec: audioCodec, transport: transport)
             ]
         }
 
@@ -671,8 +680,10 @@ public struct MediaDownloader: Sendable {
             else {
                 throw EngineError.decodeFailed("Media metadata is incomplete")
             }
-            let usable = renditions.filter { ($0.hasDRM ?? .clear) == .clear }
-            guard !usable.isEmpty else { throw EngineError.decodeFailed("DRM-protected media is unsupported") }
+            let clear = renditions.filter { ($0.hasDRM ?? .clear) == .clear }
+            guard !clear.isEmpty else { throw EngineError.decodeFailed("DRM-protected media is unsupported") }
+            let usable = clear.filter { $0.transport.map(MediaDownloader.fetchableProtocols.contains) ?? true }
+            guard !usable.isEmpty else { throw EngineError.decodeFailed(MediaToolProcess.streamOnlyMessage) }
             let heights = Set(
                 usable.filter { $0.videoCodec != "none" }.compactMap(\.height).filter {
                     $0.isFinite && $0 > 0 && $0 <= Limits.maximumResolution

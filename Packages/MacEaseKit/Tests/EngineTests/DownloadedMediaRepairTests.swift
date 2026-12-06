@@ -69,6 +69,57 @@ import Testing
         let missing = folder.appending(path: "playlist1.ts")
         let fragment = try Data(contentsOf: missing)
         try FileManager.default.removeItem(at: missing)
+        let loopback = try MediaDownloadPolicyTests.loopbackTools(tools, in: folder)
+        try await serving(folder, tools: tools) { port in
+            try await verifyIncompleteDownload(port: port, folder: folder, tools: loopback) {
+                try fragment.write(to: missing)
+            }
+        }
+    }
+
+    /// AES-128 HLS stays on the guarded downloader.
+    @Test func aes128HLSDownloadsWithoutFFmpegFetching() async throws {
+        let tools = try tools()
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let site = folder.appending(path: "site", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: false)
+        let key = site.appending(path: "enc.key")
+        try Data((0..<16).map(UInt8.init)).write(to: key)
+        let keyInfo = folder.appending(path: "key-info")
+        try Data("enc.key\n\(key.path)\n000102030405060708090a0b0c0d0e0f\n".utf8).write(to: keyInfo)
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=3",
+                "-c:a", "aac", "-f", "hls", "-hls_time", "1", "-hls_list_size", "0", "-hls_key_info_file",
+                keyInfo.path, site.appending(path: "playlist.m3u8").path,
+            ], directory: folder, tools: tools, captureOutput: false)
+        let playlist = try String(contentsOf: site.appending(path: "playlist.m3u8"), encoding: .utf8)
+        #expect(playlist.contains("#EXT-X-KEY:METHOD=AES-128"))
+        let loopback = try MediaDownloadPolicyTests.loopbackTools(tools, in: folder)
+        try await serving(site, tools: tools) { port in
+            let page = try #require(URL(string: "http://127.1:\(port)/playlist.m3u8"))
+            let downloader = try MediaDownloader(tools: loopback)
+            let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+            let destination = folder.appending(path: "destination", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+            let engine = try JobEngine(supportDirectory: folder.appending(path: "support"), concurrency: 1)
+            let request = MediaDownloadRequest(
+                destination: destination, selections: [MediaDownloadSelection(source: source)])
+            let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+            guard case .succeeded(let outputs, _) = outcome.outcomes.first, let output = outputs.first else {
+                Issue.record("Encrypted HLS failed: \(outcome.outcomes)")
+                return
+            }
+            try await MediaDownloader.verify(output, tools: tools, duration: 3)
+        }
+    }
+
+    /// Serves `folder` on loopback during `body`.
+    private func serving(
+        _ folder: URL, tools: MediaDownloadTools, _ body: (String) async throws -> Void
+    ) async throws {
         let server = Process()
         let endpoint = Pipe()
         server.executableURL = tools.python
@@ -88,14 +139,11 @@ import Testing
         let terminated = AsyncStream<Void>.makeStream()
         server.terminationHandler = { _ in terminated.continuation.finish() }
         try server.run()
+        let port = String(decoding: endpoint.fileHandleForReading.availableData, as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         var failure: (any Error)?
         do {
-            try await verifyIncompleteDownload(
-                endpoint: endpoint, folder: folder,
-                tools: try MediaDownloadPolicyTests.loopbackTools(tools, in: folder)
-            ) {
-                try fragment.write(to: missing)
-            }
+            try await body(port)
         } catch {
             failure = error
         }
@@ -107,10 +155,8 @@ import Testing
     }
 
     private func verifyIncompleteDownload(
-        endpoint: Pipe, folder: URL, tools: MediaDownloadTools, restoreFragment: () throws -> Void
+        port: String, folder: URL, tools: MediaDownloadTools, restoreFragment: () throws -> Void
     ) async throws {
-        let port = String(decoding: endpoint.fileHandleForReading.availableData, as: UTF8.self)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
         // Shorthand loopback passes the literal-address check.
         let page = try #require(URL(string: "http://127.1:\(port)/playlist.m3u8"))
         let downloader = try MediaDownloader(tools: tools)

@@ -21,11 +21,23 @@ demuxer list plus WebVTT and SRT (`MediaInputPolicy`). The same Python launcher
 that guards sockets (ADR 0096) rewrites yt-dlp's FFmpeg and FFprobe command
 lines to insert those options before every input. yt-dlp uses its native
 downloaders (`--downloader native`), so FFmpeg never fetches from the network.
-QuickTime external references stay off through the pinned demuxer defaults.
+The launcher also reports yt-dlp's FFmpeg downloader as unavailable, so
+AES-128 HLS stays on the native downloader, which decrypts with yt-dlp's
+built-in AES (the bundled build has no pycryptodomex); otherwise yt-dlp hands
+such streams to FFmpeg. Formats whose protocol yt-dlp 2026.11.23 cannot fetch
+without FFmpeg or an external program (RTMP, WebSocket and live-only
+protocols) are not offered: analysis and the format selector share one list
+(`MediaDownloader.fetchableProtocols`), checked by a test against the pinned
+downloader table. QuickTime external references stay off through the pinned
+demuxer defaults.
 
 ## Consequences
 
 Concat, HLS, image-sequence and other referencing inputs fail before any
 secondary read. Ordinary MP4, WebM, Matroska, MPEG-TS, audio and subtitle
-outputs, merges and fixups keep working. A stream that yt-dlp could only fetch
-through FFmpeg now fails instead of bypassing the socket guard.
+outputs, merges and fixups keep working. Plain and AES-128 HLS, DASH, ISM and
+HDS download natively; native AES is slower than a compiled library. A source
+offered only over an excluded protocol is refused at analysis with a specific
+reason. A stream yt-dlp still hands to FFmpeg mid-transfer (for example an
+HLS feature its native downloader rejects) fails with that same reason instead
+of bypassing the socket guard.

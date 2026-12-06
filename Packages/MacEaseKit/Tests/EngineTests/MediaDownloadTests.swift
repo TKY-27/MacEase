@@ -46,10 +46,13 @@ import Testing
             return
         }
         let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
+        let clear =
+            "[has_drm!=?maybe][protocol~='^(bunnycdn|f4m|http|http_dash_segments|http_dash_segments_generator"
+            + "|https|ism|m3u8|m3u8_native|soopvod)$']"
         #expect(
             arguments.contains(
-                "bv*[has_drm!=?maybe][height=720]+ba[has_drm!=?maybe]/b[has_drm!=?maybe][height=720]"
-                    + "/bv*[has_drm!=?maybe][height=720]"))
+                "bv*\(clear)[height=720]+ba\(clear)/b\(clear)[height=720]/bv*\(clear)[height=720]"
+                    + "\n--format-sort\nheight\n--format-sort-force"))
         #expect(arguments.contains("--abort-on-unavailable-fragments"))
         #expect(arguments.contains("--xff\nnever"))
         #expect(arguments.contains("--downloader\nnative"))
@@ -79,6 +82,24 @@ import Testing
         try Data(uncertainOnly.utf8).write(to: fixture.root.appending(path: "metadata"))
         let refused = try await downloader.analyze(urls: [try #require(URL(string: "https://example.com/video"))])
         #expect(refused.failures.map(\.message) == ["DRM-protected media is unsupported"])
+    }
+
+    @Test func streamsYtDLPCannotFetchNativelyAreRefusedAtAnalysis() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let mixed = """
+            {"id":"m","title":"M","webpage_url":"https://example.com/video","formats":[
+              {"height":1080,"ext":"flv","vcodec":"h264","acodec":"aac","protocol":"rtmp"},
+              {"height":720,"ext":"mp4","vcodec":"h264","acodec":"aac","protocol":"m3u8_native"}]}
+            """
+        try Data(mixed.utf8).write(to: fixture.root.appending(path: "metadata"))
+        #expect(try await downloader.analyze(urls: [page]).sources.first?.resolutions == [720])
+        let streamOnly = #"{"id":"r","title":"R","webpage_url":"https://example.com/video","protocol":"rtmp_ffmpeg"}"#
+        try Data(streamOnly.utf8).write(to: fixture.root.appending(path: "metadata"))
+        #expect(
+            try await downloader.analyze(urls: [page]).failures.map(\.message) == [MediaToolProcess.streamOnlyMessage])
     }
 
     /// Analysis offers what the transfer accepts.

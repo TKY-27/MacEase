@@ -45,9 +45,10 @@ import Testing
         var width: Int? = nil
         var preference: Int? = nil
         var quality: Int? = nil
+        var transport: String? = nil
         enum CodingKeys: String, CodingKey {
             case formatID = "format_id", url, ext, height, vcodec, acodec, hasDRM = "has_drm", width, preference
-            case quality
+            case quality, transport = "protocol"
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -61,6 +62,7 @@ import Testing
             try container.encodeIfPresent(width, forKey: .width)
             try container.encodeIfPresent(preference, forKey: .preference)
             try container.encodeIfPresent(quality, forKey: .quality)
+            try container.encodeIfPresent(transport, forKey: .transport)
             switch hasDRM {
             case "false": try container.encode(false, forKey: .hasDRM)
             case "maybe": try container.encode("maybe", forKey: .hasDRM)
@@ -77,7 +79,7 @@ import Testing
         /// Tallest reachable rendition, keeping audio when possible.
         /// Without clear video, audio is not asserted.
         var expected: (height: Int, audio: Bool?) {
-            let formats = self.formats.filter { $0.hasDRM != "maybe" }
+            let formats = self.formats.filter { $0.hasDRM != "maybe" && $0.transport != "rtmp" }
             let videos = formats.filter {
                 $0.vcodec != "none" && (requestedHeight == nil || $0.height == requestedHeight)
             }
@@ -125,14 +127,15 @@ import Testing
                     vcodec: kind == 2 ? "none" : "avc1", acodec: kind == 1 ? "none" : "mp4a",
                     hasDRM: [nil, "false", "maybe"][Int(random.next() % 3)],
                     width: height.map { portrait ? $0 * 9 / 16 : $0 * 16 / 9 },
-                    preference: ranks[Int(random.next() % 4)], quality: ranks[Int(random.next() % 4)])
+                    preference: ranks[Int(random.next() % 4)], quality: ranks[Int(random.next() % 4)],
+                    transport: [nil, "https", "m3u8_native", "rtmp"][Int(random.next() % 4)])
             }
             cases.append(
                 SelectorCase(
                     arguments: MediaDownloader.formatArguments(
                         MediaDownloadSelection(source: Self.source, format: .source)),
                     formats: formats, requestedHeight: nil))
-            let offered = formats.filter { $0.hasDRM != "maybe" }.compactMap(\.height)
+            let offered = formats.filter { $0.hasDRM != "maybe" && $0.transport != "rtmp" }.compactMap(\.height)
             guard !offered.isEmpty else { continue }
             let height = offered[Int(random.next() % UInt64(offered.count))]
             cases.append(
@@ -267,6 +270,31 @@ import Testing
                 socket.getaddrinfo = lambda host, port, *rest, **named: [
                     (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', port or 443))]
                 """)
+    }
+
+    /// New protocols fail until reviewed.
+    @Test func fetchableProtocolsMatchThePinnedDownloaders() async throws {
+        let tools = try Self.pinnedTools()
+        let options = Array(MediaDownloader.toolArguments(tools).drop { $0 != "--ignore-config" })
+        let output = try await Self.python(
+            MediaInputPolicy.pythonHook + """
+                import json, yt_dlp
+                from yt_dlp.downloader import PROTOCOL_MAP, get_suitable_downloader
+                parameters = yt_dlp.parse_options(sys.argv[2:]).ydl_opts
+                print(json.dumps({name: get_suitable_downloader(
+                    {'url': 'https://media.invalid/v', 'protocol': name}, parameters).__name__
+                    for name in sorted({*PROTOCOL_MAP, 'http', 'https'})}))
+                """, ["yt_dlp"] + options, tools: tools)
+        let downloaders = try JSONDecoder().decode([String: String].self, from: Data(output.utf8))
+        let refused: Set = [
+            "fc2_live", "mhtml", "niconico_live", "rtmp", "rtmp_ffmpeg", "rtmpe", "websocket_frag",
+            "youtube_live_chat", "youtube_live_chat_replay",
+        ]
+        #expect(Set(downloaders.keys) == refused.union(MediaDownloader.fetchableProtocols))
+        let native: Set = ["BunnyCdnFD", "DashSegmentsFD", "F4mFD", "HlsFD", "HttpFD", "IsmFD", "SoopVodFD"]
+        for name in MediaDownloader.fetchableProtocols {
+            #expect(native.contains(downloaders[name] ?? ""), "\(name): \(downloaders[name] ?? "none")")
+        }
     }
 
     @Test(arguments: [

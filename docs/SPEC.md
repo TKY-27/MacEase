@@ -3268,7 +3268,9 @@ whatever the URL, redirect or DNS answer, and connect without system proxies.
 LAN and intranet sources are unsupported (ADR 0096). FFmpeg and FFprobe open downloaded
 media, including inside yt-dlp's merges and fixups, only as self-contained
 local files with a fixed demuxer list, and never fetch from the network;
-yt-dlp uses its native downloaders (ADR 0097). Keep resolved URLs and download requests
+yt-dlp uses its native downloaders, including for AES-128 HLS, and analysis
+refuses sources offered only over protocols those cannot fetch (RTMP and
+similar) with a specific reason (ADR 0097). Keep resolved URLs and download requests
 session-only and omit credentials or query strings from logs. Downloads are
 explicit network requests, not telemetry.
 

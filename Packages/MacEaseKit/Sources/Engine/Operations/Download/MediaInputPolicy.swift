@@ -11,8 +11,12 @@ enum MediaInputPolicy {
     }
 
     /// Same restrictions for yt-dlp's own FFmpeg runs.
+    /// FFmpeg never fetches, so HLS decrypts natively.
     static let pythonHook = """
-        import os, subprocess
+        import os, subprocess, sys
+        if sys.argv[1:2] == ['yt_dlp']:
+            from yt_dlp.downloader.external import FFmpegFD
+            FFmpegFD.available = classmethod(lambda cls, path=None: False)
         _MACEASE_INPUTS = [\(restrictions.map { "'" + $0 + "'" }.joined(separator: ", "))]
         _macease_popen = subprocess.Popen.__init__
         def _macease_restricted(self, args, *rest, **named):

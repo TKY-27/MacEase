@@ -65,6 +65,8 @@ final class MediaToolProcess: Sendable {
     static let timedOutMessage = "Media tool timed out without progress"
     static let privateAddressMessage =
         "This link leads to a private or local network address; only public websites are supported"
+    static let streamOnlyMessage =
+        "This media is only offered in a streaming format MacEase does not download, such as RTMP"
     private static let captureLimit = 32 * 1_024 * 1_024
     private static let lineLimit = 65_536
     private static let minimumMonitorInterval = Duration.milliseconds(50)
@@ -274,6 +276,8 @@ final class MediaToolProcess: Sendable {
         let reason: String
         if message.contains(PublicNetwork.refusal.lowercased()) {
             reason = privateAddressMessage
+        } else if message.contains("will be delegated to ffmpeg") {
+            reason = streamOnlyMessage
         } else if terminal.contains("sign in") || terminal.contains("login") || terminal.contains("private video") {
             reason = "This media requires login; only public media is supported"
         } else if terminal.contains(#/\bhttp(?: error)?:? (?:403|429)\b/#) {
