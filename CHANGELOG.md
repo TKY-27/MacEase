@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Update the Japanese Finder and window title for **Upscale Photo…**.
+
 - Release packaging produces a version-specific Terminal installer and detached
   signature. The installer verifies the disk image and app before copying to Applications.
   An existing MacEase release is replaced only if its signature, certificate and
