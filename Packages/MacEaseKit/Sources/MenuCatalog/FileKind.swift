@@ -57,6 +57,10 @@ public enum FileKind: String, Codable, CaseIterable, Sendable {
         "xcarchive", "xcassets", "mlpackage", "pkg", "mpkg", "lpdf",
     ]
 
+    public var pathExtensions: [String] {
+        Self.kindsByExtension.filter { $0.value == self }.keys.sorted()
+    }
+
     public static func isPackageExtension(_ pathExtension: String) -> Bool {
         packageExtensions.contains(pathExtension.lowercased())
     }
