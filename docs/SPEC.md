@@ -947,8 +947,9 @@ Windows appear for essential per-run input, destructive review, results, and
 explicitly requested Finder Preview (section 25.1).
 They use native title bars, system controls, grouped forms, and system colors.
 Flect supplies interaction structure. Finder copy windows and macOS Settings
-supply layout conventions. Decorative cards, gradients, custom glass content,
-and repeated explanatory labels are excluded, consistent with the
+supply layout conventions. Decorative cards, gradients, custom glass content
+(other than the editor's floating markup palette, a control layer over media;
+section 8.1.2), and repeated explanatory labels are excluded, consistent with the
 [Impeccable slop catalog](https://impeccable.style/slop/) and
 [Apple menu guidance](https://developer.apple.com/design/human-interface-guidelines/menus).
 
@@ -1054,10 +1055,17 @@ Activity keep working while it is hidden, and opening MacEase again (from Finder
 Applications folder or `macease://open`) opens Settings, or Welcome until setup
 is done. Show recent operations hides only the Recent block and is disabled
 while the status item is hidden. The update item, Turn On Finder Extension,
-Show Activity, In Progress with Cancel and Pause, Results, **Finder Preview**,
-Settings…, Check for Updates and Quit MacEase are not optional. Finder Preview
-shows a checkmark while the saved preview setting is on and toggles the same
-setting as the Finder command. **Show Progress** appears while jobs run. The
+Show Activity, In Progress with Cancel and Pause, Results, **Pick Color from
+Screen**, **Finder Preview**, Settings…, Check for Updates and Quit MacEase are
+not optional. Pick Color from Screen shows the system magnifier
+(`NSColorSampler`, which needs no Screen Recording permission), copies the
+picked colour as `#RRGGBB` at once and announces it to VoiceOver. Until quit, a
+**Last Color** row with a swatch then offers Copy as HEX, Copy as RGB
+(`rgb(r, g, b)`) and Copy as HSL (`hsl(h, s%, l%)`); wide-gamut picks clamp into
+sRGB and nothing is saved. With the status item hidden the command is
+unavailable; the editor's colour well and the system colour panel's eyedropper
+remain. Finder Preview shows a checkmark while the saved preview setting is on
+and toggles the same setting as the Finder command. **Show Progress** appears while jobs run. The
 status item uses the Context Page template glyph (ADR 0027). While busy, its
 highlighted row steps through three frames every 0.4 s; with Reduce Motion on,
 a static busy frame shows instead. An attention badge appears when the latest
@@ -1226,7 +1234,8 @@ aspect ratio. Like common media editors it always uses the dark appearance. A
 unified toolbar centres Video (video only), Adjust, Styles, Crop and Markup,
 and keeps Compare Original, session Undo/Redo, Cancel and a prominent split Save button
 at its trailing edge. Undo is a split control whose dropdown offers Reset All
-Edits; there is no separate More menu. A large viewer sits left of a 300-point inspector.
+Edits; there is no separate More menu. A large viewer sits left of a 300-point inspector,
+which photo Markup hides (section 8.1.2).
 Video adds a transport bar under the viewer (position/duration clock, previous
 frame, play/pause, next frame, preview mute, loop and Save Frame) and a
 full-width timeline with Split, Freeze Frame, Reverse, Duplicate, Delete, a
@@ -1331,7 +1340,7 @@ A control disabled for a reason the user cannot see states the reason in its
 tooltip and VoiceOver hint, for example "Place the playhead inside this
 segment to split it.", "A freeze frame can’t be reversed.", "Reverse works on
 segments up to 1:00 long. Split this segment first.", "This video has no
-sound." or "Up to 50 items." Remove Silence… is disabled when nothing audible
+sound." or "Up to 500 items." Remove Silence… is disabled when nothing audible
 remains, and the timeline context menu shows Reverse Segment checked on
 reversed segments.
 
@@ -1384,20 +1393,65 @@ harmful findings without speculative complexity (ADR 0039).
 
 ### 8.1.2 Editor markup, frame and sound tools
 
-**Markup** (photos and videos) offers the tools Select, Redact, Box, Arrow and
-Text. Redactions use Mosaic, Blur or Solid; the inspector notes that mosaic and
-blur can sometimes be partly reversed and solid cannot. Annotations use six
-colours (red, yellow, green, blue, white, black) and three sizes; text is one
-line of 1 to 200 characters, applied only after input-method composition is
-committed. An edit holds at most 50 markup items. In the viewer, dragging
-creates an item, clicking selects it, dragging moves it, rectangles have eight
-resize handles that keep their screen direction under flips, rotation and
-straightening, arrows have endpoint handles, and a click places text. Each tool
-also has an **Add …** button for creation without a pointer. The inspector
-shows positions as percentages measured on the original frame before crop and
-rotation, and lists the items with Delete. Delete removes the selected item,
-the arrow keys nudge it by 1% (10% with Shift) in screen directions, and Escape
-deselects and then returns to Select.
+**Markup** (photos and videos) puts its tools in a floating Liquid Glass
+palette centred at the bottom of the viewer: Select (V), Pen (P), Marker (H),
+Pencil (N), Eraser (E), Ruler (R), Redact (X), a colour well and an Add (+) menu with Text (T),
+Rectangle, Ellipse, Line, Arrow and Redaction.
+Option-Command-P or the palette's grabber minimizes it to a pill showing the
+tool and colour; clicking the pill restores it; the grabber is at least 20
+points tall. Pen, Marker, Pencil, Eraser and Ruler are tool silhouettes rising
+from the palette's lower edge, each ink with an outlined band in its colour;
+the selected tool or shown ruler rises further, Select and Redact are tinted,
+and with Reduce Motion nothing slides. Increase Contrast outlines the palette,
+the tools and the ruler; Reduce Transparency makes the palette and the ruler
+opaque. Each ink keeps its own colour, thickness and opacity (10% to 100%); defaults are black pen, half-transparent yellow marker and dark grey
+pencil. Clicking the selected ink again opens its thickness and opacity.
+Dragging with an ink draws a freehand stroke, one Undo step that stays
+unselected; Shift draws a straight line from the start, and a click without
+movement on an item selects it instead. While hovering, a ring shows the
+brush's size and colour. Strokes select, move and resize by their bounding
+box like shapes. Dragging the Eraser removes every whole stroke shown when the
+drag starts that its 12-point ring touches, as one Undo step, so strokes of
+other clips or outside the current frame stay; it never erases shapes, text or redactions, so a
+redaction cannot be uncovered by accident. The Ruler is a 56-point
+translucent bar across the image with ticks every 10 points and its angle at
+the centre; it is view state, not an edit, and Undo ignores it. Dragging the
+bar moves it; dragging either round handle on it, or rotating with two fingers
+on a trackpad, turns it, snapping within 2° of each multiple of 45° with an
+alignment haptic. `[` and `]` turn it by 1° (15° with Shift). VoiceOver reads
+it as one element with its angle, adjusts it in 15° steps and offers Move
+actions. An ink stroke that starts within 20 points outside either long edge
+follows that edge, clipped where the edge leaves the image; the stroke shown
+while drawing uses the same points. Clicking the selected Redact tool again
+opens Mosaic, Blur or Solid with the note that mosaic and blur can sometimes be
+partly reversed and solid cannot. With a redaction selected, clicking Redact
+or the selected Select tool shows and changes that redaction's style in place,
+keeping its region and Visible Range, as one Undo step. The colour
+well uses the system colour popover and colour panel; any sRGB colour is
+allowed and wide-gamut picks clamp into sRGB. Sizes have five steps. With an
+item selected, the colour well, the selected Select tool's popover and the
+item's context menu (Edit Text, Redaction style, Thickness, Delete) restyle that item, and a
+continuous colour or slider drag is one Undo step; otherwise they set the style
+of new items. Inserted items appear selected at the centre of the visible part
+of the image, sized to it, and the tool returns to Select; a box too small for
+the 1% minimum at deep zoom grows to it, inside the image. Text is one line of 1 to 200 characters, edited in
+place over the image and applied only after input-method composition is
+committed; new text opens for editing, and clicking selected text again, Return
+or Edit Text reopens it. Committing empty text removes the item. Dragging a
+text corner steps its size. An edit holds at most 500 markup items. In the
+viewer, dragging with Redact creates a region, clicking selects an item,
+dragging moves it, rectangles and ellipses have eight resize handles that keep
+their screen direction under flips, rotation and straightening, and lines and
+arrows have endpoint handles. Photo Markup hides the inspector so the viewer
+has the full width, and save progress, problems and the reason a save makes a
+new file (such as HDR becoming SDR) appear over the viewer.
+Video Markup keeps an inspector with the item list and the Visible Range.
+Delete removes the selected item, the arrow keys nudge it by 1% (10% with
+Shift) in screen directions, and Escape deselects, then hides the ruler, then
+returns to Select. While a palette or other control has keyboard focus, plain
+keys such as Space, Return, the arrows and tool letters go to that control
+rather than to playback or markup shortcuts; with keyboard navigation on, Tab
+reaches every palette control in order.
 
 Markup is stored in the oriented source canvas, before crop, rotation and
 flips, in normalized top-left coordinates (ADR 0070). Redactions are rendered
@@ -1407,9 +1461,23 @@ straightened image stores its bounding box, so it covers at least the dragged
 area. Redaction extents round outward to whole pixels. Mosaic averages each
 block before pixellating, and a region narrower than one block uses its own
 area average; pixels outside the region stay unchanged at every preview scale.
-Box, arrow and text are drawn after geometry and colour on the output, upright
-and never mirrored, with sizes defined relative to the full-resolution output so
-that preview and export match. Compare Original hides markup; the Crop tab
+Shapes, lines and text are drawn after geometry and colour on the output, upright
+and never mirrored, text outlined in black or white by contrast. Strokes are
+drawn at the same stage but follow rotation, flips and straightening like
+content; PencilKit rasterizes their pen, marker and pencil ink inside the
+engine in the light appearance, so black ink stays black in the dark editor,
+and a stroke holds at most 4,096 points with at most 100,000 per edit. Drawing
+drops points within a quarter view point or one source pixel, whichever is
+smaller, of the stroke's path; when the
+edit's budget runs out during a drag the stroke stops extending there, keeps
+exactly what was drawn and the viewer says so from that moment; once the
+budget is spent, ink tools cannot start a stroke and the viewer says why.
+The stroke being drawn shows as a vector path until the engine render includes it, with the same width and
+opacity: annotations blend in encoded sRGB, translucent strokes blend as
+layers, and pencil grain is seeded by the stroke's identifier so every redraw
+matches.
+All markup sizes are defined relative to the full-resolution output so that
+preview and export match. Compare Original hides markup; the Crop tab
 still shows redactions. Markup counts as a colour edit: on HDR media it forces a
 new SDR file, and the editor says so before saving.
 
@@ -4104,6 +4172,24 @@ Staging is removed on completion, cancellation and the next launch.
 
 - 2026-12-07: Add Join Images under More with vertical, horizontal and grid layouts (ADR 0099).
 
+
+- 2026-12-07: Annotation blending in encoded sRGB also applies to existing
+  rectangles, arrows and text in photos and videos: their translucent,
+  anti-aliased edges render darker (a 50% black edge over white moves from 188
+  to 127). Fully opaque pixels and all redactions are unchanged (ADR 0098).
+- 2026-12-07: Markup blends annotations in encoded sRGB and seeds pencil grain
+  per stroke, strokes share the 100,000-point budget, the eraser and the ruler
+  act only on what is shown, a selected redaction changes style in place and
+  focused controls keep their keys (ADR 0098).
+- 2026-12-07: The menu bar adds Pick Color from Screen, copying HEX with RGB
+  and HSL for the last pick (ADR 0098).
+- 2026-12-07: Markup adds pen, marker and pencil strokes rendered with
+  PencilKit inside the engine, an eraser that removes whole strokes only and a
+  ruler that strokes follow (ADR 0098).
+- 2026-12-07: Markup tools move from the inspector to a floating palette with
+  a colour well, an Add menu, ellipses, plain lines, in-place text and five
+  sizes. Photo Markup hides the inspector; markup holds up to 500 items
+  (ADR 0098).
 - 2026-12-07: Remove JAR decompilation, Java discovery and bundled CFR (ADR 0094).
 
 - 2026-12-07: Retire finishing recipes and their settings page (ADR 0094).

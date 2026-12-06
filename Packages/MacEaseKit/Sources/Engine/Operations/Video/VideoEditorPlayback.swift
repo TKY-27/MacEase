@@ -265,11 +265,11 @@ public struct VideoEditorPlayback: @unchecked Sendable {
                     scaleX: CGFloat(size.width) / image.extent.width,
                     y: CGFloat(size.height) / image.extent.height)
             ).cropped(to: renderBounds)
-            if let layer = annotationCache.layer(
+            if let layer = try annotationCache.layer(
                 for: activeOverlays, size: renderBounds.size, geometry: geometry, canvas: canvasSize,
                 fullOutputSize: fullOutputSize)
             {
-                image = layer.composited(over: image).cropped(to: renderBounds)
+                image = try image.overlaid(by: layer).cropped(to: renderBounds)
             }
             let fade = timeline.fadeGain(at: outputTime)
             if fade < 1 { image = image.fadedToBlack(fade) }

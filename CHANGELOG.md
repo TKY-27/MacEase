@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Join still images vertically, horizontally or in a grid from Finder’s More submenu. Gain-map photos use their SDR base. Opaque HEIF photos can join as JPEG. PNG preserves grid padding and transparency and supports canvases beyond the JPEG edge limit. HDR and multiframe refusals name the affected file.
+- **Pick Color from Screen** in the menu bar copies the colour under the
+  magnifier as HEX. Until you quit, **Last Color** copies it as RGB or HSL too.
+- Draw on photos and videos with a pen, marker or pencil from the Markup
+  palette. Each ink keeps its colour, thickness and opacity, and the saved
+  file matches the preview. The eraser removes whole drawings and never
+  touches redactions, and a ruler you can move and rotate keeps lines straight.
 - **Add Backdrop** for images saves a PNG copy with padding, rounded corners
   and a soft shadow on a light, dark, blue gray or sand backdrop, ready to
   post. The original is never changed.
@@ -30,6 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Photo and video **Markup** tools move into a floating palette under the
+  image, with any colour from the system colour well, five sizes, ellipses,
+  plain lines and text edited in place. Photo Markup gives the image the full
+  window width, and an edit holds up to 500 markup items.
+- Markup is blended over photos and videos in sRGB, as it looks while you
+  draw. The soft edges of existing boxes, arrows and text become slightly
+  darker; solid areas and mosaic, blur and solid redactions look the same.
 - Update the Japanese Finder and window title for **Upscale Photo…**.
 
 - Release packaging produces a version-specific Terminal installer and detached

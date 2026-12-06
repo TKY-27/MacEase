@@ -118,11 +118,24 @@ final class MediaEditorModel {
     var hoverPosition: Double?
     var cropAspect = 0.0
     var cropPortrait = false
-    var markupTool = MarkupTool.select
+    var markupTool = MarkupTool.select {
+        didSet { if markupTool != .select { selectOverlay(nil) } }
+    }
     var redactionStyle = RedactionStyle.mosaic
     var markColor = MarkColor.red
     var markSize = MarkSize.medium
-    var overlayTextFocusRequest: UUID?
+    var inkStyles = InkStyle.defaults
+    var editingTextID: UUID?
+    var markupPaletteCollapsed = false
+    /// Plain keys then belong to the palette.
+    var markupPaletteFocused = false
+    /// Normalized output; insertions centre here.
+    var markupVisibleRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+    var ruler: EditorRuler?
+    /// Budget left when drawing hit it.
+    var inkLimitBudget: Int?
+    var markupStyleInteraction: EditorInteraction?
+    var markupStyleEnd: Task<Void, Never>?
     var position = 0.0
     var duration = 0.0
     var frameDuration = 1.0 / 30
@@ -210,7 +223,7 @@ final class MediaEditorModel {
     private var boundaryInputEpoch = 0
     var revision = 0
     private var preparedEdit: VideoEdit?
-    private var renderedRevision = -1
+    private(set) var renderedRevision = -1
     private static let previewTimescale: CMTimeScale = 1_000_000_000
     private static let maximumCachedPhotos = 3
     private static let maximumCachedVideoSources = 8

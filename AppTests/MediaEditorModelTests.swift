@@ -650,16 +650,19 @@ final class MediaEditorModelTests: XCTestCase {
         XCTAssertFalse(model.canUndo)
 
         XCTAssertNil(model.addOverlay(.text("  ", at: EditPoint(x: 0.5, y: 0.5), color: .red, size: .small)))
-        XCTAssertNil(model.addOverlay(.arrow(from: EditPoint(), to: EditPoint(x: 0.001), color: .red, size: .small)))
+        XCTAssertNil(
+            model.addOverlay(
+                .line(from: EditPoint(), to: EditPoint(x: 0.001), arrowhead: true, color: .red, size: .small)))
         XCTAssertTrue(model.markupOverlays.isEmpty, "invalid marks are never added")
         for index in 0..<EditOverlay.maximumCount {
             let x = Double(index % 10) / 10
             XCTAssertNotNil(
                 model.addOverlay(
-                    .box(rect: EditCrop(x: x, y: 0, width: 0.05, height: 0.05), color: .blue, size: .small)))
+                    .shape(
+                        .rectangle, rect: EditCrop(x: x, y: 0, width: 0.05, height: 0.05), color: .blue, size: .small)))
         }
         XCTAssertFalse(model.canAddOverlay)
-        XCTAssertNil(model.addOverlay(.box(rect: rect, color: .blue, size: .small)))
+        XCTAssertNil(model.addOverlay(.shape(.rectangle, rect: rect, color: .blue, size: .small)))
     }
 
     func testMarkupCoordinatesFollowCropRotationFlipAndStraighten() async throws {
@@ -677,7 +680,7 @@ final class MediaEditorModelTests: XCTestCase {
         }
 
         let dragged = CGRect(x: 0.2, y: 0.3, width: 0.4, height: 0.25)
-        let mark = try XCTUnwrap(model.newMark(.redact, outputRect: dragged))
+        let mark = try XCTUnwrap(model.newRedaction(outputRect: dragged))
         guard case .redaction(let rect, _) = mark else { return XCTFail("expected a redaction") }
         for corner in [
             CGPoint(x: dragged.minX, y: dragged.minY), CGPoint(x: dragged.maxX, y: dragged.minY),
@@ -759,7 +762,8 @@ final class MediaEditorModelTests: XCTestCase {
     func testMarkupOnHDRPhotoExplainsTheSDRCopy() async throws {
         let model = try await photoModel(hdr: true)
         XCTAssertNil(model.newFileReason)
-        model.addOverlay(.box(rect: EditCrop(x: 0.1, y: 0.1, width: 0.5, height: 0.5), color: .yellow, size: .medium))
+        model.addOverlay(
+            .shape(.rectangle, rect: EditCrop(x: 0.1, y: 0.1, width: 0.5, height: 0.5), color: .yellow, size: .medium))
         XCTAssertEqual(model.newFileReason, String(localized: "Markup on HDR media saves a new SDR file."))
         XCTAssertTrue(model.forcesNewFile)
         XCTAssertTrue(model.convertsToSDR)
@@ -1565,7 +1569,7 @@ final class MediaEditorModelTests: XCTestCase {
                 $0.photo.geometry.straighten = transform == "straightened" ? 12 : 0
             }
             let rect = EditCrop(x: 0.25, y: 0.3, width: 0.4, height: 0.3)
-            let id = try XCTUnwrap(model.addOverlay(.box(rect: rect, color: .red, size: .medium)))
+            let id = try XCTUnwrap(model.addOverlay(.shape(.rectangle, rect: rect, color: .red, size: .medium)))
             let host = NSHostingView(rootView: EditorMarkupOverlay(model: model))
             let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 400, height: 300))
             window.makeKeyAndOrderFront(nil)
@@ -1591,9 +1595,10 @@ final class MediaEditorModelTests: XCTestCase {
                 from: CGPoint(x: location.x / 400, y: location.y / 300),
                 to: CGPoint(x: to.x / 400, y: to.y / 300))
             let interaction = model.beginInteraction()
-            model.updateOverlay(hitID, .box(rect: resizedRect, color: .red, size: .medium), in: interaction)
+            model.updateOverlay(
+                hitID, .shape(.rectangle, rect: resizedRect, color: .red, size: .medium), in: interaction)
             model.endInteraction(interaction)
-            guard case .box(let resized, _, _) = model.selectedOverlay?.mark else {
+            guard case .shape(_, let resized, _, _) = model.selectedOverlay?.mark else {
                 window.close()
                 return XCTFail("handle missed the \(transform) box")
             }
@@ -1607,7 +1612,7 @@ final class MediaEditorModelTests: XCTestCase {
                 XCTAssertEqual(after.height, before.height, accuracy: 0.001, transform)
             }
             model.undo()
-            XCTAssertEqual(model.selectedOverlay?.mark, .box(rect: rect, color: .red, size: .medium))
+            XCTAssertEqual(model.selectedOverlay?.mark, .shape(.rectangle, rect: rect, color: .red, size: .medium))
             window.close()
         }
     }
@@ -1624,26 +1629,28 @@ final class MediaEditorModelTests: XCTestCase {
         XCTAssertEqual(model.zoom, 2.5)
     }
 
-    func testDraggedArrowKeepsItsDirectionAndDraggedRedactionLandsUnderRotationAndFlip() async throws {
+    func testInsertedArrowKeepsItsDirectionAndDraggedRedactionLandsUnderRotationAndFlip() async throws {
         let model = try await photoModel()
         model.change {
             $0.photo.geometry.quarterTurns = 1
             $0.photo.geometry.flipHorizontal = true
         }
         model.markColor = .yellow
-        let arrow = try XCTUnwrap(
-            model.newMark(.arrow, outputRect: CGRect(x: 0.8, y: 0.7, width: -0.6, height: -0.5)))
-        guard case .arrow(let from, let to, _, _) = arrow else { return XCTFail("not an arrow") }
+        model.insert(.arrow)
+        guard case .line(let from, let to, true, .yellow, _) = model.selectedOverlay?.mark else {
+            return XCTFail("not an arrow")
+        }
+        model.undo()
         let start = model.outputPoint(from)
         let end = model.outputPoint(to)
-        XCTAssertEqual(start.x, 0.8, accuracy: 0.001, "drags from bottom-right")
-        XCTAssertEqual(start.y, 0.7, accuracy: 0.001)
-        XCTAssertEqual(end.x, 0.2, accuracy: 0.001, "toward top-left")
-        XCTAssertEqual(end.y, 0.2, accuracy: 0.001)
+        XCTAssertEqual(start.x, 0.38, accuracy: 0.001, "points from bottom-left on screen")
+        XCTAssertEqual(start.y, 0.62, accuracy: 0.001)
+        XCTAssertEqual(end.x, 0.62, accuracy: 0.001, "toward top-right")
+        XCTAssertEqual(end.y, 0.38, accuracy: 0.001)
 
         model.redactionStyle = .solid
         let drag = CGRect(x: 0.1, y: 0.6, width: 0.3, height: 0.25)
-        let mark = try XCTUnwrap(model.newMark(.redact, outputRect: drag))
+        let mark = try XCTUnwrap(model.newRedaction(outputRect: drag))
         XCTAssertNotNil(model.addOverlay(mark))
         try await eventually { model.canSave || model.failure != nil }
         let planned = try model.makeSave(replacingOriginal: false)
@@ -1720,7 +1727,7 @@ final class MediaEditorModelTests: XCTestCase {
         model.stepFrame(1)
         model.jumpToSegmentBoundary(forward: true)
         model.importVideos([model.url])
-        model.addDefaultOverlay(.box)
+        model.insert(.rectangle)
         model.selectOverlay(UUID())
         model.setCropPercentage(50, keyPath: \.width)
         model.removeMusic()
@@ -1757,7 +1764,7 @@ final class MediaEditorModelTests: XCTestCase {
         model.toggleReverse()
         try await eventually { model.reverseTask == nil }
         XCTAssertNil(model.reverseFailure)
-        model.addDefaultOverlay(.box)
+        model.insert(.rectangle)
         model.setMusic(try audioFixture(in: directory))
         try await eventually { model.musicTask == nil }
         model.analyzeSilence()
@@ -1881,7 +1888,7 @@ final class MediaEditorModelTests: XCTestCase {
         model.cropAspect = 4.0 / 3
         XCTAssertNil(model.swapCropSidesUnavailableReason)
         XCTAssertNil(model.addOverlayUnavailableReason)
-        for _ in 0..<EditOverlay.maximumCount { model.addDefaultOverlay(.box) }
+        for _ in 0..<EditOverlay.maximumCount { model.insert(.rectangle) }
         XCTAssertFalse(model.canAddOverlay)
         XCTAssertEqual(model.addOverlayUnavailableReason, "Up to \(EditOverlay.maximumCount) items.")
 
@@ -1892,7 +1899,7 @@ final class MediaEditorModelTests: XCTestCase {
 
         let joined = try await videoModel(count: 2)
         joined.seek(0.5)
-        joined.addDefaultOverlay(.box)
+        joined.insert(.rectangle)
         XCTAssertNil(joined.overlayBoundaryUnavailableReason)
         joined.seek(3)
         XCTAssertFalse(joined.canSetOverlayBoundary)
@@ -1985,7 +1992,7 @@ final class MediaEditorModelTests: XCTestCase {
 
     func testClosingCancelsOverlayBoundaryBeforeItCanEdit() async throws {
         let model = try await videoModel()
-        model.addDefaultOverlay(.box)
+        model.insert(.rectangle)
         model.seek(1)
         let original = model.values
         model.setOverlayBoundaryAtPlayhead(start: true)
@@ -2114,7 +2121,7 @@ final class MediaEditorModelTests: XCTestCase {
         XCTAssertEqual(model.frameDuration(ofSource: 1), 1.0 / 60, accuracy: 0.000_1)
         XCTAssertEqual(model.frameDuration(ofSource: 0), 1.0 / 24, accuracy: 0.000_1)
         model.seek(1.2)
-        model.addDefaultOverlay(.box)
+        model.insert(.rectangle)
         XCTAssertEqual(model.selectedTimedOverlay?.sourceIndex, 1)
         let host = NSHostingView(rootView: EditorMarkupInspector(model: model))
         let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 300, height: 900))

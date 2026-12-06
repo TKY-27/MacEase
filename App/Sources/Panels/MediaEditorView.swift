@@ -83,8 +83,10 @@ struct MediaEditorView: View {
                         photoBar
                     }
                 }
-                Divider()
-                inspector.frame(width: 300)
+                if showsInspector {
+                    Divider()
+                    inspector.frame(width: 300)
+                }
             }
             if model.isVideo {
                 Divider()
@@ -93,6 +95,13 @@ struct MediaEditorView: View {
         }
         .disabled(model.savingBatchID != nil)
     }
+
+    /// Photo markup gives the viewer everything.
+    private var showsInspector: Bool { model.isVideo || model.category != .markup }
+
+    private var showsMarkupPalette: Bool { model.category == .markup && !model.original && model.ready }
+
+    private var paletteBand: Double { showsMarkupPalette ? EditorMarkupPalette.clearance : 0 }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
@@ -211,7 +220,8 @@ struct MediaEditorView: View {
         GeometryReader { proxy in
             let fitScale = min(
                 (proxy.size.width - Self.previewInset.width) * displayScale / model.previewSize.width,
-                (proxy.size.height - Self.previewInset.height) * displayScale / model.previewSize.height)
+                (proxy.size.height - Self.previewInset.height - paletteBand) * displayScale
+                    / model.previewSize.height)
             ZStack {
                 Color.black.opacity(0.55)
                 if model.isVideo || model.image != nil {
@@ -222,7 +232,7 @@ struct MediaEditorView: View {
                             width: model.image?.width ?? 1, height: model.image?.height ?? 1)
                     let scale = min(
                         (proxy.size.width - Self.previewInset.width) / imageSize.width,
-                        (proxy.size.height - Self.previewInset.height) / imageSize.height)
+                        (proxy.size.height - Self.previewInset.height - paletteBand) / imageSize.height)
                     let zoom = model.category == .crop || model.isVideo ? 1 : model.livePhotoZoom(pinch: pinch)
                     let size = CGSize(width: imageSize.width * scale * zoom, height: imageSize.height * scale * zoom)
                     ScrollView([.horizontal, .vertical]) {
@@ -246,9 +256,22 @@ struct MediaEditorView: View {
                             }
                         }
                         .frame(width: size.width, height: size.height)
-                        .frame(minWidth: proxy.size.width, minHeight: proxy.size.height)
+                        .frame(minWidth: proxy.size.width, minHeight: proxy.size.height - paletteBand)
                     }
                     .scrollIndicators(zoom > 1 ? .automatic : .never)
+                    .onScrollGeometryChange(for: CGRect.self) { scroll in
+                        let left = (scroll.contentSize.width - size.width) / 2
+                        let top = (scroll.contentSize.height - size.height) / 2
+                        let visible = scroll.visibleRect
+                        return CGRect(
+                            x: (visible.minX - left) / size.width, y: (visible.minY - top) / size.height,
+                            width: visible.width / size.width,
+                            height: (visible.height - scroll.contentInsets.bottom) / size.height
+                        ).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+                    } action: { _, visible in
+                        if !visible.isEmpty { model.markupVisibleRect = visible }
+                    }
+                    .safeAreaPadding(.bottom, paletteBand)
                     .gesture(
                         MagnifyGesture()
                             .updating($pinch) { value, pinch, _ in pinch = value.magnification }
@@ -265,6 +288,15 @@ struct MediaEditorView: View {
                                 .background(.regularMaterial, in: Capsule())
                         }
                         Spacer()
+                        if showsMarkupPalette, model.markupTool.ink != nil, let reason = model.inkUnavailableReason {
+                            ProblemLabel(text: reason)
+                                .font(.callout)
+                                .lineLimit(2)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(.regularMaterial, in: Capsule())
+                        }
+                        if !showsInspector { markupStatus }
                         if showsPreparing {
                             HStack(spacing: 6) {
                                 ProgressView().controlSize(.small)
@@ -281,6 +313,36 @@ struct MediaEditorView: View {
             }
             .onChange(of: fitScale, initial: true) { _, fit in
                 if !model.isVideo { model.updatePhotoFitScale(fit) }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if showsMarkupPalette { EditorMarkupPalette(model: model) }
+        }
+    }
+
+    /// The hidden inspector's save status.
+    private var markupStatus: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            if let id = model.savingBatchID {
+                saveProgress(id, title: Text("Saving…"))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.regularMaterial, in: Capsule())
+            } else if let failure = model.saveFailure ?? model.failure {
+                ProblemLabel(text: failure)
+                    .font(.callout)
+                    .lineLimit(2)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.regularMaterial, in: Capsule())
+            }
+            if let reason = model.newFileReason {
+                Label(reason, systemImage: "info.circle")
+                    .font(.callout)
+                    .lineLimit(2)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.regularMaterial, in: Capsule())
             }
         }
     }

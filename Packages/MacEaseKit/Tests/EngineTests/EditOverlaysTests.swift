@@ -22,11 +22,20 @@ import Testing
             EditOverlay(mark: .redaction(rect: EditCrop(x: 0.5, y: 0.5, width: 0.2, height: 0.2), style: .blur)),
             EditOverlay(mark: .redaction(rect: EditCrop(x: 0.7, y: 0.1, width: 0.2, height: 0.2), style: .solid)),
             EditOverlay(
-                mark: .box(rect: EditCrop(x: 0.1, y: 0.1, width: 0.4, height: 0.3), color: .red, size: .medium)),
+                mark: .shape(
+                    .rectangle, rect: EditCrop(x: 0.1, y: 0.1, width: 0.4, height: 0.3), color: .red, size: .medium)),
             EditOverlay(
-                mark: .arrow(
-                    from: EditPoint(x: 0.1, y: 0.2), to: EditPoint(x: 0.8, y: 0.7), color: .blue, size: .large)),
+                mark: .line(
+                    from: EditPoint(x: 0.1, y: 0.2), to: EditPoint(x: 0.8, y: 0.7), arrowhead: true, color: .blue,
+                    size: .large)),
             EditOverlay(mark: .text("Hello", at: EditPoint(x: 0.5, y: 0.5), color: .yellow, size: .small)),
+            EditOverlay(
+                mark: .shape(
+                    .ellipse, rect: EditCrop(x: 0.2, y: 0.2, width: 0.3, height: 0.3), color: .green, size: .large)),
+            EditOverlay(
+                mark: .line(
+                    from: EditPoint(x: 0.1, y: 0.9), to: EditPoint(x: 0.9, y: 0.9), arrowhead: false,
+                    color: MarkColor(red: 0.1, green: 0.2, blue: 0.3), size: .extraSmall)),
         ]
         #expect(edit.changesColor)
         #expect(!edit.isIdentity)
@@ -55,18 +64,26 @@ import Testing
         let duplicateID = UUID()
         var duplicate = ImageEdit()
         duplicate.overlays = [
-            EditOverlay(id: duplicateID, mark: .box(rect: EditCrop(), color: .red, size: .small)),
-            EditOverlay(id: duplicateID, mark: .box(rect: EditCrop(), color: .blue, size: .small)),
+            EditOverlay(id: duplicateID, mark: .shape(.rectangle, rect: EditCrop(), color: .red, size: .small)),
+            EditOverlay(id: duplicateID, mark: .shape(.rectangle, rect: EditCrop(), color: .blue, size: .small)),
         ]
         #expect(throws: EngineError.self) { try duplicate.validate() }
 
         let invalidMarks: [EditMark] = [
             .redaction(rect: EditCrop(x: 0.9, y: 0, width: 0.2, height: 0.2), style: .mosaic),
-            .box(rect: EditCrop(x: -0.1, y: 0, width: 0.2, height: 0.2), color: .red, size: .small),
-            .arrow(from: EditPoint(x: 0.5, y: 0.5), to: EditPoint(x: 0.505, y: 0.505), color: .red, size: .small),
-            .arrow(from: EditPoint(x: 0.5, y: 0.5), to: EditPoint(x: 0.51, y: 0.5), color: .red, size: .small),
-            .arrow(from: EditPoint(x: -0.1, y: 0.5), to: EditPoint(x: 0.5, y: 0.5), color: .red, size: .small),
-            .arrow(from: EditPoint(x: 0.1, y: .nan), to: EditPoint(x: 0.5, y: 0.5), color: .red, size: .small),
+            .shape(.rectangle, rect: EditCrop(x: -0.1, y: 0, width: 0.2, height: 0.2), color: .red, size: .small),
+            .line(
+                from: EditPoint(x: 0.5, y: 0.5), to: EditPoint(x: 0.505, y: 0.505), arrowhead: true, color: .red,
+                size: .small),
+            .line(
+                from: EditPoint(x: 0.5, y: 0.5), to: EditPoint(x: 0.51, y: 0.5), arrowhead: true, color: .red,
+                size: .small),
+            .line(
+                from: EditPoint(x: -0.1, y: 0.5), to: EditPoint(x: 0.5, y: 0.5), arrowhead: true, color: .red,
+                size: .small),
+            .line(
+                from: EditPoint(x: 0.1, y: .nan), to: EditPoint(x: 0.5, y: 0.5), arrowhead: true, color: .red,
+                size: .small),
             .text("", at: EditPoint(x: 0.5, y: 0.5), color: .white, size: .medium),
             .text("   \t  ", at: EditPoint(x: 0.5, y: 0.5), color: .white, size: .medium),
             .text("line1\nline2", at: EditPoint(x: 0.5, y: 0.5), color: .white, size: .medium),
@@ -86,8 +103,9 @@ import Testing
                     " " + String(repeating: "x", count: 200) + " ",
                     at: EditPoint(x: 0, y: 1), color: .black, size: .large)),
             EditOverlay(
-                mark: .arrow(
-                    from: EditPoint(x: 0.5, y: 0.5), to: EditPoint(x: 0.511, y: 0.5), color: .green, size: .small)),
+                mark: .line(
+                    from: EditPoint(x: 0.5, y: 0.5), to: EditPoint(x: 0.511, y: 0.5), arrowhead: true, color: .green,
+                    size: .small)),
         ]
         try boundaryText.validate()
     }
@@ -261,10 +279,12 @@ import Testing
         edit.adjustments.style = .monochrome
         edit.overlays = [
             EditOverlay(
-                mark: .arrow(
-                    from: EditPoint(x: 0.2, y: 0.5), to: EditPoint(x: 0.8, y: 0.5), color: .red, size: .large)),
+                mark: .line(
+                    from: EditPoint(x: 0.2, y: 0.5), to: EditPoint(x: 0.8, y: 0.5), arrowhead: true, color: .red,
+                    size: .large)),
             EditOverlay(
-                mark: .box(rect: EditCrop(x: 0.1, y: 0.1, width: 0.8, height: 0.2), color: .blue, size: .large)),
+                mark: .shape(
+                    .rectangle, rect: EditCrop(x: 0.1, y: 0.1, width: 0.8, height: 0.2), color: .blue, size: .large)),
             EditOverlay(mark: .text("TEST", at: EditPoint(x: 0.5, y: 0.8), color: .yellow, size: .large)),
         ]
         let rendered = try ImagePixels.render(
@@ -298,10 +318,20 @@ import Testing
             EditOverlay(mark: .redaction(rect: EditCrop(x: 0.2, y: 0.2, width: 0.25, height: 0.25), style: .solid)),
             EditOverlay(mark: .redaction(rect: EditCrop(x: 0.55, y: 0.2, width: 0.25, height: 0.25), style: .mosaic)),
             EditOverlay(
-                mark: .arrow(
-                    from: EditPoint(x: 0.2, y: 0.7), to: EditPoint(x: 0.8, y: 0.7), color: .red, size: .medium)),
+                mark: .line(
+                    from: EditPoint(x: 0.2, y: 0.7), to: EditPoint(x: 0.8, y: 0.7), arrowhead: true, color: .red,
+                    size: .medium)),
             EditOverlay(
-                mark: .box(rect: EditCrop(x: 0.15, y: 0.55, width: 0.7, height: 0.3), color: .green, size: .medium)),
+                mark: .shape(
+                    .rectangle, rect: EditCrop(x: 0.15, y: 0.55, width: 0.7, height: 0.3), color: .green, size: .medium)
+            ),
+            EditOverlay(
+                mark: .stroke(
+                    EditStroke(
+                        ink: .pencil, color: .blue, size: .large, opacity: 0.8,
+                        points: stride(from: 0.2, through: 0.8, by: 0.02).map {
+                            EditPoint(x: $0, y: 0.4 + 0.1 * sin($0 * 12))
+                        }))),
         ]
         let preview = try await source.render(edit, maximumDimension: 240)
         let outcome = try await ImageFixtures.run(.imageEdit, .edit(edit), inputs: [url], outputMode: .newFile)
@@ -320,6 +350,43 @@ import Testing
             }
         }
         #expect(Double(totalError) / Double(samples) < 8)
+
+        // The mean hides a missing mark.
+        let pencil = stride(from: 0.2, through: 0.8, by: 0.02).map { EditPoint(x: $0, y: 0.4 + 0.1 * sin($0 * 12)) }
+        let arrow = stride(from: 0.25, through: 0.7, by: 0.05).map { EditPoint(x: $0, y: 0.7) }
+        let box = stride(from: 0.2, through: 0.8, by: 0.05).map { EditPoint(x: $0, y: 0.85) }
+        let marks: [(String, [EditPoint], ([UInt8]) -> Bool)] = [
+            ("pencil", pencil, { Int($0[2]) - Int($0[0]) > 40 }),
+            ("arrow", arrow, { Int($0[0]) - Int($0[1]) > 60 }),
+            ("box", box, { Int($0[1]) - Int($0[0]) > 60 }),
+        ]
+        for (name, points, isInk) in marks {
+            var inkedPreview = 0
+            var inkedExport = 0
+            var regionError = 0
+            var regionSamples = 0
+            for point in points {
+                let x = Int((point.x - 0.1) / 0.8 * Double(preview.width))
+                let y = Int((point.y - 0.1) / 0.8 * Double(preview.height))
+                var previewHit = false
+                var exportHit = false
+                for dy in -2...2 {
+                    for dx in -2...2 {
+                        let left = try ImageFixtures.pixel(preview, x: x + dx, y: y + dy)
+                        let right = try ImageFixtures.pixel(scaledExport, x: x + dx, y: y + dy)
+                        previewHit = previewHit || isInk(left)
+                        exportHit = exportHit || isInk(right)
+                        for channel in 0..<3 { regionError += abs(Int(left[channel]) - Int(right[channel])) }
+                        regionSamples += 3
+                    }
+                }
+                if previewHit { inkedPreview += 1 }
+                if exportHit { inkedExport += 1 }
+            }
+            #expect(inkedPreview >= points.count * 9 / 10, "\(name) missing from the preview")
+            #expect(inkedExport >= points.count * 9 / 10, "\(name) missing from the export")
+            #expect(Double(regionError) / Double(regionSamples) < 24, "\(name) differs around its path")
+        }
     }
 
     @Test func hdrPhotoWithOverlayForcesNewSDRFile() async throws {
@@ -440,6 +507,207 @@ import Testing
             let expected = try ImageFixtures.pixel(scaled, x: x, y: 48)
             #expect(abs(Int(actual[0]) - Int(expected[0])) < 8)
         }
+    }
+
+    /// ADR 0098: only translucent edges changed.
+    @Test func sRGBBlendingKeepsOpaqueMarkPixelsAndSolidRedactions() throws {
+        let color = MarkColor(red: 51.0 / 255, green: 153.0 / 255, blue: 204.0 / 255)
+        let rendered = try render(
+            [
+                .shape(
+                    .rectangle, rect: EditCrop(x: 0.1, y: 0.1, width: 0.8, height: 0.8), color: color, size: .extraLarge
+                )
+            ],
+            background: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        let coverage = try #require(
+            CGContext(
+                data: nil, width: 200, height: 200, bitsPerComponent: 8, bytesPerRow: 200,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        coverage.setStrokeColor(gray: 1, alpha: 1)
+        coverage.setLineJoin(.round)
+        coverage.setLineWidth(200 * MarkSize.extraLarge.strokeFraction)
+        coverage.stroke(CGRect(x: 20, y: 20, width: 160, height: 160))
+        let alphas = try #require(coverage.data).assumingMemoryBound(to: UInt8.self)
+        let ink: [UInt8] = [51, 153, 204, 255]
+        var opaque = 0
+        var edges = 0
+        for y in 0..<200 {
+            for x in 0..<200 {
+                let alpha = alphas[y * 200 + x]
+                guard alpha > 0 else { continue }
+                let pixel = try ImageFixtures.pixel(rendered, x: x, y: y)
+                if alpha == 255 {
+                    opaque += 1
+                    #expect(pixel == ink, "opaque at \(x), \(y)")
+                } else {
+                    edges += 1
+                    let share = Double(alpha) / 255
+                    for (channel, value) in zip(pixel.prefix(3), ink) {
+                        let blended = Double(value) * share + 255 * (1 - share)
+                        #expect(abs(Double(channel) - blended) <= 2, "encoded sRGB edge at \(x), \(y)")
+                    }
+                }
+            }
+        }
+        #expect(opaque > 1000)
+        #expect(edges > 500)
+
+        let translucent = try ImageFixtures.canvas(width: 100, height: 100) { context in
+            context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.5))
+            context.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
+        }
+        var edit = ImageEdit()
+        edit.overlays = [
+            EditOverlay(mark: .redaction(rect: EditCrop(x: 0.2, y: 0.2, width: 0.6, height: 0.6), style: .solid)),
+            EditOverlay(
+                mark: .line(
+                    from: EditPoint(x: 0.1, y: 0.5), to: EditPoint(x: 0.9, y: 0.5), arrowhead: true, color: .white,
+                    size: .large)),
+        ]
+        let redacted = try ImagePixels.render(
+            PhotoEditing.image(translucent, edit: edit, automaticFilters: []), like: translucent)
+        var seeThrough = 0
+        for y in 20..<80 {
+            for x in 20..<80 where try ImageFixtures.pixel(redacted, x: x, y: y)[3] != 255 { seeThrough += 1 }
+        }
+        #expect(seeThrough == 0)
+    }
+
+    @Test func arbitraryMarkColorRendersExactly() throws {
+        let color = MarkColor(red: 0.3, green: 0.6, blue: 0.9)
+        let rendered = try render(
+            [
+                .shape(
+                    .rectangle, rect: EditCrop(x: 0.1, y: 0.1, width: 0.8, height: 0.8), color: color, size: .extraLarge
+                )
+            ],
+            background: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+        let pixel = try ImageFixtures.pixel(rendered, x: 100, y: 20)
+        for (channel, expected) in zip(pixel.prefix(3), [color.red, color.green, color.blue]) {
+            #expect(abs(Int(channel) - Int((expected * 255).rounded())) <= 1)
+        }
+    }
+
+    @Test func textOutlineContrastsWithItsFill() {
+        let black = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
+        let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        #expect(MarkColor.white.outlineColor == black)
+        #expect(MarkColor.yellow.outlineColor == black)
+        #expect(MarkColor(red: 0, green: 0, blue: 0.5).outlineColor == white)
+        #expect(MarkColor.black.outlineColor == white)
+    }
+
+    @Test(arguments: [Double.nan, .infinity, -0.01, 1.01])
+    func markColorValidationRejectsOutOfRangeChannels(value: Double) {
+        let colors = [
+            MarkColor(red: value, green: 0, blue: 0), MarkColor(red: 0, green: value, blue: 0),
+            MarkColor(red: 0, green: 0, blue: value),
+        ]
+        for color in colors {
+            var edit = ImageEdit()
+            edit.overlays = [EditOverlay(mark: .text("A", at: EditPoint(x: 0.5, y: 0.5), color: color, size: .small))]
+            #expect(throws: EngineError.self) { try edit.validate() }
+        }
+    }
+
+    @Test func markSizesIncreaseInRenderedWidth() throws {
+        var widths: [Int] = []
+        for size in MarkSize.allCases {
+            let rendered = try render(
+                [
+                    .line(
+                        from: EditPoint(x: 0.1, y: 0.5), to: EditPoint(x: 0.9, y: 0.5), arrowhead: true, color: .white,
+                        size: size)
+                ],
+                background: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1), width: 2000, height: 2000)
+            widths.append(try (0..<2000).count { try ImageFixtures.pixel(rendered, x: 600, y: $0)[0] > 127 })
+        }
+        #expect(widths == widths.sorted() && Set(widths).count == widths.count, "\(widths)")
+    }
+
+    @Test func ellipseStaysInsideItsRectangleAndLeavesCornersUntouched() throws {
+        let rendered = try render(
+            [.shape(.ellipse, rect: EditCrop(x: 0.1, y: 0.1, width: 0.8, height: 0.8), color: .white, size: .large)],
+            background: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+        var painted = 0
+        for y in 0..<200 {
+            for x in 0..<200 where try ImageFixtures.pixel(rendered, x: x, y: y)[0] > 64 {
+                painted += 1
+                #expect((17...183).contains(x) && (17...183).contains(y))
+            }
+        }
+        #expect(painted > 500)
+        for (x, y) in [(22, 22), (178, 22), (22, 178), (178, 178)] {
+            #expect(try ImageFixtures.pixel(rendered, x: x, y: y)[0] < 8)
+        }
+        #expect(try ImageFixtures.pixel(rendered, x: 100, y: 20)[0] > 200)
+    }
+
+    @Test func plainLineLeavesTheArrowheadRegionUnpainted() throws {
+        func headPixels(arrowhead: Bool) throws -> Int {
+            let rendered = try render(
+                [
+                    .line(
+                        from: EditPoint(x: 0.1, y: 0.5), to: EditPoint(x: 0.9, y: 0.5), arrowhead: arrowhead,
+                        color: .white, size: .large)
+                ], background: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1), width: 400, height: 400)
+            // Only the head reaches these rows.
+            var count = 0
+            for y in [Array(188...195), Array(205...212)].joined() {
+                for x in 330...362 where try ImageFixtures.pixel(rendered, x: x, y: y)[0] > 127 { count += 1 }
+            }
+            return count
+        }
+        #expect(try headPixels(arrowhead: false) == 0)
+        #expect(try headPixels(arrowhead: true) > 10)
+    }
+
+    @Test(arguments: [
+        EditMark.shape(.ellipse, rect: EditCrop(x: 0.05, y: 0.3, width: 0.3, height: 0.4), color: .white, size: .large),
+        .line(
+            from: EditPoint(x: 0.1, y: 0.5), to: EditPoint(x: 0.4, y: 0.5), arrowhead: false, color: .white,
+            size: .large),
+    ])
+    func shapesAndLinesFollowContentAcrossRotationAndCrop(mark: EditMark) throws {
+        var geometry = EditGeometry()
+        geometry.quarterTurns = 1
+        geometry.crop = EditCrop(x: 0, y: 0, width: 1, height: 0.5)
+        let source = try ImageFixtures.canvas(width: 200, height: 100) { context in
+            context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 200, height: 100))
+        }
+        var edit = ImageEdit()
+        edit.geometry = geometry
+        edit.overlays = [EditOverlay(mark: mark)]
+        let rendered = try ImagePixels.render(
+            PhotoEditing.image(source, edit: edit, automaticFilters: []), like: source)
+        let canvas = CGSize(width: 200, height: 100)
+        var painted = 0
+        for y in 0..<rendered.height {
+            for x in 0..<rendered.width where try ImageFixtures.pixel(rendered, x: x, y: y)[0] > 127 {
+                painted += 1
+                let point = geometry.canvasPoint(
+                    CGPoint(
+                        x: (Double(x) + 0.5) / Double(rendered.width), y: (Double(y) + 0.5) / Double(rendered.height)),
+                    canvas: canvas)
+                #expect(point.x < 0.5, "painted outside the left half at \(x), \(y)")
+            }
+        }
+        #expect(painted > 20)
+    }
+
+    private func render(
+        _ marks: [EditMark], background: CGColor, width: Int = 200, height: Int = 200,
+        geometry: EditGeometry = EditGeometry()
+    ) throws -> CGImage {
+        let source = try ImageFixtures.canvas(width: width, height: height) { context in
+            context.setFillColor(background)
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        var edit = ImageEdit()
+        edit.geometry = geometry
+        edit.overlays = marks.map { EditOverlay(mark: $0) }
+        return try ImagePixels.render(PhotoEditing.image(source, edit: edit, automaticFilters: []), like: source)
     }
 
     private func checkerboard(width: Int, height: Int, tile: Int) throws -> CGImage {
