@@ -845,6 +845,26 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
         XCTAssertEqual(frontChecks.value, checksBeforeSwitch + 2)
     }
 
+    func testAskingReadRequestedWhileAnAskingReadIsBusyStillRuns() async throws {
+        let releaseFirst = DispatchSemaphore(value: 0)
+        let reads = AtomicCounter()
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil },
+            readSelection: {
+                reads.increment()
+                if reads.value == 1 { releaseFirst.wait() }
+                return .success(.init(windowID: UInt32(reads.value), urls: []))
+            })
+        let probe = ReadProbe()
+        reader.read(asking: true, isCurrent: { probe.target == 1 }, completion: probe.record)
+        try await waitUntil { reads.value == 1 }
+
+        probe.target = 2
+        reader.read(asking: true, isCurrent: { probe.target == 2 }, completion: probe.record)
+        releaseFirst.signal()
+        try await waitUntil { probe.applied == [2] }
+    }
+
     func testStripSilentDenialStopsRetryingAndDoesNotSwallowPreviewConsent() async throws {
         let (store, _) = try makeStore()
         let directory = try PreviewFixtures.directory(self)

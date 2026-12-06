@@ -46,9 +46,7 @@ final class FinderSelectionReader {
     private let readSelection: @Sendable () -> Result<Selection, Failure>
     private let queue = DispatchQueue(label: "io.github.tky27.MacEase.finder-selection", qos: .userInitiated)
     private var inFlight = false
-    private var inFlightAsking = false
-    private var pendingAsking: PendingRequest?
-    private var pendingLatest: PendingRequest?
+    private var pending: PendingRequest?
     private var authorized = false
 
     init() {
@@ -70,28 +68,22 @@ final class FinderSelectionReader {
         asking: Bool, isCurrent: @escaping @MainActor () -> Bool,
         completion: @escaping @MainActor (Result<Selection, Failure>) -> Void
     ) {
-        let request = PendingRequest(asking: asking, isCurrent: isCurrent, completion: completion)
         guard !inFlight else {
-            // Never drop user-initiated consent behind silent polls.
-            if asking, !inFlightAsking {
-                pendingAsking = request
-            } else if !asking {
-                pendingLatest = request
-            }
+            // The newest runs; a queued prompt survives.
+            pending = PendingRequest(
+                asking: asking || pending?.asking == true, isCurrent: isCurrent, completion: completion)
             return
         }
-        start(request)
+        start(PendingRequest(asking: asking, isCurrent: isCurrent, completion: completion))
     }
 
     private func start(_ request: PendingRequest) {
         inFlight = true
-        inFlightAsking = request.asking
         Task {
             defer {
                 inFlight = false
-                inFlightAsking = false
-                if let next = pendingAsking ?? pendingLatest {
-                    if next.asking { pendingAsking = nil } else { pendingLatest = nil }
+                if let next = pending {
+                    pending = nil
                     start(next)
                 }
             }
