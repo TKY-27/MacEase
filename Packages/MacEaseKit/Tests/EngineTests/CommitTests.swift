@@ -56,6 +56,61 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
 }
 
 @Suite(.serialized) struct CommitTests {
+    @Test func occupiedNamesAndRacingPublishersKeepTheirFiles() async throws {
+        let seed: UInt64 = 4001
+        var random = SeededRandom(seed: seed)
+        for index in 0..<6 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let folder = try makeReplacementFolder()
+            let source = folder.appending(path: "source.txt")
+            let staged = folder.appending(path: "staged.txt")
+            let missing = folder.appending(path: "missing")
+            try write("original", to: source)
+            try write("derived", to: staged)
+            let stem = "résumé.\(random.next())"
+            let ext = index.isMultiple(of: 3) ? "tar.gz" : "txt"
+            func candidate(_ number: Int) -> URL {
+                let suffix = number == 1 ? "" : " (\(number))"
+                return folder.appending(path: "\(stem)\(suffix).\(ext)")
+            }
+            let count = Int.random(in: 1...16, using: &random)
+            for number in 1...count {
+                if number.isMultiple(of: 2) {
+                    try write("keep \(number)", to: candidate(number))
+                } else {
+                    try FileManager.default.createSymbolicLink(at: candidate(number), withDestinationURL: missing)
+                }
+            }
+            let base = candidate(1).lastPathComponent
+            let planned = try AvailableName.url(for: base, in: folder)
+            #expect(planned == candidate(count + 1), label)
+            let rename = index.isMultiple(of: 2)
+            let presenter = CommitCollisionPresenter(
+                source: rename ? source : staged, destination: candidate(count + 1))
+            NSFileCoordinator.addFilePresenter(presenter)
+            defer { NSFileCoordinator.removeFilePresenter(presenter) }
+            let result: FileCommitter.Committed
+            if rename {
+                result = try FileCommitter().rename(source, to: base)
+            } else {
+                result = try await FileCommitter().derive(
+                    StagedFile(url: staged, name: base, check: .text(.utf8)), nextTo: source)
+            }
+            #expect(result.output == candidate(count + 2), label)
+            #expect(try read(result.output) == (rename ? "original" : "derived"), label)
+            #expect(try read(candidate(count + 1)) == "other writer", label)
+            for number in 1...count {
+                if number.isMultiple(of: 2) {
+                    #expect(try read(candidate(number)) == "keep \(number)", label)
+                } else {
+                    #expect(
+                        try FileManager.default.destinationOfSymbolicLink(atPath: candidate(number).path)
+                            == missing.path, label)
+                }
+            }
+        }
+    }
+
     @Test func fallbackCommitsKeepOriginalBytesAcrossOutputModes() async throws {
         let seed: UInt64 = 2002
         var random = SeededRandom(seed: seed)

@@ -661,6 +661,38 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
             arrangement: arrangement)
     }()
 
+    @Test func issuedTagRangesAndEntryBoundariesStayDistinct() throws {
+        let seed: UInt64 = 4002
+        var random = SeededRandom(seed: seed)
+        var builds = MenuBuilds(firstTag: 1)
+        var issued: [Range<Int>] = []
+        for index in 0..<50 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let menu = Bool.random(using: &random) ? shown : rewritten
+            let recorded = builds.record(menu)
+            let start = try #require(recorded, label)
+            let range = start..<(start + menu.entries.count)
+            #expect(issued.allSatisfy { !$0.overlaps(range) }, label)
+            issued.append(range)
+            let tag = Int.random(in: range, using: &random)
+            #expect(builds.request(tag: tag, paths: ["/a"])?.entryIndex == tag - start, label)
+            if index >= MenuBuilds.retainedCount {
+                let expired = Int.random(in: issued[index - MenuBuilds.retainedCount], using: &random)
+                #expect(builds.request(tag: expired, paths: ["/a"]) == nil, label)
+            }
+            let words = (0..<Int.random(in: 2...8, using: &random)).map { _ in
+                ["", "é", "文", "\u{1E}", "\u{1F}"][Int.random(in: 0..<5, using: &random)]
+            }
+            let paths = [words, [words.joined(separator: "\u{1F}")]]
+            let versions = paths.flatMap { path in
+                [nil, ""].map { preset in
+                    MenuFile.version(of: [MenuEntry(op: .imageRotate, preset: preset, path: path)])
+                }
+            }
+            #expect(Set(versions).count == 4, label)
+        }
+    }
+
     @Test func clicksSendTheVersionTheirMenuWasBuiltFrom() throws {
         #expect(shown.catalogVersion != rewritten.catalogVersion)
         var builds = MenuBuilds()
