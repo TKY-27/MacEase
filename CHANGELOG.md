@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Pick Color from Screen** in the menu bar copies the colour under the
+  magnifier as HEX. Until you quit, **Last Color** copies it as RGB or HSL too.
 - Draw on photos and videos with a pen, marker or pencil from the Markup
   palette. Each ink keeps its colour, thickness and opacity, and the saved
   file matches the preview. The eraser removes whole drawings and never

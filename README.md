@@ -675,6 +675,8 @@ note text or raw diagnostics. Use **Show in Finder** or **Undo** where available
 also appear in the menu bar with available actions such as **Undo** and
 **Show in Finder**; turn off **Show recent operations** in Settings > General to
 hide them. **Finder Preview** in the menu bar menu turns the preview on or off.
+**Pick Color from Screen** in the menu bar menu copies any colour on screen as
+HEX; until you quit, **Last Color** also copies it as RGB or HSL.
 HatchZip extraction has no Undo. Available updates show a menu bar indicator and
 update action, with a notification once per day.
 

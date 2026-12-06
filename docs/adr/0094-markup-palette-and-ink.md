@@ -23,7 +23,8 @@ only rasterizes ink, inside the engine, in the Aqua appearance and at a fixed
 virtual scale (docs/spikes.md). A floating glass palette replaces the
 inspector's tools; photo Markup hides the inspector. The palette uses the
 system colour well, so the colour panel supplies grid, spectrum, sliders and
-its eyedropper.
+its eyedropper. The menu bar adds a screen colour picker built on
+`NSColorSampler`, which needs no Screen Recording permission.
 
 ## Consequences
 

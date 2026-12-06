@@ -24693,6 +24693,46 @@
           }
         }
       }
+    },
+    "Copied %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ をコピーしました"
+          }
+        }
+      }
+    },
+    "Pick Color from Screen": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面から色を取得"
+          }
+        }
+      }
+    },
+    "Last Color: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最後の色：%@"
+          }
+        }
+      }
+    },
+    "Copy as %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@でコピー"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

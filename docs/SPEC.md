@@ -1062,10 +1062,17 @@ Activity keep working while it is hidden, and opening MacEase again (from Finder
 Applications folder or `macease://open`) opens Settings, or Welcome until setup
 is done. Show recent operations hides only the Recent block and is disabled
 while the status item is hidden. The update item, Turn On Finder Extension,
-Show Activity, In Progress with Cancel and Pause, Results, **Finder Preview**,
-Settings…, Check for Updates and Quit MacEase are not optional. Finder Preview
-shows a checkmark while the saved preview setting is on and toggles the same
-setting as the Finder command. **Show Progress** appears while jobs run. The
+Show Activity, In Progress with Cancel and Pause, Results, **Pick Color from
+Screen**, **Finder Preview**, Settings…, Check for Updates and Quit MacEase are
+not optional. Pick Color from Screen shows the system magnifier
+(`NSColorSampler`, which needs no Screen Recording permission), copies the
+picked colour as `#RRGGBB` at once and announces it to VoiceOver. Until quit, a
+**Last Color** row with a swatch then offers Copy as HEX, Copy as RGB
+(`rgb(r, g, b)`) and Copy as HSL (`hsl(h, s%, l%)`); wide-gamut picks clamp into
+sRGB and nothing is saved. With the status item hidden the command is
+unavailable; the editor's colour well and the system colour panel's eyedropper
+remain. Finder Preview shows a checkmark while the saved preview setting is on
+and toggles the same setting as the Finder command. **Show Progress** appears while jobs run. The
 status item uses the Context Page template glyph (ADR 0027). While busy, its
 highlighted row steps through three frames every 0.4 s; with Reduce Motion on,
 a static busy frame shows instead. An attention badge appears when the latest
@@ -4176,6 +4183,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: The menu bar adds Pick Color from Screen, copying HEX with RGB
+  and HSL for the last pick (ADR 0094).
 - 2026-12-07: Markup adds pen, marker and pencil strokes rendered with
   PencilKit inside the engine, an eraser that removes whole strokes only and a
   ruler that strokes follow (ADR 0094).

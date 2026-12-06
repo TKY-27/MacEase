@@ -16,6 +16,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var animationTimer: Timer?
     private var animationFrame = 0
     private var needsAttention = false
+    private let colorSampling = ColorSampling()
     private static let animationInterval: TimeInterval = 0.4
     private static let idleImage = "StatusIdle"
     private static let busyImages = ["StatusBusy1", "StatusBusy2", "StatusBusy3"]
@@ -187,6 +188,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             }
             menu.addItem(.separator())
         }
+        for item in colorSampling.menuItems() { menu.addItem(item) }
         let preview = ClosureMenuItem(title: String(localized: "Finder Preview")) { [settings] in
             settings.finderPreviewEnabled.toggle()
         }
