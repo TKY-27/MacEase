@@ -794,6 +794,43 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
         try await waitUntil { probe.applied == [2] }
     }
 
+    func testRejectedReadNeverAsksFinderWhichWindowIsInFront() async throws {
+        let (store, _) = try makeStore()
+        let directory = try PreviewFixtures.directory(self)
+        let releaseFirst = DispatchSemaphore(value: 0)
+        let reads = AtomicCounter()
+        let frontChecks = AtomicCounter()
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil },
+            readSelection: {
+                reads.increment()
+                if reads.value == 1 { releaseFirst.wait() }
+                return .success(.init(windowID: 43, urls: [], folder: directory, view: .list))
+            })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: directory),
+            storageBar: FinderStorageBar(readsStatusBar: { true }),
+            reader: reader, isTrusted: { true }, finderIsFrontmost: { true },
+            frontWindowMatches: {
+                frontChecks.increment()
+                return true
+            })
+        addTeardownBlock { @MainActor in coordinator.stop() }
+        coordinator.storageBar.start()
+        let screen = CGRect(x: 0, y: 0, width: 1600, height: 1000)
+        let frame = CGRect(x: 100, y: 100, width: 900, height: 600)
+        coordinator.followTrackedWindow(.init(id: 42, frame: frame, screen: screen, visible: true))
+        try await waitUntil { reads.value == 1 }
+        let checksBeforeSwitch = frontChecks.value
+
+        coordinator.followTrackedWindow(.init(id: 43, frame: frame, screen: screen, visible: true))
+        releaseFirst.signal()
+        try await waitUntil { reads.value == 2 && frontChecks.value >= checksBeforeSwitch + 2 }
+        try await Task.sleep(for: .milliseconds(100))
+        // Only the second read checks twice.
+        XCTAssertEqual(frontChecks.value, checksBeforeSwitch + 2)
+    }
+
     func testStripSilentDenialStopsRetryingAndDoesNotSwallowPreviewConsent() async throws {
         let (store, _) = try makeStore()
         let directory = try PreviewFixtures.directory(self)

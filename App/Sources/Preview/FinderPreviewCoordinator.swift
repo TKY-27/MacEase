@@ -500,11 +500,10 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         reader.read(
             asking: asking,
             isCurrent: { [weak self] in
-                guard let self else { return false }
-                let frontMatches = self.frontWindowMatchesCheck?() ?? (self.tracker?.frontWindowMatchesTarget() == true)
-                guard generation == requestedGeneration, targetID == requestedWindowID, frontMatches else {
-                    return false
-                }
+                // Stale requests never reach the tracker.
+                guard let self, generation == requestedGeneration, targetID == requestedWindowID,
+                    self.frontWindowMatchesCheck?() ?? (self.tracker?.frontWindowMatchesTarget() == true)
+                else { return false }
                 if previewActive {
                     return settings.finderPreviewEnabled && previewDocked
                 }
