@@ -145,6 +145,56 @@ import Testing
         #expect(output == #"["muxed1080"]"#)
     }
 
+    /// Concat list posing as media.
+    private static func referenceFixture(tools: MediaDownloadTools) async throws -> (folder: URL, reference: URL) {
+        let folder = try TestVolume.makeFolder()
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-v", "error", "-f", "lavfi", "-i", "testsrc=d=1:s=64x48", "-f", "lavfi", "-i", "sine=d=1",
+                "-c:v", "mpeg4", "-c:a", "aac", folder.appending(path: "sibling.mkv").path,
+            ], directory: folder, tools: tools)
+        let reference = folder.appending(path: "download.mp4")
+        try Data("ffconcat version 1.0\nfile sibling.mkv\n".utf8).write(to: reference)
+        return (folder, reference)
+    }
+
+    @Test func downloadVerificationAndRepairRefuseExternalReferences() async throws {
+        let tools = try Self.pinnedTools()
+        let fixture = try await Self.referenceFixture(tools: tools)
+        defer { try? FileManager.default.removeItem(at: fixture.folder) }
+        try await MediaDownloader.verify(fixture.folder.appending(path: "sibling.mkv"), tools: tools)
+        await #expect(throws: EngineError.self) { try await MediaDownloader.verify(fixture.reference, tools: tools) }
+        await #expect(throws: EngineError.self) {
+            _ = try await DownloadedMediaRepair.removeEmptyH264Tail(
+                fixture.reference, videoIndex: 0, tools: tools, verify: { _ in })
+        }
+    }
+
+    @Test func ytDLPPostprocessorsOpenOnlySelfContainedFiles() async throws {
+        let tools = try Self.pinnedTools()
+        let fixture = try await Self.referenceFixture(tools: tools)
+        defer { try? FileManager.default.removeItem(at: fixture.folder) }
+        let code =
+            MediaInputPolicy.pythonHook + """
+                import sys, yt_dlp
+                from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+                processor = FFmpegPostProcessor(yt_dlp.YoutubeDL({'ffmpeg_location': sys.argv[1], 'quiet': True}))
+                try:
+                    processor.run_ffmpeg(sys.argv[3], sys.argv[3] + '.copy.mkv', ['-c', 'copy'])
+                    merged = 'merged'
+                except Exception:
+                    merged = 'refused'
+                print(processor.get_audio_codec(sys.argv[2]), processor.get_audio_codec(sys.argv[3]), merged)
+                """
+        let output = try await Self.python(
+            code,
+            [
+                tools.directory.path, fixture.folder.appending(path: "sibling.mkv").path, fixture.reference.path,
+            ], tools: tools)
+        #expect(output == "aac None refused")
+    }
+
     private static let source = MediaSource(
         id: "https://example.com/video#v", webpageURL: URL(filePath: "/"), title: "V", duration: nil,
         resolutions: [], subtitles: [], isPlaylistEntry: false)

@@ -49,6 +49,7 @@ import Testing
         #expect(arguments.contains("bv*[height=720]+ba/b[height=720]/bv*[height=720]"))
         #expect(arguments.contains("--abort-on-unavailable-fragments"))
         #expect(arguments.contains("--xff\nnever"))
+        #expect(arguments.contains("--downloader\nnative"))
         let calls = try String(contentsOf: fixture.root.appending(path: "calls"), encoding: .utf8)
         #expect(calls.split(separator: "\n").count == 2)
     }
@@ -231,6 +232,8 @@ import Testing
         }
         let arguments = try String(contentsOf: fixture.root.appending(path: "conversion-arguments"), encoding: .utf8)
         #expect(arguments.contains("-c:v\ncopy\n-c:a\ncopy"))
+        #expect(arguments.contains("-protocol_whitelist\nfile\n-format_whitelist\n"))
+        #expect(arguments.contains(",webvtt,srt\n-i\nfile:"))
         #expect(!arguments.contains("h264_videotoolbox"))
     }
 

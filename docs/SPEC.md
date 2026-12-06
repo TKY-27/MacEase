@@ -3252,7 +3252,10 @@ metadata and output-name boundaries. Never fake a geographic origin
 reachable addresses: the helpers refuse any socket connection to a loopback,
 private, link-local, shared, multicast or other special-purpose address,
 whatever the URL, redirect or DNS answer, and connect without system proxies.
-LAN and intranet sources are unsupported (ADR 0094). Keep resolved URLs and download requests
+LAN and intranet sources are unsupported (ADR 0094). FFmpeg and FFprobe open downloaded
+media, including inside yt-dlp's merges and fixups, only as self-contained
+local files with a fixed demuxer list, and never fetch from the network;
+yt-dlp uses its native downloaders (ADR 0095). Keep resolved URLs and download requests
 session-only and omit credentials or query strings from logs. Downloads are
 explicit network requests, not telemetry.
 
@@ -4144,6 +4147,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Downloaded media opens only as self-contained local files in
+  every FFmpeg and FFprobe run, including yt-dlp's own (ADR 0095).
 - 2026-12-07: Download helpers and thumbnails connect only to public
   addresses, checked per connection, and ignore system proxies (ADR 0094).
 - 2026-12-07: Best video compares muxed and video-only renditions, so a

@@ -36,9 +36,9 @@ enum PublicNetwork {
         }
     }
 
-    /// Guards sockets, then runs `argv[1]`.
+    /// Guards sockets and FFmpeg inputs first.
     static let launcher =
-        pythonGuard + """
+        pythonGuard + "\n" + MediaInputPolicy.pythonHook + """
 
             sys.argv = sys.argv[1:]
             runpy.run_module(sys.argv[0], run_name='__main__', alter_sys=True)

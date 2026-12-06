@@ -309,7 +309,8 @@ public struct MediaDownloader: Sendable {
                 sidecar = directory.appending(path: "subtitle." + selection.subtitleFormat.rawValue)
                 _ = try await MediaToolProcess().run(
                     executable: tools.ffmpeg,
-                    arguments: ["-nostdin", "-v", "error", "-n", "-i", subtitle.path, "-map", "0:s:0", sidecar.path],
+                    arguments: ["-nostdin", "-v", "error", "-n"] + MediaInputPolicy.input(subtitle)
+                        + ["-map", "0:s:0", sidecar.path],
                     directory: directory, tools: tools, captureOutput: false)
                 try DownloadSubtitles.validate(sidecar)
             }
@@ -337,7 +338,7 @@ public struct MediaDownloader: Sendable {
         let probe = try await Self.probe(input, tools: tools)
         let video = probe.streams.first { $0.codecType == "video" }?.codecName
         let audio = probe.streams.first { $0.codecType == "audio" }?.codecName
-        var arguments = ["-nostdin", "-v", "error", "-n", "-i", input.path]
+        var arguments = ["-nostdin", "-v", "error", "-n"] + MediaInputPolicy.input(input)
         switch selection.format {
         case .mp4:
             arguments += [
@@ -415,7 +416,8 @@ public struct MediaDownloader: Sendable {
         _ = try await MediaToolProcess().run(
             executable: tools.ffmpeg,
             arguments: [
-                "-nostdin", "-v", "error", "-xerror", "-err_detect", "explode", "-i", output.path,
+                "-nostdin", "-v", "error", "-xerror", "-err_detect", "explode",
+            ] + MediaInputPolicy.input(output) + [
                 "-map", "0:v?", "-map", "0:a?", "-progress", "pipe:1", "-nostats", "-f", "null", "-",
             ],
             directory: output.deletingLastPathComponent(), tools: tools, captureOutput: false
@@ -432,10 +434,8 @@ public struct MediaDownloader: Sendable {
             executable: tools.ffprobe,
             arguments: [
                 "-v", "error", "-count_packets", "-show_entries", "stream=index,codec_type,codec_name,nb_read_packets",
-                "-of",
-                "json",
-                output.path,
-            ],
+                "-of", "json",
+            ] + MediaInputPolicy.input(output),
             directory: output.deletingLastPathComponent(), tools: tools)
         return try JSONDecoder().decode(Probe.self, from: result.stdout)
     }
@@ -470,6 +470,8 @@ public struct MediaDownloader: Sendable {
             "--ignore-config", "--no-plugin-dirs", "--no-update", "--no-cache-dir",
             "--no-remote-components", "--no-js-runtimes", "--js-runtimes", "quickjs:" + tools.quickJS.path,
             "--ffmpeg-location", tools.directory.path, "--socket-timeout", "30",
+            // FFmpeg never fetches; its inputs are files.
+            "--downloader", "native",
             // Regional restrictions stay final.
             "--xff", "never",
             // System proxies would hide the real destination.
