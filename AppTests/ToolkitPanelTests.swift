@@ -9,7 +9,10 @@ final class ToolkitPanelTests: XCTestCase {
     func testRemovedVisibilityMigratesOnceAndPlacementsPersistIndependently() throws {
         let defaults = try makeIsolatedDefaults()
         defaults.set(
-            ["video.trim/", "image.copyBase64/", "any.sourceInfo/", "image.aiCustom/", "image.convert/png"],
+            [
+                "video.trim/", "image.copyBase64/", "any.sourceInfo/", "image.aiCustom/", "image.convert/png",
+                "image.traceSVG/", "files.finish/", "jar.decompile/",
+            ],
             forKey: "hiddenMenuEntries")
         defaults.set(["video.trim", "any.sourceInfo"], forKey: "hiddenOperations")
         let store = SettingsStore(defaults: defaults)

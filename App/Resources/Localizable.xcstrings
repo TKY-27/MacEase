@@ -15229,16 +15229,6 @@
         }
       }
     },
-    "Quality: %lld%%": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "品質：%lld%%"
-          }
-        }
-      }
-    },
     "Operation": {
       "localizations": {
         "ja": {
@@ -22461,16 +22451,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "処理中にファイルが変更されました"
-          }
-        }
-      }
-    },
-    "“%@” changed after it was checked": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”は確認後に変更されました"
           }
         }
       }
