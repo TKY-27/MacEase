@@ -6,49 +6,44 @@ import Testing
 @testable import Engine
 
 @Suite struct CommitCancellationTests {
-    @Test func interruptedTransformsRemoveStagingInBothOutputModes() async throws {
-        let seed: UInt64 = 2006
-        var random = SeededRandom(seed: seed)
-        for index in 0..<12 {
-            let label: Comment = "seed \(seed) case \(index)"
-            let root = try TestVolume.makeFolder()
-            let support = root.appending(path: "support")
-            let engine = try JobEngine(supportDirectory: support, concurrency: 1)
-            let before = Data(String(random.next()).utf8)
-            let after = Data(String(random.next()).utf8)
-            let source = root.appending(path: "résumé.\(random.next()).txt")
-            try before.write(to: source)
-            let derive = index.isMultiple(of: 2)
-            let pending = Mutex<Task<BatchOutcome, Never>?>(nil)
-            let presenter = CommitCancellationPresenter(url: source) { pending.withLock { $0?.cancel() } }
-            let ready = AsyncStream<Void>.makeStream()
-            let work = WorkItem(inputs: [source]) { context in
-                let url = try context.stagingURL(for: source, name: "result.txt")
-                try after.write(to: url)
-                NSFileCoordinator.addFilePresenter(presenter)
-                let staged = StagedFile(
-                    url: url, name: derive ? "result.txt" : source.lastPathComponent, check: .text(.utf8))
-                return derive ? .derived(nextTo: source, outputs: [staged]) : .replace(original: source, output: staged)
-            }
-            let batch = Batch(operation: .textEncoding, items: [work])
-            let running = Task {
-                for await _ in ready.stream { break }
-                var settings = Settings()
-                settings.outputMode = derive ? .newFile : .replace
-                return await engine.run(batch, settings: settings) { _ in }
-            }
-            pending.withLock { $0 = running }
-            ready.continuation.yield(())
-            ready.continuation.finish()
-            let outcome = await running.value
-            NSFileCoordinator.removeFilePresenter(presenter)
-            #expect(presenter.relinquished.withLock { $0 } && outcome.wasCancelled, label)
-            #expect(outcome.record == nil, label)
-            #expect(try Data(contentsOf: source) == before, label)
-            #expect(!FileManager.default.fileExists(atPath: root.appending(path: "result.txt").path), label)
-            let registry = try Data(contentsOf: support.appending(path: "staging.json"))
-            #expect(try JSONDecoder().decode([String].self, from: registry).isEmpty, label)
+    @Test(arguments: [true, false])
+    func interruptedTransformsRemoveStaging(derive: Bool) async throws {
+        let root = try TestVolume.makeFolder()
+        let support = root.appending(path: "support")
+        let engine = try JobEngine(supportDirectory: support, concurrency: 1)
+        let before = Data("original".utf8)
+        let after = Data("transformed".utf8)
+        let source = root.appending(path: "résumé.txt")
+        try before.write(to: source)
+        let pending = Mutex<Task<BatchOutcome, Never>?>(nil)
+        let presenter = CommitCancellationPresenter(url: source) { pending.withLock { $0?.cancel() } }
+        let ready = AsyncStream<Void>.makeStream()
+        let work = WorkItem(inputs: [source]) { context in
+            let url = try context.stagingURL(for: source, name: "result.txt")
+            try after.write(to: url)
+            NSFileCoordinator.addFilePresenter(presenter)
+            let staged = StagedFile(
+                url: url, name: derive ? "result.txt" : source.lastPathComponent, check: .text(.utf8))
+            return derive ? .derived(nextTo: source, outputs: [staged]) : .replace(original: source, output: staged)
         }
+        let batch = Batch(operation: .textEncoding, items: [work])
+        let running = Task {
+            for await _ in ready.stream { break }
+            var settings = Settings()
+            settings.outputMode = derive ? .newFile : .replace
+            return await engine.run(batch, settings: settings) { _ in }
+        }
+        pending.withLock { $0 = running }
+        ready.continuation.yield(())
+        ready.continuation.finish()
+        let outcome = await running.value
+        NSFileCoordinator.removeFilePresenter(presenter)
+        #expect(presenter.relinquished.withLock { $0 } && outcome.wasCancelled)
+        #expect(outcome.record == nil)
+        #expect(try Data(contentsOf: source) == before)
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: "result.txt").path))
+        let registry = try Data(contentsOf: support.appending(path: "staging.json"))
+        #expect(try JSONDecoder().decode([String].self, from: registry).isEmpty)
     }
 
     @Test func generatedLegacyMoveUndosKeepSourcesAndRespectChangedCopies() async throws {

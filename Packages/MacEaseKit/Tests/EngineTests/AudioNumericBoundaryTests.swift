@@ -6,17 +6,24 @@ import Testing
 @testable import Engine
 
 @Suite struct AudioNumericBoundaryTests {
-    @Test func bitrateFloorsAndPacketPaddingRespectEncoderBounds() throws {
+    @Test func mp3BitratesRoundDownAcrossEveryInterval() throws {
+        for requested in [Int.min] + Array(0...321) + [Int.max] {
+            let expected =
+                switch requested {
+                case ..<192: 128
+                case 192..<256: 192
+                case 256..<320: 256
+                default: 320
+                }
+            #expect(try AudioFormat.mp3.nearestKilobits(requested, sampleRate: 48_000, channels: 2) == expected)
+        }
+    }
+
+    @Test func packetPaddingRespectsDecodedFrameBounds() throws {
         let seed: UInt64 = 7002
         var random = SeededRandom(seed: seed)
         for index in 0..<64 {
             let label: Comment = "seed \(seed) case \(index)"
-            let requested = [Int.min, Int.max, Int.random(in: -200...1000, using: &random)][index % 3]
-            let supported = [128, 192, 256, 320]
-            let selected = try AudioFormat.mp3.nearestKilobits(requested, sampleRate: 48_000, channels: 2)
-            #expect(supported.contains(selected), label)
-            #expect(selected <= requested || selected == 128, label)
-            #expect(!supported.contains { $0 > selected && $0 <= requested }, label)
             let frames = Int.random(in: 1...64, using: &random)
             let track = MediaTrack(
                 number: 1, kind: .audio(sampleRate: 48_000, channels: 2),

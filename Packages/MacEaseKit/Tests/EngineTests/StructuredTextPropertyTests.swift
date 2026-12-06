@@ -73,7 +73,18 @@ struct StructuredTextPropertyTests {
         for index in 0..<48 {
             let label: Comment = "seed \(seed) case \(index)"
             let key = "a.\"日\(random.next())"
-            var tree: NSDictionary = [key: ["1979-05-27", "\tline\n", ""], "empty": [], "table": [:]]
+            let alphabet = ["", "a", "\"", "\\", "日", ".", " ", "\t", "\n", "🙂"]
+            let strings = (0..<Int.random(in: 1...6, using: &random)).map { _ in
+                (0..<Int.random(in: 0...12, using: &random)).map { _ in
+                    alphabet[Int.random(in: alphabet.indices, using: &random)]
+                }.joined()
+            }
+            var tree: NSDictionary = [
+                key: strings + ["1979-05-27"], "empty": [], "table": [:],
+                "values": [
+                    "flag": Bool.random(using: &random), "number": Int.random(in: -9999...9999, using: &random),
+                ],
+            ]
             for depth in 0..<Int.random(in: 0...3, using: &random) { tree = ["depth\(depth)": tree] }
             let input = try JSONSerialization.data(withJSONObject: tree)
             let toml = try TOMLConversion.toml(fromJSON: String(decoding: input, as: UTF8.self))

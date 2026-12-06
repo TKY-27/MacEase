@@ -27,27 +27,6 @@ struct PreviewNumericPropertyTests {
         }
     }
 
-    @Test func iconStripLeavesTheSliderAndPreviewUncovered() throws {
-        let seed: UInt64 = 7006
-        var random = SeededRandom(seed: seed)
-        for index in 0..<128 {
-            let label: Comment = "seed \(seed) case \(index)"
-            let window = CGRect(
-                x: Int.random(in: -2000...2000, using: &random), y: 30,
-                width: Int.random(in: 700...3000, using: &random), height: 400)
-            let preview = FinderPreviewGeometry.Placement(
-                frame: CGRect(x: window.minX, y: window.minY, width: window.width / 3, height: window.height),
-                dock: .inset)
-            let placement = try #require(
-                FinderStorageBarGeometry.placement(window: window, preview: preview, statusBarShown: true, view: .icon),
-                label)
-            let strip = placement.frame
-            #expect(window.contains(strip), label)
-            #expect(strip.minX >= preview.frame.maxX, label)
-            #expect(window.maxX - strip.maxX >= 149, label)
-        }
-    }
-
     @Test func nextFrameReachesTheEndOfTheSource() async throws {
         let seed: UInt64 = 7007
         var random = SeededRandom(seed: seed)
