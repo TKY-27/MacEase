@@ -27,9 +27,11 @@ decided on 2026-12-07 that MacEase must never resize or move Finder windows.
 ## Decision
 
 Finder Preview only reads Finder: Accessibility follows the focused window
-and WindowServer supplies its frame, as in ADR 0088. Nothing in Preview or
-the storage bar sets an Accessibility attribute or performs an action on a
-Finder element; a test scans those sources for the calls.
+and WindowServer supplies its frame, as in ADR 0088. Nothing in MacEase sets
+an Accessibility attribute or performs an action on another app's element. A
+test scans every product source for those calls, for window-server calls that
+move windows and for scripting addressed to Finder that sets a window's
+bounds, position or size.
 
 One pure function, `FinderPreviewGeometry.placement`, places the pane from
 Finder's frame, the chosen display's visible frame, the preferred width and

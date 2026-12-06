@@ -3496,8 +3496,9 @@ check cover the window lifecycle. Ordering happens on attachment, reappearance
 or when focus puts Finder in front of a panel. Frame changes have no animation.
 
 MacEase never moves or resizes Finder windows: Accessibility only reads them,
-and nothing sets an Accessibility attribute or performs an action on a Finder
-element (ADR 0095). One pure function places the pane from Finder's frame, the
+nothing sets an Accessibility attribute or performs an action on a Finder
+element, and no script sets a Finder window's bounds, position or size
+(ADR 0095). One pure function places the pane from Finder's frame, the
 visible frame of the display with the largest window intersection, the
 preferred width and the side the pane is on. When that side has room on the
 visible frame, the pane sits flush beside Finder there; otherwise it moves to

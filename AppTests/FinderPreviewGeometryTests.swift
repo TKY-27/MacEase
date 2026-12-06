@@ -116,22 +116,36 @@ final class FinderPreviewGeometryTests: XCTestCase {
         }
     }
 
-    func testPreviewNeverWritesToFinderThroughAccessibility() throws {
-        let sources = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appending(path: "App/Sources")
-        var scanned: [String] = []
-        for folder in ["Preview", "StorageBar"] {
-            for file in try FileManager.default.contentsOfDirectory(
-                at: sources.appending(path: folder), includingPropertiesForKeys: nil)
-            where file.pathExtension == "swift" {
-                scanned.append(file.lastPathComponent)
+    func testNoProductSourceMovesOrResizesFinderWindows() throws {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let windowWrites = try Regex(
+            #"\bAXUIElement(SetAttributeValue|PerformAction)\b|\b(CGS|SLS)(MoveWindow|SetWindow(Shape|Transform|Frame))\b"#
+        )
+        let addressesFinder = try Regex(
+            #"(?i)(application|process)\s+(id\s+)?\\?"(Finder|com\.apple\.finder)\\?"|Application\(\\?"Finder\\?"\)|"com\.apple\.finder""#
+        )
+        let frameWrites = try Regex(
+            #"(?i)\bset\s+(the\s+)?(bounds|position|size)\b|\bset(Bounds|Position|Size)\s*\(|forKey:\s*"(bounds|position|size)"|'(pbnd|posn|ptsz)'"#
+        )
+        let extensions: Set = ["swift", "m", "mm", "c", "cpp", "h", "hpp", "applescript", "js", "sh", "py"]
+        var scanned: Set<String> = []
+        for folder in ["App/Sources", "FinderSync", "Packages/MacEaseKit/Sources"] {
+            let files = try XCTUnwrap(
+                FileManager.default.enumerator(at: root.appending(path: folder), includingPropertiesForKeys: nil))
+            for case let file as URL in files where extensions.contains(file.pathExtension) {
+                scanned.insert(file.lastPathComponent)
                 let text = try String(contentsOf: file, encoding: .utf8)
-                for call in ["AXUIElementSetAttributeValue", "AXUIElementPerformAction"] {
-                    XCTAssertFalse(text.contains(call), "\(file.lastPathComponent) calls \(call)")
+                let scriptsFinder = text.contains(addressesFinder)
+                for (index, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                    let place = "\(file.lastPathComponent):\(index + 1)"
+                    XCTAssertFalse(line.contains(windowWrites), "\(place) moves another app's window: \(line)")
+                    XCTAssertFalse(scriptsFinder && line.contains(frameWrites), "\(place) sets a Finder frame: \(line)")
                 }
             }
         }
-        XCTAssertTrue(scanned.contains("FinderWindowTracker.swift"))
+        for expected in ["FinderWindowTracker.swift", "FinderSelectionReader.swift", "FinderSyncExtension.swift"] {
+            XCTAssertTrue(scanned.contains(expected), "\(expected) was not scanned")
+        }
     }
 
     // Side-by-side screens at 1x or 2x.
