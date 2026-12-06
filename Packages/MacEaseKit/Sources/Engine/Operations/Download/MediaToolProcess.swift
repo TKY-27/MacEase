@@ -71,6 +71,7 @@ final class MediaToolProcess: Sendable {
     static let networkMessage = "The network transfer failed; retry when the connection is available"
     static let regionMessage =
         "This media is not available in your region; MacEase does not disguise your location"
+    static let missingFragmentMessage = "Part of the stream could not be downloaded; retry later"
     static let streamOnlyMessage =
         "This media is only offered in a streaming format MacEase does not download, such as RTMP"
     private static let captureLimit = 32 * 1_024 * 1_024
@@ -298,6 +299,8 @@ final class MediaToolProcess: Sendable {
             reason = refusedMessage
         } else if terminal.contains("unsupported url") {
             reason = "This website or URL is unsupported"
+        } else if terminal.contains(#/fragment \d+ not found/#) {
+            reason = missingFragmentMessage
         } else if terminal.contains("timed out") || terminal.contains("unable to download") {
             reason = networkMessage
         } else if terminal.contains("requested format") {

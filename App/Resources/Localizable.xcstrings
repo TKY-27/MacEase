@@ -24683,6 +24683,16 @@
           }
         }
       }
+    },
+    "Part of the stream could not be downloaded; retry later": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ストリームの一部をダウンロードできませんでした。しばらくしてから再試行してください。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

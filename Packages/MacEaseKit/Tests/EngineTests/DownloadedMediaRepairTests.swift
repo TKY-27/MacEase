@@ -168,6 +168,7 @@ import Testing
         let request = MediaDownloadRequest(
             destination: destination, selections: [MediaDownloadSelection(source: source)])
         let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        #expect(outcome.outcomes.first == .failed(.decodeFailed(MediaToolProcess.missingFragmentMessage)))
         guard case .failed = outcome.outcomes.first else {
             Issue.record("Missing fragments must fail: \(outcome.outcomes)")
             return

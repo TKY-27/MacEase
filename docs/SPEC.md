@@ -3166,7 +3166,8 @@ that allows web access only through a proxy cannot download.
 Failure reasons are distinct, in English and Japanese: login required, region
 restriction, refusal or rate limit, network failure, unsupported site or URL,
 unavailable format, private or local address, a streaming format MacEase does
-not download, DRM protection, a gallery that is not found or cannot be read,
+not download, DRM protection, a stream part that could not be downloaded, a
+gallery that is not found or cannot be read,
 and a URL that is not a single gallery. Any other tool failure reports its exit
 status.
 
