@@ -7351,16 +7351,6 @@
         }
       }
     },
-    "Couldn’t encode: this Mac has no hardware encoder for this format. Choose another output format.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "エンコードできませんでした：このMacには、この形式のハードウェアエンコーダがありません。別の出力形式を選んでください。"
-          }
-        }
-      }
-    },
     "This operation is still running. Undo it after it finishes.": {
       "comment": "Explains why running batches cannot undo",
       "localizations": {
@@ -8164,23 +8154,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOSがMacEaseの一時コピーを実行しているため、Finderのメニューからアクセスできません。MacEaseを終了し、アプリケーションフォルダにドラッグしてから、そこから開いてください。"
-          }
-        }
-      }
-    },
-    "menu.custom": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Custom…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カスタム…"
           }
         }
       }
@@ -9765,57 +9738,6 @@
         }
       }
     },
-    "menu.preset.audio.normalize.lufs-14": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "−14 LUFS"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "−14 LUFS"
-          }
-        }
-      }
-    },
-    "menu.preset.audio.normalize.lufs-16": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "−16 LUFS"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "−16 LUFS"
-          }
-        }
-      }
-    },
-    "menu.preset.audio.normalize.lufs-23": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "−23 LUFS"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "−23 LUFS"
-          }
-        }
-      }
-    },
     "menu.preset.audio.normalize.value": {
       "extractionState": "manual",
       "localizations": {
@@ -10649,40 +10571,6 @@
         }
       }
     },
-    "menu.preset.image.flip.horizontal": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Horizontal"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "左右反転"
-          }
-        }
-      }
-    },
-    "menu.preset.image.flip.vertical": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vertical"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上下反転"
-          }
-        }
-      }
-    },
     "menu.preset.image.iconSet.appiconset": {
       "extractionState": "manual",
       "localizations": {
@@ -11244,74 +11132,6 @@
         }
       }
     },
-    "menu.preset.text.convert.csv-html": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → HTML"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → HTML"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.csv-json": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → JSON"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → JSON"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.csv-md": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → Markdown"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → Markdown"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.csv-xml": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → XML"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → XML"
-          }
-        }
-      }
-    },
     "menu.preset.text.convert.html-txt": {
       "extractionState": "manual",
       "localizations": {
@@ -11325,57 +11145,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "TXT（表示どおり）"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.ini-json": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "INI → JSON"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "INI → JSON"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.ini-xml": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "INI → XML"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "INI → XML"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.json-csv": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JSON → CSV"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JSON → CSV"
           }
         }
       }
@@ -11410,23 +11179,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "プロパティリスト（XML）"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.json-xml": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JSON → XML"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JSON → XML"
           }
         }
       }
@@ -11597,23 +11349,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "SRT"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.xml-json": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "XML → JSON"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "XML → JSON"
           }
         }
       }
@@ -12417,91 +12152,6 @@
         }
       }
     },
-    "menu.preset.video.flip.horizontal": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Horizontal"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "左右反転"
-          }
-        }
-      }
-    },
-    "menu.preset.video.flip.vertical": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vertical"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上下反転"
-          }
-        }
-      }
-    },
-    "menu.preset.video.fps.24": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "24 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "24 fps"
-          }
-        }
-      }
-    },
-    "menu.preset.video.fps.30": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30 fps"
-          }
-        }
-      }
-    },
-    "menu.preset.video.fps.60": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "60 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "60 fps"
-          }
-        }
-      }
-    },
     "menu.preset.video.fps.value": {
       "extractionState": "manual",
       "localizations": {
@@ -12808,23 +12458,6 @@
         }
       }
     },
-    "menu.preset.video.toAPNG.480-15": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px, 15 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px、15 fps"
-          }
-        }
-      }
-    },
     "menu.preset.video.toAPNG.settings": {
       "extractionState": "manual",
       "localizations": {
@@ -12838,40 +12471,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "APNG"
-          }
-        }
-      }
-    },
-    "menu.preset.video.toAnimatedWebP.480-15": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px, 15 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px、15 fps"
-          }
-        }
-      }
-    },
-    "menu.preset.video.toAnimatedWebP.720-24": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "720 px, 24 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "720 px、24 fps"
           }
         }
       }
@@ -12893,57 +12492,6 @@
         }
       }
     },
-    "menu.preset.video.toGIF.480-10": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px, 10 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px、10 fps"
-          }
-        }
-      }
-    },
-    "menu.preset.video.toGIF.480-15": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px, 15 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px、15 fps"
-          }
-        }
-      }
-    },
-    "menu.preset.video.toGIF.720-15": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "720 px, 15 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "720 px、15 fps"
-          }
-        }
-      }
-    },
     "menu.preset.video.toGIF.settings": {
       "extractionState": "manual",
       "localizations": {
@@ -12957,23 +12505,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "GIF"
-          }
-        }
-      }
-    },
-    "menu.preset.video.toGIF.x": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "X (15 MB)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "X (15 MB)"
           }
         }
       }
@@ -13538,16 +13069,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%1$@”を読み込めませんでした：%2$lld行%3$lld列のJSON構文が無効です。構文を修正してから再試行してください。"
-          }
-        }
-      }
-    },
-    "“%@” is on a volume without a Trash.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”はゴミ箱のないボリュームにあります。"
           }
         }
       }
@@ -14306,40 +13827,6 @@
         }
       }
     },
-    "Save Video": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save Video"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "動画を保存"
-          }
-        }
-      }
-    },
-    "Preview Selection": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preview Selection"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選択範囲を再生"
-          }
-        }
-      }
-    },
     "Resolution": {
       "extractionState": "manual",
       "localizations": {
@@ -14391,40 +13878,6 @@
         }
       }
     },
-    "Output duration": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Output duration"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出力の再生時間"
-          }
-        }
-      }
-    },
-    "Output dimensions": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Output dimensions"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出力の寸法"
-          }
-        }
-      }
-    },
     "seconds": {
       "extractionState": "manual",
       "localizations": {
@@ -14438,23 +13891,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "秒"
-          }
-        }
-      }
-    },
-    "Enter a valid time range and a speed from 0.5 to 4.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter a valid time range and a speed from 0.5 to 4."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "有効な時間範囲と0.5〜4倍の速度を入力してください。"
           }
         }
       }
@@ -14506,23 +13942,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "カスタム速度…"
-          }
-        }
-      }
-    },
-    "%@ seconds": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ seconds"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@秒"
           }
         }
       }

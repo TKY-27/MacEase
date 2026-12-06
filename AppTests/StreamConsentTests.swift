@@ -463,12 +463,6 @@ final class StreamConsentTests: XCTestCase {
         XCTAssertEqual(
             String(format: ja("“%@” contains %@, which MacEase can’t carry over."), "a.mov", ja("timecode")),
             "“a.mov”にはタイムコードが含まれていますが、MacEaseでは引き継げません。")
-        XCTAssertEqual(
-            ja("Timecode: editing apps use it to line up clips. Leaving it out doesn’t affect picture or sound."),
-            "タイムコード：編集アプリがクリップの位置合わせに使う情報です。省いても映像と音声には影響しません。")
-        XCTAssertEqual(ja("Extra audio: only the first audio track is kept."), "2本目以降の音声トラック：最初の音声トラックだけが残ります。")
-        XCTAssertEqual(ja("Subtitles: they can no longer be turned on during playback."), "字幕：再生中に表示できなくなります。")
-        XCTAssertEqual(ja("Chapters: you can no longer jump from chapter to chapter."), "チャプター：チャプター単位で移動できなくなります。")
         XCTAssertEqual(ja("1 file needs your confirmation."), "確認が必要なファイルが1件あります。")
         XCTAssertEqual(String(format: ja("%lld files need your confirmation."), 6), "確認が必要なファイルが6件あります。")
         XCTAssertEqual(String(format: ja("Continue Without %@"), ja("timecode")), "タイムコードなしで続ける")

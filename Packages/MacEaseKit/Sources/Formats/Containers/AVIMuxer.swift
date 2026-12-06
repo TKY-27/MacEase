@@ -6,8 +6,6 @@ public struct AVIMuxer: MediaMuxer {
     private static let riffLimit: Int64 = 1 << 30
     private static let superIndexCapacity = 256
     private static let maximumStreams = 100
-    private static let superIndexHeader = 24
-    private static let standardIndexHeader = 24
     private static let suggestedBuffer: UInt32 = 1 << 20
     private static let hasIndexAndInterleaved: UInt32 = 0x110
     /// Sample frames of timestamp rounding to ignore.

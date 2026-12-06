@@ -122,12 +122,10 @@ private func id(_ name: String) -> MenuGroupID {
 @Suite struct MenuArrangementResolutionTests {
     private let previous = MenuGroupCatalog(
         groups: [.image: ids("image.a", "image.b", "image.c", "image.old")],
-        finder: [:], menu: [.image: ids("image.a", "image.b")],
-        renames: [:])
+        finder: [:], menu: [.image: ids("image.a", "image.b")])
     private let next = MenuGroupCatalog(
         groups: [.image: ids("image.new", "image.a", "image.b", "image.c", "image.renamed")],
-        finder: [:], menu: [.image: ids("image.new", "image.a", "image.b")],
-        renames: [id("image.old"): id("image.renamed")])
+        finder: [:], menu: [.image: ids("image.new", "image.a", "image.b")])
 
     @Test func uncustomizedScopesFollowTheDefaults() {
         let arrangement = MenuArrangement()
@@ -136,7 +134,7 @@ private func id(_ name: String) -> MenuGroupID {
         #expect(arrangement.resolved(.image, catalog: next)[.menu] == ids("image.new", "image.a", "image.b"))
     }
 
-    @Test func customizedScopesAppendNewGroupsToMoreAndApplyRenames() {
+    @Test func customizedScopesAppendNewGroupsToMore() {
         var scope = previous.defaultArrangement(.image)
         scope.move(ids("image.c"), to: .menu, at: 0)
         scope.hide(ids("image.b"))
@@ -145,21 +143,20 @@ private func id(_ name: String) -> MenuGroupID {
         #expect(arrangement.isCustomized(.image))
         let resolved = arrangement.resolved(.image, catalog: next)
         #expect(resolved[.menu] == ids("image.c", "image.a"))
-        #expect(resolved[.more] == ids("image.renamed", "image.new"))
+        #expect(resolved[.more] == ids("image.new", "image.renamed"))
         #expect(resolved[.hidden] == ids("image.b"))
     }
 
-    @Test func removedGroupsAreDroppedAndRenameCollisionsKeepTheFirst() {
+    @Test func removedGroupsAreDroppedFromEverySection() {
         let removing = MenuGroupCatalog(
-            groups: [.image: ids("image.a", "image.c", "image.renamed")], finder: [:], menu: [.image: ids("image.a")],
-            renames: [id("image.old"): id("image.renamed"), id("image.b"): id("image.renamed")])
+            groups: [.image: ids("image.a", "image.c", "image.renamed")], finder: [:], menu: [.image: ids("image.a")])
         var scope = previous.defaultArrangement(.image)
         scope.hide(ids("image.old"))
         var arrangement = MenuArrangement()
         arrangement.set(scope, catalog: previous)
         let resolved = arrangement.resolved(.image, catalog: removing)
-        #expect(resolved[.menu] == ids("image.a", "image.renamed"))
-        #expect(resolved[.more] == ids("image.c"))
+        #expect(resolved[.menu] == ids("image.a"))
+        #expect(resolved[.more] == ids("image.c", "image.renamed"))
         #expect(resolved[.hidden].isEmpty)
     }
 
@@ -232,7 +229,7 @@ private func id(_ name: String) -> MenuGroupID {
 @Suite struct ScopeArrangementEditingTests {
     private let catalog = MenuGroupCatalog(
         groups: [.image: ids("a", "b", "c", "d"), .commands: ids("x", "y", "z")],
-        finder: [.commands: ids("x")], menu: [.image: ids("a", "b"), .commands: ids("y")], renames: [:])
+        finder: [.commands: ids("x")], menu: [.image: ids("a", "b"), .commands: ids("y")])
 
     @Test func rowsListHeadersAndPlaceholders() {
         let scope = catalog.defaultArrangement(.image)

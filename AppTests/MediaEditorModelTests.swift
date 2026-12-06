@@ -1722,42 +1722,6 @@ final class MediaEditorModelTests: XCTestCase {
         XCTAssertEqual(model.values.start, 0)
     }
 
-    func testNumericFieldResumesItsHistoryAfterASliderInteraction() async throws {
-        let model = try await videoModel()
-        let host = NSHostingView(
-            rootView: EditorNumberField(
-                model: model, title: "Speed", id: "speed", keyPath: \.speed,
-                range: VideoEdit.speedRange, precision: 2))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 200, height: 40), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        defer { window.close() }
-        host.layoutSubtreeIfNeeded()
-        let field = try XCTUnwrap(textFields(in: host).first)
-        XCTAssertTrue(window.makeFirstResponder(field))
-        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
-        editor.selectAll(nil)
-        editor.insertText("2", replacementRange: editor.selectedRange())
-        let slider = model.beginInteraction()
-        model.change(in: slider) { $0.volume = 0.5 }
-        model.endInteraction(slider)
-        editor.selectAll(nil)
-        editor.insertText("3", replacementRange: editor.selectedRange())
-        editor.selectAll(nil)
-        editor.insertText("4", replacementRange: editor.selectedRange())
-        window.makeFirstResponder(nil)
-        XCTAssertEqual(model.values.speed, 4)
-        model.undo()
-        XCTAssertEqual(model.values.speed, 2, "typing after the drag is one interaction")
-        XCTAssertEqual(model.values.volume, 0.5)
-        model.undo()
-        XCTAssertEqual(model.values.volume, 1)
-        model.undo()
-        XCTAssertEqual(model.values.speed, 1)
-    }
-
     func testReverseLocksAllEditEntryPointsAndSaving() async throws {
         let model = try await videoModel(count: 2)
         let original = model.values

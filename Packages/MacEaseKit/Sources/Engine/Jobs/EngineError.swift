@@ -129,7 +129,6 @@ public enum Capability: String, Equatable, Sendable {
     case appleIntelligence
     case speechAssets
     case translationModel
-    case hardwareEncoder
     case textRecognition
 }
 
@@ -145,7 +144,6 @@ public enum SkipReason: Equatable, Sendable {
     case nothingToRemove
     case changedSinceScan
     case noTextFound
-    case noTrashAvailable
     case undoTrashItemMissing
     case undoOutputChanged
     case undoOriginalOccupied

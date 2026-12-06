@@ -224,10 +224,7 @@ public struct MenuArrangement: Equatable, Sendable {
         var placed: Set<MenuGroupID> = []
         var groups: [MenuSection: [MenuGroupID]] = [:]
         for section in scope.sections {
-            groups[section] = stored[section].compactMap { group in
-                let current = catalog.renamed(group)
-                return known.contains(current) && placed.insert(current).inserted ? current : nil
-            }
+            groups[section] = stored[section].filter { known.contains($0) && placed.insert($0).inserted }
         }
         groups[.more, default: []] += catalog.groups(in: scope).filter { !placed.contains($0) }
         return ScopeArrangement(scope: scope, groups: groups)

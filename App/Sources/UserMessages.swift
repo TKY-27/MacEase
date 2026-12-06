@@ -405,8 +405,6 @@ enum UserMessages {
             )
         case .noTextFound:
             String(localized: "No text was found in “\(file)”.")
-        case .noTrashAvailable:
-            String(localized: "“\(file)” is on a volume without a Trash.")
         case .undoTrashItemMissing:
             String(localized: "The original of “\(file)” is no longer in the Trash.")
         case .undoOutputChanged:
@@ -708,10 +706,6 @@ enum UserMessages {
                 localized:
                     "The translation languages are not downloaded. Download them in System Settings > General > Language & Region."
             )
-        case .hardwareEncoder:
-            String(
-                localized:
-                    "Couldn’t encode: this Mac has no hardware encoder for this format. Choose another output format.")
         case .textRecognition:
             String(
                 localized:
