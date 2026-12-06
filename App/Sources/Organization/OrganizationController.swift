@@ -30,6 +30,8 @@ final class OrganizationController {
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored private let persistence: OrganizationStore
     @ObservationIgnored private let classifier = OrganizationClassifier()
+    @ObservationIgnored private let saveRegistrations: ([OrganizationRegistration]) async throws -> Void
+    @ObservationIgnored private let suggest: (URL, String, String) async throws -> [String]
     @ObservationIgnored private var watchers: [UUID: OrganizationWatcher] = [:]
     @ObservationIgnored private var checks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var trackers: [UUID: OrganizationStability] = [:]
@@ -43,10 +45,21 @@ final class OrganizationController {
     @ObservationIgnored private var dirtyRoots: Set<UUID> = []
     @ObservationIgnored private var scanTask: Task<Void, Never>?
 
-    init(jobs: JobCenter, store: SettingsStore, supportDirectory: URL) {
+    init(
+        jobs: JobCenter, store: SettingsStore, supportDirectory: URL,
+        save: (([OrganizationRegistration]) async throws -> Void)? = nil,
+        suggest: ((URL, String, String) async throws -> [String])? = nil
+    ) {
         self.jobs = jobs
         settings = store
-        persistence = OrganizationStore(supportDirectory: supportDirectory)
+        let persistence = OrganizationStore(supportDirectory: supportDirectory)
+        self.persistence = persistence
+        saveRegistrations = save ?? { try await persistence.save($0) }
+        self.suggest =
+            suggest ?? {
+                try await OrganizationClassifier().suggestedCategories(
+                    in: $0, instructions: $1, languageCode: $2)
+            }
     }
 
     var selected: OrganizationRegistration? { registrations.first { $0.id == selectedRoot } }
@@ -160,7 +173,7 @@ final class OrganizationController {
         Task { for root in roots { await add(root) } }
     }
 
-    private func add(_ selectedRootURL: URL) async {
+    func add(_ selectedRootURL: URL) async {
         guard canSave else { return }
         let root: URL
         do { root = try OrganizationSafety.normalizedRoot(selectedRootURL) } catch {
@@ -172,7 +185,7 @@ final class OrganizationController {
             registrations.append(registration)
             select(registration.id)
             await persist()
-            if let suggestion = suggestCategories(saveInitialPolicy: true) { await suggestion.value }
+            if let suggestion = suggestCategories(for: registration, saveInitialPolicy: true) { await suggestion.value }
         } catch { failure = error.localizedDescription }
     }
 
@@ -233,30 +246,38 @@ final class OrganizationController {
 
     @discardableResult
     func suggestCategories(saveInitialPolicy: Bool = false) -> Task<Void, Never>? {
-        guard let registration = selected, !isScanning, !isApplying,
-            settings.planning.intelligence.aiEnabled
-        else { return nil }
+        guard let registration = selected else { return nil }
+        return suggestCategories(for: registration, saveInitialPolicy: saveInitialPolicy)
+    }
+
+    private func suggestCategories(
+        for registration: OrganizationRegistration, saveInitialPolicy: Bool
+    ) -> Task<Void, Never>? {
+        guard !isScanning, !isApplying, settings.planning.intelligence.aiEnabled else { return nil }
         let task = Task {
             isScanning = true
-            hasPreview = false
+            if selectedRoot == registration.id { hasPreview = false }
             defer { isScanning = false }
             do {
                 let language =
                     settings.language == .system
                     ? Bundle.main.preferredLocalizations.first ?? "en" : settings.language.rawValue
-                policy.categories = try await classifier.suggestedCategories(
-                    in: URL(fileURLWithPath: registration.path),
-                    instructions: policy.instructions, languageCode: language)
+                var suggestedPolicy = saveInitialPolicy ? registration.policy : policy
+                suggestedPolicy.categories = try await suggest(
+                    URL(fileURLWithPath: registration.path), suggestedPolicy.instructions, language)
                 try Task.checkCancellation()
-                categoriesText = policy.categories.joined(separator: "\n")
-                proposals = []
                 if saveInitialPolicy, let index = registrations.firstIndex(where: { $0.id == registration.id }),
-                    !registrations[index].automatic
+                    !registrations[index].automatic, registrations[index].policy == registration.policy
                 {
-                    registrations[index].policy = policy
-                    try await persistence.save(registrations)
+                    registrations[index].policy = suggestedPolicy
+                    try await saveRegistrations(registrations)
                 }
-                status = String(localized: "Review the suggested categories, then preview the file moves")
+                if selectedRoot == registration.id {
+                    policy = suggestedPolicy
+                    categoriesText = policy.categories.joined(separator: "\n")
+                    proposals = []
+                    status = String(localized: "Review the suggested categories, then preview the file moves")
+                }
             } catch is CancellationError { status = String(localized: "Stopped") } catch {
                 status = String(localized: "Category suggestions are unavailable; edit the policy before previewing")
             }
@@ -284,7 +305,7 @@ final class OrganizationController {
             checks.removeValue(forKey: id)?.cancel()
             trackers[id] = nil
         }
-        try await persistence.save(registrations)
+        try await saveRegistrations(registrations)
     }
 
     func setCategory(_ category: String?, for source: URL) {
@@ -324,7 +345,7 @@ final class OrganizationController {
                 checks.removeValue(forKey: id)?.cancel()
                 registrations[index].automatic = enableAutomatic
                 registrations[index].paused = false
-                try await persistence.save(registrations)
+                try await saveRegistrations(registrations)
                 await run(plans, rootID: id)
                 proposals = proposals.filter { proposal in
                     proposal.category == nil || FileManager.default.fileExists(atPath: proposal.source.path)
@@ -358,7 +379,7 @@ final class OrganizationController {
 
     private func persist() async {
         guard canSave else { return }
-        do { try await persistence.save(registrations) } catch {
+        do { try await saveRegistrations(registrations) } catch {
             failure = String(localized: "Organization settings could not be saved: \(error.localizedDescription)")
         }
     }
@@ -483,7 +504,7 @@ final class OrganizationController {
                     registrations[index].suppressions.append(
                         OrganizationSuppression(path: move.from.path, stamp: move.stamp))
                 }
-                try await persistence.save(registrations)
+                try await saveRegistrations(registrations)
                 let outcomes = try await jobs.undoBatch(batch.id)
                 if outcomes.contains(where: { $0 != .restored }) {
                     status = String(localized: "Some files could not be restored; review Activity")
@@ -514,7 +535,7 @@ final class OrganizationController {
                     OrganizationCorrection(
                         fingerprint: proposal.fingerprint,
                         evidence: proposal.evidence, category: category))
-                try await persistence.save(registrations)
+                try await saveRegistrations(registrations)
                 let plan = try OrganizationMovePlan(
                     root: recent.move.root, source: recent.move.to, category: category,
                     isCorrection: true)
