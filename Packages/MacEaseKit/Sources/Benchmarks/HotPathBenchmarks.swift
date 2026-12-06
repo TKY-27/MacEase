@@ -1,3 +1,4 @@
+import Engine
 import Foundation
 import MenuCatalog
 
@@ -13,4 +14,28 @@ func benchmarkServiceEntries() {
     let matches = MenuLayout.applicableEntries(menu.entries, selection: selection)
     let seconds = (ContinuousClock.now - start) / .seconds(1)
     print("services.applicableEntries entries=\(menu.entries.count) matches=\(matches.count) seconds=\(seconds)")
+}
+
+func benchmarkBatchEligibility() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "MacEaseEligibility-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let count = 1_000
+    let inputs = try (0..<count).map { index in
+        let suffix = index == count - 1 ? "txt" : "csv"
+        let url = folder.appending(path: "table-\(index).\(suffix)", directoryHint: .notDirectory)
+        try Data("value\n1\n".utf8).write(to: url)
+        return url
+    }
+    let engine = try JobEngine(supportDirectory: folder.appending(path: "support"), concurrency: 1)
+    let settings = Settings()
+    let request = OperationRequest(op: .textConvert, options: .text(.convert(.csvToJSON)), inputs: inputs)
+    let start = ContinuousClock.now
+    let batch = OperationPlanner.batch(for: request, settings: settings)
+    let result = await engine.run(batch, settings: settings) { _ in }
+    let seconds = (ContinuousClock.now - start) / .seconds(1)
+    guard result.outcomes == Array(repeating: .failed(.invalidInput(.unsupportedFileType)), count: count) else {
+        throw BenchError(description: "Mixed batch returned unexpected outcomes")
+    }
+    print("text.convert.batchEligibility rejected=\(count) seconds=\(seconds)")
 }

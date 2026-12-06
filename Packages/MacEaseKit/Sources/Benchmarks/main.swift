@@ -504,6 +504,8 @@ do {
     let arguments = Array(CommandLine.arguments.dropFirst())
     if arguments == ["services.applicableEntries"] {
         benchmarkServiceEntries()
+    } else if arguments == ["text.convert.batchEligibility"] {
+        try await benchmarkBatchEligibility()
     } else if arguments.first == "editor.photo" {
         try await benchmarkEditorPhoto()
     } else if arguments.first == "editor.timeline", arguments.count == 3 {

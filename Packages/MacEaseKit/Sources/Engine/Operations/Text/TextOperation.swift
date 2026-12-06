@@ -108,15 +108,17 @@ enum TextPlanner {
     }
 
     static func batch(_ operation: TextOperation, op: OperationID, inputs: [URL]) -> Batch {
+        let eligible: Bool
+        if case .convert(let conversion, _) = operation {
+            let entry = MenuEntry(op: .textConvert, preset: conversion.rawValue, path: [])
+            eligible = MenuLayout.isApplicable(entry, selection: inputs)
+        } else {
+            eligible = true
+        }
         let selections = operation == .compare ? [inputs] : inputs.map { [$0] }
         let items = selections.map { selection in
             OperationPlanner.validated(selection, kind: .text) { context in
-                if case .convert(let conversion, _) = operation {
-                    let entry = MenuEntry(op: .textConvert, preset: conversion.rawValue, path: [])
-                    guard MenuLayout.isApplicable(entry, selection: inputs) else {
-                        throw EngineError.invalidInput(.unsupportedFileType)
-                    }
-                }
+                guard eligible else { throw EngineError.invalidInput(.unsupportedFileType) }
                 return try await run(operation, on: selection, settings: context.settings.text, context: context)
             }
         }
