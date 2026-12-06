@@ -52,7 +52,7 @@ final class FinderStorageBarGeometryTests: XCTestCase {
         let right = CGRect(x: 100, y: 200, width: 900, height: 700)
         let left = CGRect(x: 700, y: 200, width: 900, height: 700)
         for (window, dock) in [(right, FinderPreviewGeometry.Dock.right), (left, .left)] {
-            let preview = FinderPreviewGeometry.placement(window: window, screen: screen, width: 360, dock: dock)
+            let preview = try XCTUnwrap(FinderPreviewGeometry.placement(window: window, screen: screen, width: 360))
             XCTAssertEqual(preview.dock, dock)
             let strip = try XCTUnwrap(
                 FinderStorageBarGeometry.placement(window: window, preview: preview, statusBarShown: true, view: .list))
@@ -63,7 +63,7 @@ final class FinderStorageBarGeometryTests: XCTestCase {
 
     func testInsetPreviewTrimsTheStripAndSquaresTheCutCorner() throws {
         let screen = CGRect(x: 0, y: 30, width: 1600, height: 950)
-        let preview = FinderPreviewGeometry.placement(window: screen, screen: screen, width: 360, dock: .inset)
+        let preview = try XCTUnwrap(FinderPreviewGeometry.placement(window: screen, screen: screen, width: 360))
         XCTAssertEqual(preview.dock, .inset)
         let strip = try XCTUnwrap(
             FinderStorageBarGeometry.placement(window: screen, preview: preview, statusBarShown: true, view: .list))
@@ -98,7 +98,7 @@ final class FinderStorageBarGeometryTests: XCTestCase {
         XCTAssertFalse(iconStrip.roundsTrailingCorner)
     }
 
-    func testTooLittleRoomHidesTheStrip() {
+    func testTooLittleRoomHidesTheStrip() throws {
         let tiny = CGRect(x: 0, y: 0, width: 150, height: 300)
         XCTAssertNil(
             FinderStorageBarGeometry.placement(window: tiny, preview: nil, statusBarShown: true, view: .list))
@@ -114,7 +114,8 @@ final class FinderStorageBarGeometryTests: XCTestCase {
         XCTAssertNil(
             FinderStorageBarGeometry.placement(window: short, preview: nil, statusBarShown: true, view: .list))
         let smallScreen = CGRect(x: 0, y: 0, width: 300, height: 600)
-        let inset = FinderPreviewGeometry.placement(window: smallScreen, screen: smallScreen, width: 360, dock: .inset)
+        let inset = try XCTUnwrap(
+            FinderPreviewGeometry.placement(window: smallScreen, screen: smallScreen, width: 360))
         XCTAssertEqual(inset.dock, .inset)
         XCTAssertNil(
             FinderStorageBarGeometry.placement(window: smallScreen, preview: inset, statusBarShown: true, view: .list))

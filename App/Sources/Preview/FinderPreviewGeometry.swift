@@ -7,7 +7,8 @@ enum FinderPreviewGeometry {
     enum Dock: Equatable {
         case right, left, inset
 
-        var resizesLeadingEdge: Bool { self != .left }
+        // The edge away from Finder moves.
+        var resizesLeadingEdge: Bool { self != .right }
     }
 
     struct Placement: Equatable {
@@ -25,21 +26,32 @@ enum FinderPreviewGeometry {
         min(screen.width / 2, max(minimumWidth, width))
     }
 
-    static func placement(window: CGRect, screen: CGRect, width: CGFloat, dock: Dock = .right) -> Placement {
-        let resolved = paneWidth(width, screen: screen)
-        let x: CGFloat
-        switch dock {
-        case .right: x = window.maxX
-        case .left: x = window.minX - resolved
-        case .inset: x = window.maxX - resolved
-        }
+    /// Beside Finder when room allows, else overlapping.
+    static func placement(window: CGRect, screen: CGRect, width: CGFloat, preferring side: Dock = .right)
+        -> Placement?
+    {
         // Finder may extend past the visible frame.
-        let bottom = min(max(window.minY, screen.minY), screen.maxY)
-        let top = max(min(window.maxY, screen.maxY), bottom)
-        return Placement(frame: CGRect(x: x, y: bottom, width: resolved, height: top - bottom), dock: dock)
+        let bottom = max(window.minY, screen.minY)
+        let top = min(window.maxY, screen.maxY)
+        guard top > bottom else { return nil }
+        let pane = paneWidth(width, screen: screen)
+        func frame(_ x: CGFloat) -> CGRect { CGRect(x: x, y: bottom, width: pane, height: top - bottom) }
+        let sides = [(window.maxX, Dock.right), (window.minX - pane, .left)]
+        // Keeps its side while it fits.
+        for (x, dock) in side == .left ? sides.reversed() : sides where x >= screen.minX && x + pane <= screen.maxX {
+            return Placement(frame: frame(x), dock: dock)
+        }
+        return Placement(frame: frame(min(max(window.maxX - pane, screen.minX), screen.maxX - pane)), dock: .inset)
     }
 
-    static func resize(placement: Placement, screen: CGRect, delta: CGFloat) -> CGFloat {
-        paneWidth(placement.frame.width + (placement.dock.resizesLeadingEdge ? -delta : delta), screen: screen)
+    static func resize(_ placement: Placement, window: CGRect, screen: CGRect, delta: CGFloat) -> CGFloat {
+        let width = paneWidth(
+            placement.frame.width + (placement.dock.resizesLeadingEdge ? -delta : delta), screen: screen)
+        // Beside panes stop at the screen.
+        switch placement.dock {
+        case .right: return min(width, screen.maxX - window.maxX)
+        case .left: return min(width, window.minX - screen.minX)
+        case .inset: return width
+        }
     }
 }

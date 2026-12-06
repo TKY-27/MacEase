@@ -406,9 +406,14 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         }
         let panel = preparedPanel(docked: true)
         guard let target = trackedWindow, target.visible else { return }
-        let placement = FinderPreviewGeometry.placement(
-            window: target.frame, screen: target.screen, width: panel.previewWidth,
-            dock: target.fullScreen ? .inset : .right)
+        guard
+            let placement = FinderPreviewGeometry.placement(
+                window: target.frame, screen: target.screen, width: panel.previewWidth,
+                preferring: self.placement?.dock ?? .right)
+        else {
+            self.placement = nil
+            return panel.orderOut(nil)
+        }
         self.placement = placement
         if state.dock != placement.dock { state.dock = placement.dock }
         panel.dock(placement, above: target.id)
@@ -443,7 +448,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     private func resize(by pointerDelta: CGFloat) {
         guard let panel, let placement, let target = trackedWindow else { return }
         panel.setPreviewWidth(
-            FinderPreviewGeometry.resize(placement: placement, screen: target.screen, delta: pointerDelta))
+            FinderPreviewGeometry.resize(placement, window: target.frame, screen: target.screen, delta: pointerDelta))
         followWindow()
     }
 
@@ -454,6 +459,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             consecutiveSelectionFailures = 0
             clearSelection()
             targetID = windowID
+            placement = nil
             if state.notice != .automation { state.notice = nil }
         }
         let wasVisible = panel?.isVisible == true || storageBar.wantsSelection

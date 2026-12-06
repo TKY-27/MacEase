@@ -116,8 +116,8 @@ final class FinderPreviewToggleTests: XCTestCase {
 
         let smallScreen = CGRect(x: 0, y: 0, width: 840, height: 600)
         let smallWindow = CGRect(x: 40, y: 40, width: 360, height: 500)
-        let clamped = FinderPreviewGeometry.placement(
-            window: smallWindow, screen: smallScreen, width: panel.previewWidth)
+        let clamped = try XCTUnwrap(
+            FinderPreviewGeometry.placement(window: smallWindow, screen: smallScreen, width: panel.previewWidth))
         XCTAssertEqual(clamped.frame.width, 420)
         panel.dock(clamped, above: 0)
         XCTAssertEqual(panel.displayedWidth, 420)
@@ -126,8 +126,8 @@ final class FinderPreviewToggleTests: XCTestCase {
 
         let largeScreen = CGRect(x: 0, y: 0, width: 2560, height: 1400)
         let largeWindow = CGRect(x: 100, y: 100, width: 900, height: 800)
-        let restored = FinderPreviewGeometry.placement(
-            window: largeWindow, screen: largeScreen, width: panel.previewWidth)
+        let restored = try XCTUnwrap(
+            FinderPreviewGeometry.placement(window: largeWindow, screen: largeScreen, width: panel.previewWidth))
         XCTAssertEqual(restored.frame.width, 500)
         panel.dock(restored, above: 0)
         XCTAssertEqual(panel.displayedWidth, 500)

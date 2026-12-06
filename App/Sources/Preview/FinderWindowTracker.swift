@@ -10,7 +10,6 @@ final class FinderWindowTracker: NSObject {
         let frame: CGRect
         let screen: CGRect
         let visible: Bool
-        var fullScreen = false
     }
 
     private static let motionTail: CFTimeInterval = 0.2
@@ -250,7 +249,7 @@ final class FinderWindowTracker: NSObject {
                 id = number.uint32Value
             }
             minimized = try Self.attribute(window, kAXMinimizedAttribute) as? Bool == true
-            try sample(id, fullScreen: Self.isFullScreen(window))
+            try sample(id)
             if focusPending {
                 focusPending = false
                 focused?()
@@ -263,8 +262,8 @@ final class FinderWindowTracker: NSObject {
         return CGRect(dictionaryRepresentation: bounds)
     }
 
-    private func sample(_ id: CGWindowID, fullScreen: Bool? = nil) throws {
-        guard let window, let finder, let primary = NSScreen.screens.first else { return }
+    private func sample(_ id: CGWindowID) throws {
+        guard window != nil, let finder, let primary = NSScreen.screens.first else { return }
         guard let records = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]]
         else { throw TrackingError.invalidAttribute }
         let record = records.first
@@ -279,24 +278,13 @@ final class FinderWindowTracker: NSObject {
             motionScreen = screen
         }
         let previous = target
-        var overlay = fullScreen ?? previous?.fullScreen ?? false
-        if previous?.frame != frame {
-            wakeMotion()
-            if fullScreen == nil, frame.size != previous?.frame.size, overlay != (frame.size == screen.frame.size) {
-                overlay = try Self.isFullScreen(window)
-            }
-        }
+        if previous?.frame != frame { wakeMotion() }
         target = Target(
             id: id, frame: frame, screen: screen.visibleFrame,
-            visible: record?[kCGWindowIsOnscreen as String] as? Bool == true && !finder.isHidden && !minimized,
-            fullScreen: overlay
+            visible: record?[kCGWindowIsOnscreen as String] as? Bool == true && !finder.isHidden && !minimized
         )
         lastFailure = nil
         if previous != target { changed?() }
-    }
-
-    private static func isFullScreen(_ window: AXUIElement) throws -> Bool {
-        try attribute(window, "AXFullScreen") as? Bool == true
     }
 
     private func report(_ error: any Error) {
