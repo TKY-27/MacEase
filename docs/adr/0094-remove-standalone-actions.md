@@ -12,6 +12,9 @@ The owner chose to reduce the Finder toolkit and its maintenance cost.
 Remove the standalone PNG tracing action and comparison window. Keep SVG
 conversion with its existing path tracer, color count and embedded PNG option.
 
+Remove finishing recipes, their Finder entries and settings page. Leave saved
+recipe libraries on disk and ignore obsolete execution settings in history.
+
 ## Consequences
 
 Saved menu placements for retired actions are ignored. Historical exports

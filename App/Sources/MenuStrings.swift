@@ -23,7 +23,6 @@ enum MenuStrings {
             String(localized: "menu.op.pdf.password", defaultValue: "Add or Remove Password…")
         case .pdfWatermark: String(localized: "menu.op.pdf.watermark", defaultValue: "Watermark…")
         case .pdfPageNumbers: String(localized: "menu.op.pdf.pageNumbers", defaultValue: "Page Numbers")
-        case .filesFinish: String(localized: "menu.op.files.finish", defaultValue: "Finish With Recipe…")
         case .videoSpeed: String(localized: "menu.op.video.speed", defaultValue: "Playback Speed")
         case .archiveHatchExtract:
             String(localized: "menu.op.archive.hatchExtract", defaultValue: "Extract with HatchZip")

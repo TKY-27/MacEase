@@ -58,7 +58,7 @@ final class MenuArrangementStoreTests: XCTestCase {
         let migrated = menu(store: store)
         // Frozen from LegacyMenuOracle for these legacy settings.
         let anyKind = [
-            "files.finish", "any.share", "any.findRelated", "any.protect", "any.checksum", "any.base64",
+            "any.share", "any.findRelated", "any.protect", "any.checksum", "any.base64",
         ]
         XCTAssertEqual(
             shownGroups(migrated, selecting: "a.png"),

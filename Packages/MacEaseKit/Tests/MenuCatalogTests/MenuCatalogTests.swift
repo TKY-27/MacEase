@@ -641,9 +641,7 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
             entry.sourceFormats.map { $0.sorted().joined(separator: ",") } ?? "",
             entry.targetFormat ?? "", String(entry.requiresSingleSourceFormat),
             entry.rotationDegrees.map { String($0) } ?? "", entry.frameRate.map { String($0) } ?? "",
-            entry.targetLoudness.map { String($0) } ?? "", entry.recipeID?.uuidString ?? "",
-            entry.recipeRevision ?? "",
-            entry.acceptedKinds.map { $0.map(\.rawValue).sorted().joined(separator: ",") } ?? "",
+            entry.targetLoudness.map { String($0) } ?? "",
         ]
         return (fields + entry.path).joined(separator: "\u{1F}")
     }

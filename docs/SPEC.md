@@ -163,9 +163,6 @@ Menu file content:
   before execution. `resizeValue` carries the resolved integer percentage or
   pixel edge for its stable resize slot; `targetBytes` carries decimal
   compression bytes.
-- Entries may carry stable recipe IDs, revisions and accepted-kind sets.
-  The catalog hash includes these fields. Recipe inputs must all match the
-  accepted kinds; the host never silently drops unsupported files.
 - `token` is generated once from 32 random bytes on first launch, persisted by
   the host, and rotatable in Settings > Advanced.
 
@@ -864,7 +861,7 @@ installs. Single leaves and count constraints follow section 4.2.
 | Folders | Compress; Rename…; Organize…; Analyze…; Remove Duplicates…; Remove Empty Folders… | Folder Tree; Rename Contents with Apple Intelligence… |
 | Archives | Extract with HatchZip; Extract RAR; Browse Contents… | — |
 | JAR | — | Decompile |
-| All Files | — | Finish With Recipe…; Share with QR Code…; Find Related Files…; Encrypt or Decrypt…; Checksum; Base64 |
+| All Files | — | Share with QR Code…; Find Related Files…; Encrypt or Decrypt…; Checksum; Base64 |
 
 Remove Duplicates omits its ellipsis under an automatic keep policy.
 Every operation absent from the primary table defaults to More, in catalog
@@ -1105,13 +1102,13 @@ Settings uses a resizable `NavigationSplitView` sidebar and grouped detail forms
 with a minimum size of 720 × 520 pt. The sidebar lists pages in four unlabeled
 groups separated by spacing: General, Finder Menu, Finder Windows, Folder
 Access; Images, Video, Audio, Text & PDF, Folders, Text Recognition & AI;
-Organization, Finishing Recipes; Advanced, About. Changes apply immediately and persist in
+Organization; Advanced, About. Changes apply immediately and persist in
 host `UserDefaults`, except preset overrides in section 9. There are no Apply
 or OK buttons. Language changes ask before relaunch because active jobs stop.
 
 | Page | Settings and defaults |
 | --- | --- |
-| General | Language (System, English, Japanese), Open at login (on), notifications, Check for updates automatically (on). Saving Results: Save results — Save as new file (default) / Replace original (move original to Trash, Undo); If some content can’t be kept — Ask (default) / Save without it (applies only to results saved as new files and to Finishing Recipes; Replace always asks; section 8.2). Show Activity automatically (on); Close automatically After success (on), After cancellation (on), After failure (off). Menu Bar: Show in menu bar (on), Show recent operations (on, disabled while the status item is hidden). Allow permanent deletion (off). Show Welcome Window… |
+| General | Language (System, English, Japanese), Open at login (on), notifications, Check for updates automatically (on). Saving Results: Save results — Save as new file (default) / Replace original (move original to Trash, Undo); If some content can’t be kept — Ask (default) / Save without it (applies only to results saved as new files; Replace always asks; section 8.2). Show Activity automatically (on); Close automatically After success (on), After cancellation (on), After failure (off). Menu Bar: Show in menu bar (on), Show recent operations (on, disabled while the status item is hidden). Allow permanent deletion (off). Show Welcome Window… |
 | Folder Access | Locations: standard and additional folders with access-check status, Add Folder…, Remove from List, Check Access, Show in Finder. Access and Availability: Extension Settings…, Files & Folders…, Full Disk Access…, Refresh. |
 | Finder Menu | One organizer per scope, chosen with **Menu for** (Commands, then each kind and All Files). One list shows MacEase Menu, More and Hidden, plus Finder Menu for Commands, with drag reordering within and across sections and multiple selection, Move Up / Move Down (Option-Command-Up/Down), Move To, a context menu, expandable leaf checkboxes with "n of m items", capability and fixed-item notes, VoiceOver position values, and per-scope Restore Defaults… with confirmation. The last checked leaf of a group cannot be unchecked ("Hide it instead to remove it from the menu."). Options… sheets hold Images/Videos Resolution slots, Videos Compress MB slots and platform presets, Images Compress platform presets, Images/Videos Rotate extra angle (45°), Videos Frame Rate values and Audio Normalize Loudness values, each with one Reset for the sheet. In Commands, Open Terminal Here ▸ Options… chooses the app (Terminal by default; iTerm, Ghostty, Warp, WezTerm and kitty when installed, found by bundle identifier without launching them; Other… opens an application panel); a saved app that no longer exists shows "“name” can’t be found. Choose another application." New File ▸ Options… has Text, Markdown, Rich Text and Word template checkboxes, all on; with none checked New File is left out of menu.json and its row reads "No templates selected". |
 | Finder Windows | Finder Preview: Show Finder Preview beside Finder windows (off). Storage Bar: Show storage bar in Finder windows (on), with the hint "To see it, choose View > Show Status Bar in Finder." while Finder's status bar is hidden. Permissions: Accessibility and Automation status, read without prompting, with Open Settings… when not allowed. File Types: Source code and text, HTML, Markdown, SVG, PDF, Fonts, Images, Video, Audio, Archives (all on; off uses the macOS preview). Text: code font (System Monospaced or an installed monospaced family), code font size (12, 9–24), wrap long lines (on). Fonts: sample text (empty uses the built-in sample). Trusted Folders: Add Folder… and Remove. Section 25. |
@@ -1520,7 +1517,7 @@ chapters, attachments, timed metadata, extra audio, extra video and other data.
 Before encoding, a transform inspects the input and stops the item with
 `unpreservedStreams`, naming every kind it would leave out; nothing is written.
 Activity presents this as a question (section 6), the video editor and Add
-Videos… ask in a sheet before opening, and Audio Trim, Finishing Recipes and
+Videos… ask in a sheet before opening, and Audio Trim and
 Audio Enhancement ask before running. Consent is recorded per file as the file
 stamp taken before inspection (size, modification date and identity) together
 with the kinds that file reported. It is applied only while the file still
@@ -1536,15 +1533,13 @@ Explicit Derived exports report other stream omissions while keeping the
 original. No frame, stream, metadata, alpha, or channel loss is silent.
 
 Settings > General > **If some content can’t be kept** defaults to **Ask**
-(ADR 0086). **Save without it** is carried on the operation request, or on
-the Finishing Recipe batch request, and enforced by the engine before encoding against the
+(ADR 0086). **Save without it** is carried on the operation request and enforced by the engine before encoding against the
 item's actual commit disposition: an item whose result is saved as a new file
 continues once without the reported kinds, keeping its ordinary warnings, a
 `streamsOmitted` note, history, Undo and notification; a real replacement
 always asks. Continuation checks the identity-bearing input stamps again, and
 an input that changed stops as changed without running again. A refusal after
-encoding has begun is not continued automatically. Finishing Recipes always
-derive and pass the same policy to their engine batch. The editor's open and
+encoding has begun is not continued automatically. The editor's open and
 Add Videos… sheets, Trim and Enhance keep their own questions. Settings saved
 before this choice existed decode as Ask, and Reset All restores Ask.
 
@@ -1562,7 +1557,7 @@ malformed sample, several format descriptions, an unsupported or clipped edit,
 or a time scale that cannot be represented falls back to the consent question
 before encoding. The output is verified against the original after encoding;
 the rare mismatch found then also falls back to the consent question, in
-Activity and in Finishing Recipes, which rerun with the merged consent bound to
+Activity, which reruns with the merged consent bound to
 the unchanged source stamps. Writer, read, file-system and source-change
 failures keep their own errors. MP4, M4V and other containers,
 timing-changing operations and target sizes that allow frame-rate reduction ask
@@ -3002,30 +2997,6 @@ mode, with `_edited.pdf` for Derived names. Source identity and document
 permissions are checked; surviving annotations, form values, outlines and
 internal destinations require output verification. This adds no PDF text editor.
 
-### 20.3 Finishing recipes
-
-Versioned local recipes support editing, duplication, deletion and bundled Web
-Publishing and Submission examples. Image, video and PDF rules define final
-formats, dimensions, compression, naming and multiple variants. Video
-thumbnails and PDF image/text exports reuse existing operations. Each run
-snapshots its complete recipe and settings. Every variant starts from its
-original; published intermediate files never feed lossy conversions.
-
-A run produces one named folder or ZIP, always retaining every source. Mixed
-source parents require a destination picker. Unsupported selections are
-reported before execution, never silently omitted. All required outputs are
-generated and individually verified in destination-volume staging before one
-Derived commit. Final commit rechecks every source stamp. Cancellation and
-failure publish no incomplete package. One history batch supports Undo.
-
-Optional total limits count output file bytes for folders and actual archive
-bytes for ZIP. Bounded retries may redistribute budgets using existing
-compressors. An unattainable limit fails visibly; arbitrary PDF compression
-ratios and unlimited quality degradation are not promised. The complete recipe and applicable settings are fixed at run start; later
-settings changes cannot affect an in-progress run.
-Recipe menu leaves carry stable identifiers and revisions covered by the
-catalog hash; authenticated URL transport remains unchanged.
-
 ### 20.4 Verification and release
 
 Implement independent output and recovery checks, actual Finder/Services flows,
@@ -3107,8 +3078,8 @@ new selection; no implicit use of a different file at the same path.
 
 ### 21.3 UI and release acceptance
 
-Inspect every panel and settings page, Activity, Welcome, editors, ZIP/SVG,
-organization, recipes and Finder/Services entry points. Verify English and
+Inspect every panel and settings page, Activity, Welcome, editors, ZIP browsing,
+organization and Finder/Services entry points. Verify English and
 Japanese, light/dark, minimum/normal sizes, long names, empty/loading/error and
 disabled states and keyboard focus. The editor action row uses
 consistent native controls without duplicate menu indicators or glass layers.
@@ -4033,7 +4004,7 @@ Objective-C exception. The fallback serves Finder operations that read media:
 convert, compress by quality, preset or target size, resolution, speed, frame
 rate, rotate, trim, remove audio, extract audio, thumbnails, animations,
 subtitles, background removal, audio conversion, compression, normalization,
-trim, Enhance Audio and Finishing Recipes, plus Finder Preview's Convert and
+trim and Enhance Audio, plus Finder Preview's Convert and
 Play. The photo and video editor opens only what the native engine reads.
 
 `FileKind` classifies `wmv`, `asf`, `mpg`, `mpeg`, `m2ts`, `mts`, `vob`, `rm`,
@@ -4115,6 +4086,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Retire finishing recipes and their settings page (ADR 0094).
 
 - 2026-12-07: Remove the standalone SVG tracing window. Convert retains both SVG modes (ADR 0094).
 

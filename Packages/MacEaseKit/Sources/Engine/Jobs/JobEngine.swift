@@ -310,7 +310,7 @@ public final class JobEngine: Sendable {
         defer { records.removeAll(keepingCapacity: true) }
         do {
             try await history.record(
-                records, batch: batch.id, operation: batch.operation, recipeExecution: batch.recipeExecution)
+                records, batch: batch.id, operation: batch.operation)
         } catch {
             tracker.markHistoryFailed()
             logger.error(

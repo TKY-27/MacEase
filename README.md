@@ -425,21 +425,6 @@ correction and batch Undo. Saved corrections guide later classification. Undo
 preserves changed or conflicting files and removes only empty folders created by
 that batch. Restored files are not immediately organized again.
 
-### Finishing recipes
-
-Select images, videos or PDFs and choose **Finish With Recipe**. The bundled
-**Web Publishing** and **Submission** recipes can be edited, duplicated or deleted
-in **Settings > Finishing Recipes**. Set format, dimensions, quality, filename
-suffixes and multiple outputs for each supported kind. Video thumbnails and PDF
-page images or text can be included. Unsupported inputs are reported before a run.
-
-A run freezes its settings and generates every variant from its original. It
-publishes one named folder or ZIP only after every required output is verified.
-Originals stay in place, and one Undo removes the completed package. Select an
-output folder when inputs come from several folders. Optional total limits count
-all output file bytes for folders and the actual completed ZIP size. Retries are
-limited; an unattainable limit fails without publishing an incomplete package.
-
 ### Archives and other files
 
 | Operation | What it does |
@@ -631,7 +616,7 @@ leaving it out means and what happens to the original, and offers **Continue
 Without …**. Nothing is written until you choose it, and it applies only to that
 file as it was when you saw the question. Activity appears for such a question
 even when **Show Activity automatically** is off. The editor, Audio Trim,
-Finishing Recipes and Audio Enhancement ask the same question in a sheet before
+and Audio Enhancement ask the same question in a sheet before
 they run. To skip the question for results saved as new files, choose **Save
 without it** under **Settings > General > If some content can’t be kept**;
 replacing an original always asks.

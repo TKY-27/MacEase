@@ -1404,31 +1404,6 @@ private enum FallbackFixtures {
             try assertStagingEmpty(in: support)
         }
 
-        let recipeFolder = try TestVolume.makeFolder()
-        let recipeSupport = try TestVolume.makeFolder()
-        let recipeSource = try await FallbackFixtures.makeWMV(named: "clip.wmv", duration: 0.5, in: recipeFolder)
-        let recipeOriginalBytes = try Data(contentsOf: recipeSource)
-        let recipeEngine = try JobEngine(supportDirectory: recipeSupport, concurrency: 1)
-        var replaceSettings = Settings()
-        replaceSettings.outputMode = .replace
-        let recipe = Recipe(name: "Delivery", variants: [OutputVariant(output: .videoMP4)])
-        let recipeBatch = try RecipePlanner.batch(
-            recipe: recipe, inputs: [recipeSource], destination: recipeFolder, settings: replaceSettings)
-        let recipeOutcome = await recipeEngine.run(recipeBatch, settings: replaceSettings) { _ in }
-        guard case .succeeded(let recipeOutputs, let recipeWarnings) = recipeOutcome.outcomes.first,
-            let packaged = recipeOutputs.first
-        else {
-            Issue.record("expected recipe success, got \(String(describing: recipeOutcome.outcomes))")
-            return
-        }
-        #expect(packaged.lastPathComponent == "Delivery")
-        #expect(recipeWarnings.contains(.keptAsNewFileForFormat))
-        #expect(try Data(contentsOf: recipeSource) == recipeOriginalBytes)
-        let undoneRecipe = try await recipeEngine.undo(recipeOutcome.batchID)
-        #expect(undoneRecipe == [.restored])
-        #expect(!FileManager.default.fileExists(atPath: packaged.path))
-        #expect(try Data(contentsOf: recipeSource) == recipeOriginalBytes)
-        try assertStagingEmpty(in: recipeSupport)
     }
 
     @Test func unfaithfulIntermediateCheckRejectsEveryFactMismatchAndQuadAudio() async throws {

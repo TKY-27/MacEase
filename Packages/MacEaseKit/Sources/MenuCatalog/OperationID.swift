@@ -90,7 +90,6 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case anyShare = "any.share"
     case anyFindRelated = "any.findRelated"
     case anyProtect = "any.protect"
-    case filesFinish = "files.finish"
 
     public var kind: FileKind {
         switch rawValue.prefix(while: { $0 != "." }) {
@@ -252,7 +251,7 @@ extension OperationID {
         .folderDownloadMedia, .folderOrganize, .folderCompress, .folderRename, .folderTree, .folderAnalyze,
         .folderRemoveDuplicates,
         .folderRemoveEmpty, .folderAIRename, .archiveHatchExtract, .archiveExtract, .archiveBrowse,
-        .jarDecompile, .filesFinish, .anyShare, .anyFindRelated, .anyProtect, .anyChecksum, .anyBase64,
+        .jarDecompile, .anyShare, .anyFindRelated, .anyProtect, .anyChecksum, .anyBase64,
     ]
 
     public var requirement: OperationRequirement? {

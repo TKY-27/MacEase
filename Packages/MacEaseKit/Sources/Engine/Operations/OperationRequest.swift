@@ -82,7 +82,7 @@ public enum OperationPlanner {
         }
         return Batch(
             operation: planned.operation, items: workItems,
-            reportsMultipleTexts: planned.reportsMultipleTexts, recipeExecution: planned.recipeExecution)
+            reportsMultipleTexts: planned.reportsMultipleTexts)
     }
 
     private static func plannedBatch(

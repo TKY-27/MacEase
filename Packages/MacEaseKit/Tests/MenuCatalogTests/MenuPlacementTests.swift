@@ -130,7 +130,7 @@ import Testing
         #expect(
             titles(overflow) == [
                 "video.rotate", "video.speed", "video.removeAudio", "video.fps", "video.background", "video.frames",
-                "files.finish", "any.share", "any.findRelated", "any.protect", "any.checksum", "any.base64",
+                "any.share", "any.findRelated", "any.protect", "any.checksum", "any.base64",
             ])
         #expect(nodes.dropLast().last == .separator)
         let images = MenuLayout.tree(for: file, selection: [source("a.png")]).macEase
@@ -203,27 +203,6 @@ import Testing
                 .submenu(title: "Shared", children: [.action(title: "Rotate", entryIndex: 0)]),
                 .submenu(title: "Shared", children: [.action(title: "Remove", entryIndex: 1)]),
             ])
-    }
-
-    @Test(arguments: [MenuPlacement.more, .primary])
-    func recipesStayOneGroupAcrossAcceptedKinds(placement: MenuPlacement) throws {
-        let entries = [
-            MenuEntry(op: .filesFinish, preset: nil, path: ["Finish", "Choose"], placement: placement),
-            MenuEntry(
-                op: .filesFinish, preset: nil, path: ["Finish", "Photo"],
-                recipeID: UUID(), acceptedKinds: [.image], placement: placement),
-            MenuEntry(
-                op: .filesFinish, preset: nil, path: ["Finish", "Media"],
-                recipeID: UUID(), acceptedKinds: [.image, .video], placement: placement),
-        ]
-        let file = MenuFile(token: "token", hostAvailable: true, entries: entries, kinds: [:], moreTitle: "More")
-        let nodes = MenuLayout.tree(for: file, selection: [source("a.png"), source("b.mov")]).macEase
-        let choices: [MenuNode] = [.action(title: "Choose", entryIndex: 0), .action(title: "Media", entryIndex: 2)]
-        let expected: [MenuNode] =
-            placement == .more
-            ? [.submenu(title: "More", children: [.submenu(title: "any (2): Finish", children: choices)])]
-            : [.submenu(title: "Finish", children: choices)]
-        #expect(nodes == expected)
     }
 
     @Test func allFilesInTheMacEaseMenuFollowKindItemsBehindASeparator() throws {

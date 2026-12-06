@@ -141,20 +141,18 @@ public struct BatchRecord: Codable, Equatable, Identifiable, Sendable {
     public let operation: OperationID?
     public let legacyOperation: String?
     public let date: Date
-    public internal(set) var recipeExecution: RecipeExecution? = nil
     /// Only failed items after a partial undo.
     public internal(set) var items: [CommitRecord]
     public internal(set) var undone: Bool
 
     public init(
-        id: UUID, operation: OperationID, date: Date, recipeExecution: RecipeExecution? = nil,
+        id: UUID, operation: OperationID, date: Date,
         items: [CommitRecord], undone: Bool
     ) {
         self.id = id
         self.operation = operation
         legacyOperation = nil
         self.date = date
-        self.recipeExecution = recipeExecution
         self.items = items
         self.undone = undone
     }
@@ -176,7 +174,7 @@ public struct BatchRecord: Codable, Equatable, Identifiable, Sendable {
 
 extension BatchRecord {
     private enum CodingKeys: String, CodingKey {
-        case id, operation, date, recipeExecution, items, undone
+        case id, operation, date, items, undone
     }
 
     public init(from decoder: Decoder) throws {
@@ -186,7 +184,7 @@ extension BatchRecord {
         if identifier == "video.trim" {
             operation = .videoEdit
             legacyOperation = nil
-        } else if identifier == Self.legacyTextEdit || identifier == Self.legacyFilesMove || identifier == "image.traceSVG" {
+        } else if identifier == Self.legacyTextEdit || identifier == Self.legacyFilesMove || ["image.traceSVG", "files.finish"].contains(identifier) {
             operation = nil
             legacyOperation = identifier
         } else {
@@ -194,7 +192,6 @@ extension BatchRecord {
             legacyOperation = nil
         }
         date = try values.decode(Date.self, forKey: .date)
-        recipeExecution = try values.decodeIfPresent(RecipeExecution.self, forKey: .recipeExecution)
         items = try values.decode([CommitRecord].self, forKey: .items)
         undone = try values.decode(Bool.self, forKey: .undone)
     }
@@ -211,7 +208,6 @@ extension BatchRecord {
                 self, EncodingError.Context(codingPath: values.codingPath, debugDescription: "Missing operation"))
         }
         try values.encode(date, forKey: .date)
-        try values.encodeIfPresent(recipeExecution, forKey: .recipeExecution)
         try values.encode(items, forKey: .items)
         try values.encode(undone, forKey: .undone)
     }
@@ -296,7 +292,7 @@ public actor HistoryStore {
     }
 
     func record(
-        _ newItems: [CommitRecord], batch id: UUID, operation: OperationID, recipeExecution: RecipeExecution? = nil
+        _ newItems: [CommitRecord], batch id: UUID, operation: OperationID
     ) throws {
         try checkAcceptingWork()
         guard !newItems.isEmpty else { return }
@@ -304,7 +300,7 @@ public actor HistoryStore {
         guard previousSequence < UInt64.max else { throw CocoaError(.fileWriteOutOfSpace) }
         let date = records.last(where: { $0.id == id })?.date ?? Date()
         let batch = BatchRecord(
-            id: id, operation: operation, date: date, recipeExecution: recipeExecution, items: newItems, undone: false)
+            id: id, operation: operation, date: date, items: newItems, undone: false)
         snapshot.append(batch)
         let sequence = previousSequence + 1
         snapshot.sequence = sequence

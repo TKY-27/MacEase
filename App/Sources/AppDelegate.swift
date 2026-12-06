@@ -20,9 +20,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panels: PanelCoordinator?
     private var finderPreview: FinderPreviewCoordinator?
     private var organization: OrganizationController?
-    private lazy var recipeStore = RecipeStore(supportDirectory: configuration.supportDirectory)
-    private var recipes: [Recipe] = Recipe.builtIns
-    private var recipeObserver: NSObjectProtocol?
     private var activity: ActivityWindow?
     private var finderCommands: FinderCommands?
     private var router: RequestRouter?
@@ -64,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let organization = OrganizationController(
             jobs: jobs, store: settings, supportDirectory: configuration.supportDirectory)
         self.organization = organization
-        let panels = PanelCoordinator(jobs: jobs, store: settings, organization: organization, recipes: recipeStore)
+        let panels = PanelCoordinator(jobs: jobs, store: settings, organization: organization)
         self.panels = panels
         let finderPreview = FinderPreviewCoordinator(settings: settings, staging: engine.staging)
         finderPreview.enabledChanged = { [weak self] in self?.refreshMenuFile() }
@@ -110,11 +107,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openSettings: { [weak self] in self?.showSettings() },
             openActivity: { [weak activity] in activity?.show() })
         settings.onChange = { [weak self] in self?.settingsChanged() }
-        recipeObserver = NotificationCenter.default.addObserver(
-            forName: RecipeStore.didChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in await self?.refreshRecipes() }
-        }
         folders.onChange = { [weak self] in self?.refreshMenuFile() }
         for name in [
             NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification,
@@ -178,7 +170,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow = SingleWindowPresenter { [unowned self] in
             SettingsWindow.make(
                 store: settings, folders: folders, notifier: notifier, jobs: jobs, organization: organization,
-                recipes: recipeStore,
                 supportDirectory: configuration.supportDirectory,
                 showWelcome: { [weak self] in self?.welcomeWindow?.show() },
                 rotateToken: { [weak self] in try self?.rotateToken() }
@@ -218,7 +209,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         }
         await jobs.refreshRecent()
-        await refreshRecipes()
         await organization?.start()
         await updates.check()
         updateTimer = Timer.scheduledTimer(withTimeInterval: Self.updateCheckInterval, repeats: true) { [updates] _ in
@@ -272,7 +262,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         finderPreview?.stop()
         finderCommands?.prepareForTermination()
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
-        if let recipeObserver { NotificationCenter.default.removeObserver(recipeObserver) }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -347,22 +336,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let inputs = currentMenuInputs
         menuFile = try MenuFileWriter(configuration: configuration).write(
             visibleOperations: inputs, hiddenEntries: settings.hiddenEntries, settings: settings.planning,
-            monitoredPaths: folders.monitoredPaths, recipes: recipes, arrangement: settings.menuArrangement,
+            monitoredPaths: folders.monitoredPaths, arrangement: settings.menuArrangement,
             availableVersion: updates.availableVersion, previewOpen: settings.finderPreviewEnabled,
             newFileTemplates: settings.enabledNewFileTemplates
         )
         menuInputs = inputs
-    }
-
-    private func refreshRecipes() async {
-        do {
-            recipes = try await recipeStore.recipes()
-            refreshMenuFile()
-        } catch {
-            recipes = []
-            refreshMenuFile()
-            logger.error("Recipe library unavailable: \(error.localizedDescription, privacy: .private)")
-        }
     }
 
     @objc private func folderVolumesChanged(_ notification: Notification) {

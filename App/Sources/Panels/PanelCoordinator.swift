@@ -13,14 +13,12 @@ final class PanelCoordinator {
     private let jobs: JobCenter
     private let store: SettingsStore
     private let organization: OrganizationController
-    private let recipes: RecipeStore
     private let logger = Logger(category: "panels")
 
-    init(jobs: JobCenter, store: SettingsStore, organization: OrganizationController, recipes: RecipeStore) {
+    init(jobs: JobCenter, store: SettingsStore, organization: OrganizationController) {
         self.jobs = jobs
         self.store = store
         self.organization = organization
-        self.recipes = recipes
     }
 
     func present(_ entry: MenuEntry, inputs: [URL]) {
@@ -28,10 +26,6 @@ final class PanelCoordinator {
         if op == .folderDownloadMedia {
             guard MenuLayout.isApplicable(entry, selection: inputs), let destination = inputs.first else { return }
             showMediaDownload(destination)
-            return
-        }
-        if op == .filesFinish {
-            showRecipe(entry, inputs)
             return
         }
         let inputs = inputs.filter { url in
@@ -198,18 +192,6 @@ final class PanelCoordinator {
             } catch {
                 showFailure(.pdfPassword, error, file: source)
             }
-        }
-    }
-
-    private func showRecipe(_ entry: MenuEntry, _ inputs: [URL]) {
-        let snapshot = store.planning
-        featureHost.show(title: MenuStrings.operationName(.filesFinish), onClose: {}) { close in
-            RecipeRunView(
-                inputs: inputs, settings: snapshot, recipeStore: recipes,
-                preselectedRecipeID: entry.recipeID, expectedRevision: entry.recipeRevision,
-                onRun: { batch in
-                    await self.jobs.run(batch: batch, settings: snapshot).value
-                }, onComplete: close, onCancel: close)
         }
     }
 

@@ -143,15 +143,6 @@ final class JobCenter {
             }
             return
         }
-        if entry.op == .filesFinish {
-            guard MenuLayout.isApplicable(entry, selection: inputs) else {
-                presentFailure?(
-                    entry.op, String(localized: "This recipe does not support every selected file."))
-                return
-            }
-            presentPanel?(entry, inputs)
-            return
-        }
         let inputs = inputs.filter { input in
             let kind = FileKind(fileURL: input)
             return entry.kind == .any ? kind != .folder : kind == entry.kind
