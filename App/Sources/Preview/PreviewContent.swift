@@ -119,8 +119,11 @@ enum PreviewKind: Equatable, Hashable, Sendable {
     static func inspectContent(
         _ url: URL, disabled: Set<FinderPreviewFileType> = []
     ) throws -> (kind: Self, detected: DetectedContent?) {
-        let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .contentTypeKey])
-        if values.isDirectory == true { return (.quickLook, nil) }
+        let values = try url.resourceValues(forKeys: [
+            .isDirectoryKey, .isRegularFileKey, .isAliasFileKey, .contentTypeKey,
+        ])
+        // Aliases and links describe themselves, not targets.
+        if values.isDirectory == true || values.isAliasFile == true { return (.quickLook, nil) }
         guard values.isRegularFile == true else { throw CocoaError(.fileReadUnsupportedScheme) }
         let suffix = url.pathExtension.lowercased()
         let ambiguousTS = mpegTransportStreamExtensions.contains(suffix)

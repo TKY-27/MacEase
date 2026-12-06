@@ -3614,7 +3614,8 @@ Text, PDF and web selections, and under Full Keyboard Access Space stays with
 the focused control. Tooltips name the shortcuts.
 
 **Viewer selection.** A folder or package always uses QLPreviewView, even when
-named like a file. Regular files resolve by UTType conformance and extension:
+named like a file, and so do Finder aliases and symbolic links, including
+broken ones, so their names never route link bytes to a specialized viewer. Regular files resolve by UTType conformance and extension:
 PDF; HTML (`html`, `htm`, `xhtml`); property lists; JSON; Markdown (`md`,
 `markdown`, `mdx`); SVG; fonts (`ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2`);
 images; audio; video, including MKV, WebM, AVI, WMV, ASF, FLV, Ogg video, MPEG,
@@ -4150,6 +4151,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Finder Preview shows aliases and symbolic links with the system
+  preview.
 - 2026-12-07: Finder Preview runs the newest selection read requested while
   another is in flight instead of dropping it.
 - 2026-12-07: Finder Preview reloads the selected file when it changes at the

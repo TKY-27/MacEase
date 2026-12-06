@@ -78,6 +78,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Finder Preview no longer stays blank when you switch Finder windows and then
   another app while Finder is still answering the previous read.
 - Command-W closes Finder Preview while Caps Lock is on.
+- Finder Preview shows aliases and symbolic links with the macOS preview
+  instead of their raw bytes or a read error.
 
 ### Build
 
