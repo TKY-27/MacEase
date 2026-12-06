@@ -40,4 +40,25 @@ extension MediaEditorModelTests {
         guard case .line(_, let restored, _, _, _) = model.selectedOverlay?.mark else { return XCTFail("no arrow") }
         XCTAssertEqual(restored, to, "the drag is one Undo step")
     }
+
+    func testSmallTextOnATinyImageIsHitWhereTheEngineDrawsIt() async throws {
+        let model = try await photoModel()
+        model.category = .markup
+        model.sourceSize = CGSize(width: 32, height: 32)
+        let size = CGSize(width: 600, height: 600)
+        let id = try XCTUnwrap(
+            model.addOverlay(.text("Text", at: EditPoint(x: 0.5, y: 0.5), color: .red, size: .small), selecting: false))
+        let overlay = EditorMarkupOverlay(model: model)
+        // Engine floor: 8 px is 150 pt.
+        for point in [CGPoint(x: 300, y: 350), CGPoint(x: 300, y: 250), CGPoint(x: 420, y: 300)] {
+            guard case .body(let hit, _) = overlay.target(at: point, size: size) else {
+                XCTFail("\(point) is on the drawn text")
+                continue
+            }
+            XCTAssertEqual(hit, id)
+        }
+        guard case .empty = overlay.target(at: CGPoint(x: 300, y: 480), size: size) else {
+            return XCTFail("well below the text is empty")
+        }
+    }
 }

@@ -187,11 +187,9 @@ struct EditorMarkupOverlay: View {
             case .text(let text, let at, _, let markSize) = overlay.mark
         {
             let frame = textFrame(text, at: at, size: markSize, size)
-            MarkupTextField(
-                model: model, id: id, text: text, fontSize: min(size.width, size.height) * markSize.fontFraction
-            )
-            .frame(width: max(Self.textFieldMinimumWidth, frame.width + Self.textFieldPadding))
-            .position(x: frame.midX, y: frame.midY)
+            MarkupTextField(model: model, id: id, text: text, fontSize: textFontSize(markSize, size))
+                .frame(width: max(Self.textFieldMinimumWidth, frame.width + Self.textFieldPadding))
+                .position(x: frame.midX, y: frame.midY)
         }
     }
 
@@ -216,8 +214,14 @@ struct EditorMarkupOverlay: View {
             x: rect.x + Double(handle.x + 1) / 2 * rect.width, y: rect.y + Double(handle.y + 1) / 2 * rect.height)
     }
 
+    /// Engine size with its floor, in points.
+    private func textFontSize(_ markSize: MarkSize, _ size: CGSize) -> CGFloat {
+        let pixels = max(1, min(model.outputSize.width, model.outputSize.height))
+        return EditOverlay.fontSize(for: markSize, shortSide: pixels) * min(size.width, size.height) / pixels
+    }
+
     private func textFrame(_ text: String, at point: EditPoint, size markSize: MarkSize, _ size: CGSize) -> CGRect {
-        let font = NSFont.systemFont(ofSize: min(size.width, size.height) * markSize.fontFraction, weight: .heavy)
+        let font = NSFont.systemFont(ofSize: textFontSize(markSize, size), weight: .heavy)
         let measured = NSAttributedString(
             string: text.trimmingCharacters(in: .whitespacesAndNewlines), attributes: [.font: font]
         ).size()

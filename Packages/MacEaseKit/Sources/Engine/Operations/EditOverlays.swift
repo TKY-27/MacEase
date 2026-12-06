@@ -234,7 +234,8 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
         CGFloat(max(minimumStrokeWidth, shortSide * size.strokeFraction))
     }
 
-    fileprivate static func fontSize(for size: MarkSize, shortSide: Double) -> CGFloat {
+    /// Pixels; the app hit-tests text with it.
+    public static func fontSize(for size: MarkSize, shortSide: Double) -> CGFloat {
         CGFloat(max(minimumFontSize, shortSide * size.fontFraction))
     }
 
