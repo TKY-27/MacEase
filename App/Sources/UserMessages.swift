@@ -286,6 +286,10 @@ enum UserMessages {
                 localized:
                     "Couldn’t edit “\(file)”: its HDR gain map cannot be preserved. Convert a copy to SDR before editing."
             )
+        case .imageJoinSequence(let name):
+            String(localized: "“\(name)” contains multiple frames or pages. Choose still images to join.")
+        case .imageJoinHDR(let name):
+            String(localized: "“\(name)” has no usable SDR base image. Convert a copy to SDR before joining.")
         case .imageSequenceUnsupported:
             String(
                 localized:
@@ -660,6 +664,8 @@ enum UserMessages {
             String(
                 localized:
                     "Couldn’t process “\(file)”: it contains content MacEase can’t carry over. Nothing was changed.")
+        case .joinedImageTooLarge:
+            String(localized: "The joined image exceeds the memory limit. Choose fewer or smaller images.")
         case .frameMemoryExceeded:
             String(
                 localized:

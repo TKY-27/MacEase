@@ -191,7 +191,7 @@ public enum ImageSDR {
         return decoded
     }
 
-    private static func hasHDRMetadata(_ metadata: CGImageMetadata?) -> Bool {
+    static func hasHDRMetadata(_ metadata: CGImageMetadata?) -> Bool {
         guard let metadata else { return false }
         var found = false
         CGImageMetadataEnumerateTagsUsingBlock(metadata, nil, nil) { _, tag in

@@ -143,13 +143,13 @@ final class JobCenter {
             }
             return
         }
-        let inputs = inputs.filter { input in
-            let kind = FileKind(fileURL: input)
-            return entry.kind == .any ? kind != .folder : kind == entry.kind
-        }
         guard MenuLayout.isApplicable(entry, selection: inputs) else {
             logger.error("Selection no longer permits \(entry.op.rawValue, privacy: .public)")
             return
+        }
+        let inputs = inputs.filter { input in
+            let kind = FileKind(fileURL: input)
+            return entry.kind == .any ? kind != .folder : kind == entry.kind
         }
         let preset = entry.isCustom ? nil : entry.preset
         // Finder selection order is unreliable.

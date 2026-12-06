@@ -23,7 +23,7 @@ import UniformTypeIdentifiers
     private static let pqPeakNits: Float = 10_000
     private static let hlgPeakNits: Float = 1_000
 
-    private static func ramp(_ colorSpace: CGColorSpace) throws -> CGImage {
+    static func ramp(_ colorSpace: CGColorSpace) throws -> CGImage {
         let samples = (0..<width * height).flatMap { position -> [UInt16] in
             let value = UInt16((position % width) * Int(UInt16.max) / (width - 1))
             return [value, value, value, UInt16.max]
@@ -38,7 +38,7 @@ import UniformTypeIdentifiers
                 provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
     }
 
-    private static func writeRamp(_ url: URL, colorSpace: CGColorSpace, orientation: UInt32 = 1) throws {
+    static func writeRamp(_ url: URL, colorSpace: CGColorSpace, orientation: UInt32 = 1) throws {
         let metadata = CGImageMetadataCreateMutable()
         #expect(
             CGImageMetadataSetValueMatchingImageProperty(

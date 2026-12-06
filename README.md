@@ -218,6 +218,7 @@ or hidden in **Settings > Finder Menu**.
 | **Remove Metadata** | Strip all metadata, location only, or selected fields |
 | **Recognize Text** | Read text from the image, then copy it, save it as `.txt`, or show it |
 | **Make PDF** | Combine selected images into one PDF, with a page-order window for several |
+| **Join Images** | Under More, arrange two or more still images vertically, horizontally or in a grid. Saves a new image beside the first file in natural filename order. HDR gain-map photos use their SDR base. Canvases too long for JPEG use PNG |
 | **Make GIF** | Make a looping GIF from two or more still images in filename order at 10, 5, or 1 fps |
 | **Extract Frames** | Save every frame of an animated GIF, APNG, WebP, or HEICS as a numbered PNG in a new folder |
 | **Make Icon** | Export a macOS `.icns`, a Windows `.ico`, or an iOS AppIcon set |

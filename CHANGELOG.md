@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Join still images vertically, horizontally or in a grid from Finder’s More submenu. Gain-map photos use their SDR base. Opaque HEIF photos can join as JPEG. PNG preserves grid padding and transparency and supports canvases beyond the JPEG edge limit. HDR and multiframe refusals name the affected file.
 - **Add Backdrop** for images saves a PNG copy with padding, rounded corners
   and a soft shadow on a light, dark, blue gray or sand backdrop, ready to
   post. The original is never changed.
