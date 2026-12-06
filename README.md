@@ -719,7 +719,7 @@ does not download or install updates automatically.
 | **DOCX, ODT, RTF, RTFD** | PDF, TXT |
 | **HTML** | Source TXT, rendered TXT, PDF |
 | **Markdown** | Source TXT, HTML, PDF |
-| **CSV** | TXT, JSON, XML, HTML, Markdown |
+| **CSV** | TXT, JSON, XML, HTML, Markdown. JSON and XML require unique, nonblank column names. |
 | **JSON** | TXT, CSV, XML, XML or binary plist, YAML, TOML |
 | **XML** | TXT, JSON |
 | **INI, CFG, CONF** | TXT, JSON, XML |

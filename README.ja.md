@@ -363,7 +363,7 @@ YouTube・TikTok など、同梱の yt-dlp が扱える公開サイトが対象�
 | **DOCX、ODT、RTF、RTFD** | PDF、TXT |
 | **HTML** | ソースの TXT、描画結果の TXT、PDF |
 | **Markdown** | ソースの TXT、HTML、PDF |
-| **CSV** | TXT、JSON、XML、HTML、Markdown |
+| **CSV** | TXT、JSON、XML、HTML、Markdown。JSON・XML への変換には各列に重複のない名前が必要です。空欄や空白だけの列名は使えません。 |
 | **JSON** | TXT、CSV、XML、XML またはバイナリの plist、YAML、TOML |
 | **XML** | TXT、JSON |
 | **INI、CFG、CONF** | TXT、JSON、XML |

@@ -326,6 +326,56 @@ import Testing
         #expect(!arguments.contains("--no-playlist"))
     }
 
+    @Test func generatedIdentityFiltersMatchOnlyTheSelectedID() async throws {
+        let seed: UInt64 = 6007
+        var random = SeededRandom(seed: seed)
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let alphabet = Array("a日🙂&\\'\".[]^$*()+?|{}")
+        for index in 0..<20 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let identifier =
+                "&"
+                + String(
+                    (0..<Int.random(in: 1...18, using: &random)).map { _ in
+                        alphabet[Int.random(in: alphabet.indices, using: &random)]
+                    })
+            let metadata = ["id": identifier, "title": "Fixture", "webpage_url": page.absoluteString]
+            try JSONEncoder().encode(metadata).write(to: fixture.root.appending(path: "metadata"))
+            let analysis = try await downloader.analyze(urls: [page])
+            let source = try #require(analysis.sources.first, label)
+            let request = MediaDownloadRequest(
+                destination: fixture.destination, selections: [MediaDownloadSelection(source: source)])
+            let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+            guard case .succeeded = outcome.outcomes.first else {
+                Issue.record("seed \(seed) case \(index): \(outcome.outcomes)")
+                return
+            }
+            let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
+                .components(separatedBy: "\n")
+            let flag = try #require(arguments.firstIndex(of: "--match-filters"), label)
+            let filter = try #require(arguments.dropFirst(flag + 1).first, label)
+            let terms = filter.components(separatedBy: "&").map { $0.trimmingCharacters(in: .whitespaces) }
+            let prefix = "id ~= '"
+            try #require(terms.count == 5 && terms[1].hasPrefix(prefix) && terms[1].hasSuffix("'"), label)
+            let pattern = String(terms[1].dropFirst(prefix.count).dropLast())
+            var escaped = false
+            for character in pattern {
+                if character == "'" { #expect(escaped, label) }
+                escaped = character == "\\" && !escaped
+            }
+            let expression = try NSRegularExpression(pattern: pattern)
+            let range = NSRange(identifier.startIndex..., in: identifier)
+            #expect(expression.firstMatch(in: identifier, range: range)?.range == range, label)
+            for other in [identifier + "!", "!" + identifier, String(identifier.dropFirst())] {
+                #expect(expression.firstMatch(in: other, range: NSRange(other.startIndex..., in: other)) == nil, label)
+            }
+        }
+    }
+
     @Test func escapesFilterDelimitersInMediaIdentity() async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
         defer { fixture.remove() }

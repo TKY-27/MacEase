@@ -49,8 +49,13 @@ struct CSVTable {
 
     func objects(inferringTypes: Bool) throws -> JSONValue {
         var seen = Set<String>()
-        for name in header where !seen.insert(name).inserted {
-            throw EngineError.invalidInput(.malformed("CSV header repeats column name: \(name)"))
+        for (index, name) in header.enumerated() {
+            guard name.contains(where: { !$0.isWhitespace }) else {
+                throw EngineError.invalidInput(.blankCSVHeader(column: index + 1))
+            }
+            guard seen.insert(name).inserted else {
+                throw EngineError.invalidInput(.malformed("CSV header repeats column name: \(name)"))
+            }
         }
         return .array(
             rows.map { row in

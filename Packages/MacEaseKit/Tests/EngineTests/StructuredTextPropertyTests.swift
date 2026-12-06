@@ -12,10 +12,16 @@ struct StructuredTextPropertyTests {
             let name = index == 0 ? "a" : "key\(random.next())"
             let position = Int.random(in: 0...1, using: &random)
             var headers = [name, name]
-            if index.isMultiple(of: 2) { headers[position] = "" }
+            if index.isMultiple(of: 2) { headers[position] = ["", " ", "　"][(index / 2) % 3] }
             let csv = Data((index == 0 ? "\n1" : headers.joined(separator: ",") + "\n1,2").utf8)
-            #expect(throws: EngineError.self, label) {
-                try TextConverter.convert(csv, .csvToJSON, settings: TextSettings(), title: "Columns")
+            let reason: InvalidInput =
+                index.isMultiple(of: 2)
+                ? .blankCSVHeader(column: index == 0 ? 1 : position + 1)
+                : .malformed("CSV header repeats column name: \(name)")
+            for conversion in [TextConversion.csvToJSON, .csvToXML] {
+                #expect(throws: EngineError.invalidInput(reason), label) {
+                    try TextConverter.convert(csv, conversion, settings: TextSettings(), title: "Columns")
+                }
             }
             let key = index.isMultiple(of: 2) ? "@id" : "#text"
             let duplicate = "{\"\(name)\":{\"\(key)\":\"first\",\"\(key)\":\"second\"}}"

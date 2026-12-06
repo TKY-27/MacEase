@@ -92,6 +92,7 @@ public enum InvalidInput: Equatable, Sendable {
     case jsonNotFlatArray(path: String)
     case textEncodingUndetected
     case unmappableCharacter(line: Int)
+    case blankCSVHeader(column: Int)
     case emptyInput
     case imageNotAnimated
     case noPages

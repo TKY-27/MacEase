@@ -2402,6 +2402,10 @@ section 8.3 are inputs only, never targets, and always produce new files.
 | Every classified text source | UTF-8, UTF-8 BOM, UTF-16 LE BOM, Shift_JIS encoding; LF or CRLF endings. |
 | JSON only | Pretty Print, Minify, Sort Keys in the same extension. |
 
+CSV to JSON and XML requires a unique, nonblank name for each column.
+An empty or whitespace-only header fails with its one-based column number.
+Other header names retain their whitespace.
+
 Structural and TXT conversions always derive. CSV output uses UTF-8 BOM;
 other structural outputs use UTF-8 without BOM. Encoding and JSON edits honor
 the output mode. Format conversion does not claim lossless XML round trips.
@@ -4137,6 +4141,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Require nonblank CSV column names for JSON and XML (ADR 0095).
 
 - 2026-12-07: Require consistent frame headers to identify untagged MP3.
 
