@@ -603,6 +603,33 @@ import Testing
         }
     }
 
+    @Test(arguments: [
+        ("Generic", "https://cdn.example.com/download?token=secret#t=1", "https://cdn.example.com/download"),
+        ("Youtube", "https://www.youtube.com/watch?v=abc#t=1", "https://www.youtube.com/watch?v=abc#t=1"),
+    ])
+    func provenanceKeepsQueriesOnlyOnRecognisedPages(extractor: String, page: String, recorded: String)
+        async throws
+    {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let metadata = #"{"id":"s","title":"S","webpage_url":"\#(page)","extractor_key":"\#(extractor)"}"#
+        try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let submitted = try #require(URL(string: page))
+        let source = try #require(try await downloader.analyze(urls: [submitted]).sources.first)
+        let request = MediaDownloadRequest(
+            destination: fixture.destination, selections: [MediaDownloadSelection(source: source)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded(let outputs, _) = outcome.outcomes.first, let output = outputs.first else {
+            Issue.record("Download failed: \(outcome.outcomes)")
+            return
+        }
+        let attribute = try FinderAttributes.extendedAttribute("com.apple.metadata:kMDItemWhereFroms", of: output)
+        let links = try PropertyListSerialization.propertyList(from: try #require(attribute), format: nil) as? [String]
+        #expect(links == [recorded])
+    }
+
     /// Direct files drop signatures; pages stay.
     @Test func provenanceDropsSignedQueriesFromDirectFilesOnly() throws {
         let seed: UInt64 = 0x9B0F_ACE5
@@ -618,8 +645,10 @@ import Testing
             let query = ["", "?v=abc", "?X-Amz-Signature=secret&Expires=1", "?a=1&a=2"][Int(random.next() % 4)]
             let fragment = ["", "#t=10", "#token=secret"][Int(random.next() % 3)]
             let page = try #require(URL(string: "https://cdn.example.com" + path + query + fragment))
-            let durable = try FileOrigin.durable(page)
-            #expect(try FileOrigin.durable(durable) == durable, "seed \(seed): \(page)")
+            let durable = try FileOrigin.durable(page, isPage: true)
+            #expect(try FileOrigin.durable(durable, isPage: true) == durable, "seed \(seed): \(page)")
+            let unrecognised = try FileOrigin.durable(page, isPage: false)
+            #expect(unrecognised.absoluteString == "https://cdn.example.com" + path, "seed \(seed): \(page)")
             if isFile {
                 #expect(durable.absoluteString == "https://cdn.example.com" + path, "seed \(seed): \(page)")
             } else {
@@ -631,7 +660,7 @@ import Testing
         let file = folder.appending(path: "clip.mp4")
         try Data().write(to: file)
         let signed = try #require(URL(string: "https://cdn.example.com/clip.mp4?Signature=secret"))
-        try FileOrigin.record(signed, onStagedFile: file)
+        try FileOrigin.record(signed, isPage: true, onStagedFile: file)
         let size = getxattr(file.path, "com.apple.metadata:kMDItemWhereFroms", nil, 0, 0, 0)
         var stored = Data(count: max(size, 0))
         _ = stored.withUnsafeMutableBytes {

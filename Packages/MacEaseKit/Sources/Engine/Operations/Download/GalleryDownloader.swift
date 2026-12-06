@@ -153,7 +153,8 @@ struct GalleryDownloader: Sendable {
         context.phase(.verifying)
         let images = try await Self.verifyImages(in: output, expectedCount: fresh.galleryCount ?? 0)
         let record = GalleryProvenance(
-            source: try FileOrigin.durable(source.webpageURL), retrieved: Date(), tool: "gallery-dl",
+            // Direct image links keep their image extension.
+            source: try FileOrigin.durable(source.webpageURL, isPage: true), retrieved: Date(), tool: "gallery-dl",
             files: images.map(\.lastPathComponent))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

@@ -240,7 +240,8 @@ public struct MediaDownloader: Sendable {
         let receipt = directory.appending(path: "selected.json")
         arguments +=
             Self.transferFilters(identifier: identifier) + [
-                "--print-to-file", "after_move:{id,title,webpage_url,duration}", receipt.lastPathComponent,
+                "--print-to-file", "after_move:{id,title,webpage_url,duration,extractor_key}",
+                receipt.lastPathComponent,
                 "--no-simulate", "--no-overwrites",
                 "--no-continue", "--abort-on-unavailable-fragments", "--concurrent-fragments",
                 String(Limits.fragmentWorkers),
@@ -329,7 +330,9 @@ public struct MediaDownloader: Sendable {
                     url: sidecar, name: base + "." + requested.language + "." + selection.subtitleFormat.rawValue,
                     check: .text(.utf8)))
         }
-        for file in staged { try FileOrigin.record(verified.webpageURL, onStagedFile: file.url) }
+        // Generic results are often signed direct links.
+        let isPage = fetched.extractorKey.map { $0 != "Generic" } ?? false
+        for file in staged { try FileOrigin.record(verified.webpageURL, isPage: isPage, onStagedFile: file.url) }
         return .created(in: destination, outputs: staged)
     }
 
@@ -580,8 +583,10 @@ public struct MediaDownloader: Sendable {
         let audioCodec: String?
         let transport: String?
         let thumbnail: String?
+        let extractorKey: String?
         enum CodingKeys: String, CodingKey {
             case id, title, duration, entries, formats, subtitles, height, width, ext, thumbnail
+            case extractorKey = "extractor_key"
             case videoCodec = "vcodec", audioCodec = "acodec", transport = "protocol"
             case webpageURL = "webpage_url", automaticCaptions = "automatic_captions"
             case isLive = "is_live", liveStatus = "live_status", hasDRM = "has_drm"

@@ -10,17 +10,17 @@ enum FileOrigin {
         "mpd", "ogg", "opus", "png", "tif", "tiff", "ts", "wav", "webm", "webp",
     ]
 
-    /// Direct files lose query and fragment.
-    static func durable(_ page: URL) throws -> URL {
-        guard directFileExtensions.contains(page.pathExtension.lowercased()) else { return page }
+    /// Only recognised pages keep query and fragment.
+    static func durable(_ page: URL, isPage: Bool) throws -> URL {
+        if isPage, !directFileExtensions.contains(page.pathExtension.lowercased()) { return page }
         var components = URLComponents(url: page, resolvingAgainstBaseURL: false)
         components?.query = nil
         components?.fragment = nil
         return try MediaDownloader.validateURL(components?.string ?? "")
     }
 
-    static func record(_ address: URL, onStagedFile output: URL) throws {
-        let source = try MediaDownloader.validateURL(try durable(address).absoluteString)
+    static func record(_ address: URL, isPage: Bool, onStagedFile output: URL) throws {
+        let source = try MediaDownloader.validateURL(try durable(address, isPage: isPage).absoluteString)
         let encoded = try PropertyListSerialization.data(
             fromPropertyList: [source.absoluteString], format: .binary, options: 0)
         let status = encoded.withUnsafeBytes {
