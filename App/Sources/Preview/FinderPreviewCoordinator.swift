@@ -259,6 +259,9 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             logger.error("Finder preview could not dock: \(error.localizedDescription, privacy: .private)")
             return trackingStopped()
         }
+        // Starting can fail and stop tracking synchronously.
+        guard self.tracker === tracker else { return }
+        pollTimer?.invalidate()
         pollTimer = Timer.scheduledTimer(withTimeInterval: Self.selectionInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.readSelection() }
         }
