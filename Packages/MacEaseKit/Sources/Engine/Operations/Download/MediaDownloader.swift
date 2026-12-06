@@ -142,7 +142,11 @@ public struct MediaDownloader: Sendable {
             throw result.failure?.legacyEngineError ?? error
         }
         // An unavailable child leaves a null entry.
-        if let failure = result.failure, decoded.entries == nil { throw failure.legacyEngineError }
+        if let failure = result.failure {
+            guard ["playlist", "multi_video"].contains(decoded.type), let entries = decoded.entries,
+                (decoded.playlistCount ?? entries.count) == entries.count
+            else { throw failure.legacyEngineError }
+        }
         return try decoded.sources(fallback: page).map { source in
             MediaSource(
                 id: source.id, webpageURL: source.webpageURL, title: source.title, duration: source.duration,
@@ -579,6 +583,7 @@ public struct MediaDownloader: Sendable {
     }
 
     private struct Metadata: Decodable {
+        let type: String?
         let id: String?
         let title: String?
         let webpageURL: String?
@@ -603,7 +608,7 @@ public struct MediaDownloader: Sendable {
         let thumbnail: String?
         let extractorKey: String?
         enum CodingKeys: String, CodingKey {
-            case id, title, duration, entries, formats, subtitles, height, width, ext, thumbnail
+            case type = "_type", id, title, duration, entries, formats, subtitles, height, width, ext, thumbnail
             case extractorKey = "extractor_key"
             case videoCodec = "vcodec", audioCodec = "acodec", transport = "protocol"
             case webpageURL = "webpage_url", automaticCaptions = "automatic_captions"

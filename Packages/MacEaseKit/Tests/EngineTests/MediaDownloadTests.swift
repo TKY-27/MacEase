@@ -462,7 +462,7 @@ import Testing
         let page = try #require(URL(string: "https://example.com/playlist"))
         let pageField = #""webpage_url":"https://example.com/playlist""#
         let listing =
-            #"{"entries":[null,{"id":"v2","title":"V","playlist_index":2,\#(pageField)},"#
+            #"{"_type":"playlist","entries":[null,{"id":"v2","title":"V","playlist_index":2,\#(pageField)},"#
             + #"{"id":"v3","title":"V","playlist_index":3,\#(pageField)}],\#(pageField)}"#
         try Data(listing.utf8).write(to: fixture.root.appending(path: "metadata"))
         let analysis = try await downloader.analyze(urls: [page])
@@ -473,6 +473,30 @@ import Testing
         #expect(try await downloader.analyze(urls: [page]).sources.isEmpty)
         try Data(#"{"entries":[null,"#.utf8).write(to: fixture.root.appending(path: "metadata"))
         #expect(try await downloader.analyze(urls: [page]).failures.count == 1)
+    }
+
+    /// Failed runs keep only whole playlists.
+    @Test(arguments: [
+        (#""_type":"playlist","playlist_count":3,"entries":[null,\#(child(2)),\#(child(3))]"#, true),
+        (#""_type":"playlist","entries":[null,\#(child(2))]"#, true),
+        (#""_type":"playlist","playlist_count":3,"entries":[null,\#(child(2))]"#, false),
+        (#""playlist_count":2,"entries":[null,\#(child(2))]"#, false),
+        (#""_type":"video","entries":[null,\#(child(2))]"#, false),
+    ])
+    func failedRunKeepsOnlyCompletePlaylists(fields: String, kept: Bool) async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        try Data().write(to: fixture.root.appending(path: "partial"))
+        let listing = "{" + fields + #","webpage_url":"https://example.com/playlist"}"#
+        try Data(listing.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let analysis = try await downloader.analyze(urls: [try #require(URL(string: "https://example.com/playlist"))])
+        #expect(analysis.sources.isEmpty != kept)
+        #expect(analysis.failures.map(\.message) == (kept ? [] : ["Media tool failed (exit 1)"]))
+    }
+
+    private static func child(_ index: Int) -> String {
+        #"{"id":"v\#(index)","title":"V","playlist_index":\#(index),"webpage_url":"https://example.com/playlist"}"#
     }
 
     /// A lone eligible child keeps its index.

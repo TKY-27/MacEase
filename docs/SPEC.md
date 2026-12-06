@@ -4193,6 +4193,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: A failed analysis run is kept only as a playlist whose entry
+  slots match its declared count; anything else fails with the tool's reason.
 - 2026-12-07: Without a requested resolution, a video format with only
   fetchable audio downloads that audio instead of selecting nothing.
 - 2026-12-07: SAMPLE-AES and other HLS only FFmpeg could read are refused at
