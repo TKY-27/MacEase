@@ -62,5 +62,8 @@ watched, and no failure, quit or relaunch can leave Finder narrower. On a
 crowded screen the preview covers the right part of Finder's file list or
 inspector instead of making room; moving or narrowing Finder brings it back
 beside the window. The divider no longer trades width with Finder. Ordering
-above an overlapped Finder window relies on the same focus-driven reordering
-as the full-screen overlay and needs checking on a real Mac.
+above a new Finder window has failed before (docs/spikes.md), and over Finder
+that would hide the pane's close button, so while Finder is frontmost the
+selection poll checks the window order and reorders a pane over Finder only
+when it is behind Finder's window. The window-server ordering itself still
+needs checking on a real Mac.

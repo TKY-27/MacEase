@@ -3493,7 +3493,10 @@ or resize notification starts a display link on its screen. Sampling continues
 through the drag and for 200 ms after the last motion. AX focus, destruction
 and minimization notifications, workspace events and a half-second visibility
 check cover the window lifecycle. Ordering happens on attachment, reappearance
-or when focus puts Finder in front of a panel. Frame changes have no animation.
+or when focus puts Finder in front of a panel. While Finder is frontmost, each
+selection poll also checks that a pane lying over Finder is above Finder's
+window and orders it directly above that window only when it is not, without
+making it key. Frame changes have no animation.
 
 MacEase never moves or resizes Finder windows: Accessibility only reads them,
 nothing sets an Accessibility attribute or performs an action on a Finder
@@ -4126,6 +4129,9 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: A Finder Preview pane lying over Finder that ends up behind
+  Finder's window is ordered above it again on the next selection poll
+  (ADR 0095).
 - 2026-12-07: Finder Preview leaves overlap, or moves to another display, only
   8 points past the threshold, so a slow drag changes its placement once
   (ADR 0095).

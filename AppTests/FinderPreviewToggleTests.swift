@@ -134,6 +134,50 @@ final class FinderPreviewToggleTests: XCTestCase {
         XCTAssertEqual(panel.previewWidth, 500)
     }
 
+    func testOverlappingPaneLeftBehindFinderIsRaisedOnTheNextPoll() throws {
+        let store = SettingsStore(defaults: try makeIsolatedDefaults())
+        store.finderPreviewEnabled = true
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil }, readSelection: { .success(.init(windowID: 0, urls: [])) })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: try PreviewFixtures.directory(self)),
+            storageBar: FinderStorageBar(readsStatusBar: { true }), reader: reader, isTrusted: { true },
+            finderIsFrontmost: { true }, frontWindowMatches: { false })
+        addTeardownBlock { @MainActor in coordinator.stop() }
+        // A stand-in Finder window, off every display.
+        let screen = CGRect(x: -6_000, y: 0, width: 1_600, height: 1_000)
+        let finder = NSWindow(contentRect: screen, styleMask: [.borderless], backing: .buffered, defer: false)
+        finder.isReleasedWhenClosed = false
+        finder.orderFrontRegardless()
+        addTeardownBlock { @MainActor in finder.orderOut(nil) }
+        let finderID = CGWindowID(finder.windowNumber)
+        coordinator.followTrackedWindow(.init(id: finderID, frame: screen, screen: screen, visible: true))
+        let panel = try XCTUnwrap(
+            NSApp.windows.first { $0 is FinderPreviewPanel && $0.isVisible && screen.contains($0.frame) })
+        XCTAssertEqual(coordinator.state.dock, .inset)
+        func panelIsBehind() throws -> Bool {
+            let stack = try XCTUnwrap(NSWindow.windowNumbers(options: .allApplications))
+            let finderIndex = try XCTUnwrap(stack.firstIndex(of: NSNumber(value: finderID)))
+            return try XCTUnwrap(stack.firstIndex(of: NSNumber(value: panel.windowNumber))) > finderIndex
+        }
+        XCTAssertFalse(try panelIsBehind())
+
+        // Ordering above a new Finder can fail.
+        finder.orderFrontRegardless()
+        XCTAssertTrue(try panelIsBehind())
+        coordinator.pollSelectionForTesting()
+        XCTAssertFalse(try panelIsBehind(), "the close button stays hidden behind Finder")
+        XCTAssertFalse(panel.isKeyWindow)
+    }
+
+    func testPanelsReorderOnlyWhenBehindTheirFinderWindow() {
+        let cases: [([Int], Bool)] = [([7, 3, 9], true), ([3, 7, 9], false), ([9, 3], false), ([7, 9], false)]
+        for (stack, behind) in cases {
+            XCTAssertEqual(
+                NSWindow.isBehind(3, 7, frontToBack: stack.map { NSNumber(value: $0) }), behind, "\(stack)")
+        }
+    }
+
     func testTransientSelectionFailuresKeepPreviewUntilThresholdIsReached() async throws {
         let defaults = try makeIsolatedDefaults()
         let directory = try PreviewFixtures.directory(self)

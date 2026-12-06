@@ -97,6 +97,23 @@ final class FinderPreviewPanel: NSPanel {
     }
 }
 
+extension NSWindow {
+    // Ordering above new Finder windows can fail.
+    func raiseAboveIfBehind(_ finderWindow: CGWindowID) {
+        guard isVisible, let stack = NSWindow.windowNumbers(options: .allApplications),
+            Self.isBehind(windowNumber, finderWindow, frontToBack: stack)
+        else { return }
+        order(.above, relativeTo: Int(finderWindow))
+    }
+
+    static func isBehind(_ window: Int, _ finderWindow: CGWindowID, frontToBack stack: [NSNumber]) -> Bool {
+        guard let finderIndex = stack.firstIndex(of: NSNumber(value: finderWindow)),
+            let index = stack.firstIndex(of: NSNumber(value: window))
+        else { return false }
+        return index > finderIndex
+    }
+}
+
 struct PreviewResizeEdge: NSViewRepresentable {
     let leading: Bool
     let resize: (CGFloat) -> Void

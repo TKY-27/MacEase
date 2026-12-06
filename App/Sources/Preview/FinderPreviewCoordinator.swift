@@ -241,14 +241,9 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         }
         tracker.focused = { [weak self] in
             guard let self else { return }
-            if self.tracker?.finderIsFrontmost == true, let id = self.trackedWindow?.id,
-                let order = NSWindow.windowNumbers(options: .allApplications),
-                let finderIndex = order.firstIndex(of: NSNumber(value: id))
-            {
-                for panel in [self.panel as NSPanel?, self.storageBar.panel].compactMap({ $0 }) where panel.isVisible {
-                    if let index = order.firstIndex(of: NSNumber(value: panel.windowNumber)), index > finderIndex {
-                        panel.order(.above, relativeTo: Int(id))
-                    }
+            if self.finderFrontmost, let id = self.trackedWindow?.id {
+                for panel in [self.panel as NSPanel?, self.storageBar.panel].compactMap({ $0 }) {
+                    panel.raiseAboveIfBehind(id)
                 }
             }
             self.readSelection(immediate: true)
@@ -266,7 +261,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         guard self.tracker === tracker else { return }
         pollTimer?.invalidate()
         pollTimer = Timer.scheduledTimer(withTimeInterval: Self.selectionInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.readSelection() }
+            Task { @MainActor in self?.poll() }
         }
     }
 
@@ -477,6 +472,14 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     }
 
     func pollSelectionForTesting(immediate: Bool = false) {
+        poll(immediate: immediate)
+    }
+
+    private var finderFrontmost: Bool { finderIsFrontmostCheck?() ?? (tracker?.finderIsFrontmost == true) }
+
+    private func poll(immediate: Bool = false) {
+        // Behind Finder, its close button is unreachable.
+        if placement?.dock == .inset, finderFrontmost, let id = trackedWindow?.id { panel?.raiseAboveIfBehind(id) }
         readSelection(immediate: immediate)
     }
 
@@ -485,7 +488,6 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         let previewActive = settings.finderPreviewEnabled && previewDocked
         let storageBarActive = settings.finderStorageBarEnabled && storageBar.wantsSelection
         guard previewActive || storageBarActive else { return }
-        let finderFrontmost = finderIsFrontmostCheck?() ?? (tracker?.finderIsFrontmost == true)
         guard immediate || finderFrontmost else { return }
         if previewActive {
             guard state.notice != .automation, Date() >= retryAfter else { return }
