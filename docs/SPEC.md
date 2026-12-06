@@ -4173,7 +4173,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
-- 2026-12-07: Require consistent frame headers to identify untagged MP3.
+- 2026-12-07: Require consistent frame headers to identify untagged MP3 (ADR 0100).
 
 - 2026-12-07: Join gain-map photos using their SDR bases, accept generic HEIF photos, use PNG above the JPEG edge limit and name refused inputs (ADR 0099).
 

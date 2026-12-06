@@ -1,4 +1,4 @@
-# ADR 0094: Untagged MPEG audio identification
+# ADR 0100: Untagged MPEG audio identification
 
 Date: 2026-12-07
 Status: Accepted
