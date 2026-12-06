@@ -4,6 +4,7 @@ import Synchronization
 
 struct MediaToolResult: Sendable {
     let stdout: Data
+    var failure: MediaToolProcess.Failure?
 }
 
 final class MediaToolProcess: Sendable {
@@ -76,14 +77,15 @@ final class MediaToolProcess: Sendable {
         executable: URL, arguments: [String], directory: URL, tools: MediaDownloadTools,
         captureOutput: Bool = true, input: FileHandle? = nil, includeTLSCertificate: Bool = true,
         noProgressTimeout: Duration? = nil, watchdogReset: WatchdogReset? = nil,
-        monitor: Monitor? = nil,
+        monitor: Monitor? = nil, keepsFailedOutput: Bool = false,
         line: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> MediaToolResult {
         do {
             return try await runTyped(
                 executable: executable, arguments: arguments, directory: directory, tools: tools,
                 captureOutput: captureOutput, input: input, includeTLSCertificate: includeTLSCertificate,
-                noProgressTimeout: noProgressTimeout, watchdogReset: watchdogReset, monitor: monitor, line: line)
+                noProgressTimeout: noProgressTimeout, watchdogReset: watchdogReset, monitor: monitor,
+                keepsFailedOutput: keepsFailedOutput, line: line)
         } catch let failure as Failure {
             throw failure.legacyEngineError
         }
@@ -93,7 +95,7 @@ final class MediaToolProcess: Sendable {
         executable: URL, arguments: [String], directory: URL, tools: MediaDownloadTools,
         captureOutput: Bool = true, input: FileHandle? = nil, includeTLSCertificate: Bool = true,
         noProgressTimeout: Duration? = nil, watchdogReset: WatchdogReset? = nil,
-        monitor: Monitor? = nil,
+        monitor: Monitor? = nil, keepsFailedOutput: Bool = false,
         line: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> MediaToolResult {
         try await withTaskCancellationHandler {
@@ -105,7 +107,8 @@ final class MediaToolProcess: Sendable {
                                 executable: executable, arguments: arguments, directory: directory, tools: tools,
                                 captureOutput: captureOutput, input: input,
                                 includeTLSCertificate: includeTLSCertificate, noProgressTimeout: noProgressTimeout,
-                                watchdogReset: watchdogReset, monitor: monitor, line: line)
+                                watchdogReset: watchdogReset, monitor: monitor, keepsFailedOutput: keepsFailedOutput,
+                                line: line)
                         })
                 }
             }
@@ -150,7 +153,7 @@ final class MediaToolProcess: Sendable {
     private func execute(
         executable: URL, arguments: [String], directory: URL, tools: MediaDownloadTools,
         captureOutput: Bool, input: FileHandle?, includeTLSCertificate: Bool,
-        noProgressTimeout: Duration?, watchdogReset: WatchdogReset?, monitor: Monitor?,
+        noProgressTimeout: Duration?, watchdogReset: WatchdogReset?, monitor: Monitor?, keepsFailedOutput: Bool,
         line: @escaping @Sendable (String) -> Void
     ) throws -> MediaToolResult {
         let child = Process()
@@ -256,7 +259,9 @@ final class MediaToolProcess: Sendable {
         }
         guard child.terminationStatus == 0 else {
             let diagnosticsText = String(decoding: diagnostics.withLock { $0 }, as: UTF8.self)
-            throw Self.classifyExitFailure(diagnostics: diagnosticsText, status: child.terminationStatus)
+            let failure = Self.classifyExitFailure(diagnostics: diagnosticsText, status: child.terminationStatus)
+            guard keepsFailedOutput else { throw failure }
+            return MediaToolResult(stdout: capture.withLock { $0 }, failure: failure)
         }
         return MediaToolResult(stdout: capture.withLock { $0 })
     }

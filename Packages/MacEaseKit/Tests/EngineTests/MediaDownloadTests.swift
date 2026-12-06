@@ -433,6 +433,54 @@ import Testing
         #expect(source.requestedPage == landing)
     }
 
+    @Test func playlistWithAnUnavailableChildKeepsItsOtherEntries() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        try Data().write(to: fixture.root.appending(path: "partial"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/playlist"))
+        let pageField = #""webpage_url":"https://example.com/playlist""#
+        let listing =
+            #"{"entries":[null,{"id":"v2","title":"V","playlist_index":2,\#(pageField)},"#
+            + #"{"id":"v3","title":"V","playlist_index":3,\#(pageField)}],\#(pageField)}"#
+        try Data(listing.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let analysis = try await downloader.analyze(urls: [page])
+        #expect(analysis.failures.isEmpty)
+        #expect(analysis.sources.map(\.playlistIndex) == [2, 3])
+        let single = #"{"id":"v","title":"V",\#(pageField)}"#
+        try Data(single.utf8).write(to: fixture.root.appending(path: "metadata"))
+        #expect(try await downloader.analyze(urls: [page]).sources.isEmpty)
+        try Data(#"{"entries":[null,"#.utf8).write(to: fixture.root.appending(path: "metadata"))
+        #expect(try await downloader.analyze(urls: [page]).failures.count == 1)
+    }
+
+    /// A lone eligible child keeps its index.
+    @Test func aliasOfASharedPageKeepsTheSubmittedListAndPosition() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let alias = try #require(URL(string: "https://example.com/s/alias"))
+        let pageField = #""webpage_url":"https://example.com/post""#
+        let listing =
+            #"{"entries":[{"id":"l1","title":"L","is_live":true,\#(pageField)},"#
+            + #"{"id":"v2","title":"V","playlist_index":2,\#(pageField)}],\#(pageField)}"#
+        try Data(listing.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let source = try #require(try await downloader.analyze(urls: [alias]).sources.first)
+        #expect(source.playlistIndex == 2)
+        #expect(source.requestedPage == alias)
+        let request = MediaDownloadRequest(
+            destination: fixture.destination, selections: [MediaDownloadSelection(source: source)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded = outcome.outcomes.first else {
+            Issue.record("Shared-page entry failed: \(outcome.outcomes)")
+            return
+        }
+        let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
+        #expect(arguments.contains("--playlist-items\n2\n"))
+        #expect(arguments.hasSuffix("--\nhttps://example.com/s/alias\n"))
+    }
+
     /// Generated orders keep exactly eligible entries.
     @Test func ineligibleSiblingsNeverHideEligibleEntries() async throws {
         let fixture = try DownloadFixture()
@@ -840,6 +888,7 @@ private struct DownloadFixture {
               *example.com/fail*) printf 'HTTP 403 https://private.example/?secret=private' >&2; exit 1;;
               *--dump-single-json*)
                 if [ -f "$fixture/changed" ]; then printf '{"id":"different","title":"Changed"}'; else cat "$fixture/metadata"; fi
+                if [ -f "$fixture/partial" ]; then echo "ERROR: [site] gone: Video unavailable" >&2; exit 1; fi
                 exit 0;;
             esac
             if [ -f "$fixture/changed" ]; then exit 0; fi

@@ -126,15 +126,20 @@ public struct MediaDownloader: Sendable {
                 String(Limits.selections + 1), "--",
                 page.absoluteString,
             ],
-            directory: directory)
-        let decoded = try JSONDecoder().decode(Metadata.self, from: result.stdout)
-        let sources = try decoded.sources(fallback: page)
-        return sources.map { source in
-            let sharedPage = source.webpageURL == page || sources.count { $0.webpageURL == source.webpageURL } > 1
-            return MediaSource(
+            directory: directory, keepsFailedOutput: true)
+        let decoded: Metadata
+        do {
+            decoded = try JSONDecoder().decode(Metadata.self, from: result.stdout)
+        } catch {
+            throw result.failure?.legacyEngineError ?? error
+        }
+        // An unavailable child leaves a null entry.
+        if let failure = result.failure, decoded.entries == nil { throw failure.legacyEngineError }
+        return try decoded.sources(fallback: page).map { source in
+            MediaSource(
                 id: source.id, webpageURL: source.webpageURL, title: source.title, duration: source.duration,
                 resolutions: source.resolutions, subtitles: source.subtitles, isPlaylistEntry: source.isPlaylistEntry,
-                availableFormats: source.availableFormats, playlistIndex: sharedPage ? source.playlistIndex : nil,
+                availableFormats: source.availableFormats, playlistIndex: source.playlistIndex,
                 videoDimensions: source.videoDimensions, thumbnailURL: source.thumbnailURL, requestedPage: page)
         }
     }
@@ -491,12 +496,13 @@ public struct MediaDownloader: Sendable {
     }
 
     private func invoke(
-        _ arguments: [String], directory: URL, captureOutput: Bool = true,
+        _ arguments: [String], directory: URL, captureOutput: Bool = true, keepsFailedOutput: Bool = false,
         line: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> MediaToolResult {
         return try await MediaToolProcess().run(
             executable: tools.python, arguments: Self.toolArguments(tools) + arguments,
-            directory: directory, tools: tools, captureOutput: captureOutput, line: line)
+            directory: directory, tools: tools, captureOutput: captureOutput, keepsFailedOutput: keepsFailedOutput,
+            line: line)
     }
 
     static func toolArguments(_ tools: MediaDownloadTools) -> [String] {
@@ -560,6 +566,7 @@ public struct MediaDownloader: Sendable {
         let duration: Double?
         let entries: [Metadata?]?
         let playlistCount: Int?
+        let playlistIndex: Int?
         let formats: [Format]?
         let height: Double?
         let width: Double?
@@ -578,7 +585,7 @@ public struct MediaDownloader: Sendable {
             case videoCodec = "vcodec", audioCodec = "acodec", transport = "protocol"
             case webpageURL = "webpage_url", automaticCaptions = "automatic_captions"
             case isLive = "is_live", liveStatus = "live_status", hasDRM = "has_drm"
-            case playlistCount = "playlist_count"
+            case playlistCount = "playlist_count", playlistIndex = "playlist_index"
         }
         struct Track: Decodable {
             let ext: String?
@@ -637,13 +644,13 @@ public struct MediaDownloader: Sendable {
         }
 
         func sources(fallback: URL) throws -> [MediaSource] {
-            let collected = try collect(fallback: fallback, playlist: false, index: nil, depth: 0)
+            let collected = try collect(fallback: fallback, requested: fallback, playlist: false, index: nil, depth: 0)
             if collected.sources.isEmpty, let skipped = collected.skipped { throw skipped }
             return collected.sources
         }
 
         /// Skips ineligible leaves; keeps first reason.
-        private func collect(fallback: URL, playlist: Bool, index: Int?, depth: Int) throws -> (
+        private func collect(fallback: URL, requested: URL, playlist: Bool, index: Int?, depth: Int) throws -> (
             sources: [MediaSource], skipped: EngineError?
         ) {
             guard depth < Limits.playlistDepth else { throw EngineError.decodeFailed("Playlist nesting exceeds limit") }
@@ -652,11 +659,21 @@ public struct MediaDownloader: Sendable {
                     throw EngineError.decodeFailed("Playlist exceeds 512 entries")
                 }
                 let parent = try MediaDownloader.validateURL(webpageURL ?? fallback.absoluteString)
+                let pages = entries.map {
+                    $0.flatMap { try? MediaDownloader.validateURL($0.webpageURL ?? parent.absoluteString) }
+                }
                 var found: [MediaSource] = []
                 var skipped: EngineError?
                 for (offset, entry) in entries.enumerated() {
                     guard let entry else { continue }
-                    let child = try entry.collect(fallback: parent, playlist: true, index: offset + 1, depth: depth + 1)
+                    // Shared pages need the tool's index.
+                    let shared = pages[offset].map { page in
+                        page == parent || page == requested || pages.count { $0 == page } > 1
+                    }
+                    let position = entry.playlistIndex.flatMap { $0 > 0 ? $0 : nil } ?? offset + 1
+                    let child = try entry.collect(
+                        fallback: parent, requested: requested, playlist: true,
+                        index: shared == true ? position : nil, depth: depth + 1)
                     found += child.sources
                     skipped = skipped ?? child.skipped
                 }
