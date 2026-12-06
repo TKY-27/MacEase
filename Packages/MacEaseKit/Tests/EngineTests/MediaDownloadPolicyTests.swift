@@ -145,6 +145,86 @@ import Testing
         #expect(output == #"["muxed1080"]"#)
     }
 
+    /// Pinned tools; Python runs `prefix` first.
+    static func wrappedTools(_ tools: MediaDownloadTools, in folder: URL, prefix: String) throws -> MediaDownloadTools {
+        let bin = folder.appending(path: "wrapped-bin", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: false)
+        for name in ["ffmpeg", "ffprobe", "qjs"] {
+            try FileManager.default.createSymbolicLink(
+                at: bin.appending(path: name), withDestinationURL: tools.directory.appending(path: name))
+        }
+        try Data(prefix.utf8).write(to: bin.appending(path: "prefix.py"))
+        let wrapper = """
+            #!/bin/sh
+            if [ "$3" = "-c" ]; then
+              code="$4"; shift 4
+              exec '\(tools.python.path)' -I -B -c "$(cat '\(bin.path)/prefix.py')
+            $code" "$@"
+            fi
+            exec '\(tools.python.path)' "$@"
+            """
+        let python = bin.appending(path: "python3")
+        try Data(wrapper.utf8).write(to: python)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: python.path)
+        return try MediaDownloadTools(directory: bin)
+    }
+
+    /// Fake public DNS; connects only logged.
+    static func offlineTools(in folder: URL) throws -> MediaDownloadTools {
+        try wrappedTools(
+            pinnedTools(), in: folder,
+            prefix: """
+                import socket
+                def _offline(self, address, *rest):
+                    with open('\(folder.appending(path: "connections").path)', 'a') as log:
+                        log.write(str(address[0]) + '\\n')
+                    raise OSError('offline test')
+                socket.socket.connect = _offline
+                socket.socket.connect_ex = _offline
+                socket.getaddrinfo = lambda host, port, *rest, **named: [
+                    (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', port or 443))]
+                """)
+    }
+
+    @Test(arguments: [
+        ("https://www.flickr.com/photos/someone/12345678901/", true),
+        ("https://www.flickr.com/photos/someone/albums/72157600000000000", true),
+        ("https://www.flickr.com/photos/someone/", false),
+        ("https://www.flickr.com/photos/someone/albums", false),
+        ("https://www.flickr.com/photos/someone/favorites", false),
+        ("https://flickr.com/search/?text=cats", false),
+        ("https://www.deviantart.com/someone/gallery", false),
+        ("https://bsky.app/profile/someone/feed/art", false),
+        ("https://www.tumblr.com/someone", false),
+    ])
+    func galleryRoutesAreClassifiedBeforeAnyPageIsFetched(page: String, enumerates: Bool) async throws {
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let downloader = GalleryDownloader(tools: try Self.offlineTools(in: folder))
+        do {
+            _ = try await downloader.analyze(try #require(URL(string: page)))
+            Issue.record("Offline analysis cannot succeed")
+        } catch let error as EngineError {
+            #expect(enumerates || error == .decodeFailed(GalleryDownloader.directGalleryMessage), "\(error)")
+        }
+        let log = folder.appending(path: "connections")
+        #expect(FileManager.default.fileExists(atPath: log.path) == enumerates)
+    }
+
+    @Test func everyListingRouteExistsInThePinnedRegistry() async throws {
+        let listing = try await Self.python(
+            "import sys; sys.argv = ['gallery-dl', '--list-extractors']; import gallery_dl; gallery_dl.main()",
+            tools: try Self.pinnedTools())
+        let routes = Set(
+            listing.split(separator: "\n").compactMap { line -> String? in
+                guard let match = line.wholeMatch(of: #/Category: (\S*) - Subcategory: (\S*)/#) else { return nil }
+                return match.1 + ":" + match.2
+            })
+        #expect(routes.count > 900)
+        #expect(GalleryDownloader.listingRoutes.subtracting(routes).isEmpty)
+        #expect(routes.contains("flickr:album") && routes.contains("flickr:user"))
+    }
+
     /// Concat list posing as media.
     private static func referenceFixture(tools: MediaDownloadTools) async throws -> (folder: URL, reference: URL) {
         let folder = try TestVolume.makeFolder()

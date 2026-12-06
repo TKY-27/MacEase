@@ -33,6 +33,16 @@ import Testing
         }
     }
 
+    @Test(arguments: [
+        ("", false), ("[gallery-dl][error] Unsupported URL", false), (#"  "flickr" / "user""#, false),
+        (#"  "deviantart" / "gallery""#, false), (#"  "imgur" / "album""#, true),
+        (#"  "directlink" / "example.com""#, true), (#"  "flickr" / "album""#, false),
+    ])
+    func routeClassificationFailsClosed(route: String, admitted: Bool) throws {
+        let page = try #require(URL(string: "https://example.com/photos/someone/albums"))
+        #expect(GalleryDownloader.isSingleGallery(route: "Category / Subcategory\n" + route, page: page) == admitted)
+    }
+
     @Test func verificationRejectsPartialFilesAndLinks() async throws {
         let root = try AudioSignals.temporaryFolder().resolvingSymlinksInPath()
         defer { try? FileManager.default.removeItem(at: root) }

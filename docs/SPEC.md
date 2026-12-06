@@ -3402,7 +3402,10 @@ commit path. Public URLs only; no login or DRM circumvention.
 
 Image acquisition accepts direct posts/albums with 1–512 images. Analyze with
 `--dump-json`; reject errors, child-gallery/recursive records and excess images.
-Profile and collection crawling is unsupported. Validate decoded images before
+Profile and collection crawling is unsupported: before any page is fetched,
+the pinned gallery-dl names the URL's extractor offline (`--extractor-info`),
+and only single post, album and image routes pass, minus account-wide routes
+with such names; a Flickr album route needs an album ID. Validate decoded images before
 publishing a new folder. Its `MacEase Source.json` records source page URL,
 retrieval time, tool and filenames. Video/audio outputs store the page URL in
 `com.apple.metadata:kMDItemWhereFroms`.
@@ -4147,6 +4150,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Images refuses profile, search, feed and album-index routes
+  before fetching any page, using the pinned extractor's route name.
 - 2026-12-07: Downloaded media opens only as self-contained local files in
   every FFmpeg and FFprobe run, including yt-dlp's own (ADR 0095).
 - 2026-12-07: Download helpers and thumbnails connect only to public

@@ -11,14 +11,48 @@ struct GalleryDownloader: Sendable {
         let scratch = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: scratch) }
+        let route = try await invoke(["--extractor-info", "--", page.absoluteString], directory: scratch)
+        guard Self.isSingleGallery(route: String(decoding: route.stdout, as: UTF8.self), page: page) else {
+            throw EngineError.decodeFailed(Self.directGalleryMessage)
+        }
         let reply = try await invoke(["--dump-json", "--", page.absoluteString], directory: scratch)
         return try Self.source(from: reply.stdout, page: page)
+    }
+
+    static let directGalleryMessage = "Use a direct post or album URL containing up to 512 images"
+
+    /// Subcategories naming one post, album or image.
+    static let singleGallerySubcategories: Set = [
+        "album", "article", "artwork", "asset", "chapter", "deviation", "entry", "episode", "file", "gallery",
+        "image", "issue", "item", "media", "media-album", "media-item", "note", "photo", "picture", "pin", "post",
+        "set", "status", "story", "submission", "thread", "tweet", "video", "vmpost", "wall-post", "work",
+    ]
+
+    /// Single-sounding routes that list a whole account.
+    static let listingRoutes: Set = [
+        "artstation:album", "artstation:artwork", "aryion:gallery", "boosty:media", "deviantart:gallery",
+        "deviantart:status", "furaffinity:gallery", "itaku:gallery", "pornhub:asset", "twitter:media",
+        "vsco:gallery", "weibo:album", "weibo:article", "xvideos:gallery",
+    ]
+
+    /// Offline route check before any fetch.
+    static func isSingleGallery(route: String, page: URL) -> Bool {
+        let identity = route.split(whereSeparator: \.isNewline).lazy.compactMap { line in
+            line.wholeMatch(of: #/\s*"([a-z0-9_.-]*)" / "([^"]*)"\s*/#).map { (String($0.1), String($0.2)) }
+        }.first
+        guard let (category, subcategory) = identity else { return false }
+        if category == "directlink" { return true }
+        let key = category + ":" + subcategory
+        guard singleGallerySubcategories.contains(subcategory), !listingRoutes.contains(key) else { return false }
+        // Without an ID it lists every album.
+        guard key == "flickr:album" else { return true }
+        return page.path(percentEncoded: true).wholeMatch(of: #//photos/[^/]+/(?:album|set)s/\d+/?/#) != nil
     }
 
     static func source(from encoded: Data, page: URL) throws -> MediaSource {
         let records = try JSONDecoder().decode([Record].self, from: encoded)
         guard !records.contains(where: { $0.kind == -1 || $0.kind == 6 }) else {
-            throw EngineError.decodeFailed("Use a direct post or album URL containing up to 512 images")
+            throw EngineError.decodeFailed(directGalleryMessage)
         }
         let images = records.filter { $0.kind == 3 }
         guard !images.isEmpty, images.count <= maximumImages else {
