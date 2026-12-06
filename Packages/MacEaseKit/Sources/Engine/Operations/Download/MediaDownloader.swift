@@ -447,13 +447,18 @@ public struct MediaDownloader: Sendable {
         line: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> MediaToolResult {
         return try await MediaToolProcess().run(
-            executable: tools.python,
-            arguments: [
-                "-I", "-B", "-m", "yt_dlp", "--ignore-config", "--no-plugin-dirs", "--no-update", "--no-cache-dir",
-                "--no-remote-components", "--no-js-runtimes", "--js-runtimes", "quickjs:" + tools.quickJS.path,
-                "--ffmpeg-location", tools.directory.path, "--socket-timeout", "30",
-            ] + arguments,
+            executable: tools.python, arguments: Self.toolArguments(tools) + arguments,
             directory: directory, tools: tools, captureOutput: captureOutput, line: line)
+    }
+
+    static func toolArguments(_ tools: MediaDownloadTools) -> [String] {
+        [
+            "-I", "-B", "-m", "yt_dlp", "--ignore-config", "--no-plugin-dirs", "--no-update", "--no-cache-dir",
+            "--no-remote-components", "--no-js-runtimes", "--js-runtimes", "quickjs:" + tools.quickJS.path,
+            "--ffmpeg-location", tools.directory.path, "--socket-timeout", "30",
+            // Regional restrictions stay final.
+            "--xff", "never",
+        ]
     }
 
     static func safeName(_ title: String) -> String {

@@ -3244,7 +3244,8 @@ instructions, sign nested executable code, and update tools with app releases.
 No runtime self-update, arbitrary user arguments, plugins or user configuration.
 
 Use executable URLs and argument arrays, never a shell. Validate untrusted URL,
-metadata and output-name boundaries. Keep resolved URLs and download requests
+metadata and output-name boundaries. Never fake a geographic origin
+(`--xff never`); a regional refusal is final. Keep resolved URLs and download requests
 session-only and omit credentials or query strings from logs. Downloads are
 explicit network requests, not telemetry.
 
@@ -4136,6 +4137,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: yt-dlp never fakes a geographic origin header.
 - 2026-12-03: Update the isolated media runtime to FFmpeg 9.0.3,
   OpenSSL 3.5.10 and dav1d 1.5.5 for upstream security and reliability fixes.
 - 2026-12-03: Bind the installer to the signed release DMG and publish a

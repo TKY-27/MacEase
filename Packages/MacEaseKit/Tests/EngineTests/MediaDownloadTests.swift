@@ -48,6 +48,7 @@ import Testing
         let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
         #expect(arguments.contains("bestvideo[height=720]+bestaudio/best[height=720]"))
         #expect(arguments.contains("--abort-on-unavailable-fragments"))
+        #expect(arguments.contains("--xff\nnever"))
         let calls = try String(contentsOf: fixture.root.appending(path: "calls"), encoding: .utf8)
         #expect(calls.split(separator: "\n").count == 2)
     }
@@ -107,6 +108,7 @@ import Testing
         #expect(arguments.hasPrefix("-I\n-B\n-m\nyt_dlp\n"))
         #expect(arguments.contains("--ignore-config\n--no-plugin-dirs\n--no-update"))
         #expect(arguments.contains("--no-remote-components"))
+        #expect(arguments.contains("--xff\nnever"))
         #expect(arguments.contains("--no-js-runtimes\n--js-runtimes\nquickjs:" + fixture.tools.quickJS.path))
         #expect(arguments.contains("--\nhttps://example.com/fail?secret=private"))
     }
