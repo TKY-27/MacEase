@@ -10,7 +10,7 @@ enum FinderPreviewGeometry {
         case right, left, inset
 
         // The edge away from Finder moves.
-        var resizesLeadingEdge: Bool { self != .right }
+        var resizesLeftEdge: Bool { self != .right }
     }
 
     struct Placement: Equatable {
@@ -64,7 +64,7 @@ enum FinderPreviewGeometry {
 
     static func resize(_ placement: Placement, window: CGRect, screen: CGRect, delta: CGFloat) -> CGFloat {
         let width = paneWidth(
-            placement.frame.width + (placement.dock.resizesLeadingEdge ? -delta : delta), screen: screen)
+            placement.frame.width + (placement.dock.resizesLeftEdge ? -delta : delta), screen: screen)
         // Beside panes stop at the screen.
         switch placement.dock {
         case .right: return min(width, screen.maxX - window.maxX)

@@ -80,6 +80,7 @@ struct FinderPreviewView: View {
     @State private var accessoryWidth: CGFloat = 0
     @State private var panelWidth: CGFloat = 0
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.layoutDirection) private var layoutDirection
     private static let resizeEdgeWidth: CGFloat = 5
     private static let keyboardResizeStep: CGFloat = 20
     // Fast inspections never show a spinner.
@@ -116,15 +117,20 @@ struct FinderPreviewView: View {
             }
             .previewShortcut(.previousFile) { step(by: -1) }
             .previewShortcut(.nextFile) { step(by: 1) }
-            .overlay(alignment: state.dock == .left ? .trailing : .leading) {
+            .overlay(alignment: physicalEdge(left: state.dock == .right)) {
                 if state.docked && state.dock != .inset {
                     Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1 / displayScale)
                         .accessibilityHidden(true)
                 }
             }
-            .overlay(alignment: state.dock.resizesLeadingEdge ? .leading : .trailing) {
+            .overlay(alignment: physicalEdge(left: state.dock.resizesLeftEdge)) {
                 if state.docked { resizeEdge }
             }
+    }
+
+    // Finder's side does not mirror.
+    private func physicalEdge(left: Bool) -> Alignment {
+        left == (layoutDirection == .leftToRight) ? .leading : .trailing
     }
 
     private var accessories: some View {
@@ -218,12 +224,12 @@ struct FinderPreviewView: View {
     }
 
     private var resizeEdge: some View {
-        PreviewResizeEdge(leading: state.dock.resizesLeadingEdge, resize: resize)
+        PreviewResizeEdge(left: state.dock.resizesLeftEdge, resize: resize)
             .frame(width: Self.resizeEdgeWidth)
             .accessibilityLabel(Text("Preview Width"))
             .accessibilityAdjustableAction { direction in
                 let growth = direction == .increment ? Self.keyboardResizeStep : -Self.keyboardResizeStep
-                resize(state.dock.resizesLeadingEdge ? -growth : growth)
+                resize(state.dock.resizesLeftEdge ? -growth : growth)
             }
     }
 

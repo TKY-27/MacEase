@@ -221,6 +221,41 @@ final class FinderPreviewViewTests: XCTestCase {
         }
     }
 
+    func testDividerAndGripStayOnPhysicalSidesInEitherLayoutDirection() async throws {
+        let cases: [(FinderPreviewGeometry.Dock, Bool, LayoutDirection)] = [
+            (.left, true, .rightToLeft), (.right, false, .rightToLeft), (.left, true, .leftToRight),
+            (.right, false, .leftToRight),
+        ]
+        for (dock, gripOnLeft, direction) in cases {
+            let state = FinderPreviewState()
+            state.dock = dock
+            let (window, host) = try await hostPanel(state, layoutDirection: direction) { _ in }
+            defer { window.orderOut(nil) }
+            let grip = try XCTUnwrap(Self.descendant(of: host) { $0 is PreviewResizeEdge.ResizeView })
+            let frame = grip.convert(grip.bounds, to: host)
+            XCTAssertEqual(
+                gripOnLeft ? frame.minX : host.bounds.maxX - frame.maxX, 0, accuracy: 0.5, "\(dock) \(direction)")
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            func brightness(_ x: Int) throws -> CGFloat {
+                let color = try XCTUnwrap(bitmap.colorAt(x: x, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.deviceRGB))
+                return color.brightnessComponent
+            }
+            let (left, right) = (try brightness(0), try brightness(bitmap.pixelsWide - 1))
+            // The separator darkens the edge facing Finder.
+            XCTAssertNotEqual(left, right, accuracy: 0.01, "\(dock) \(direction)")
+            XCTAssertEqual(left > right, gripOnLeft, "\(dock) \(direction) divider is on the wrong edge")
+        }
+    }
+
+    private static func descendant(of view: NSView, where matches: (NSView) -> Bool) -> NSView? {
+        for subview in view.subviews {
+            if matches(subview) { return subview }
+            if let found = descendant(of: subview, where: matches) { return found }
+        }
+        return nil
+    }
+
     private static func isInScrollView(_ view: NSView?) -> Bool {
         var current = view
         while let view = current {
@@ -231,7 +266,8 @@ final class FinderPreviewViewTests: XCTestCase {
     }
 
     private func hostPanel(
-        _ state: FinderPreviewState, select: @escaping (Int) -> Void
+        _ state: FinderPreviewState, layoutDirection: LayoutDirection = .leftToRight,
+        select: @escaping (Int) -> Void
     ) async throws -> (NSWindow, NSHostingView<some View>) {
         let settings = SettingsStore(defaults: try makeIsolatedDefaults())
         let staging = StagingArea(
@@ -244,7 +280,9 @@ final class FinderPreviewViewTests: XCTestCase {
             rootView: FinderPreviewView(
                 state: state, settings: settings, staging: staging, close: {}, retry: {}, select: select,
                 resize: { _ in }
-            ).onAppear { mounted = true })
+            )
+            .environment(\.layoutDirection, layoutDirection)
+            .onAppear { mounted = true })
         window.contentView = host
         window.orderFrontRegardless()
         try await waitUntil {

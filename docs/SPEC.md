@@ -3484,7 +3484,8 @@ over Finder never takes Finder's keyboard focus when the selection changes.
 Beside Finder it sits flush against the window, clips its content to Finder's
 16-point continuous corner radius on the outer corners only and draws a
 one-pixel separator on the joined edge; over Finder it rounds all four corners.
-It keeps the system window shadow.
+The separator and the resize edge follow Finder's physical side, so
+right-to-left layouts do not mirror them. It keeps the system window shadow.
 On attachment, Accessibility identifies the focused Finder window. Its PID,
 normal window layer and bounds identify the corresponding CGWindowID. MacEase
 keeps that ID until the target changes. Both panels take their frames from
@@ -4129,6 +4130,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Finder Preview keeps its separator and resize grip on Finder's
+  physical side in right-to-left layouts.
 - 2026-12-07: A Finder Preview pane lying over Finder that ends up behind
   Finder's window is ordered above it again on the next selection poll
   (ADR 0095).
