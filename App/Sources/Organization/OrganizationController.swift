@@ -55,9 +55,10 @@ final class OrganizationController {
         let persistence = OrganizationStore(supportDirectory: supportDirectory)
         self.persistence = persistence
         saveRegistrations = save ?? { try await persistence.save($0) }
+        // Suggestions share the watcher's model queue.
         self.suggest =
-            suggest ?? {
-                try await OrganizationClassifier().suggestedCategories(
+            suggest ?? { [classifier] in
+                try await classifier.suggestedCategories(
                     in: $0, instructions: $1, languageCode: $2)
             }
     }
