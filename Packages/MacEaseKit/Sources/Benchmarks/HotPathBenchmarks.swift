@@ -1,6 +1,7 @@
 import Engine
 import Foundation
 import MenuCatalog
+import Synchronization
 
 func benchmarkServiceEntries() {
     let titles = MenuTitles(operation: { $0.rawValue }, preset: { $1 }, kind: { $0.rawValue })
@@ -56,4 +57,29 @@ func benchmarkShortRecords() async throws {
         try Data(contentsOf: source) == original
     else { throw BenchError(description: "Trim returned unexpected bytes") }
     print("text.lines.shortRecords lines=\(count) seconds=\(seconds)")
+}
+
+func benchmarkBatchProgress() async throws {
+    let support = FileManager.default.temporaryDirectory.appending(path: "MacEaseProgress-\(UUID().uuidString)")
+    let engine = try JobEngine(supportDirectory: support, concurrency: 1)
+    defer { try? FileManager.default.removeItem(at: support) }
+    let count = 1_000
+    let updates = 200
+    let work = WorkItem(inputs: []) { context in
+        context.phase(.encoding)
+        for step in 0..<updates { context.progress(Double(step) / Double(updates * 1_000)) }
+        return .skipped(.alreadyDone)
+    }
+    let batch = Batch(operation: .anyChecksum, items: Array(repeating: work, count: count))
+    let last = Mutex<BatchProgress?>(nil)
+    let start = ContinuousClock.now
+    let result = await engine.run(batch, settings: Settings(), reporting: .activity) { progress in
+        last.withLock { $0 = progress }
+    }
+    let seconds = (ContinuousClock.now - start) / .seconds(1)
+    guard result.outcomes == Array(repeating: .skipped(.alreadyDone), count: count),
+        let final = last.withLock({ $0 }), final.completedItems == count,
+        final.sequence == UInt64(count * (updates + 4))
+    else { throw BenchError(description: "Progress stream did not finish every row") }
+    print("engine.progress.largeBatch events=\(final.sequence) seconds=\(seconds)")
 }
