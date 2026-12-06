@@ -372,7 +372,10 @@ public struct MediaDownloader: Sendable {
         let clear = "[has_drm!=?maybe][protocol~='^(" + fetchableProtocols.sorted().joined(separator: "|") + ")$']"
         if selection.format.audioOnly { return "ba\(clear)/b\(clear)" }
         // Muxed renditions compete before adding audio.
-        guard let height = selection.resolution else { return "bv*\(clear)+ba\(clear)/b\(clear)/bv*\(clear)" }
+        // Clear audio alone is the last resort.
+        guard let height = selection.resolution else {
+            return "bv*\(clear)+ba\(clear)/b\(clear)/bv*\(clear)/ba\(clear)"
+        }
         let filter = clear + "[height=\(height)]"
         return "bv*\(filter)+ba\(clear)/b\(filter)/bv*\(filter)"
     }

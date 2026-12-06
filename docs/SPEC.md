@@ -4193,6 +4193,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Without a requested resolution, a video format with only
+  fetchable audio downloads that audio instead of selecting nothing.
 - 2026-12-07: SAMPLE-AES and other HLS only FFmpeg could read are refused at
   analysis when the manifest shows it, and FFmpeg never receives a transfer.
 - 2026-12-07: Analysis reads a page's DRM mark from before format selection, so

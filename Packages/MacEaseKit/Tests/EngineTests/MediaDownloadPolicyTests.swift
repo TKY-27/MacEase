@@ -77,7 +77,7 @@ import Testing
         let requestedHeight: Int?
 
         /// Tallest reachable rendition, keeping audio when possible.
-        /// Without clear video, audio is not asserted.
+        /// Without clear video, any clear audio.
         var expected: (height: Int, audio: Bool?) {
             let formats = self.formats.filter { $0.hasDRM != "maybe" && $0.transport != "rtmp" }
             let videos = formats.filter {
@@ -87,7 +87,8 @@ import Testing
             let tallest = { (candidates: [GeneratedFormat]) in candidates.compactMap(\.height).max() ?? 0 }
             if !videos.isEmpty, formats.contains(where: { $0.vcodec == "none" }) { return (tallest(videos), true) }
             if !muxed.isEmpty { return (tallest(muxed), true) }
-            return (tallest(videos), videos.isEmpty ? nil : false)
+            guard videos.isEmpty else { return (tallest(videos), false) }
+            return (0, requestedHeight == nil ? formats.contains { $0.acodec != "none" } : nil)
         }
 
         enum CodingKeys: String, CodingKey { case arguments, formats }
@@ -144,6 +145,18 @@ import Testing
                         MediaDownloadSelection(source: Self.source, format: .mp4, resolution: height)),
                     formats: formats, requestedHeight: height))
         }
+        // Fetchable audio beside RTMP-only video.
+        cases.append(
+            SelectorCase(
+                arguments: MediaDownloader.formatArguments(MediaDownloadSelection(source: Self.source)),
+                formats: [
+                    GeneratedFormat(
+                        formatID: "audio", url: "https://media.invalid/audio", ext: "m4a", height: nil,
+                        vcodec: "none", acodec: "mp4a", transport: "https"),
+                    GeneratedFormat(
+                        formatID: "video", url: "rtmp://media.invalid/video", ext: "flv", height: 720,
+                        vcodec: "avc1", acodec: "mp4a", transport: "rtmp"),
+                ], requestedHeight: nil))
         let output = try await Self.python(
             Self.selectorHarness, ["input.json"], input: try JSONEncoder().encode(cases), tools: tools)
         let selections = try output.split(separator: "\n").map {
