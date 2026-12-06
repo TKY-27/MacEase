@@ -362,7 +362,6 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             trackingFailed ? .unavailable : trackedWindow?.visible == true ? .visible : .absent
         switch FinderPreviewPresence(enabled: settings.finderPreviewEnabled, trusted: trusted, window: window) {
         case .hidden:
-            // Returns space still owed to Finder.
             if !settings.finderPreviewEnabled { tracker?.releasePane() }
             hide()
         case .notice: showNotice(trusted ? .unavailable : .accessibility)
