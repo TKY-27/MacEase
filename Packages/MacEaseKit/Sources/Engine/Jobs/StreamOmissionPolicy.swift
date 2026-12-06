@@ -1,11 +1,12 @@
 import Foundation
+import os
 
 extension Settings.UnpreservedStreamsChoice {
     var permitsAutomaticOmission: Bool { self == .omitFromNewFiles }
 }
 
 extension WorkItem {
-    func savesNewFile(context: ItemContext) async -> Bool {
+    func savesNewFile(context: ItemContext) async throws -> Bool {
         if newFileNaming != nil || derivesOutput || context.usedFallbackInput { return true }
         guard let omissionOptions else { return false }
         if NewFileNaming(options: omissionOptions) == nil {
@@ -23,7 +24,13 @@ extension WorkItem {
                 .edit(edit), input: input, source: video, settings: context.settings.video,
                 audioSettings: context.settings.audio)
             return try await VideoProperties.prepare(plan, input: input, context: context).derived
-        } catch {
+        } catch let skip as SkipError {
+            Logger(category: "jobs").debug(
+                "Omission planning skipped: \(String(describing: skip.reason), privacy: .public)")
+            return false
+        } catch EngineError.videoMetadataUnsupported(let properties) {
+            Logger(category: "jobs").debug(
+                "Omission planning cannot preserve \(String(describing: properties), privacy: .public)")
             return false
         }
     }

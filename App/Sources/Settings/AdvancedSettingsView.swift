@@ -14,6 +14,10 @@ struct AdvancedSettingsView: View {
     @State private var status: String?
     @State private var failure: String?
 
+    static func concurrencyOptions(saved: Int, processors: Int) -> [Int] {
+        Array(1...processors) + (saved > processors ? [saved] : [])
+    }
+
     private static let consoleBundleID = "com.apple.Console"
     private static let statusDuration: Duration = .seconds(3)
 
@@ -23,7 +27,12 @@ struct AdvancedSettingsView: View {
                 Picker(selection: $store.settings.concurrencyLimit) {
                     Text("Automatic (\(Settings().effectiveConcurrency))", comment: "Default number of parallel jobs")
                         .tag(0)
-                    ForEach(1...ProcessInfo.processInfo.activeProcessorCount, id: \.self) { count in
+                    ForEach(
+                        Self.concurrencyOptions(
+                            saved: store.settings.concurrencyLimit,
+                            processors: ProcessInfo.processInfo.activeProcessorCount
+                        ), id: \.self
+                    ) { count in
                         Text(count, format: .number).tag(count)
                     }
                 } label: {

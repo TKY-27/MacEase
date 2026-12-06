@@ -53,11 +53,13 @@ enum ImageExports {
         return .derived(nextTo: first, outputs: [StagedFile(url: staged, name: name, check: .pdf)])
     }
 
+    static func filenameOrder(_ inputs: [URL]) -> [URL] {
+        inputs.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
     static func gif(from inputs: [URL], framesPerSecond: Int, context: ItemContext) async throws -> ItemResult {
         guard framesPerSecond > 0 else { throw EngineError.invalidInput(.invalidNumericParameter) }
-        let ordered = inputs.sorted {
-            $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
-        }
+        let ordered = filenameOrder(inputs)
         let first = ordered[0]
         let name = first.deletingPathExtension().lastPathComponent + ".gif"
 

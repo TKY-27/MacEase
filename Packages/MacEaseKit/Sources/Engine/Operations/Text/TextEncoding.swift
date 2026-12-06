@@ -57,11 +57,6 @@ public enum TextEncoding {
         return text
     }
 
-    /// True if a viewer encoding decodes text.
-    public static func hasPlausibleTextDecoding(_ bytes: [UInt8], truncated: Bool = false) -> Bool {
-        plausibleDecodedText(from: bytes, truncated: truncated) != nil
-    }
-
     static func plausibleBOMText(from bytes: [UInt8], truncated: Bool = false) -> String? {
         decodeBOMDetectedText(bytes, truncated: truncated)?.text
     }

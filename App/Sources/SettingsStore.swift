@@ -168,7 +168,7 @@ final class SettingsStore {
         }
         let removed: Set<String> = [
             "video.trim", "text.edit", "image.copyBase64", "any.sourceInfo", "image.aiCustom", "video.aiCustom",
-            "audio.aiCustom",
+            "audio.aiCustom", "image.traceSVG", "files.finish", "jar.decompile",
         ]
         hidden = hidden.filter { !removed.contains(String($0.prefix { $0 != "/" })) }
         defaults.set(hidden.sorted(), forKey: Key.hiddenEntries)

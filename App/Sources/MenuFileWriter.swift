@@ -2,14 +2,13 @@ import CryptoKit
 import Engine
 import Foundation
 import MenuCatalog
-import os
 
 struct MenuFileWriter {
     let configuration: HostConfiguration
 
     func write(
         visibleOperations: [OperationID], hiddenEntries: Set<String>, settings: Settings, monitoredPaths: [String] = [],
-        recipes: [Recipe] = [], arrangement: MenuArrangement = MenuArrangement(), availableVersion: String? = nil,
+        arrangement: MenuArrangement = MenuArrangement(), availableVersion: String? = nil,
         previewOpen: Bool = false,
         newFileTemplates: Set<NewFileTemplate.BuiltIn> = Set(NewFileTemplate.BuiltIn.allCases)
     ) throws -> MenuFile {
@@ -64,30 +63,6 @@ struct MenuFileWriter {
                 ],
             ]
         )
-        if file.entries.contains(where: { $0.op == .filesFinish }), !recipes.isEmpty {
-            let title = MenuStrings.operationName(.filesFinish)
-            var entries: [MenuEntry] = []
-            for entry in file.entries {
-                guard entry.op == .filesFinish else {
-                    entries.append(entry)
-                    continue
-                }
-                entries.append(
-                    MenuEntry(
-                        op: .filesFinish, preset: nil, path: [title, String(localized: "Choose Recipe…")],
-                        groupID: entry.resolvedGroupID, placement: entry.placement))
-                entries += recipes.map {
-                    MenuEntry(
-                        op: .filesFinish, preset: nil, path: [title, $0.name],
-                        recipeID: $0.id, recipeRevision: String($0.revision), acceptedKinds: $0.supportedKinds,
-                        groupID: entry.resolvedGroupID, placement: entry.placement)
-                }
-            }
-            file = MenuFile(
-                token: file.token, hostAvailable: file.hostAvailable, entries: entries,
-                kinds: Dictionary(uniqueKeysWithValues: FileKind.allCases.map { ($0, file.kindTitle($0)) }),
-                moreTitle: file.moreTitle, commands: file.commands)
-        }
         file.monitoredDirectoryPaths = monitoredPaths
         try FileManager.default.createDirectory(at: configuration.supportDirectory, withIntermediateDirectories: true)
         try PrivateFile.write(file.encoded(), to: configuration.menuFile)
@@ -97,17 +72,4 @@ struct MenuFileWriter {
         return file
     }
 
-    static func javaRuntimeIsInstalled() async -> Bool {
-        await Task.detached {
-            do {
-                return try JavaRuntime.executable() != nil
-            } catch {
-                let failure = error as NSError
-                Logger(category: "java").error(
-                    "java_home failed to start (\(failure.domain, privacy: .public) \(failure.code, privacy: .public)): \(failure.localizedDescription, privacy: .private)"
-                )
-                return false
-            }
-        }.value
-    }
 }

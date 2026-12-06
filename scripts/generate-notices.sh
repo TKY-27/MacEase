@@ -102,7 +102,7 @@ notice() {
     echo
     while read -r name version license _ url files; do
         [[ -z "$name" || "$name" == \#* || "$name" == "swift-corelibs-foundation" \
-            || "$files" == "-" && "$name" != "cfr" ]] && continue
+            || "$files" == "-" ]] && continue
         notice "$name" "$version" "$license" "$url" "$licenses/$name"
     done <"$lock"
     echo "================================================================================"

@@ -47,3 +47,13 @@ ffmpeg -i ffmpeg-h264-aac.mp4 -i heaac.m4a -map 0:v -map 1:a -c copy -movflags +
 
 `ffmpeg-h264-heaac-v2.mp4` muxes the same tone as HE-AAC v2 (`afconvert -d aacp -b 32000`).
 Its description reports 22.05 kHz mono; parametric stereo decodes to 44.1 kHz stereo.
+
+## Join photo fixtures
+
+- `mpf-preview.jpg` combines a red 48×48 JPEG and a green 16×16 JPEG.
+  Its big-endian MP Index identifies the first as the representative baseline
+  primary image and the second as a large thumbnail (MP type 0x010001).
+- `opaque-mif1.heif` contains one opaque, lossy HEVC image from ImageIO.
+  Its general `mif1` branding makes ImageIO identify it as `public.heif`.
+- The three 2×1 `join-*.png` files use 8-bit grayscale, a two-color RGB
+  palette and 16-bit RGB, respectively. They contain no ancillary chunks.

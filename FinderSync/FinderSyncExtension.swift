@@ -8,7 +8,6 @@ final class FinderSyncExtension: FIFinderSync {
     private struct Cache {
         var file: MenuFile?
         var modified: Date?
-        var lastMenuKind = FIMenuKind.contextualMenuForItems
         var builds = MenuBuilds()
     }
 
@@ -83,10 +82,13 @@ final class FinderSyncExtension: FIFinderSync {
         guard menuKind == .contextualMenuForItems || menuKind == .contextualMenuForContainer else { return nil }
         let file = currentMenuFile()
         let selection = selection(for: menuKind)
-        cache.withLock { $0.lastMenuKind = menuKind }
         let menu = NSMenu(title: "")
         let submenu = NSMenu(title: "MacEase")
-        if let file, file.hostAvailable, let firstTag = cache.withLock({ $0.builds.record(file) }) {
+        if let file, file.hostAvailable,
+            let firstTag = cache.withLock({
+                $0.builds.record(file, selectionMode: menuKind == .contextualMenuForContainer ? .container : .items)
+            })
+        {
             let tree = MenuLayout.tree(for: file, selection: selection)
             add(tree.finder, to: menu, firstTag: firstTag)
             add(tree.macEase, to: submenu, firstTag: firstTag)
@@ -136,8 +138,9 @@ final class FinderSyncExtension: FIFinderSync {
 
     @objc func runEntry(_ sender: NSMenuItem) {
         let tag = sender.tag
-        let (builds, menuKind) = cache.withLock { ($0.builds, $0.lastMenuKind) }
-        let paths = selection(for: menuKind).map(\.path)
+        let builds = cache.withLock { $0.builds }
+        guard let mode = builds.selectionMode(tag: tag) else { return }
+        let paths = selection(for: mode).map(\.path)
         // Tags keep the version their menu showed.
         guard !paths.isEmpty, let url = builds.request(tag: tag, paths: paths)?.url(scheme: scheme) else { return }
         NSWorkspace.shared.open(url)
@@ -153,16 +156,21 @@ final class FinderSyncExtension: FIFinderSync {
 
     @objc func runCommand(_ sender: NSMenuItem) {
         let tag = sender.tag
-        let (builds, menuKind) = cache.withLock { ($0.builds, $0.lastMenuKind) }
+        let builds = cache.withLock { $0.builds }
+        guard let mode = builds.selectionMode(tag: tag) else { return }
         guard
-            let url = builds.commandRequest(tag: tag, paths: selection(for: menuKind).map(\.path))?.url(scheme: scheme)
+            let url = builds.commandRequest(tag: tag, paths: selection(for: mode).map(\.path))?.url(scheme: scheme)
         else { return }
         NSWorkspace.shared.open(url)
     }
 
     private func selection(for menuKind: FIMenuKind) -> [URL] {
+        selection(for: menuKind == .contextualMenuForContainer ? .container : .items)
+    }
+
+    private func selection(for mode: MenuBuilds.SelectionMode) -> [URL] {
         let controller = FIFinderSyncController.default()
-        if menuKind == .contextualMenuForContainer {
+        if mode == .container {
             return controller.targetedURL().map { [$0] } ?? []
         }
         return controller.selectedItemURLs() ?? []

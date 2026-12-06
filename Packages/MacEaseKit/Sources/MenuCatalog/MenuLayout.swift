@@ -99,6 +99,11 @@ public enum MenuLayout {
         return nodes
     }
 
+    public static func applicableEntries(_ entries: [MenuEntry], selection: [URL]) -> [MenuEntry] {
+        let summary = SelectionSummary(selection)
+        return entries.filter(summary.allows)
+    }
+
     public static func isApplicable(_ entry: MenuEntry, selection: [URL]) -> Bool {
         SelectionSummary(selection).allows(entry)
     }
@@ -189,12 +194,9 @@ struct SelectionSummary {
     func allows(_ entry: MenuEntry) -> Bool {
         if entry.op == .folderDownloadMedia { return totalCount == 1 && count(for: .folder) == 1 }
         let count = count(for: entry.kind)
+        if entry.op == .imageJoin, count != totalCount { return false }
         guard count >= entry.minimumSelection, entry.maximumSelection.map({ count <= $0 }) ?? true else {
             return false
-        }
-        if let accepted = entry.acceptedKinds {
-            let supportedCount = accepted.reduce(0) { $0 + self.count(for: $1) }
-            guard supportedCount == totalCount else { return false }
         }
         let sources = formats[entry.kind] ?? []
         if entry.requiresSingleSourceFormat, sources.count != 1 { return false }

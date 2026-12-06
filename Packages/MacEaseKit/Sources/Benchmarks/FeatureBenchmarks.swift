@@ -20,10 +20,6 @@ enum FeatureBenchmarks {
         var count: Int = 1
         var bytes: Int = 0
         var sha256: String = ""
-        var colors: Int? = nil
-        var detail: String? = nil
-        var width: Int? = nil
-        var height: Int? = nil
         var warnings: Int = 0
         var errors: Int = 0
     }
@@ -38,11 +34,6 @@ enum FeatureBenchmarks {
             case "feature.fixtures":
                 guard arguments.count == 2 else { throw BenchError(description: "Expected fixture directory") }
                 try fixtures(at: source)
-            case "feature.svg":
-                guard arguments.count == 4, let colors = Int(arguments[2]),
-                    let detail = SVGTraceDetail(rawValue: arguments[3])
-                else { throw BenchError(description: "Expected PNG path, color count and less/standard/fine") }
-                try await svg(source, options: SVGTraceOptions(colors: colors, detail: detail))
             case "feature.zip":
                 guard arguments.count == 3 else { throw BenchError(description: "Expected ZIP path and selected path") }
                 try await archive(source, selectedPath: arguments[2])
@@ -53,25 +44,6 @@ enum FeatureBenchmarks {
                 throw BenchError(description: "Unknown feature benchmark")
             }
         #endif
-    }
-
-    private static func svg(_ source: URL, options: SVGTraceOptions) async throws {
-        let start = ContinuousClock.now
-        let prepared = try await SVGTrace.prepare(source, options: options, settings: Settings())
-        let elapsed = (ContinuousClock.now - start) / .seconds(1)
-        guard let content = String(data: prepared.svg, encoding: .utf8),
-            content.contains("<path"), !content.contains("<image")
-        else { throw BenchError(description: "SVG preparation produced no vector paths") }
-        var result = Measurement(operation: "svg.prepare")
-        result.seconds = elapsed
-        result.bytes = prepared.svg.count
-        result.sha256 = digest(prepared.svg)
-        result.colors = options.colors
-        result.detail = options.detail.rawValue
-        result.width = prepared.width
-        result.height = prepared.height
-        result.warnings = prepared.warnings.count
-        try printJSON(result)
     }
 
     private static func archive(_ source: URL, selectedPath: String) async throws {

@@ -213,13 +213,13 @@ or hidden in **Settings > Finder Menu**.
 | **Compress** | Platform presets, quality levels, or a **Custom Size…** target |
 | **Resolution** | Scale by percentage or long edge, including 720, 480 and 360 px, or enter a **Custom Size…**; low-resolution presets never enlarge |
 | **Upscale Photo…** | Local Swin2SR 2× upscaling for one opaque, 8-bit SDR still image up to 1 MP; always creates a new PNG |
-| **Trace to SVG…** | Compare a static PNG with editable SVG paths; choose 1–8 colors and three detail levels, then save a new file |
 | **Rotate** | Right-angle turns and an extra editable angle; **Flip** horizontally or vertically |
 | **Background** | Remove it, or replace it with a green, blue, or custom color, or a blur |
 | **Add Backdrop** | Save a copy as a PNG with padding, rounded corners and a soft shadow on a light, dark, blue gray or sand backdrop |
 | **Remove Metadata** | Strip all metadata, location only, or selected fields |
 | **Recognize Text** | Read text from the image, then copy it, save it as `.txt`, or show it |
 | **Make PDF** | Combine selected images into one PDF, with a page-order window for several |
+| **Join Images** | Under More, arrange two or more still images vertically, horizontally or in a grid. Saves a new image beside the first file in natural filename order. HDR gain-map photos use their SDR base. Canvases too long for JPEG use PNG |
 | **Make GIF** | Make a looping GIF from two or more still images in filename order at 10, 5, or 1 fps |
 | **Extract Frames** | Save every frame of an animated GIF, APNG, WebP, or HEICS as a numbered PNG in a new folder |
 | **Make Icon** | Export a macOS `.icns`, a Windows `.ico`, or an iOS AppIcon set |
@@ -228,11 +228,7 @@ or hidden in **Settings > Finder Menu**.
 TGA conversion appears when ImageIO supports reading and writing it. PSD
 exports use the stored composite and offer PNG, JPEG, or TIFF, keeping the
 layered original. Decodable camera RAW files also keep their originals. SVG
-output can trace paths or embed a PNG. The separate **Trace to SVG…** action opens a
-comparison for one static PNG and always saves editable paths as a new SVG.
-It works best for logos and flat shapes. Photos, editable text, and reconstructed
-gradients are outside its scope. Review any metadata, transparency, or HDR warning
-before saving.
+output can trace paths or embed a PNG.
 
 The photo and video editors use a resizable dark workspace like familiar
 editing apps. The toolbar centres the tools and keeps Compare, Undo/Redo,
@@ -431,21 +427,6 @@ correction and batch Undo. Saved corrections guide later classification. Undo
 preserves changed or conflicting files and removes only empty folders created by
 that batch. Restored files are not immediately organized again.
 
-### Finishing recipes
-
-Select images, videos or PDFs and choose **Finish With Recipe**. The bundled
-**Web Publishing** and **Submission** recipes can be edited, duplicated or deleted
-in **Settings > Finishing Recipes**. Set format, dimensions, quality, filename
-suffixes and multiple outputs for each supported kind. Video thumbnails and PDF
-page images or text can be included. Unsupported inputs are reported before a run.
-
-A run freezes its settings and generates every variant from its original. It
-publishes one named folder or ZIP only after every required output is verified.
-Originals stay in place, and one Undo removes the completed package. Select an
-output folder when inputs come from several folders. Optional total limits count
-all output file bytes for folders and the actual completed ZIP size. Retries are
-limited; an unattainable limit fails without publishing an incomplete package.
-
 ### Archives and other files
 
 | Operation | What it does |
@@ -453,7 +434,6 @@ limited; an unattainable limit fails without publishing an incomplete package.
 | **Extract with HatchZip** | Extract supported local ZIP, 7z, TAR, tar.gz/tgz and recognized numeric split volumes in place, consuming the archive without confirmation or Undo; archives with Japanese Windows file names are extracted to a new folder and kept |
 | **Extract** | Unpack RAR into a new folder, retaining the archive |
 | **Browse Contents…** | Search a ZIP hierarchy, preview selected files, and save selected files or folders without unpacking the whole archive |
-| **Decompile** | Turn a JAR into Java source with bundled CFR and an installed Java runtime |
 | **Checksum** | Calculate SHA-256, MD5, SHA-1, or SHA-512 for any file |
 | **Base64** | Encode files as Base64 text or decode Base64 back to bytes without replacing the source |
 | **Share with QR Code…** | Explicitly start a temporary private-LAN HTTP share for 1–20 regular files |
@@ -637,7 +617,7 @@ leaving it out means and what happens to the original, and offers **Continue
 Without …**. Nothing is written until you choose it, and it applies only to that
 file as it was when you saw the question. Activity appears for such a question
 even when **Show Activity automatically** is off. The editor, Audio Trim,
-Finishing Recipes and Audio Enhancement ask the same question in a sheet before
+and Audio Enhancement ask the same question in a sheet before
 they run. To skip the question for results saved as new files, choose **Save
 without it** under **Settings > General > If some content can’t be kept**;
 replacing an original always asks.
@@ -733,7 +713,6 @@ does not download or install updates automatically.
 | **WMA, AC-3, DTS, MP2, WavPack, Monkey's Audio, TTA, AMR, RealAudio, MKA** | The formats in the audio row above, always as a new file |
 | **Local ZIP, 7z, TAR, tar.gz/tgz and recognized numeric split volumes** | HatchZip extraction; consumes the archive, no Undo (Japanese Windows file names: a new folder, keeping the archive) |
 | **RAR** | An extracted folder, retaining the archive |
-| **JAR** | A folder of decompiled Java source |
 | Text encodings | UTF-8, UTF-8 with BOM, UTF-16, Shift_JIS |
 | Line endings | LF, CRLF |
 | Lines | Sort, deduplicate, remove empty lines, trim trailing whitespace |
@@ -803,7 +782,7 @@ Open **Settings** from the menu bar icon. Changes apply immediately.
   presets.
 - **About** – Version and **Third-Party Notices**.
 
-<img src="docs/images/settings-finder-en.png" width="640" alt="MacEase Settings, Finder Menu page, with checkboxes for Images, Videos, Audio, PDFs, Text, Folders, Archives, JAR and All Files, Hide All and Show All buttons, and editable resize percentages and pixel sizes">
+<img src="docs/images/settings-finder-en.png" width="640" alt="MacEase Settings, Finder Menu page, with checkboxes for Images, Videos, Audio, PDFs, Text, Folders, Archives and All Files, Hide All and Show All buttons, and editable resize percentages and pixel sizes">
 
 ---
 
@@ -815,7 +794,6 @@ Open **Settings** from the menu bar icon. Changes apply immediately.
 | **Finder extension** | Needed for the direct right-click menu. Selected files can also be processed through Finder Services. |
 | **Apple Intelligence** | Enabled with its on-device model available, only for Apple Intelligence rename and organization features. Local upscaling and audio enhancement do not require it. |
 | **Speech and Translation assets** | Supported, installed Speech language assets for transcription and Translation models for translated subtitles. MacEase reports missing assets. |
-| **Java runtime** | Discoverable by macOS, only for JAR decompilation |
 | **Accessibility** | Only for Finder Preview and the storage bar, to follow Finder windows. Asked when you turn Finder Preview on |
 | **Automation (Finder)** | Only for Finder Preview and the storage bar, to read the Finder selection. Asked after you turn Finder Preview on or choose Try Again |
 

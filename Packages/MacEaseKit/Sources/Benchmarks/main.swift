@@ -90,7 +90,7 @@ func hdiutil(_ arguments: [String]) throws {
 }
 
 @discardableResult
-func run(_ op: OperationID, preset: String?, on url: URL) async throws -> [URL] {
+func run(_ op: OperationID, preset: String?, on urls: [URL]) async throws -> [URL] {
     let settings = Settings()
     guard let options = OperationPlanner.options(for: op, preset: preset, settings: settings) else {
         throw BenchError(description: "\(op.rawValue) has no preset \(preset ?? "(none)")")
@@ -99,7 +99,7 @@ func run(_ op: OperationID, preset: String?, on url: URL) async throws -> [URL] 
     defer { try? FileManager.default.removeItem(at: support) }
     let engine = try JobEngine(supportDirectory: support, concurrency: 1)
     let batch = OperationPlanner.batch(
-        for: OperationRequest(op: op, options: options, inputs: [url]), settings: settings)
+        for: OperationRequest(op: op, options: options, inputs: urls), settings: settings)
     let outcome = await engine.run(batch, settings: settings) { _ in }
     guard case .succeeded(let outputs, _) = outcome.outcomes.first else {
         throw BenchError(description: "\(op.rawValue) did not succeed: \(String(describing: outcome.outcomes.first))")
@@ -107,16 +107,16 @@ func run(_ op: OperationID, preset: String?, on url: URL) async throws -> [URL] 
     return outputs
 }
 
-func writePhoto(to url: URL) throws {
+func writePhoto(to url: URL, width: Int = Targets.photoWidth, height: Int = Targets.photoHeight) throws {
     guard
         let context = CGContext(
-            data: nil, width: Targets.photoWidth, height: Targets.photoHeight, bitsPerComponent: 8, bytesPerRow: 0,
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
     else { throw BenchError(description: "no drawing context") }
-    for band in 0..<Targets.photoHeight / 10 {
+    for band in 0..<height / 10 {
         let shade = CGFloat(band % 97) / 97
         context.setFillColor(CGColor(red: shade, green: 1 - shade, blue: 0.5, alpha: 1))
-        context.fill(CGRect(x: 0, y: band * 10, width: Targets.photoWidth, height: 10))
+        context.fill(CGRect(x: 0, y: band * 10, width: width, height: 10))
     }
     guard let image = context.makeImage(),
         let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil)
@@ -458,7 +458,7 @@ func benchmark(chip: String, volume: URL) async throws {
     let photo = volume.appending(path: "photo.heic")
     try writePhoto(to: photo)
     try await measure("12 MP HEIC to JPEG", target: Targets.heicSeconds) {
-        try await run(.imageConvert, preset: "jpeg", on: photo)
+        try await run(.imageConvert, preset: "jpeg", on: [photo])
     }
     try await benchmarkMP3(chip: chip, outputURL: volume.appending(path: "benchmark.mp3"))
 
@@ -468,7 +468,7 @@ func benchmark(chip: String, volume: URL) async throws {
     let clipBytes = try clip.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
     print("Clip to compress: \(clipBytes / 1_000_000) MB")
     try await measure("60 s 1080p to 20 MB (Discord)", target: Targets.videoSeconds) {
-        try await run(.videoCompress, preset: "discord", on: clip)
+        try await run(.videoCompress, preset: "discord", on: [clip])
     }
 }
 
@@ -484,7 +484,7 @@ func benchmarkSingle(_ arguments: [String]) async throws {
         try FileManager.default.copyItem(at: source, to: input)
         var outputs: [URL] = []
         try await measure("\(op.rawValue) \(source.lastPathComponent)", target: .infinity) {
-            outputs = try await run(op, preset: arguments.dropFirst(2).first, on: input)
+            outputs = try await run(op, preset: arguments.dropFirst(2).first, on: [input])
         }
         for output in outputs where op == .imageConvert && arguments.dropFirst(2).first == "svg" {
             let bytes = try Data(contentsOf: output, options: .mappedIfSafe)
@@ -502,7 +502,17 @@ func benchmarkSingle(_ arguments: [String]) async throws {
 
 do {
     let arguments = Array(CommandLine.arguments.dropFirst())
-    if arguments.first == "editor.photo" {
+    if arguments == ["image.join"] {
+        try await benchmarkImageJoin()
+    } else if arguments == ["services.applicableEntries"] {
+        benchmarkServiceEntries()
+    } else if arguments == ["text.convert.batchEligibility"] {
+        try await benchmarkBatchEligibility()
+    } else if arguments == ["text.lines.shortRecords"] {
+        try await benchmarkShortRecords()
+    } else if arguments == ["engine.progress.largeBatch"] {
+        try await benchmarkBatchProgress()
+    } else if arguments.first == "editor.photo" {
         try await benchmarkEditorPhoto()
     } else if arguments.first == "editor.timeline", arguments.count == 3 {
         try await benchmarkEditorTimeline(URL(fileURLWithPath: arguments[1]), mode: arguments[2])

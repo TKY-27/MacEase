@@ -364,7 +364,7 @@ struct OrganizationTests {
                 output: StagedFile(url: staged, name: "combined.txt", check: .text(.utf8)))
         }
         let outcome = await (try engine(workspace)).run(
-            Batch(operation: .filesFinish, items: [work]), settings: Settings()
+            Batch(operation: .videoEdit, items: [work]), settings: Settings()
         ) { _ in }
         #expect(outcome.outcomes == [.skipped(.changedSinceScan)])
         #expect(!FileManager.default.fileExists(atPath: workspace.appending(path: "combined.txt").path))

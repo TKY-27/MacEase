@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Join still images vertically, horizontally or in a grid from Finder’s More submenu. Gain-map photos use their SDR base. Opaque HEIF photos can join as JPEG. PNG preserves grid padding and transparency and supports canvases beyond the JPEG edge limit. HDR and multiframe refusals name the affected file.
 - **Add Backdrop** for images saves a PNG copy with padding, rounded corners
   and a soft shadow on a light, dark, blue gray or sand backdrop, ready to
   post. The original is never changed.
@@ -28,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and derived outputs that never replace decode sources.
 
 ### Changed
+
+- Update the Japanese Finder and window title for **Upscale Photo…**.
 
 - Release packaging produces a version-specific Terminal installer and detached
   signature. The installer verifies the disk image and app before copying to Applications.
@@ -58,9 +61,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- JAR decompilation and the bundled CFR decompiler.
+
+- Finishing recipes and their settings page. Existing output folders and Undo records are retained.
+
+- The standalone **Trace to SVG…** comparison. **Convert > SVG** still offers traced paths and embedded PNG output.
+
 - Finder commands **Cut** and **Move Here**. Existing move history can still be undone.
 
 ### Fixed
+
+- Ogg files with damaged bytes between pages can yield audio after the gap.
 
 - Reject malformed Base64 padding without creating a decoded file.
 - Refuse incomplete media container reads when a source is truncated.
