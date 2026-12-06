@@ -36,9 +36,6 @@ for iteration in 1 2 3 4 5; do
     done
 done
 for iteration in 1 2 3 4 5; do
-    for fixture in logo shapes; do
-        measure "$fixture-prepare-$iteration" "$candidate" feature.svg "$fixtures/$fixture.png" 8 standard
-    done
     measure "zip-$iteration" "$candidate" feature.zip "$fixtures/browser.zip" selected.txt
 done
 printf 'Completed runs=%s errors=0\n' "$runs" | tee "$results/completed.txt"

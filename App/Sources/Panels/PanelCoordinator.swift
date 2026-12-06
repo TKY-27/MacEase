@@ -13,14 +13,12 @@ final class PanelCoordinator {
     private let jobs: JobCenter
     private let store: SettingsStore
     private let organization: OrganizationController
-    private let recipes: RecipeStore
     private let logger = Logger(category: "panels")
 
-    init(jobs: JobCenter, store: SettingsStore, organization: OrganizationController, recipes: RecipeStore) {
+    init(jobs: JobCenter, store: SettingsStore, organization: OrganizationController) {
         self.jobs = jobs
         self.store = store
         self.organization = organization
-        self.recipes = recipes
     }
 
     func present(_ entry: MenuEntry, inputs: [URL]) {
@@ -28,10 +26,6 @@ final class PanelCoordinator {
         if op == .folderDownloadMedia {
             guard MenuLayout.isApplicable(entry, selection: inputs), let destination = inputs.first else { return }
             showMediaDownload(destination)
-            return
-        }
-        if op == .filesFinish {
-            showRecipe(entry, inputs)
             return
         }
         let inputs = inputs.filter { url in
@@ -56,7 +50,6 @@ final class PanelCoordinator {
         case .anyShare: showFileShare(inputs)
         case .anyFindRelated: showRelatedFiles(inputs[0])
         case .imageEdit: showMediaEditor(inputs, isVideo: false)
-        case .imageTraceSVG: showSVGTrace(inputs[0])
         case .archiveBrowse: showArchiveBrowser(inputs[0])
         case .imageResize, .videoResize: showSize(op, inputs)
         case .imageCompress, .videoCompress, .audioCompress: showTargetSize(op, inputs)
@@ -202,18 +195,6 @@ final class PanelCoordinator {
         }
     }
 
-    private func showRecipe(_ entry: MenuEntry, _ inputs: [URL]) {
-        let snapshot = store.planning
-        featureHost.show(title: MenuStrings.operationName(.filesFinish), onClose: {}) { close in
-            RecipeRunView(
-                inputs: inputs, settings: snapshot, recipeStore: recipes,
-                preselectedRecipeID: entry.recipeID, expectedRevision: entry.recipeRevision,
-                onRun: { batch in
-                    await self.jobs.run(batch: batch, settings: snapshot).value
-                }, onComplete: close, onCancel: close)
-        }
-    }
-
     private func showSpeed(_ inputs: [URL]) {
         host.show(title: MenuStrings.operationName(.videoSpeed)) { close in
             SpeedPanel(store: store, cancel: close) { speed in
@@ -225,15 +206,6 @@ final class PanelCoordinator {
 
     func closeFeatureWindows() async {
         await featureHost.closeAll()
-    }
-
-    private func showSVGTrace(_ source: URL) {
-        let model = SVGTracePanelModel(source: source, settings: store.settings) { [jobs] batch in
-            jobs.run(batch: batch)
-        }
-        featureHost.show(title: MenuStrings.operationName(.imageTraceSVG), onClose: { await model.close() }) {
-            SVGTracePanel(model: model, close: $0)
-        }
     }
 
     private func showArchiveBrowser(_ source: URL) {

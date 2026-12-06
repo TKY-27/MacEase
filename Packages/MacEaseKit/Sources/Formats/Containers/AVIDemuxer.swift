@@ -98,6 +98,10 @@ public struct AVIDemuxer: MediaDemuxer {
             try Task.checkCancellation()
             let id = try fourCC(at: offset)
             let size = Int64(try uint32(at: offset + 4))
+            guard size + size % 2 <= end - offset - 8 else {
+                throw FormatError.corrupt("AVI header chunk overruns its list")
+            }
+            if id == "LIST", size < 4 { throw FormatError.corrupt("short AVI list") }
             if id == "avih", size >= AVI.mainHeaderSize {
                 let header = try file.bytes(at: offset + 8, count: AVI.mainHeaderSize)
                 microsecondsPerFrame = Int64(UInt32(littleEndian: header, at: 0))
@@ -106,7 +110,9 @@ public struct AVIDemuxer: MediaDemuxer {
                 try parseStream(offset + 12, min(offset + 8 + size, end))
             } else if id == "LIST", try fourCC(at: offset + 8) == "odml" {
                 let dmlh = offset + 12
-                if try fourCC(at: dmlh) == "dmlh" { totalFrames = Int64(try uint32(at: dmlh + 8)) }
+                if size >= 16, try fourCC(at: dmlh) == "dmlh" {
+                    totalFrames = Int64(try uint32(at: dmlh + 8))
+                }
             }
             offset += 8 + size + size % 2
         }
@@ -126,6 +132,9 @@ public struct AVIDemuxer: MediaDemuxer {
             let id = try fourCC(at: offset)
             let size = Int(try uint32(at: offset + 4))
             guard size <= Self.maximumHeaderChunk else { throw FormatError.corrupt("oversized stream header") }
+            guard Int64(size + size % 2) <= end - offset - 8 else {
+                throw FormatError.corrupt("AVI stream chunk overruns its list")
+            }
             if id == "indx" {
                 guard superIndex.isEmpty else { throw FormatError.corrupt("duplicate AVI stream index") }
                 guard Int64(size) <= min(file.size, Self.maximumIndexBytes) - indexBytesRead else {
@@ -311,20 +320,24 @@ public struct AVIDemuxer: MediaDemuxer {
                     segmentIndex += 1
                     if segmentIndex < segments.count { position = segments[segmentIndex].lowerBound }
                 } else {
-                    position = listEnds.removeLast()
+                    let listEnd = listEnds.removeLast()
+                    position = listEnd + listEnd % 2
                 }
                 continue
             }
             let id = try fourCC(at: position)
             let size = Int64(try uint32(at: position + 4))
+            let dataStart = position + 8
+            guard size + size % 2 <= end - dataStart else {
+                throw FormatError.corrupt("AVI chunk overruns its list")
+            }
             if id == "LIST" {
-                listEnds.append(min(position + 8 + size, end))
-                position += 12
+                guard size >= 4 else { throw FormatError.corrupt("short AVI list") }
+                listEnds.append(dataStart + size)
+                position = dataStart + 4
                 continue
             }
-            let dataStart = position + 8
             position = dataStart + size + size % 2
-            guard dataStart + size <= file.size else { throw FormatError.corrupt("truncated AVI chunk") }
             guard let stream = Self.streamNumber(id), streams.indices.contains(stream) else { continue }
             guard size <= Self.maximumMediaChunk else { throw FormatError.corrupt("oversized AVI chunk") }
             guard let track = tracks.first(where: { $0.number == stream + 1 }) else { continue }

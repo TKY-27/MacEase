@@ -17,13 +17,14 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
 @Suite struct ClassificationTests {
     @Test(arguments: [
         ("photo.HEIC", FileKind.image), ("clip.mkv", .video), ("song.opus", .audio), ("doc.pdf", .pdf),
-        ("data.yml", .text), ("backup.tgz", .archive), ("lib.jar", .jar), ("raw.CR3", .image),
+        ("data.yml", .text), ("backup.tgz", .archive), ("raw.CR3", .image),
     ])
     func classifiesFilesByExtension(name: String, kind: FileKind) {
         #expect(FileKind(fileURL: URL(fileURLWithPath: "/tmp/\(name)", isDirectory: false)) == kind)
     }
 
     @Test func unknownExtensionHasNoKind() {
+        #expect(FileKind(fileURL: URL(fileURLWithPath: "/tmp/lib.jar", isDirectory: false)) == nil)
         #expect(FileKind(fileURL: URL(fileURLWithPath: "/tmp/notes.pages", isDirectory: false)) == nil)
     }
 
@@ -641,9 +642,7 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
             entry.sourceFormats.map { $0.sorted().joined(separator: ",") } ?? "",
             entry.targetFormat ?? "", String(entry.requiresSingleSourceFormat),
             entry.rotationDegrees.map { String($0) } ?? "", entry.frameRate.map { String($0) } ?? "",
-            entry.targetLoudness.map { String($0) } ?? "", entry.recipeID?.uuidString ?? "",
-            entry.recipeRevision ?? "",
-            entry.acceptedKinds.map { $0.map(\.rawValue).sorted().joined(separator: ",") } ?? "",
+            entry.targetLoudness.map { String($0) } ?? "",
         ]
         return (fields + entry.path).joined(separator: "\u{1F}")
     }
@@ -660,6 +659,32 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
             token: "rotated", hostAvailable: true, visibleOperations: OperationID.allCases, titles: titles,
             arrangement: arrangement)
     }()
+
+    @Test func olderMenuTagsKeepTheirSelectionMode() throws {
+        let catalog = MenuFile(
+            token: shown.token, hostAvailable: true, entries: shown.entries, kinds: [:],
+            commands: [MenuCommandItem(group: MenuGroupID(.copyPath), title: "Copy Path", placement: .primary)])
+        let pairs: [(MenuBuilds.SelectionMode, MenuBuilds.SelectionMode)] = [
+            (.items, .container), (.container, .items),
+        ]
+        for (firstMode, nextMode) in pairs {
+            var builds = MenuBuilds()
+            let recorded = builds.record(catalog, selectionMode: firstMode)
+            let first = try #require(recorded)
+            let action = try #require(catalog.commandActions.first)
+            let command = try #require(builds.commandTag(action, firstTag: first))
+            _ = builds.record(catalog, selectionMode: nextMode)
+            let selected = ["/selected.txt"]
+            let target = ["/folder"]
+            let entryMode = try #require(builds.selectionMode(tag: first))
+            let commandMode = try #require(builds.selectionMode(tag: command))
+            let entryPaths = entryMode == .items ? selected : target
+            let commandPaths = commandMode == .items ? selected : target
+            let expected = firstMode == .items ? selected : target
+            #expect(builds.request(tag: first, paths: entryPaths)?.paths == expected)
+            #expect(builds.commandRequest(tag: command, paths: commandPaths)?.paths == expected)
+        }
+    }
 
     @Test func clicksSendTheVersionTheirMenuWasBuiltFrom() throws {
         #expect(shown.catalogVersion != rewritten.catalogVersion)

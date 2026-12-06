@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image, with any colour from the system colour well, five sizes, ellipses,
   plain lines and text edited in place. Photo Markup gives the image the full
   window width, and an edit holds up to 500 markup items.
+- Update the Japanese Finder and window title for **Upscale Photo…**.
+
 - Release packaging produces a version-specific Terminal installer and detached
   signature. The installer verifies the disk image and app before copying to Applications.
   An existing MacEase release is replaced only if its signature, certificate and
@@ -67,9 +69,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- JAR decompilation and the bundled CFR decompiler.
+
+- Finishing recipes and their settings page. Existing output folders and Undo records are retained.
+
+- The standalone **Trace to SVG…** comparison. **Convert > SVG** still offers traced paths and embedded PNG output.
+
 - Finder commands **Cut** and **Move Here**. Existing move history can still be undone.
 
 ### Fixed
+
+- Ogg files with damaged bytes between pages can yield audio after the gap.
 
 - Reject malformed Base64 padding without creating a decoded file.
 - Refuse incomplete media container reads when a source is truncated.

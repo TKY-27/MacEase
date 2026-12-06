@@ -1,5 +1,13 @@
 import Engine
+import MenuCatalog
 import SwiftUI
+import UniformTypeIdentifiers
+
+extension MediaEditorModel {
+    static let videoTypes: [UTType] =
+        [.movie, .video]
+        + FileKind.video.pathExtensions.compactMap { UTType(filenameExtension: $0) }
+}
 
 /// Playback controls centred under the viewer.
 struct EditorTransportBar: View {
@@ -281,7 +289,7 @@ struct EditorTimeline: View {
                 let panel = NSOpenPanel()
                 panel.allowsMultipleSelection = true
                 panel.canChooseDirectories = false
-                panel.allowedContentTypes = [.movie, .video]
+                panel.allowedContentTypes = MediaEditorModel.videoTypes
                 if panel.runModal() == .OK { model.importVideos(panel.urls) }
             } label: {
                 Label("Add Videos…", systemImage: "plus")

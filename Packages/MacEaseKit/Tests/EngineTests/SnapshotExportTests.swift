@@ -64,7 +64,7 @@ import Testing
                 outputs: [StagedFile(url: staged, name: destination.lastPathComponent, check: .text(.utf8))])
         }
 
-        let outcome = await engine.run(Batch(operation: .imageTraceSVG, items: [work]), settings: Settings()) { _ in }
+        let outcome = await engine.run(Batch(operation: .archiveBrowse, items: [work]), settings: Settings()) { _ in }
 
         #expect(outcome.outcomes == [.skipped(.changedSinceScan)])
         #expect(outcome.record == nil)
@@ -92,7 +92,7 @@ import Testing
                 outputs: [StagedFile(url: staged, name: destination.lastPathComponent, check: .text(.utf8))])
         }
 
-        let outcome = await engine.run(Batch(operation: .imageTraceSVG, items: [work]), settings: Settings()) { _ in }
+        let outcome = await engine.run(Batch(operation: .archiveBrowse, items: [work]), settings: Settings()) { _ in }
 
         #expect(outcome.outcomes == [.succeeded(outputs: [output], warnings: [])])
         #expect(try String(contentsOf: output, encoding: .utf8) == "preview result")

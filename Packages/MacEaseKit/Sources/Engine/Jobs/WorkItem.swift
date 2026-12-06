@@ -46,16 +46,13 @@ public struct Batch: Sendable {
     public let operation: OperationID
     public let items: [WorkItem]
     public let reportsMultipleTexts: Bool
-    public let recipeExecution: RecipeExecution?
 
     public init(
-        operation: OperationID, items: [WorkItem], reportsMultipleTexts: Bool = false,
-        recipeExecution: RecipeExecution? = nil
+        operation: OperationID, items: [WorkItem], reportsMultipleTexts: Bool = false
     ) {
         self.operation = operation
         self.items = items
         self.reportsMultipleTexts = reportsMultipleTexts
-        self.recipeExecution = recipeExecution
     }
 }
 

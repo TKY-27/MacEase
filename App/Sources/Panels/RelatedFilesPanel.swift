@@ -7,7 +7,19 @@ import SwiftUI
 @Observable
 final class RelatedFilesModel {
     let source: URL
-    var folder: URL
+    var folder: URL {
+        didSet {
+            guard folder != oldValue else { return }
+            searchGeneration += 1
+            searchTask?.cancel()
+            searchTask = nil
+            isSearching = false
+            matches = []
+            progress = ""
+            failure = nil
+            skippedCount = 0
+        }
+    }
     private(set) var matches: [RelatedFileMatch] = []
     private(set) var progress = ""
     private(set) var failure: String?

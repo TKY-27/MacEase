@@ -23,14 +23,14 @@ import Testing
     private static let placementSets: [[String: MenuPlacement]] = [
         [:],
         ["video.convert": .more, "video.rotate": .primary, "any.checksum": .primary],
-        ["image.enhance": .primary, "image.traceSVG": .primary, "image.edit": .more, "image.convert": .primary],
+        ["image.enhance": .primary, "image.trimBorders": .primary, "image.edit": .more, "image.convert": .primary],
         ["image.toPDF": .primary, "image.aiRename": .primary, "image.ocr": .more],
         ["text.json/minify": .more, "text.encoding": .primary, "text.json/sort": .more],
         [
             "folder.removeDuplicates": .more, "folder.tree": .primary, "folder.downloadMedia": .primary,
             "folder.aiRename": .primary,
         ],
-        ["pdf.aiRename": .primary, "pdf.merge": .more, "audio.subtitles": .more, "jar.decompile": .primary],
+        ["pdf.aiRename": .primary, "pdf.merge": .more, "audio.subtitles": .more],
         ["video.trim": .more, "image.gone": .primary, "archive.browse": .more, "document.convert": .more],
     ]
 
@@ -45,12 +45,12 @@ import Testing
         keys(.imageRotate, .imageFlip, .videoRotate, .videoFlip),
         keys(.imageConvert, .imageHDRToSDR).subtracting(["image.convert/tga"]),
         keys(.imageConvert, .imageHDRToSDR, .imageResize),
-        keys(.imageAIRename, .pdfAIRename, .folderAIRename, .jarDecompile),
+        keys(.imageAIRename, .pdfAIRename, .folderAIRename),
         keys(.audioSubtitles, .videoSubtitles, .folderDownloadMedia),
         ["text.json/pretty", "text.convert/csv-json", "folder.removeDuplicates/", "image.toPDF/"],
         keys(.textJSON, .imageToPDF, .imageIconSet, .folderRemoveDuplicates, .folderRemoveEmpty),
         keys(.videoConvert, .videoToGIF, .videoToAnimatedWebP, .videoToAPNG).subtracting(["video.toGIF/x"]),
-        ["any.checksum/sha256", "files.finish/", "any.share/", "image.rotate/extra-angle", "audio.compress/custom"],
+        ["any.checksum/sha256", "any.share/", "image.rotate/extra-angle", "audio.compress/custom"],
         Set(OperationID.allCases.flatMap(\.menuEntryKeys)),
     ]
 
@@ -59,7 +59,6 @@ import Testing
         var speech = true
         var tga = true
         var intelligence = true
-        var java = true
         var update = false
         var preview = true
     }
@@ -67,7 +66,7 @@ import Testing
     private static let conditionSets: [Conditions] = [
         Conditions(),
         Conditions(extraAngle: true, update: true),
-        Conditions(speech: false, tga: false, intelligence: false, java: false, preview: false),
+        Conditions(speech: false, tga: false, intelligence: false, preview: false),
         Conditions(extraAngle: true, speech: false, tga: false, update: true),
         Conditions(intelligence: false, update: true, preview: false),
     ]
@@ -103,7 +102,7 @@ import Testing
             let bits = random.next()
             let conditions = Conditions(
                 extraAngle: bits & 1 != 0, speech: bits & 2 != 0, tga: bits & 4 != 0, intelligence: bits & 8 != 0,
-                java: bits & 16 != 0, update: bits & 32 != 0, preview: bits & 64 != 0)
+                update: bits & 32 != 0, preview: bits & 64 != 0)
             compared += compare(placements: placements, hidden: hidden, conditions: conditions)
         }
         #expect(compared == 300 * 26 * 2)
@@ -114,7 +113,6 @@ import Testing
         let visible = OperationID.menuOrder.filter { op in
             switch op.requirement {
             case .appleIntelligence: conditions.intelligence
-            case .java: conditions.java
             case nil: true
             }
         }

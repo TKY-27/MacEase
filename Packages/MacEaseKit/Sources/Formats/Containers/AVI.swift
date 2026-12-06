@@ -7,7 +7,6 @@ enum AVI {
     static let indexOfIndexes: UInt8 = 0
     static let indexOfChunks: UInt8 = 1
     static let mainHeaderSize = 56
-    static let streamHeaderSize = 56
     static let minimumStreamHeaderSize = 48
     static let bitmapInfoSize = 40
     static let waveFormatSize = 16

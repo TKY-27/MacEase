@@ -229,10 +229,10 @@ struct VideoSettingsView: View {
 struct AudioSettingsView: View {
     @Bindable var store: SettingsStore
 
-    nonisolated fileprivate static let mp3Bitrates = [64, 96, 128, 160, 192, 224, 256, 320]
-    nonisolated fileprivate static let aacBitrates = [64, 96, 128, 160, 192, 256, 320]
-    nonisolated fileprivate static let opusBitrates = [32, 48, 64, 96, 128, 160, 192, 256]
-    nonisolated fileprivate static let vorbisBitrates = [64, 96, 128, 160, 192, 256, 320]
+    private static let mp3Bitrates = [64, 96, 128, 160, 192, 224, 256, 320]
+    private static let aacBitrates = [64, 96, 128, 160, 192, 256, 320]
+    private static let opusBitrates = [32, 48, 64, 96, 128, 160, 192, 256]
+    private static let vorbisBitrates = [64, 96, 128, 160, 192, 256, 320]
     private static let vbrQualities = 0...9
     private static let extractionBitrates = [64, 96, 128, 160, 192, 256]
 
@@ -347,19 +347,6 @@ extension EncodePriority {
         switch self {
         case .speed: String(localized: "Speed", comment: "Video encoding priority")
         case .quality: String(localized: "Quality", comment: "Video encoding priority")
-        }
-    }
-}
-
-extension AudioFormat {
-    /// Empty for lossless formats.
-    var bitrateChoices: [Int] {
-        switch self {
-        case .mp3: AudioSettingsView.mp3Bitrates
-        case .m4aAAC, .aac: AudioSettingsView.aacBitrates
-        case .opus: AudioSettingsView.opusBitrates
-        case .ogg: AudioSettingsView.vorbisBitrates
-        default: []
         }
     }
 }
