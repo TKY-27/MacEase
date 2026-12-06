@@ -28,6 +28,40 @@ private func contents(of url: URL) throws -> String {
 }
 
 @Suite struct HistoryCommitRecoveryTests {
+    @Test func journalPermissionFailureBlocksLaterCommitsUntilRetry() async throws {
+        let seed: UInt64 = 2004
+        var random = SeededRandom(seed: seed)
+        for index in 0..<6 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let folder = try TestVolume.makeFolder()
+            let support = folder.appending(path: "support")
+            let engine = try JobEngine(supportDirectory: support, concurrency: 1)
+            let source = folder.appending(path: "note-\(random.next()).txt")
+            let original = String(random.next())
+            let first = String(random.next())
+            let second = String(random.next())
+            try Data(original.utf8).write(to: source)
+            let journal = support.appending(path: "history.journal")
+            try Data().write(to: journal)
+            try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: journal.path)
+            let batch = Batch(operation: .textLineEndings, items: [replacement(of: source, with: first)])
+            let failed = await engine.run(batch, settings: Settings()) { _ in }
+            #expect(failed.historyFailed, label)
+            let afterFailure = try contents(of: source)
+            #expect(afterFailure == first || afterFailure == original, label)
+            let next = Batch(operation: .textLineEndings, items: [replacement(of: source, with: second)])
+            let blocked = await engine.run(next, settings: Settings()) { _ in }
+            #expect(blocked.historyFailed, label)
+            #expect(try contents(of: source) == afterFailure, label)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: journal.path)
+            let retry = await engine.run(next, settings: Settings()) { _ in }
+            #expect(!retry.historyFailed, label)
+            #expect(try contents(of: source) == second, label)
+            #expect(try await engine.undo(retry.batchID) == [.restored], label)
+            #expect(try contents(of: source) == afterFailure, label)
+        }
+    }
+
     @Test func failedReplaceRecordBlocksTheNextReplaceUntilPreflightRetrySucceeds() async throws {
         let folder = try TestVolume.makeFolder()
         let first = folder.appending(path: "first.txt")

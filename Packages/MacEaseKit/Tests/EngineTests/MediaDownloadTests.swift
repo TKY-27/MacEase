@@ -8,6 +8,37 @@ import Testing
 @testable import Engine
 
 @Suite struct MediaDownloadTests {
+    @Test func groupedMovesRollBackAtEveryMember() async throws {
+        let seed: UInt64 = 2003
+        var random = SeededRandom(seed: seed)
+        let root = try TestVolume.makeFolder()
+        let other = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
+        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: other) } }
+        let engine = try JobEngine(supportDirectory: root.appending(path: "support"), concurrency: 1)
+        for index in 0..<6 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let destination = root.appending(path: "destination-\(index)")
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+            let members = (0..<6).map { position in
+                let name = "\(position)-\(random.next()).txt"
+                return StagedFile(
+                    url: (position == index ? other : root).appending(path: name), name: name, check: .text(.utf8))
+            }
+            let contents = members.map { _ in Data(String(random.next()).utf8) }
+            for (member, bytes) in zip(members, contents) { try bytes.write(to: member.url) }
+            let work = WorkItem(inputs: []) { _ in .created(in: destination, outputs: members) }
+            let outcome = await engine.run(Batch(operation: .folderDownloadMedia, items: [work]), settings: Settings())
+            { _ in }
+            guard case .failed = outcome.outcomes.first else {
+                Issue.record("seed \(seed) case \(index): expected failure"); return
+            }
+            #expect(outcome.record == nil, label)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty, label)
+            for (member, bytes) in zip(members, contents) { #expect(try Data(contentsOf: member.url) == bytes, label) }
+        }
+    }
+
     @Test(arguments: [
         "file:///etc/passwd", "https://user:password@example.com/video", "https:///", "--help",
         "https://example.com/\nvideo",

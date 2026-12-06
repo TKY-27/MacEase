@@ -56,6 +56,38 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
 }
 
 @Suite(.serialized) struct CommitTests {
+    @Test func fallbackCommitsKeepOriginalBytesAcrossOutputModes() async throws {
+        let seed: UInt64 = 2002
+        var random = SeededRandom(seed: seed)
+        let engine = try makeEngine(concurrency: 1)
+        for index in 0..<12 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let folder = try TestVolume.makeFolder()
+            let original = folder.appending(path: "é.\(random.next()).txt")
+            let before = Data(String(random.next()).utf8)
+            let after = Data(String(random.next()).utf8)
+            try before.write(to: original)
+            let work = WorkItem(inputs: [original]) { context in
+                context.markFallbackInputUsed()
+                let staged = try context.stagingURL(for: original, name: "converted.txt")
+                try after.write(to: staged)
+                return .replace(
+                    original: original,
+                    output: StagedFile(url: staged, name: original.lastPathComponent, check: .text(.utf8)))
+            }
+            var settings = Settings()
+            settings.outputMode = index.isMultiple(of: 2) ? .replace : .newFile
+            let outcome = await engine.run(Batch(operation: .textEncoding, items: [work]), settings: settings) { _ in }
+            let output = URL(fileURLWithPath: try #require(outcome.record?.outputPaths.first, label))
+            #expect(output.path != original.path, label)
+            #expect(try Data(contentsOf: original) == before, label)
+            #expect(try Data(contentsOf: output) == after, label)
+            #expect(try await engine.undo(outcome.batchID) == [.restored], label)
+            #expect(try Data(contentsOf: original) == before, label)
+            #expect(!FileManager.default.fileExists(atPath: output.path), label)
+        }
+    }
+
     @Test func permissionErrorsUseTheFailingLocationIncludingReadOnlyVolumes() {
         let destination = "/Volumes/MacEaseFixture/report.txt"
         for code in [EACCES, EROFS] {
