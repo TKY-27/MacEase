@@ -16,7 +16,8 @@ import Testing
 
     private func fixture(
         channels: Int = 1, audioStart: Double = 0, audioEnd: Double = duration,
-        variableFrameRate: Bool = false, sampleRate: Double = sampleRate, colored: Bool = false
+        variableFrameRate: Bool = false, sampleRate: Double = sampleRate, colored: Bool = false,
+        videoEnd: Double = duration
     ) async throws -> URL {
         let folder = try AudioSignals.temporaryFolder()
         let videoURL = folder.appending(path: "video.mov")
@@ -25,7 +26,7 @@ import Testing
             bitrate: nil)
         var encoder = try VideoEncoders.make(encoding, track: 1)
         var packets: [MediaPacket] = []
-        for index in 0..<Int(Self.duration * Double(Self.frameRate)) {
+        for index in 0..<Int((videoEnd * Double(Self.frameRate)).rounded()) {
             if variableFrameRate, index % 3 == 1 { continue }
             var buffer: CVPixelBuffer?
             try #require(CVPixelBufferCreate(nil, 128, 96, kCVPixelFormatType_32BGRA, nil, &buffer) == kCVReturnSuccess)
@@ -82,7 +83,7 @@ import Testing
         let videoTrack = try #require(
             composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid))
         try videoTrack.insertTimeRange(
-            CMTimeRange(start: .zero, duration: CMTime(seconds: Self.duration, preferredTimescale: 600)), of: video,
+            CMTimeRange(start: .zero, duration: CMTime(seconds: videoEnd, preferredTimescale: 600)), of: video,
             at: .zero)
         let audioTrack = try #require(
             composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid))
@@ -432,6 +433,63 @@ import Testing
             }
             #expect(
                 abs(duration - ((edit.end ?? Self.duration) - edit.start) / edit.speed) <= 1 / Double(Self.frameRate))
+        }
+    }
+
+    @Test func generatedAudioTailsKeepTheLastPictureAndPacketTimes() async throws {
+        let seed: UInt64 = 9004
+        var random = SeededRandom(seed: seed)
+        let rate = Double(Self.frameRate)
+        for index in 0..<5 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let end = Double(Int.random(in: 6...14, using: &random)) / rate
+            let tail = Double(Int.random(in: 6...14, using: &random)) / rate
+            let source = try await fixture(audioEnd: end + tail, colored: true, videoEnd: end)
+            let input = try await MediaInput.open(source)
+            let duration = Double(input.duration) / Double(Nanoseconds.perSecond)
+            var edit = VideoEdit()
+            edit.segments = [VideoSegment(start: 0, end: duration)]
+            let output = try await edited(source, edit: edit)
+            let asset = AVURLAsset(url: output)
+            let video = try #require(try await asset.loadTracks(withMediaType: .video).first, label)
+            let frames = try AssetTrackReader(asset: asset, track: video, number: 1, mode: .frames)
+            var lastTimestamp: Int64 = -1
+            while let frame = try await frames.nextFrame() {
+                #expect(frame.timestamp > lastTimestamp, label)
+                lastTimestamp = frame.timestamp
+                if Double(frame.timestamp) / Double(Nanoseconds.perSecond) >= end {
+                    let rgba = try ImageFixtures.pixel(CGImage.make(from: frame.image), x: 64, y: 48)
+                    #expect(rgba[0] > 180 && rgba[1] < 60 && rgba[2] < 60, label)
+                }
+            }
+            let videoRange = try await video.load(.timeRange)
+            #expect(abs(videoRange.end.seconds - duration) <= 1 / rate, label)
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+            let (held, _) = try await generator.image(at: CMTime(seconds: end + tail / 2, preferredTimescale: 60_000))
+            let rgba = try ImageFixtures.pixel(held, x: 64, y: 48)
+            #expect(rgba[0] > 180 && rgba[1] < 60 && rgba[2] < 60, label)
+            let matroska = source.deletingLastPathComponent().appending(path: "video.mkv")
+            try await Transcoder.run(
+                input, plan: TranscodePlan(container: .mkv, video: .copy, audio: nil), to: matroska
+            ) { _ in }
+            let stored = try await MediaInput.open(matroska)
+            let stage = try await PacketCopyStage(
+                input: stored, track: try #require(stored.video, label), number: 1,
+                start: 0, end: .max, destination: .flv)
+            var times: [Int64] = []
+            while stage.nextTime != nil {
+                for packet in try await stage.pull() {
+                    let dts = try #require(packet.decodeTimestamp, label)
+                    #expect(dts <= packet.timestamp, label)
+                    if let previous = times.last { #expect(dts > previous, label) }
+                    times.append(dts)
+                }
+            }
+            #expect(times.count == Int((end * rate).rounded()), label)
+            let audio = try await audioSamples(output)
+            #expect(audio.suffix(Int(tail / 2 * Self.sampleRate)).contains { abs($0) > 0.05 }, label)
         }
     }
 
