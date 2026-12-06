@@ -1,7 +1,8 @@
-import Engine
 import Foundation
 import MenuCatalog
 import Testing
+
+@testable import Engine
 
 @Suite struct ContentSnifferIdentifyTests {
     private func temporaryFolder() throws -> URL {
@@ -15,6 +16,68 @@ import Testing
         let url = folder.appending(path: name)
         try Data(bytes).write(to: url)
         return url
+    }
+
+    @Test func unpairedSurrogatesAndControlStreamsAreBinary() throws {
+        let seed: UInt64 = 5003
+        var random = SeededRandom(seed: seed)
+        for index in 0..<32 {
+            let label: Comment = "seed \(seed) case \(index)"
+            var bytes: [UInt8]
+            if index == 1 {
+                bytes = [0xFF, 0xFE, 0x41, 0xD8]
+            } else if index.isMultiple(of: 2) {
+                bytes = (0..<Int.random(in: 3...40, using: &random)).map { _ in
+                    UInt8.random(in: 1...8, using: &random)
+                }
+            } else {
+                let littleEndian = index % 4 == 1
+                var units = (0..<Int.random(in: 2...20, using: &random)).map { _ in
+                    UInt16.random(in: 65...90, using: &random)
+                }
+                units.insert(
+                    UInt16.random(in: 0xD800...0xDFFF, using: &random),
+                    at: Int.random(in: units.indices, using: &random))
+                bytes = littleEndian ? [0xFF, 0xFE] : [0xFE, 0xFF]
+                for unit in units {
+                    let low = UInt8(truncatingIfNeeded: unit)
+                    let high = UInt8(unit >> 8)
+                    bytes += littleEndian ? [low, high] : [high, low]
+                }
+            }
+            #expect(ContentSniffer.identify(header: bytes).family == .binary, label)
+            #expect(throws: EngineError.invalidInput(.textEncodingUndetected), label) {
+                try TextEncoding.detectedString(from: Data(bytes))
+            }
+        }
+    }
+
+    @Test func generatedTextSamplesAgreeWithDecodedScalars() throws {
+        let seed: UInt64 = 5001
+        var random = SeededRandom(seed: seed)
+        let scripts = ["日", "語", "λ", "🙂", "ש", "م", "ए", "Ж", "é", "a", " "]
+        let variants: [(String.Encoding, [UInt8])] = [
+            (.utf8, []), (.utf8, [0xEF, 0xBB, 0xBF]), (.utf16LittleEndian, []), (.utf16BigEndian, []),
+            (.utf16LittleEndian, [0xFF, 0xFE]), (.utf16BigEndian, [0xFE, 0xFF]),
+            (.utf32LittleEndian, []), (.utf32BigEndian, []),
+            (.utf32LittleEndian, [0xFF, 0xFE, 0, 0]), (.utf32BigEndian, [0, 0, 0xFE, 0xFF]),
+            (.shiftJIS, []), (.japaneseEUC, []), (.iso2022JP, []), (.isoLatin1, []),
+        ]
+        for index in 0..<112 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let (encoding, bom) = variants[index % variants.count]
+            let japanese = [.shiftJIS, .japaneseEUC, .iso2022JP].contains(encoding)
+            let alphabet =
+                japanese ? ["日", "本", "語", "資", "料", " "] : encoding == .isoLatin1 ? ["é", "a", "è", " "] : scripts
+            let length = Int.random(in: 1...120, using: &random)
+            let prefix = japanese ? "日本語のテキスト" : encoding == .isoLatin1 ? "Café résumé naïve " : "Text 日本語 "
+            let value =
+                prefix + (0..<length).map { _ in alphabet[Int.random(in: alphabet.indices, using: &random)] }.joined()
+                + "\n"
+            let encoded = Data(bom) + (try #require(value.data(using: encoding), label))
+            #expect(ContentSniffer.identify(header: Array(encoded)).family == .text, label)
+            #expect(try TextEncoding.detectedString(from: encoded) == value, label)
+        }
     }
 
     @Test func identifiesEmptyTextSVGAndBinaryFiles() throws {
