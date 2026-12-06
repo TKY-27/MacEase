@@ -26,6 +26,13 @@ system colour well, so the colour panel supplies grid, spectrum, sliders and
 its eyedropper. The menu bar adds a screen colour picker built on
 `NSColorSampler`, which needs no Screen Recording permission.
 
+Annotations blend over the image in encoded sRGB, like the vector path shown
+while drawing, so ink keeps its strength on release. Translucent strokes draw
+opaque ink at layer alpha because PencilKit's pencil ignores ink alpha. Each
+stroke seeds PencilKit's grain from its identifier. The engine's 100,000-point
+limit is the only stroke budget: the editor thins strokes at capture and stops
+drawing when it is spent.
+
 ## Consequences
 
 Preview, export, video frames and Save Frame keep matching because they share

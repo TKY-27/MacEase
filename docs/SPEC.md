@@ -1372,19 +1372,23 @@ harmful findings without speculative complexity (ADR 0039).
 **Markup** (photos and videos) puts its tools in a floating Liquid Glass
 palette centred at the bottom of the viewer: Select (V), Pen (P), Marker (H),
 Pencil (N), Eraser (E), Ruler (R), Redact (X), a colour well and an Add (+) menu with Text (T),
-Rectangle, Ellipse, Line and Arrow.
+Rectangle, Ellipse, Line, Arrow and Redaction.
 Option-Command-P or the palette's grabber minimizes it to a pill showing the
-tool and colour; clicking the pill restores it. The selected tool is tinted and
-raised; with Reduce Motion it is only tinted and nothing slides. Each ink keeps
-its own colour, thickness and opacity (10% to 100%), shown as a bar under its
-symbol; defaults are black pen, half-transparent yellow marker and dark grey
+tool and colour; clicking the pill restores it; the grabber is at least 20
+points tall. Pen, Marker, Pencil, Eraser and Ruler are tool silhouettes rising
+from the palette's lower edge, each ink with an outlined band in its colour;
+the selected tool or shown ruler rises further, Select and Redact are tinted,
+and with Reduce Motion nothing slides. Increase Contrast outlines the palette,
+the tools and the ruler; Reduce Transparency makes the palette and the ruler
+opaque. Each ink keeps its own colour, thickness and opacity (10% to 100%); defaults are black pen, half-transparent yellow marker and dark grey
 pencil. Clicking the selected ink again opens its thickness and opacity.
 Dragging with an ink draws a freehand stroke, one Undo step that stays
 unselected; Shift draws a straight line from the start, and a click without
 movement on an item selects it instead. While hovering, a ring shows the
 brush's size and colour. Strokes select, move and resize by their bounding
-box like shapes. Dragging the Eraser removes every whole stroke its 12-point
-ring touches, as one Undo step; it never erases shapes, text or redactions, so a
+box like shapes. Dragging the Eraser removes every whole stroke shown when the
+drag starts that its 12-point ring touches, as one Undo step, so strokes of
+other clips or outside the current frame stay; it never erases shapes, text or redactions, so a
 redaction cannot be uncovered by accident. The Ruler is a 56-point
 translucent bar across the image with ticks every 10 points and its angle at
 the centre; it is view state, not an edit, and Undo ignores it. Dragging the
@@ -1393,16 +1397,19 @@ on a trackpad, turns it, snapping within 2° of each multiple of 45° with an
 alignment haptic. `[` and `]` turn it by 1° (15° with Shift). VoiceOver reads
 it as one element with its angle, adjusts it in 15° steps and offers Move
 actions. An ink stroke that starts within 20 points outside either long edge
-follows that edge. Clicking the
-selected Redact tool again opens Mosaic, Blur or Solid with the note that
-mosaic and blur can sometimes be partly reversed and solid cannot. The colour
+follows that edge, clipped where the edge leaves the image; the stroke shown
+while drawing uses the same points. Clicking the selected Redact tool again
+opens Mosaic, Blur or Solid with the note that mosaic and blur can sometimes be
+partly reversed and solid cannot. With a redaction selected, clicking Redact
+or the selected Select tool shows and changes that redaction's style in place,
+keeping its region and Visible Range, as one Undo step. The colour
 well uses the system colour popover and colour panel; any sRGB colour is
 allowed and wide-gamut picks clamp into sRGB. Sizes have five steps. With an
 item selected, the colour well, the selected Select tool's popover and the
-item's context menu (Edit Text, Thickness, Delete) restyle that item, and a
+item's context menu (Edit Text, Redaction style, Thickness, Delete) restyle that item, and a
 continuous colour or slider drag is one Undo step; otherwise they set the style
-of new items. Inserted items appear selected at the centre of the image and the
-tool returns to Select. Text is one line of 1 to 200 characters, edited in
+of new items. Inserted items appear selected at the centre of the visible part
+of the image, sized to it, and the tool returns to Select. Text is one line of 1 to 200 characters, edited in
 place over the image and applied only after input-method composition is
 committed; new text opens for editing, and clicking selected text again, Return
 or Edit Text reopens it. Committing empty text removes the item. Dragging a
@@ -1411,10 +1418,15 @@ viewer, dragging with Redact creates a region, clicking selects an item,
 dragging moves it, rectangles and ellipses have eight resize handles that keep
 their screen direction under flips, rotation and straightening, and lines and
 arrows have endpoint handles. Photo Markup hides the inspector so the viewer
-has the full width, and save progress and problems appear over the viewer.
+has the full width, and save progress, problems and the reason a save makes a
+new file (such as HDR becoming SDR) appear over the viewer.
 Video Markup keeps an inspector with the item list and the Visible Range.
 Delete removes the selected item, the arrow keys nudge it by 1% (10% with
-Shift) in screen directions, and Escape deselects and then returns to Select.
+Shift) in screen directions, and Escape deselects, then hides the ruler, then
+returns to Select. While a palette or other control has keyboard focus, plain
+keys such as Space, Return, the arrows and tool letters go to that control
+rather than to playback or markup shortcuts; with keyboard navigation on, Tab
+reaches every palette control in order.
 
 Markup is stored in the oriented source canvas, before crop, rotation and
 flips, in normalized top-left coordinates (ADR 0070). Redactions are rendered
@@ -1429,8 +1441,14 @@ and never mirrored, text outlined in black or white by contrast. Strokes are
 drawn at the same stage but follow rotation, flips and straightening like
 content; PencilKit rasterizes their pen, marker and pencil ink inside the
 engine in the light appearance, so black ink stays black in the dark editor,
-and a stroke holds at most 4,096 points with at most 100,000 per edit. The
-stroke being drawn shows as a vector path until the engine render includes it.
+and a stroke holds at most 4,096 points with at most 100,000 per edit. Drawing
+drops points within a quarter view point of the stroke's path; when the
+edit's budget runs low the stroke is thinned to fit, and once it is spent the
+ink tools stop drawing and the viewer says so. The stroke being drawn shows as
+a vector path until the engine render includes it, with the same width and
+opacity: annotations blend in encoded sRGB, translucent strokes blend as
+layers, and pencil grain is seeded by the stroke's identifier so every redraw
+matches.
 All markup sizes are defined relative to the full-resolution output so that
 preview and export match. Compare Original hides markup; the Crop tab
 still shows redactions. Markup counts as a colour edit: on HDR media it forces a
@@ -4123,6 +4141,10 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Markup blends annotations in encoded sRGB and seeds pencil grain
+  per stroke, strokes share the 100,000-point budget, the eraser and the ruler
+  act only on what is shown, a selected redaction changes style in place and
+  focused controls keep their keys (ADR 0098).
 - 2026-12-07: The menu bar adds Pick Color from Screen, copying HEX with RGB
   and HSL for the last pick (ADR 0098).
 - 2026-12-07: Markup adds pen, marker and pencil strokes rendered with

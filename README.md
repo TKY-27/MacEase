@@ -250,8 +250,9 @@ pixel per screen pixel, and shows the current level.
 redaction, rectangles, ellipses, lines, arrows and one-line text to photos and
 videos, up to 500 items, from a floating palette under the image with a colour
 well. Hold Shift to draw a straight line, or show the ruler (R) and draw along
-its edge; the eraser removes whole drawings and leaves redactions alone. Text is edited where it
-sits. Redactions stay on the covered content
+its edge; the eraser removes whole drawings shown at the current frame and
+leaves redactions alone. Select a redaction and click Redact to switch it
+between mosaic, blur and solid. Text is edited where it sits. Redactions stay on the covered content
 when you crop or rotate later; mosaic and blur can sometimes be partly reversed,
 solid cannot. Markup on HDR media saves a new SDR file.
 For several photos, use the file list to switch sources. **Copy Edits to Selected**
