@@ -537,7 +537,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             if settings.finderStorageBarEnabled {
                 storageBar.setView(selection.view)
                 storageBar.model.update(
-                    selectionCount: selection.urls.count, folder: selection.folder ?? selection.urls.first)
+                    selectionCount: selection.count, folder: selection.folder ?? selection.urls.first)
             }
             guard forPreview else { return }
             state.notice = nil

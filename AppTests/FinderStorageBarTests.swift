@@ -194,6 +194,20 @@ final class FinderSelectionReaderParsingTests: XCTestCase {
         }
     }
 
+    func testUnusableItemIsSkippedButStillCounted() throws {
+        let response = makeResponse(
+            windowID: 12,
+            selection: [
+                NSAppleEventDescriptor(string: "file:///Users/test/a.txt"),
+                NSAppleEventDescriptor(typeCode: 0x6D73_6E67),
+                NSAppleEventDescriptor(string: "file:///Users/test/b.txt"),
+            ],
+            folder: NSAppleEventDescriptor(string: "file:///Users/test/"), view: NSAppleEventDescriptor(string: ""))
+        let parsed = try FinderSelectionReader.parse(response).get()
+        XCTAssertEqual(parsed.urls.map(\.path), ["/Users/test/a.txt", "/Users/test/b.txt"])
+        XCTAssertEqual(parsed.count, 3)
+    }
+
     func testRejectsRemoteHostMissingValueAndZeroWindowInSelection() {
         let missingValue = NSAppleEventDescriptor(typeCode: 0x6D73_6E67)
         let badResponses = [

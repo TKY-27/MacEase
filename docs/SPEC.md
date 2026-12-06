@@ -3559,8 +3559,10 @@ trailing edge and its divider changes only the overlay.
 A single compiled NSAppleScript runs on a serial background queue with at most
 one request in flight. The script reads the front-window ID and the selection
 URL descriptors, validates local file URLs, and detects a front-window change
-during the script; it also returns the front window's folder and view mode
-inside `try` blocks for the storage bar (section 25.2). MacEase asks macOS for
+during the script. Items without a local file URL are skipped but still
+counted; a non-empty selection with no usable item is unavailable. The script
+also returns the front window's folder and view mode inside `try` blocks for
+the storage bar (section 25.2). MacEase asks macOS for
 Finder Automation consent only after a user action: turning the preview on, or
 Try Again. At launch, an undetermined consent shows the Automation notice
 instead of a prompt, and a request that may ask is never dropped behind silent
@@ -4153,6 +4155,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Finder Preview skips selected items that have no local file URL
+  instead of failing the whole selection, and still counts them.
 - 2026-12-07: The outgoing Finder Preview stops taking actions and stops its
   media as soon as the selection changes.
 - 2026-12-07: Finder Preview shows aliases and symbolic links with the system

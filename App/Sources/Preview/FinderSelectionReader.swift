@@ -18,6 +18,10 @@ final class FinderSelectionReader {
         /// Nil for Recents, searches and similar windows.
         var folder: URL? = nil
         var view: FinderWindowView = .unknown
+        // Includes items without a local file URL.
+        var skipped = 0
+
+        var count: Int { urls.count + skipped }
     }
 
     enum Failure: Error {
@@ -130,16 +134,18 @@ final class FinderSelectionReader {
         var urls: [URL] = []
         if selection.numberOfItems > 0 {
             for index in 1...selection.numberOfItems {
-                guard let descriptor = selection.atIndex(index), let url = localFileURL(descriptor) else {
-                    return .failure(.unavailable)
-                }
-                urls.append(url)
+                if let url = selection.atIndex(index).flatMap(localFileURL) { urls.append(url) }
             }
+            // One odd item never hides the rest.
+            guard !urls.isEmpty else { return .failure(.unavailable) }
         }
         // Recents and searches report no folder.
         let folder = response.atIndex(3).flatMap(localFileURL)
         let view = response.atIndex(4).map(windowView) ?? .unknown
-        return .success(Selection(windowID: UInt32(identifier.int32Value), urls: urls, folder: folder, view: view))
+        return .success(
+            Selection(
+                windowID: UInt32(identifier.int32Value), urls: urls, folder: folder, view: view,
+                skipped: selection.numberOfItems - urls.count))
     }
 
     nonisolated private static func localFileURL(_ descriptor: NSAppleEventDescriptor) -> URL? {

@@ -82,6 +82,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of their raw bytes or a read error.
 - Finder Preview no longer lets you play, convert or browse the previous file
   while the next one is loading.
+- One Finder item without a local file URL no longer stops Finder Preview and
+  the storage bar from showing the rest of the selection.
 
 ### Build
 
