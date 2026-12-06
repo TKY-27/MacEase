@@ -240,21 +240,9 @@ final class JobCenter {
                     ?? batch.items.map { $0.inputs.first?.lastPathComponent ?? "" })
             self.active.append(started)
             self.onStart?(started)
-            let reporter = ProgressReporter(
-                fraction: { $0.currentFileFraction ?? -1 },
-                milestone: { progress in
-                    var hasher = Hasher()
-                    hasher.combine(progress.completedItems)
-                    hasher.combine(progress.currentItem)
-                    if let current = progress.currentItem, progress.itemPhases.indices.contains(current) {
-                        hasher.combine(progress.itemPhases[current].rawValue)
-                    }
-                    return hasher.finalize()
-                }
-            ) {
-                self.update(id, progress: $0)
+            let outcome = await engine.run(batch, settings: snapshot, reporting: .activity) { progress in
+                Task { @MainActor in self.update(id, progress: progress) }
             }
-            let outcome = await engine.run(batch, settings: snapshot) { reporter.report($0) }
             if let downloadRequest {
                 self.downloadSessions[outcome.batchID] = DownloadSession(request: downloadRequest, outcome: outcome)
                 self.rememberSession(outcome.batchID)
@@ -628,42 +616,16 @@ final class JobCenter {
 }
 
 /// Throttles progress hops to the main actor.
-final class ProgressReporter<Update: Sendable>: Sendable {
-    private static var minimumStep: Double { 0.01 }
+final class ProgressReporter: Sendable {
+    private let throttle = Mutex(ProgressThrottle())
+    private let deliver: @MainActor (Double) -> Void
 
-    private let lastReported = Mutex((fraction: -1.0, milestone: -1))
-    private let fraction: @Sendable (Update) -> Double
-    /// A change always reports, however small.
-    private let milestone: @Sendable (Update) -> Int
-    private let deliver: @MainActor (Update) -> Void
-
-    init(
-        fraction: @escaping @Sendable (Update) -> Double, milestone: @escaping @Sendable (Update) -> Int,
-        deliver: @escaping @MainActor (Update) -> Void
-    ) {
-        self.fraction = fraction
-        self.milestone = milestone
+    init(deliver: @escaping @MainActor (Double) -> Void) {
         self.deliver = deliver
     }
 
-    func report(_ update: Update) {
-        let fraction = fraction(update)
-        let milestone = milestone(update)
-        let shouldSend = lastReported.withLock { last in
-            guard
-                fraction - last.fraction >= Self.minimumStep || fraction < last.fraction
-                    || (fraction >= 1 && last.fraction < 1) || milestone != last.milestone
-            else { return false }
-            last = (fraction, milestone)
-            return true
-        }
-        guard shouldSend else { return }
-        Task { @MainActor in deliver(update) }
-    }
-}
-
-extension ProgressReporter where Update == Double {
-    convenience init(deliver: @escaping @MainActor (Double) -> Void) {
-        self.init(fraction: { $0 }, milestone: { _ in 0 }, deliver: deliver)
+    func report(_ fraction: Double) {
+        guard throttle.withLock({ $0.accepts(fraction) }) else { return }
+        Task { @MainActor in deliver(fraction) }
     }
 }

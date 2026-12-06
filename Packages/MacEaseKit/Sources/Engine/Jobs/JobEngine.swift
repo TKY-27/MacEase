@@ -24,6 +24,28 @@ public struct BatchOutcome: Sendable {
     public var wasCancelled: Bool { outcomes.contains(.failed(.cancelled)) }
 }
 
+public enum BatchProgressReporting: Sendable {
+    case everyUpdate, activity
+}
+
+public struct ProgressThrottle: Sendable {
+    private var lastFraction = -1.0
+    private var lastMilestone = -1
+    private static let minimumStep = 0.01
+
+    public init() {}
+
+    public mutating func accepts(_ fraction: Double, milestone: Int = 0) -> Bool {
+        guard
+            fraction - lastFraction >= Self.minimumStep || fraction < lastFraction
+                || (fraction >= 1 && lastFraction < 1) || milestone != lastMilestone
+        else { return false }
+        lastFraction = fraction
+        lastMilestone = milestone
+        return true
+    }
+}
+
 public struct BatchProgress: Sendable {
     public let fraction: Double
     public let sequence: UInt64
@@ -101,8 +123,15 @@ public final class JobEngine: Sendable {
         settings: Settings,
         progress: @escaping @Sendable (BatchProgress) -> Void
     ) async -> BatchOutcome {
+        await run(batch, settings: settings, reporting: .everyUpdate, progress: progress)
+    }
+
+    public func run(
+        _ batch: Batch, settings: Settings, reporting: BatchProgressReporting,
+        progress: @escaping @Sendable (BatchProgress) -> Void
+    ) async -> BatchOutcome {
         await history.beginBatch(batch.id)
-        let tracker = BatchTracker(itemCount: batch.items.count)
+        let tracker = BatchTracker(itemCount: batch.items.count, reporting: reporting)
         let summaries = await withTaskGroup(of: ItemResultSummary.self) { group in
             for (index, workItem) in batch.items.enumerated() {
                 group.addTask {
@@ -534,24 +563,52 @@ private final class BatchTracker: Sendable {
         var phases: [ItemPhase]
         var outcomes: [ItemOutcome?]
         var fractions: [Double?]
+        var current: Int?
+        var completed = 0
         var sequence: UInt64 = 0
+        var throttle = ProgressThrottle()
         var failedHistory = false
+
+        mutating func setPhase(_ phase: ItemPhase, at index: Int) {
+            fractions[index] = nil
+            let previous = phases[index]
+            guard previous != phase else { return }
+            phases[index] = phase
+            if phase == .finished { completed += 1 }
+            if previous == .finished { completed -= 1 }
+            if current == index {
+                if phase == .finished || phase == .queued {
+                    current =
+                        phases.indices.first { phases[$0] != .queued && phases[$0] != .finished }
+                        ?? phases.firstIndex { $0 != .finished }
+                }
+            } else if phase != .finished {
+                guard let selected = current else {
+                    current = index
+                    return
+                }
+                let queued = phase == .queued
+                let selectedQueued = phases[selected] == .queued
+                if (selectedQueued && !queued) || (queued == selectedQueued && index < selected) { current = index }
+            }
+        }
     }
     private let state: Mutex<State>
+    private let reporting: BatchProgressReporting
     private let started = Date()
 
-    init(itemCount: Int) {
+    init(itemCount: Int, reporting: BatchProgressReporting) {
+        self.reporting = reporting
         state = Mutex(
             State(
-                phases: Array(repeating: .queued, count: itemCount),
-                outcomes: Array(repeating: nil, count: itemCount), fractions: Array(repeating: nil, count: itemCount))
+                phases: Array(repeating: .queued, count: itemCount), outcomes: Array(repeating: nil, count: itemCount),
+                fractions: Array(repeating: nil, count: itemCount), current: itemCount == 0 ? nil : 0)
         )
     }
 
     func phase(_ index: Int, phase: ItemPhase, report: (BatchProgress) -> Void) {
         state.withLock {
-            $0.phases[index] = phase
-            $0.fractions[index] = nil
+            $0.setPhase(phase, at: index)
             snapshot(&$0, report: report)
         }
     }
@@ -559,8 +616,7 @@ private final class BatchTracker: Sendable {
     func finish(_ index: Int, outcome: ItemOutcome, report: (BatchProgress) -> Void) {
         state.withLock {
             $0.outcomes[index] = outcome
-            $0.phases[index] = .finished
-            $0.fractions[index] = nil
+            $0.setPhase(.finished, at: index)
             snapshot(&$0, report: report)
         }
     }
@@ -576,16 +632,32 @@ private final class BatchTracker: Sendable {
 
     private func snapshot(_ state: inout State, report: (BatchProgress) -> Void) {
         state.sequence += 1
-        let completed = state.phases.count { $0 == .finished }
+        let phases: [ItemPhase]
+        let fractions: [Double?]
+        let outcomes: [ItemOutcome?]
+        switch reporting {
+        case .everyUpdate:
+            phases = state.phases
+            fractions = state.fractions
+            outcomes = state.outcomes
+        case .activity:
+            var hasher = Hasher()
+            hasher.combine(state.completed)
+            hasher.combine(state.current)
+            if let current = state.current { hasher.combine(state.phases[current].rawValue) }
+            let fraction = state.current.flatMap { state.fractions[$0] } ?? -1
+            guard state.throttle.accepts(fraction, milestone: hasher.finalize()) else { return }
+            // Keep discarded updates free of copy-on-write.
+            phases = state.phases.withUnsafeBufferPointer { Array($0) }
+            fractions = state.fractions.withUnsafeBufferPointer { Array($0) }
+            outcomes = state.outcomes.withUnsafeBufferPointer { Array($0) }
+        }
         report(
             BatchProgress(
-                fraction: state.phases.isEmpty ? 1 : Double(completed) / Double(state.phases.count),
-                sequence: state.sequence, stageFractions: state.fractions,
-                completedItems: completed,
-                currentItem: state.phases.indices.first { state.phases[$0] != .queued && state.phases[$0] != .finished }
-                    ?? state.phases.indices.first { state.phases[$0] != .finished },
-                itemPhases: state.phases,
-                itemOutcomes: state.outcomes,
+                fraction: state.phases.isEmpty ? 1 : Double(state.completed) / Double(state.phases.count),
+                sequence: state.sequence, stageFractions: fractions,
+                completedItems: state.completed, currentItem: state.current, itemPhases: phases,
+                itemOutcomes: outcomes,
                 elapsedSeconds: state.phases.map { _ in Date().timeIntervalSince(started) }))
     }
 
