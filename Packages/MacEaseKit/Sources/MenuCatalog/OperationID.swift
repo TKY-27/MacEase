@@ -4,7 +4,6 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case imageResize = "image.resize"
     case imageCompress = "image.compress"
     case imageConvert = "image.convert"
-    case imageTraceSVG = "image.traceSVG"
     case imageHDRToSDR = "image.hdrToSDR"
     case imageRotate = "image.rotate"
     case imageFlip = "image.flip"
@@ -83,15 +82,12 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case documentConvert = "document.convert"
     case plistConvert = "plist.convert"
 
-    case jarDecompile = "jar.decompile"
-
     case anyChecksum = "any.checksum"
     case anyBase64 = "any.base64"
     case anyCopyPath = "any.copyPath"
     case anyShare = "any.share"
     case anyFindRelated = "any.findRelated"
     case anyProtect = "any.protect"
-    case filesFinish = "files.finish"
 
     public var kind: FileKind {
         switch rawValue.prefix(while: { $0 != "." }) {
@@ -104,7 +100,6 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
         case "text": .text
         case "document": .document
         case "plist": .plist
-        case "jar": .jar
         default: .any
         }
     }
@@ -112,7 +107,6 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
 
 public enum OperationRequirement: String, Codable, Sendable {
     case appleIntelligence
-    case java
 }
 
 extension OperationID {
@@ -226,7 +220,7 @@ extension OperationID {
 
     public var maximumSelection: Int? {
         switch self {
-        case .audioTrim, .pdfExtractPages, .pdfEditPages, .pdfPassword, .imageTraceSVG,
+        case .audioTrim, .pdfExtractPages, .pdfEditPages, .pdfPassword,
             .archiveBrowse, .folderDownloadMedia, .folderNewFile, .imageEnhance, .audioEnhance,
             .anyFindRelated, .anyProtect:
             1
@@ -239,7 +233,7 @@ extension OperationID {
     public static let menuOrder: [OperationID] = [
         .imageEdit, .imageConvert, .imageHDRToSDR, .imageCompress, .imageResize, .imageEnhance,
         .imageRotate, .imageFlip, .imageBackground, .imageBackdrop,
-        .imageOCR, .imageToPDF, .imageToGIF, .imageIconSet, .imageFrames, .imageTraceSVG, .imageTrimBorders,
+        .imageOCR, .imageToPDF, .imageToGIF, .imageIconSet, .imageFrames, .imageTrimBorders,
         .imageStripMetadata,
         .imageAIRename,
         .videoEdit, .videoConvert, .videoToGIF, .videoToAnimatedWebP, .videoToAPNG, .videoHDRToSDR,
@@ -253,14 +247,13 @@ extension OperationID {
         .folderDownloadMedia, .folderOrganize, .folderCompress, .folderRename, .folderTree, .folderAnalyze,
         .folderRemoveDuplicates,
         .folderRemoveEmpty, .folderAIRename, .archiveHatchExtract, .archiveExtract, .archiveBrowse,
-        .jarDecompile, .filesFinish, .anyShare, .anyFindRelated, .anyProtect, .anyChecksum, .anyBase64,
+        .anyShare, .anyFindRelated, .anyProtect, .anyChecksum, .anyBase64,
     ]
 
     public var requirement: OperationRequirement? {
         switch self {
         case .imageAIRename, .folderAIRename, .pdfAIRename:
             .appleIntelligence
-        case .jarDecompile: .java
         default: nil
         }
     }

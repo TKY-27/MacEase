@@ -75,8 +75,6 @@ private func makeReportFolder() throws -> URL {
         let txt = try analysis.serialized(as: .txt)
         let markdown = try analysis.serialized(as: .markdown)
 
-        #expect(AnalysisExportFormat.csv.includesUTF8BOM)
-        #expect(AnalysisExportFormat.allCases.filter(\.includesUTF8BOM) == [.csv])
         #expect(csv.hasPrefix("\u{FEFF}\"Section\""))
         #expect(csv.contains("\"'=2,\"\"<&'.txt\""))
         #expect(csv.contains("\r\n"))

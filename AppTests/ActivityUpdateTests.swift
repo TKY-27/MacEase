@@ -209,15 +209,15 @@ final class ActivityUpdateTests: XCTestCase {
     }
 
     func testMalformedToolDiagnosticStaysOutOfNotifications() async throws {
-        let detail = "java.lang.IllegalArgumentException\n\tat example.Decompiler.run(Decompiler.java:42)"
+        let detail = "yt_dlp.utils.DownloadError\n  File downloader.py, line 42"
         let outcome = try await runBatch([{ _ in throw EngineError.invalidInput(.malformed(detail)) }])
         let problem = try XCTUnwrap(ActivityResult(outcome).problems.first)
         XCTAssertEqual(problem.technicalDetail, detail)
-        XCTAssertFalse(problem.message.contains("java.lang"))
+        XCTAssertFalse(problem.message.contains("yt_dlp.utils"))
         XCTAssertFalse(problem.message.contains("\n"))
-        XCTAssertFalse(BatchSummary(outcome).body.contains("java.lang"))
-        XCTAssertFalse(BatchSummary(outcome).body.contains("Decompiler.java"))
-        XCTAssertTrue(UserMessages.describe(.invalidInput(.malformed(detail)), file: "input.jar").contains(detail))
+        XCTAssertFalse(BatchSummary(outcome).body.contains("yt_dlp.utils"))
+        XCTAssertFalse(BatchSummary(outcome).body.contains("downloader.py"))
+        XCTAssertTrue(UserMessages.describe(.invalidInput(.malformed(detail)), file: "input.mp4").contains(detail))
     }
 
     private func runBatch(_ actions: [@Sendable (ItemContext) throws -> ItemResult]) async throws -> BatchOutcome {

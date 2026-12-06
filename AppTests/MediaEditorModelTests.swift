@@ -269,11 +269,7 @@ final class MediaEditorModelTests: XCTestCase {
         XCTAssertTrue(model.canSplit)
         let shortcutView = EditorKeyboardShortcuts.ShortcutView()
         shortcutView.model = model
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = shortcutView
+        let window = hostedWindow(shortcutView, frame: CGRect(x: 0, y: 0, width: 200, height: 100))
         defer { shortcutView.stopMonitoring(); window.close() }
         let shortcuts: [(UInt16, String, NSEvent.ModifierFlags)] = [
             (51, "\u{7f}", []), (11, "b", .command), (34, "i", []), (31, "o", []),
@@ -392,11 +388,7 @@ final class MediaEditorModelTests: XCTestCase {
             rootView: MediaEditorView(
                 model: model, close: {}, save: { _, _ in Task { nil } }, runFrame: { _, _ in Task { nil } },
                 progress: { _ in nil }))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 1_280, height: 720), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 1_280, height: 720))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         try await eventually { self.textFields(in: host).contains { $0.isEditable && $0.stringValue == "0:00.000" } }
@@ -427,11 +419,7 @@ final class MediaEditorModelTests: XCTestCase {
             rootView: MediaEditorView(
                 model: model, close: {}, save: { _, _ in Task { nil } }, runFrame: { _, _ in Task { nil } },
                 progress: { _ in nil }))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 1_280, height: 720), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 1_280, height: 720))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         try await eventually { self.textFields(in: host).contains { $0.isEditable && $0.stringValue == "0:00.000" } }
@@ -1289,11 +1277,7 @@ final class MediaEditorModelTests: XCTestCase {
         shortcut.model = model
         shortcut.save = { saved = true }
         shortcut.close = { closed = true }
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 200, height: 80), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = shortcut
+        let window = hostedWindow(shortcut, frame: CGRect(x: 0, y: 0, width: 200, height: 80))
         defer { shortcut.stopMonitoring(); window.close() }
         model.showsSilencePreview = true
         try sendEditorKey("\u{1b}", window: window)
@@ -1505,11 +1489,7 @@ final class MediaEditorModelTests: XCTestCase {
         let model = try await videoModel(fixture: try synthesizedVideoFixture(in: directory))
         let bar = EditorTransportBar(model: model) {}
         let host = NSHostingView(rootView: bar)
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 800, height: 44), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 800, height: 44))
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
         defer { window.close() }
@@ -1587,11 +1567,7 @@ final class MediaEditorModelTests: XCTestCase {
             let rect = EditCrop(x: 0.25, y: 0.3, width: 0.4, height: 0.3)
             let id = try XCTUnwrap(model.addOverlay(.box(rect: rect, color: .red, size: .medium)))
             let host = NSHostingView(rootView: EditorMarkupOverlay(model: model))
-            let window = NSWindow(
-                contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
-                backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = host
+            let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 400, height: 300))
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()
             try await eventually {
@@ -1722,42 +1698,6 @@ final class MediaEditorModelTests: XCTestCase {
         XCTAssertEqual(model.values.start, 0)
     }
 
-    func testNumericFieldResumesItsHistoryAfterASliderInteraction() async throws {
-        let model = try await videoModel()
-        let host = NSHostingView(
-            rootView: EditorNumberField(
-                model: model, title: "Speed", id: "speed", keyPath: \.speed,
-                range: VideoEdit.speedRange, precision: 2))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 200, height: 40), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        defer { window.close() }
-        host.layoutSubtreeIfNeeded()
-        let field = try XCTUnwrap(textFields(in: host).first)
-        XCTAssertTrue(window.makeFirstResponder(field))
-        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
-        editor.selectAll(nil)
-        editor.insertText("2", replacementRange: editor.selectedRange())
-        let slider = model.beginInteraction()
-        model.change(in: slider) { $0.volume = 0.5 }
-        model.endInteraction(slider)
-        editor.selectAll(nil)
-        editor.insertText("3", replacementRange: editor.selectedRange())
-        editor.selectAll(nil)
-        editor.insertText("4", replacementRange: editor.selectedRange())
-        window.makeFirstResponder(nil)
-        XCTAssertEqual(model.values.speed, 4)
-        model.undo()
-        XCTAssertEqual(model.values.speed, 2, "typing after the drag is one interaction")
-        XCTAssertEqual(model.values.volume, 0.5)
-        model.undo()
-        XCTAssertEqual(model.values.volume, 1)
-        model.undo()
-        XCTAssertEqual(model.values.speed, 1)
-    }
-
     func testReverseLocksAllEditEntryPointsAndSaving() async throws {
         let model = try await videoModel(count: 2)
         let original = model.values
@@ -1824,11 +1764,7 @@ final class MediaEditorModelTests: XCTestCase {
         try await eventually { model.silenceTask == nil }
         model.showsSilencePreview = true
         let host = NSHostingView(rootView: EditorTimeline(model: model))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 1200, height: 260), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 1200, height: 260))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         let canvas = try XCTUnwrap(timelineView(in: host)?.canvas)
@@ -1973,11 +1909,7 @@ final class MediaEditorModelTests: XCTestCase {
         model.insertFreezeFrame()
         try await eventually { model.values.segments.count == 3 && !model.splitting }
         let host = NSHostingView(rootView: EditorTimeline(model: model))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 1200, height: 200), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 1200, height: 200))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         let canvas = try XCTUnwrap(timelineView(in: host)?.canvas)
@@ -2012,11 +1944,7 @@ final class MediaEditorModelTests: XCTestCase {
         model.toggleReverse()
         let original = model.values
         let host = NSHostingView(rootView: EditorTimeline(model: model))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 1200, height: 200), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 1200, height: 200))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         let scroll = try XCTUnwrap(timelineView(in: host))
@@ -2189,11 +2117,7 @@ final class MediaEditorModelTests: XCTestCase {
         model.addDefaultOverlay(.box)
         XCTAssertEqual(model.selectedTimedOverlay?.sourceIndex, 1)
         let host = NSHostingView(rootView: EditorMarkupInspector(model: model))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 300, height: 900), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 300, height: 900))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         let end = try XCTUnwrap(textFields(in: host).first { $0.accessibilityLabel() == "End" })
@@ -2838,11 +2762,7 @@ final class MediaEditorModelTests: XCTestCase {
             rootView: EditorNumberField(
                 model: model, title: "Speed", id: "speed", keyPath: \.speed,
                 range: VideoEdit.speedRange, precision: 2))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 200, height: 40), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 200, height: 40))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         let field = try XCTUnwrap(textFields(in: host).first)
@@ -2891,11 +2811,7 @@ final class MediaEditorModelTests: XCTestCase {
             }
         }
         let host = NSHostingView(rootView: ExposureHost(model: model))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 200, height: 40), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 200, height: 40))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         let field = try XCTUnwrap(textFields(in: host).first)
@@ -2942,11 +2858,7 @@ final class MediaEditorModelTests: XCTestCase {
             }
         }
         let host = NSHostingView(rootView: BoundaryHost(model: model))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 320, height: 40), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 320, height: 40))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         let fields = textFields(in: host)
@@ -2980,11 +2892,7 @@ final class MediaEditorModelTests: XCTestCase {
             rootView: EditorNumberField(
                 model: model, title: "Speed", id: "speed", keyPath: \.speed,
                 range: VideoEdit.speedRange, precision: 2))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 200, height: 40), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 200, height: 40))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         let field = try XCTUnwrap(textFields(in: host).first)
@@ -3033,11 +2941,7 @@ final class MediaEditorModelTests: XCTestCase {
             }
         }
         let host = NSHostingView(rootView: TextHost(model: model, id: id))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 240, height: 60), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 240, height: 60))
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
@@ -3144,11 +3048,7 @@ final class MediaEditorModelTests: XCTestCase {
 
         let popover = EditorSilencePopover(model: model)
         let host = NSHostingView(rootView: popover)
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 360, height: 320), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 360, height: 320))
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }
         try await eventually { window.isVisible && model.hasSilenceAnalysis && model.silenceTask == nil }

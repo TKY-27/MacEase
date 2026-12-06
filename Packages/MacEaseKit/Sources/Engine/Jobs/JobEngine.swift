@@ -161,7 +161,7 @@ public final class JobEngine: Sendable {
             else { throw EngineError.invalidInput(.unpreservedStreams(streams)) }
             let stamps = context.details.inputStamps
             try validateContinuationInputs(workItem, stamps: stamps)
-            let savesNewFile = await workItem.savesNewFile(context: context)
+            let savesNewFile = try await workItem.savesNewFile(context: context)
             try validateContinuationInputs(workItem, stamps: stamps)
             guard savesNewFile else { throw EngineError.invalidInput(.unpreservedStreams(streams)) }
             context.omitStreams(Set(streams))
@@ -310,7 +310,7 @@ public final class JobEngine: Sendable {
         defer { records.removeAll(keepingCapacity: true) }
         do {
             try await history.record(
-                records, batch: batch.id, operation: batch.operation, recipeExecution: batch.recipeExecution)
+                records, batch: batch.id, operation: batch.operation)
         } catch {
             tracker.markHistoryFailed()
             logger.error(

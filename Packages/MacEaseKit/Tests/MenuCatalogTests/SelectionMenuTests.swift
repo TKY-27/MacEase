@@ -59,8 +59,9 @@ import Testing
         #expect(file.catalogVersion != catalog(hidden: ["archive.hatchExtract/"]).catalogVersion)
     }
 
-    @Test(arguments: [(OperationID.imageTraceSVG, "png"), (.archiveBrowse, "zip")])
-    func previewMenusRequireOneMatchingInputAndRespectVisibility(op: OperationID, suffix: String) throws {
+    @Test func archiveBrowserRequiresOneMatchingInputAndRespectsVisibility() throws {
+        let op = OperationID.archiveBrowse
+        let suffix = "zip"
         let file = catalog()
         let entry = try #require(file.entries.first { $0.op == op })
         let source = URL(fileURLWithPath: "/absent/source.\(suffix.uppercased())")

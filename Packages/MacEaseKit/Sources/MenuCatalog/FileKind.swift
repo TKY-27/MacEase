@@ -9,7 +9,6 @@ public enum FileKind: String, Codable, CaseIterable, Sendable {
     case plist
     case text
     case archive
-    case jar
     case folder
     case any
 
@@ -40,7 +39,6 @@ public enum FileKind: String, Codable, CaseIterable, Sendable {
                 "tex", "rst", "env", "props", "properties", "gradle", "cmake", "m", "mm", "swift", "vb", "r", "jl",
             ],
             .archive: ["zip", "7z", "tar", "gz", "tgz", "bz2", "xz", "rar"],
-            .jar: ["jar"],
         ]
         var kinds: [String: FileKind] = [:]
         for (kind, extensions) in table {
@@ -116,6 +114,6 @@ public enum FileKind: String, Codable, CaseIterable, Sendable {
     }
 
     public static let menuOrder: [FileKind] = [
-        .image, .video, .audio, .pdf, .document, .text, .plist, .archive, .jar, .folder, .any,
+        .image, .video, .audio, .pdf, .document, .text, .plist, .archive, .folder, .any,
     ]
 }

@@ -405,8 +405,6 @@ enum UserMessages {
             )
         case .noTextFound:
             String(localized: "No text was found in “\(file)”.")
-        case .noTrashAvailable:
-            String(localized: "“\(file)” is on a volume without a Trash.")
         case .undoTrashItemMissing:
             String(localized: "The original of “\(file)” is no longer in the Trash.")
         case .undoOutputChanged:
@@ -700,8 +698,6 @@ enum UserMessages {
         switch capability {
         case .appleIntelligence:
             String(localized: "Apple Intelligence is not available. Turn it on in System Settings.")
-        case .java:
-            String(localized: "No Java runtime was found. Install Java to decompile JAR files.")
         case .speechAssets:
             String(
                 localized: "Speech recognition for this language is not installed yet. Try again after it downloads.")
@@ -710,10 +706,6 @@ enum UserMessages {
                 localized:
                     "The translation languages are not downloaded. Download them in System Settings > General > Language & Region."
             )
-        case .hardwareEncoder:
-            String(
-                localized:
-                    "Couldn’t encode: this Mac has no hardware encoder for this format. Choose another output format.")
         case .textRecognition:
             String(
                 localized:

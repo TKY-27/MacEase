@@ -51,11 +51,7 @@ extension MediaEditorModelTests {
             showsOverlayLane: true, selectOverlay: { recorder.overlays.append($0) }, hatched: [1...1.5],
             music: TimelineMusicBar(range: 0...3, label: "tone.wav", fadeOut: 0, volume: 0.3),
             selectMusic: { recorder.musicSelections += 1 }, step: { recorder.steps.append($0) })
-        let window = NSWindow(
-            contentRect: CGRect(x: 100, y: 100, width: 900, height: 180), styleMask: [.titled], backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = scroll
+        let window = hostedWindow(scroll, frame: CGRect(x: 100, y: 100, width: 900, height: 180))
         defer { window.close() }
         scroll.updateTimeline()
         let canvas = try XCTUnwrap(scroll.canvas)
@@ -216,11 +212,7 @@ extension MediaEditorModelTests {
         let model = try await videoModel(count: 2)
         model.seek(0.5)
         let host = NSHostingView(rootView: EditorTimeline(model: model))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 1200, height: 220), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 1200, height: 220))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         let canvas = try XCTUnwrap(timelineView(in: host)?.canvas)
@@ -302,11 +294,7 @@ extension MediaEditorModelTests {
         await model.musicTask?.value
         model.deleteSelection()
         let host = NSHostingView(rootView: EditorTimeline(model: model))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 1000, height: 220), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 1000, height: 220))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         let editorCanvas = try XCTUnwrap(timelineView(in: host)?.canvas)
@@ -316,11 +304,7 @@ extension MediaEditorModelTests {
             url: try audioFixture(in: directory), staging: StagingArea(supportDirectory: directory), prefill: nil)
         addTeardownBlock { await audioModel.close() }
         let audioHost = NSHostingView(rootView: AudioTrimPanel(model: audioModel, cancel: {}, run: { _ in }))
-        let audioWindow = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 800, height: 320), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        audioWindow.isReleasedWhenClosed = false
-        audioWindow.contentView = audioHost
+        let audioWindow = hostedWindow(audioHost, frame: CGRect(x: 0, y: 0, width: 800, height: 320))
         defer { audioWindow.close() }
         audioHost.layoutSubtreeIfNeeded()
         let audioCanvas = try XCTUnwrap(timelineView(in: audioHost)?.canvas)
@@ -378,11 +362,7 @@ extension MediaEditorModelTests {
                 showsOverlayLane: true, selectOverlay: { _ in })
         }
         scroll.configuration = makeConfig(playing: false)
-        let window = NSWindow(
-            contentRect: CGRect(x: 100, y: 100, width: 1200, height: 180), styleMask: [.titled], backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = scroll
+        let window = hostedWindow(scroll, frame: CGRect(x: 100, y: 100, width: 1200, height: 180))
         defer { window.close() }
         scroll.updateTimeline()
 
@@ -515,11 +495,7 @@ extension MediaEditorModelTests {
         let model = try await videoModel()
         model.timelineZoom = 8
         let editorHost = NSHostingView(rootView: EditorTimeline(model: model))
-        let editorWindow = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 900, height: 220), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        editorWindow.isReleasedWhenClosed = false
-        editorWindow.contentView = editorHost
+        let editorWindow = hostedWindow(editorHost, frame: CGRect(x: 0, y: 0, width: 900, height: 220))
         defer { editorWindow.close() }
         editorHost.layoutSubtreeIfNeeded()
         let editorScroll = try XCTUnwrap(timelineView(in: editorHost))
@@ -563,11 +539,7 @@ extension MediaEditorModelTests {
         XCTAssertTrue(audioModel.ready)
         audioModel.zoom = 8
         let audioHost = NSHostingView(rootView: AudioTrimPanel(model: audioModel, cancel: {}, run: { _ in }))
-        let audioWindow = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 800, height: 320), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        audioWindow.isReleasedWhenClosed = false
-        audioWindow.contentView = audioHost
+        let audioWindow = hostedWindow(audioHost, frame: CGRect(x: 0, y: 0, width: 800, height: 320))
         defer { audioWindow.close() }
         audioHost.layoutSubtreeIfNeeded()
         let audioScroll = try XCTUnwrap(timelineView(in: audioHost))

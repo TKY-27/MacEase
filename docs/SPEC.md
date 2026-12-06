@@ -132,7 +132,7 @@ Menu file content:
 
 - `entries` lists every visible menu leaf in display order, already localized
   in the host's UI language and already filtered by settings and capabilities
-  (hidden items, Apple Intelligence availability, Java availability).
+  (hidden items, Apple Intelligence availability).
 - `path` gives the localized submenu titles from the kind level down to the leaf.
   Different operation IDs can share a submenu, such as Rotate and Convert.
 - `separatorBefore` marks a preset-group boundary at that leaf's parent level;
@@ -163,9 +163,6 @@ Menu file content:
   before execution. `resizeValue` carries the resolved integer percentage or
   pixel edge for its stable resize slot; `targetBytes` carries decimal
   compression bytes.
-- Entries may carry stable recipe IDs, revisions and accepted-kind sets.
-  The catalog hash includes these fields. Recipe inputs must all match the
-  accepted kinds; the host never silently drops unsupported files.
 - `token` is generated once from 32 random bytes on first launch, persisted by
   the host, and rotatable in Settings > Advanced.
 
@@ -293,7 +290,7 @@ except explicitly requested HatchZip in-place extraction (section 8.5).
 These include RAW/DNG conversion, image-to-PDF, icon sets, video animations,
 thumbnails, extracted audio, subtitles from audio or video, video background
 exports, OCR files, structural text conversion and derive-to-TXT, PDF merge,
-page images, text, page extraction and split, archives, JAR decompilation,
+page images, text, page extraction and split, archives,
 folder trees, Analyze exports, and saved text results. Rename, Clipboard,
 Report, and Trash retain their own semantics.
 
@@ -375,7 +372,7 @@ Flect's derive rules for corresponding operations:
 | PDF password addition or removal | `stem_protected.pdf` or `stem_unlocked.pdf` |
 | PDF watermark or page numbering | `stem_watermarked.pdf` or `stem_numbered.pdf` |
 | PDF page images | One page: `stem.png` or `stem.jpg`. Multiple pages: `stem_pN.png` or `.jpg`, with N padded to the total page-count width |
-| PDF text; archive extraction; JAR decompilation | `stem.txt`; directory `stem`; directory `stem` |
+| PDF text; archive extraction | `stem.txt`; directory `stem` |
 | Folder compression | `folder-name.zip`, `.7z`, `.tar`, or `.tar.gz`, with the folder retained as the archive root |
 
 For `.tar.gz` extraction, both suffixes are removed. Folder compression keeps
@@ -617,7 +614,6 @@ can fall back to an external executable, so no archive operation starts a
 decompressor process. ZIP's own compression methods belong to the ZIP format
 reader and need no outer filter.
 | libdeflate | MIT | Optimized DEFLATE for PNG and ZIP | CMake |
-| CFR | MIT | JAR decompilation (bundled `cfr.jar`, run with the user's Java) | Downloaded jar |
 | toml++ 3.5.1 | MIT | TOML parsing and emitting | Official single-header release, C++17 behind an owned C bridge |
 | ICU 78.3, Apple ICU 76 data | Unicode-3.0 | Bounded natural JSON comparison across known macOS collation generations | Filtered static data and adapted disk-backed iterators (ADR 0032) |
 | Swift CoreFoundation comparison shell | Apache-2.0 with Swift Runtime Library Exception | Preserve Foundation natural-order semantics | Adapted behind the JSON comparison C bridge; source revision pinned |
@@ -824,8 +820,7 @@ Selection rules:
 - Hidden operations and individual leaves are removed before serialization.
   Empty submenus and redundant separators disappear after selection pruning.
   The host validates count, type, capability, and parameters again on invocation.
-- Apple Intelligence items require availability and the saved AI toggle. JAR
-  Decompile requires a Java runtime found with `/usr/libexec/java_home`.
+- Apple Intelligence items require availability and the saved AI toggle.
 
 ### 4.3 Classification
 
@@ -839,7 +834,6 @@ Selection rules:
 | plist | plist (binary or XML) |
 | text | txt, text, md, markdown, log, csv, tsv, ini, cfg, conf, json, xml, yaml, yml, toml, html, htm, css, js, mjs, cjs, ts, tsx, jsx, c, h, cpp, hpp, cc, hh, cs, java, kt, py, rb, go, rs, php, pl, lua, sh, bash, bat, cmd, ps1, psm1, sql, srt, vtt, asc, tex, rst, env, props, properties, gradle, cmake, m, mm, swift, vb, r, jl |
 | archive | zip, 7z, tar, gz, tgz, bz2, xz, rar, including compound tar.gz names |
-| jar | jar |
 | folder | Directories. Packages such as `.app` are files with only All Files operations. |
 
 M4A remains Audio. Flect's classification of M4A as Video is not adopted.
@@ -855,7 +849,7 @@ installs. Single leaves and count constraints follow section 4.2.
 
 | Kind | Primary groups, in order | More groups |
 | --- | --- | --- |
-| Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Add Backdrop; Make PDF; Make GIF; Make Icon; Extract Frames; Trace to SVG…; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
+| Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Add Backdrop; Make PDF; Make GIF; Make Icon; Extract Frames; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
 | Videos | Edit Video…; Convert; Compress; Resolution; Extract Audio; Thumbnail; Subtitles | Rotate; Playback Speed; Remove Audio; Frame Rate; Background; Extract Frames |
 | Audio | Trim…; Enhance Audio…; Convert; Compress; Normalize Loudness; Subtitles | — |
 | PDFs | Edit Pages…; Merge…; Export as Images; Export as Text; Compress; Rotate; Extract Pages…; Split into Pages | Rename with Apple Intelligence…; Add or Remove Password…; Watermark…; Page Numbers |
@@ -863,8 +857,7 @@ installs. Single leaves and count constraints follow section 4.2.
 | Text | Convert; Pretty Print; Minify; Sort Keys | Encoding; Line Endings; Lines; Compare |
 | Folders | Compress; Rename…; Organize…; Analyze…; Remove Duplicates…; Remove Empty Folders… | Folder Tree; Rename Contents with Apple Intelligence… |
 | Archives | Extract with HatchZip; Extract RAR; Browse Contents… | — |
-| JAR | — | Decompile |
-| All Files | — | Finish With Recipe…; Share with QR Code…; Find Related Files…; Encrypt or Decrypt…; Checksum; Base64 |
+| All Files | — | Share with QR Code…; Find Related Files…; Encrypt or Decrypt…; Checksum; Base64 |
 
 Remove Duplicates omits its ellipsis under an automatic keep policy.
 Every operation absent from the primary table defaults to More, in catalog
@@ -1105,13 +1098,13 @@ Settings uses a resizable `NavigationSplitView` sidebar and grouped detail forms
 with a minimum size of 720 × 520 pt. The sidebar lists pages in four unlabeled
 groups separated by spacing: General, Finder Menu, Finder Windows, Folder
 Access; Images, Video, Audio, Text & PDF, Folders, Text Recognition & AI;
-Organization, Finishing Recipes; Advanced, About. Changes apply immediately and persist in
+Organization; Advanced, About. Changes apply immediately and persist in
 host `UserDefaults`, except preset overrides in section 9. There are no Apply
 or OK buttons. Language changes ask before relaunch because active jobs stop.
 
 | Page | Settings and defaults |
 | --- | --- |
-| General | Language (System, English, Japanese), Open at login (on), notifications, Check for updates automatically (on). Saving Results: Save results — Save as new file (default) / Replace original (move original to Trash, Undo); If some content can’t be kept — Ask (default) / Save without it (applies only to results saved as new files and to Finishing Recipes; Replace always asks; section 8.2). Show Activity automatically (on); Close automatically After success (on), After cancellation (on), After failure (off). Menu Bar: Show in menu bar (on), Show recent operations (on, disabled while the status item is hidden). Allow permanent deletion (off). Show Welcome Window… |
+| General | Language (System, English, Japanese), Open at login (on), notifications, Check for updates automatically (on). Saving Results: Save results — Save as new file (default) / Replace original (move original to Trash, Undo); If some content can’t be kept — Ask (default) / Save without it (applies only to results saved as new files; Replace always asks; section 8.2). Show Activity automatically (on); Close automatically After success (on), After cancellation (on), After failure (off). Menu Bar: Show in menu bar (on), Show recent operations (on, disabled while the status item is hidden). Allow permanent deletion (off). Show Welcome Window… |
 | Folder Access | Locations: standard and additional folders with access-check status, Add Folder…, Remove from List, Check Access, Show in Finder. Access and Availability: Extension Settings…, Files & Folders…, Full Disk Access…, Refresh. |
 | Finder Menu | One organizer per scope, chosen with **Menu for** (Commands, then each kind and All Files). One list shows MacEase Menu, More and Hidden, plus Finder Menu for Commands, with drag reordering within and across sections and multiple selection, Move Up / Move Down (Option-Command-Up/Down), Move To, a context menu, expandable leaf checkboxes with "n of m items", capability and fixed-item notes, VoiceOver position values, and per-scope Restore Defaults… with confirmation. The last checked leaf of a group cannot be unchecked ("Hide it instead to remove it from the menu."). Options… sheets hold Images/Videos Resolution slots, Videos Compress MB slots and platform presets, Images Compress platform presets, Images/Videos Rotate extra angle (45°), Videos Frame Rate values and Audio Normalize Loudness values, each with one Reset for the sheet. In Commands, Open Terminal Here ▸ Options… chooses the app (Terminal by default; iTerm, Ghostty, Warp, WezTerm and kitty when installed, found by bundle identifier without launching them; Other… opens an application panel); a saved app that no longer exists shows "“name” can’t be found. Choose another application." New File ▸ Options… has Text, Markdown, Rich Text and Word template checkboxes, all on; with none checked New File is left out of menu.json and its row reads "No templates selected". |
 | Finder Windows | Finder Preview: Show Finder Preview beside Finder windows (off). Storage Bar: Show storage bar in Finder windows (on), with the hint "To see it, choose View > Show Status Bar in Finder." while Finder's status bar is hidden. Permissions: Accessibility and Automation status, read without prompting, with Open Settings… when not allowed. File Types: Source code and text, HTML, Markdown, SVG, PDF, Fonts, Images, Video, Audio, Archives (all on; off uses the macOS preview). Text: code font (System Monospaced or an installed monospaced family), code font size (12, 9–24), wrap long lines (on). Fonts: sample text (empty uses the built-in sample). Trusted Folders: Add Folder… and Remove. Section 25. |
@@ -1166,7 +1159,6 @@ network load, plus ICO and ICNS via the in-house readers when ImageIO fails.
 | `image.resize` | 25%, 50%, 75%, long edge 360, 480, 720, 1080, 1920, 2560, 3840 | Transform | Lanczos via Core Image; keeps format, metadata and every animation frame; never upscales unless Allow enlarging is enabled in the Size panel or saved resize settings |
 | `image.compress` | Discord, X, Instagram, Email, Web, High, Medium, Low quality | Transform | Size targets per section 8.10; quality presets map to per-format quality values; PNG uses lossy quantization; keeps format unless the preset requires another (Instagram requires JPEG) |
 | `image.convert` | PNG, JPEG, HEIC, WebP, AVIF, JPEG XL, GIF, TIFF, BMP, TGA, ICO, ICNS, SVG, PDF | Transform (always Derived for RAW/DNG/PSD inputs and PDF output) | Animated inputs retain all frames and timing in GIF, APNG, or animated WebP; incompatible targets fail before writing. Multi-page TIFF to PDF keeps all pages; other targets must preserve all pages or fail; SVG uses Trace or Embedded PNG per Settings; embedded output retains raster appearance and never claims vector tracing |
-| `image.traceSVG` | — | Derived | One static PNG; comparison, color and detail controls, then explicit SVG save; section 8.14 |
 | `image.rotate` | 90° right, 90° left, 180°, extra angle from Settings | Transform | Multiples of 90° on JPEG without gain maps change only the orientation tag (lossless); HDR JPEG rotates base and gain-map pixels together; other angles rotate pixels with transparent corners, or the fill color when the format has no alpha, subject to the HDR preservation guard in section 3.5 |
 | `image.flip` | Horizontal, Vertical | Transform | Pixel flip, orientation reset to 1 |
 | `image.trimBorders` | — | Transform | Removes uniform borders matching the corner color within tolerance |
@@ -1521,7 +1513,7 @@ chapters, attachments, timed metadata, extra audio, extra video and other data.
 Before encoding, a transform inspects the input and stops the item with
 `unpreservedStreams`, naming every kind it would leave out; nothing is written.
 Activity presents this as a question (section 6), the video editor and Add
-Videos… ask in a sheet before opening, and Audio Trim, Finishing Recipes and
+Videos… ask in a sheet before opening, and Audio Trim and
 Audio Enhancement ask before running. Consent is recorded per file as the file
 stamp taken before inspection (size, modification date and identity) together
 with the kinds that file reported. It is applied only while the file still
@@ -1537,15 +1529,13 @@ Explicit Derived exports report other stream omissions while keeping the
 original. No frame, stream, metadata, alpha, or channel loss is silent.
 
 Settings > General > **If some content can’t be kept** defaults to **Ask**
-(ADR 0086). **Save without it** is carried on the operation request, or on
-the Finishing Recipe batch request, and enforced by the engine before encoding against the
+(ADR 0086). **Save without it** is carried on the operation request and enforced by the engine before encoding against the
 item's actual commit disposition: an item whose result is saved as a new file
 continues once without the reported kinds, keeping its ordinary warnings, a
 `streamsOmitted` note, history, Undo and notification; a real replacement
 always asks. Continuation checks the identity-bearing input stamps again, and
 an input that changed stops as changed without running again. A refusal after
-encoding has begun is not continued automatically. Finishing Recipes always
-derive and pass the same policy to their engine batch. The editor's open and
+encoding has begun is not continued automatically. The editor's open and
 Add Videos… sheets, Trim and Enhance keep their own questions. Settings saved
 before this choice existed decode as Ask, and Reset All restores Ask.
 
@@ -1563,7 +1553,7 @@ malformed sample, several format descriptions, an unsupported or clipped edit,
 or a time scale that cannot be represented falls back to the consent question
 before encoding. The output is verified against the original after encoding;
 the rare mismatch found then also falls back to the consent question, in
-Activity and in Finishing Recipes, which rerun with the merged consent bound to
+Activity, which reruns with the merged consent bound to
 the unchanged source stamps. Writer, read, file-system and source-change
 failures keep their own errors. MP4, M4V and other containers,
 timing-changing operations and target sizes that allow frame-rate reduction ask
@@ -2145,12 +2135,6 @@ policy, with visible warnings for any substitution. Clipboard and Show outputs
 keep the native Unicode text. Empty OCR or transcription produces no file and
 a visible reason. Audio/video subtitle outputs use `stem.srt`, `.vtt`, or `.txt`.
 
-### 8.8 JAR
-
-| ID | Presets | Mode | Behavior and acceptance |
-| --- | --- | --- | --- |
-| `jar.decompile` | — | Derived | Runs bundled `cfr.jar` with the Java found by `/usr/libexec/java_home` into a folder named after the JAR |
-
 ### 8.9 All files
 
 | ID | Presets | Mode | Behavior and acceptance |
@@ -2415,7 +2399,6 @@ Any unsupported mapping fails with an offending path rather than dropping values
 | Selected images | One PDF through Make PDF; icon files or an AppIcon set through Make Icon. These exports always derive. |
 | Selected folders | ZIP, 7z, TAR, tar.gz, one archive per root; explicit aggregate creation retains section 8.4 behavior. |
 | ZIP, 7z, TAR, GZ/TGZ/tar.gz, BZ2, XZ, RAR | Extracted tree, subject to password, path/link, quarantine, and expansion limits. No archive-to-archive menu or RAR creation. |
-| JAR | CFR source directory, Java required. |
 | Analyze | CSV, JSON, HTML, TXT, Markdown, from one combined multi-root report. |
 | Folder Tree | Clipboard, TXT, Markdown; optional folders-only. |
 
@@ -2437,30 +2420,11 @@ New-file mode does not relax these boundaries. Explicit exports disclose their
 scope and omissions. Favorites, menu reordering, recursive folder media actions,
 and cloud workflows are not parity requirements.
 
-### 8.14 SVG comparison and ZIP browsing
+### 8.14 ZIP browsing
 
-These Finder actions open ordinary resizable windows at normal level. They
-are result and essential-input windows, not a main document workflow. Each
-window owns its tasks and temporary content independently. English and Japanese,
-keyboard navigation and system appearance settings are supported.
-
-**Trace to SVG.** The menu requires one PNG by extension; the host verifies
-actual static PNG content and refuses animation. Existing Convert > SVG and
-its settings retain their behavior. The dedicated action always traces and
-always saves a Derived file, regardless of the global SVG or output mode.
-Source and SVG share the same display scale. Colors range from 1 to 8, starting
-at the saved SVG color count. Detail starts at Standard. Less uses 1.5 times
-the standard simplification and curve-fitting tolerances; Fine uses half and
-keeps contours below the standard three-pixel area cutoff. Standard retains
-the existing 0.8 simplification and 0.6 fitting tolerances.
-
-Preparation runs off the main actor, supports cancellation, and publishes only
-the latest settings revision. Save remains unavailable during preparation and
-writes the exact complete SVG shown in the comparison. Output uses filled paths,
-not an embedded PNG. Image memory limits and the existing alpha, HDR and metadata
-policies still apply; warnings appear before saving. The original is retained.
-The source's identity, size and modification date are checked again during the
-coordinated export commit. A changed source produces no new output.
+Browse Contents opens a resizable window at normal level. Each window owns its
+tasks and temporary content. It supports English and Japanese, keyboard
+navigation and system appearance settings.
 
 **Browse Contents.** The menu requires one ZIP. A seekable libarchive reader
 lists central-directory metadata without expanding all members. A cancellable
@@ -3022,30 +2986,6 @@ mode, with `_edited.pdf` for Derived names. Source identity and document
 permissions are checked; surviving annotations, form values, outlines and
 internal destinations require output verification. This adds no PDF text editor.
 
-### 20.3 Finishing recipes
-
-Versioned local recipes support editing, duplication, deletion and bundled Web
-Publishing and Submission examples. Image, video and PDF rules define final
-formats, dimensions, compression, naming and multiple variants. Video
-thumbnails and PDF image/text exports reuse existing operations. Each run
-snapshots its complete recipe and settings. Every variant starts from its
-original; published intermediate files never feed lossy conversions.
-
-A run produces one named folder or ZIP, always retaining every source. Mixed
-source parents require a destination picker. Unsupported selections are
-reported before execution, never silently omitted. All required outputs are
-generated and individually verified in destination-volume staging before one
-Derived commit. Final commit rechecks every source stamp. Cancellation and
-failure publish no incomplete package. One history batch supports Undo.
-
-Optional total limits count output file bytes for folders and actual archive
-bytes for ZIP. Bounded retries may redistribute budgets using existing
-compressors. An unattainable limit fails visibly; arbitrary PDF compression
-ratios and unlimited quality degradation are not promised. The complete recipe and applicable settings are fixed at run start; later
-settings changes cannot affect an in-progress run.
-Recipe menu leaves carry stable identifiers and revisions covered by the
-catalog hash; authenticated URL transport remains unchanged.
-
 ### 20.4 Verification and release
 
 Implement independent output and recovery checks, actual Finder/Services flows,
@@ -3127,8 +3067,8 @@ new selection; no implicit use of a different file at the same path.
 
 ### 21.3 UI and release acceptance
 
-Inspect every panel and settings page, Activity, Welcome, editors, ZIP/SVG,
-organization, recipes and Finder/Services entry points. Verify English and
+Inspect every panel and settings page, Activity, Welcome, editors, ZIP browsing,
+organization and Finder/Services entry points. Verify English and
 Japanese, light/dark, minimum/normal sizes, long names, empty/loading/error and
 disabled states and keyboard focus. The editor action row uses
 consistent native controls without duplicate menu indicators or glass layers.
@@ -4053,7 +3993,7 @@ Objective-C exception. The fallback serves Finder operations that read media:
 convert, compress by quality, preset or target size, resolution, speed, frame
 rate, rotate, trim, remove audio, extract audio, thumbnails, animations,
 subtitles, background removal, audio conversion, compression, normalization,
-trim, Enhance Audio and Finishing Recipes, plus Finder Preview's Convert and
+trim and Enhance Audio, plus Finder Preview's Convert and
 Play. The photo and video editor opens only what the native engine reads.
 
 `FileKind` classifies `wmv`, `asf`, `mpg`, `mpeg`, `m2ts`, `mts`, `vob`, `rm`,
@@ -4135,6 +4075,12 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Remove JAR decompilation, Java discovery and bundled CFR (ADR 0094).
+
+- 2026-12-07: Retire finishing recipes and their settings page (ADR 0094).
+
+- 2026-12-07: Remove the standalone SVG tracing window. Convert retains both SVG modes (ADR 0094).
 
 - 2026-12-03: Update the isolated media runtime to FFmpeg 9.0.3,
   OpenSSL 3.5.10 and dav1d 1.5.5 for upstream security and reliability fixes.

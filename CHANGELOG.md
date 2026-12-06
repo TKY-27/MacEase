@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Update the Japanese Finder and window title for **Upscale Photo…**.
+
 - Release packaging produces a version-specific Terminal installer and detached
   signature. The installer verifies the disk image and app before copying to Applications.
   An existing MacEase release is replaced only if its signature, certificate and
@@ -56,6 +58,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Settings > Folder Access**.
 
 ### Removed
+
+- JAR decompilation and the bundled CFR decompiler.
+
+- Finishing recipes and their settings page. Existing output folders and Undo records are retained.
+
+- The standalone **Trace to SVG…** comparison. **Convert > SVG** still offers traced paths and embedded PNG output.
 
 - Finder commands **Cut** and **Move Here**. Existing move history can still be undone.
 

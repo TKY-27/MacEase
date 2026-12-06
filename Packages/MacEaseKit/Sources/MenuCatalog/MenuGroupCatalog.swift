@@ -2,14 +2,11 @@
 public struct MenuGroupCatalog: Sendable {
     private let groupsByScope: [MenuScope: [MenuGroupID]]
     private let defaultsByScope: [MenuScope: ScopeArrangement]
-    private let renames: [MenuGroupID: MenuGroupID]
 
     init(
-        groups: [MenuScope: [MenuGroupID]], finder: [MenuScope: [MenuGroupID]], menu: [MenuScope: [MenuGroupID]],
-        renames: [MenuGroupID: MenuGroupID]
+        groups: [MenuScope: [MenuGroupID]], finder: [MenuScope: [MenuGroupID]], menu: [MenuScope: [MenuGroupID]]
     ) {
         groupsByScope = groups
-        self.renames = renames
         defaultsByScope = Dictionary(
             uniqueKeysWithValues: MenuScope.allCases.map { scope in
                 let finder = finder[scope] ?? []
@@ -32,8 +29,7 @@ public struct MenuGroupCatalog: Sendable {
             menu[MenuScope(op.kind), default: []] += op.menuGroups
         }
         return MenuGroupCatalog(
-            groups: groups, finder: [.commands: commandOperations.flatMap(\.menuGroups)], menu: menu,
-            renames: [:])
+            groups: groups, finder: [.commands: commandOperations.flatMap(\.menuGroups)], menu: menu)
     }()
 
     private static let commandOperations: [OperationID] = [.folderDownloadMedia]
@@ -44,10 +40,6 @@ public struct MenuGroupCatalog: Sendable {
 
     public func defaultArrangement(_ scope: MenuScope) -> ScopeArrangement {
         defaultsByScope[scope] ?? ScopeArrangement(scope: scope, groups: [:])
-    }
-
-    func renamed(_ group: MenuGroupID) -> MenuGroupID {
-        renames[group] ?? group
     }
 
     /// The order legacy placements produced.

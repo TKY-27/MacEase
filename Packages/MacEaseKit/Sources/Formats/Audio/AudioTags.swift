@@ -66,9 +66,6 @@ struct ByteCursor {
 
     mutating func uint32BE() throws -> UInt32 { UInt32(bigEndian: try take(4), at: 0) }
 
-    mutating func uint64LE() throws -> UInt64 {
-        UInt64(try uint32LE()) | UInt64(try uint32LE()) << 32
-    }
 }
 
 /// Xiph comments for Vorbis, Opus and FLAC.

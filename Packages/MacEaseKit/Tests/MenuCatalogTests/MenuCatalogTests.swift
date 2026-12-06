@@ -17,13 +17,14 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
 @Suite struct ClassificationTests {
     @Test(arguments: [
         ("photo.HEIC", FileKind.image), ("clip.mkv", .video), ("song.opus", .audio), ("doc.pdf", .pdf),
-        ("data.yml", .text), ("backup.tgz", .archive), ("lib.jar", .jar), ("raw.CR3", .image),
+        ("data.yml", .text), ("backup.tgz", .archive), ("raw.CR3", .image),
     ])
     func classifiesFilesByExtension(name: String, kind: FileKind) {
         #expect(FileKind(fileURL: URL(fileURLWithPath: "/tmp/\(name)", isDirectory: false)) == kind)
     }
 
     @Test func unknownExtensionHasNoKind() {
+        #expect(FileKind(fileURL: URL(fileURLWithPath: "/tmp/lib.jar", isDirectory: false)) == nil)
         #expect(FileKind(fileURL: URL(fileURLWithPath: "/tmp/notes.pages", isDirectory: false)) == nil)
     }
 
@@ -641,9 +642,7 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
             entry.sourceFormats.map { $0.sorted().joined(separator: ",") } ?? "",
             entry.targetFormat ?? "", String(entry.requiresSingleSourceFormat),
             entry.rotationDegrees.map { String($0) } ?? "", entry.frameRate.map { String($0) } ?? "",
-            entry.targetLoudness.map { String($0) } ?? "", entry.recipeID?.uuidString ?? "",
-            entry.recipeRevision ?? "",
-            entry.acceptedKinds.map { $0.map(\.rawValue).sorted().joined(separator: ",") } ?? "",
+            entry.targetLoudness.map { String($0) } ?? "",
         ]
         return (fields + entry.path).joined(separator: "\u{1F}")
     }

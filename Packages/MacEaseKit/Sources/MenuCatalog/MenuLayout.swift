@@ -192,10 +192,6 @@ struct SelectionSummary {
         guard count >= entry.minimumSelection, entry.maximumSelection.map({ count <= $0 }) ?? true else {
             return false
         }
-        if let accepted = entry.acceptedKinds {
-            let supportedCount = accepted.reduce(0) { $0 + self.count(for: $1) }
-            guard supportedCount == totalCount else { return false }
-        }
         let sources = formats[entry.kind] ?? []
         if entry.requiresSingleSourceFormat, sources.count != 1 { return false }
         if let allowed = entry.sourceFormats, !sources.isSubset(of: allowed) { return false }
