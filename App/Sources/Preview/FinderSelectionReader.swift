@@ -180,7 +180,11 @@ final class FinderSelectionReader {
                     set windowID to id of front window
                     set selectedURLs to {}
                     repeat with selectedFile in (get selection)
-                        set end of selectedURLs to URL of selectedFile
+                        try
+                            set end of selectedURLs to URL of selectedFile
+                        on error
+                            set end of selectedURLs to missing value
+                        end try
                     end repeat
                     set folderURL to ""
                     try
