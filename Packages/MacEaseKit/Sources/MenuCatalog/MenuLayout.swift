@@ -99,6 +99,11 @@ public enum MenuLayout {
         return nodes
     }
 
+    public static func applicableEntries(_ entries: [MenuEntry], selection: [URL]) -> [MenuEntry] {
+        let summary = SelectionSummary(selection)
+        return entries.filter(summary.allows)
+    }
+
     public static func isApplicable(_ entry: MenuEntry, selection: [URL]) -> Bool {
         SelectionSummary(selection).allows(entry)
     }

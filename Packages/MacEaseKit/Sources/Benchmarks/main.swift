@@ -502,7 +502,9 @@ func benchmarkSingle(_ arguments: [String]) async throws {
 
 do {
     let arguments = Array(CommandLine.arguments.dropFirst())
-    if arguments.first == "editor.photo" {
+    if arguments == ["services.applicableEntries"] {
+        benchmarkServiceEntries()
+    } else if arguments.first == "editor.photo" {
         try await benchmarkEditorPhoto()
     } else if arguments.first == "editor.timeline", arguments.count == 3 {
         try await benchmarkEditorTimeline(URL(fileURLWithPath: arguments[1]), mode: arguments[2])

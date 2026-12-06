@@ -13,6 +13,16 @@ import Testing
                 speechAvailable: speechAvailable), hiddenEntries: hidden)
     }
 
+    @Test func serviceEntriesPreservePerCandidateMatchesInCatalogOrder() {
+        let entries = catalog().entries
+        let names = ["photo.heic", "photo.jpg", "notes.csv", "part.zip.001", "folder/", "Editor.app/", "unknown"]
+        let urls = names.map { URL(fileURLWithPath: "/absent/" + $0, isDirectory: $0.hasSuffix("/")) }
+        for selection in [[]] + urls.map({ [$0] }) + urls.flatMap({ first in urls.map { [first, $0] } }) {
+            let expected = entries.filter { MenuLayout.isApplicable($0, selection: selection) }
+            #expect(MenuLayout.applicableEntries(entries, selection: selection) == expected)
+        }
+    }
+
     @Test(arguments: ["image", "video"])
     func editingMenusPrioritizeEditConvertCompressAndResolution(kind: String) {
         let suffix = kind == "image" ? "png" : "mov"
