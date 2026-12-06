@@ -326,6 +326,15 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: log.path) == enumerates)
     }
 
+    /// Direct links resolve without any request.
+    @Test func directImageLinksPassAsOneImageGalleries() async throws {
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let downloader = GalleryDownloader(tools: try Self.offlineTools(in: folder))
+        let page = try #require(URL(string: "https://images.example.com/photos/cat.jpg"))
+        #expect(try await downloader.analyze(page).galleryCount == 1)
+    }
+
     /// SHA-256 of the reviewed gallery-dl 1.32.20 routes.
     private static let reviewedRoutes = "2cf38f99eef646b58399886f9e9d21d62cf491c51c2bcf88e1071f242106cad7"
 
@@ -350,7 +359,9 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let classified = try await GalleryDownloader.routes(of: examples.map { $0[1] }, tools: tools, directory: folder)
         var decided: [Bool: Int] = [:]
-        for (example, route) in zip(examples, classified) where route == example[0] {
+        for (example, route) in zip(examples, classified) {
+            // Unregistered instances match no extractor.
+            #expect(route == example[0] || route.isEmpty, "\(example) classified as \(route)")
             let allowed = GalleryDownloader.isSingleGallery(route: route, page: try #require(URL(string: example[1])))
             #expect(allowed == GalleryDownloader.allowedRoutes.contains(route), "\(example)")
             decided[allowed, default: 0] += 1

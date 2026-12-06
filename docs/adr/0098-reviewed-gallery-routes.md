@@ -14,12 +14,14 @@ error records and region restrictions all fell into generic messages.
 
 ## Decision
 
-A route is the extractor module and subcategory reported by the pinned
-gallery-dl's own registry (`extractor.find`), looked up offline under the
-socket guard. Only routes in `GalleryDownloader.allowedRoutes`, reviewed
+A route is the module and subcategory of the extractor class the pinned
+gallery-dl's own registry (`extractor.find`) chooses, looked up offline under
+the socket guard. Instance values are not used: a direct link's instance
+names its subcategory after the host. Only routes in `GalleryDownloader.allowedRoutes`, reviewed
 against gallery-dl 1.32.20 as single posts, albums, images, threads, chapters
 and gallery folders, pass; every other route is refused before any page is
-fetched. A test classifies every registry example, and a digest of the
+fetched. A test classifies every registry example and checks each against the table,
+and a digest of the
 registry's routes fails the test when an update adds, removes or renames one,
 until the table is reviewed.
 

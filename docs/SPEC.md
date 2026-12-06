@@ -3437,7 +3437,8 @@ Image acquisition accepts direct posts/albums with 1–512 images. Analyze with
 `--dump-json`; reject errors, child-gallery/recursive records and excess images.
 Profile and collection crawling is unsupported: before any page is fetched,
 the pinned gallery-dl names the URL's extractor offline from its own registry
-(extractor module and subcategory), and only routes in a reviewed allow table
+(the extractor class's module and subcategory, never a host-derived instance
+name, so direct image links pass), and only routes in a reviewed allow table
 of single posts, albums, images and gallery folders pass; every other route,
 including profile media tabs, is refused (ADR 0098). A Flickr album route needs
 an album ID. A test fails when the pinned registry's routes change, until the
@@ -4189,6 +4190,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Gallery routes come from the extractor class, so direct image
+  links pass; every registry example is classified by the route test.
 - 2026-12-07: MKV converts each MP4 timed-text track to SRT individually and
   refuses, before converting, media with a subtitle track Matroska cannot hold.
 

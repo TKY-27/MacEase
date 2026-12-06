@@ -85,14 +85,14 @@ struct GalleryDownloader: Sendable {
         "zerochan:image",
     ]
 
-    /// Extractor module and subcategory, matched offline.
+    /// The class's route; instances may rename it.
     private static let routeScript = """
 
         import json
         from gallery_dl import extractor
         def _route(page):
             found = extractor.find(page)
-            return '' if found is None else type(found).__module__.rpartition('.')[2] + ':' + found.subcategory
+            return '' if found is None else type(found).__module__.rpartition('.')[2] + ':' + type(found).subcategory
         print(json.dumps([_route(page) for page in sys.argv[1:]]))
         """
 
