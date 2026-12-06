@@ -36,7 +36,11 @@ a stroke where the budget runs out, keeping what was drawn.
 ## Consequences
 
 Preview, export, video frames and Save Frame keep matching because they share
-one renderer. Ink looks like Apple's pen, marker and pencil without adopting
+one renderer. Blending in encoded sRGB is an intended change for marks made
+before this ADR: the translucent, anti-aliased edges of rectangles, arrows and
+text in photos and videos render darker than before (a 50% black edge over
+white moves from 188 to 127). Fully opaque pixels are unchanged, and mosaic,
+blur and solid redactions are unaffected. Ink looks like Apple's pen, marker and pencil without adopting
 PaperKit. Markup has no lasso, fill, signature, stickers or shape recognition.
 Section 5's ban on custom glass now excludes this palette. Revisit PaperKit
 when the minimum system is macOS 27 and video markup can use it too.

@@ -4144,6 +4144,10 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Annotation blending in encoded sRGB also applies to existing
+  rectangles, arrows and text in photos and videos: their translucent,
+  anti-aliased edges render darker (a 50% black edge over white moves from 188
+  to 127). Fully opaque pixels and all redactions are unchanged (ADR 0098).
 - 2026-12-07: Markup blends annotations in encoded sRGB and seeds pencil grain
   per stroke, strokes share the 100,000-point budget, the eraser and the ruler
   act only on what is shown, a selected redaction changes style in place and

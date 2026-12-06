@@ -509,6 +509,70 @@ import Testing
         }
     }
 
+    /// ADR 0098: only translucent edges changed.
+    @Test func sRGBBlendingKeepsOpaqueMarkPixelsAndSolidRedactions() throws {
+        let color = MarkColor(red: 51.0 / 255, green: 153.0 / 255, blue: 204.0 / 255)
+        let rendered = try render(
+            [
+                .shape(
+                    .rectangle, rect: EditCrop(x: 0.1, y: 0.1, width: 0.8, height: 0.8), color: color, size: .extraLarge
+                )
+            ],
+            background: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        let coverage = try #require(
+            CGContext(
+                data: nil, width: 200, height: 200, bitsPerComponent: 8, bytesPerRow: 200,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        coverage.setStrokeColor(gray: 1, alpha: 1)
+        coverage.setLineJoin(.round)
+        coverage.setLineWidth(200 * MarkSize.extraLarge.strokeFraction)
+        coverage.stroke(CGRect(x: 20, y: 20, width: 160, height: 160))
+        let alphas = try #require(coverage.data).assumingMemoryBound(to: UInt8.self)
+        let ink: [UInt8] = [51, 153, 204, 255]
+        var opaque = 0
+        var edges = 0
+        for y in 0..<200 {
+            for x in 0..<200 {
+                let alpha = alphas[y * 200 + x]
+                guard alpha > 0 else { continue }
+                let pixel = try ImageFixtures.pixel(rendered, x: x, y: y)
+                if alpha == 255 {
+                    opaque += 1
+                    #expect(pixel == ink, "opaque at \(x), \(y)")
+                } else {
+                    edges += 1
+                    let share = Double(alpha) / 255
+                    for (channel, value) in zip(pixel.prefix(3), ink) {
+                        let blended = Double(value) * share + 255 * (1 - share)
+                        #expect(abs(Double(channel) - blended) <= 2, "encoded sRGB edge at \(x), \(y)")
+                    }
+                }
+            }
+        }
+        #expect(opaque > 1000)
+        #expect(edges > 500)
+
+        let translucent = try ImageFixtures.canvas(width: 100, height: 100) { context in
+            context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.5))
+            context.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
+        }
+        var edit = ImageEdit()
+        edit.overlays = [
+            EditOverlay(mark: .redaction(rect: EditCrop(x: 0.2, y: 0.2, width: 0.6, height: 0.6), style: .solid)),
+            EditOverlay(
+                mark: .line(
+                    from: EditPoint(x: 0.1, y: 0.5), to: EditPoint(x: 0.9, y: 0.5), arrowhead: true, color: .white,
+                    size: .large)),
+        ]
+        let redacted = try ImagePixels.render(
+            PhotoEditing.image(translucent, edit: edit, automaticFilters: []), like: translucent)
+        var seeThrough = 0
+        for y in 20..<80 {
+            for x in 20..<80 where try ImageFixtures.pixel(redacted, x: x, y: y)[3] != 255 { seeThrough += 1 }
+        }
+        #expect(seeThrough == 0)
+    }
+
     @Test func arbitraryMarkColorRendersExactly() throws {
         let color = MarkColor(red: 0.3, green: 0.6, blue: 0.9)
         let rendered = try render(

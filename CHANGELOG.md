@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image, with any colour from the system colour well, five sizes, ellipses,
   plain lines and text edited in place. Photo Markup gives the image the full
   window width, and an edit holds up to 500 markup items.
+- Markup is blended over photos and videos in sRGB, as it looks while you
+  draw. The soft edges of existing boxes, arrows and text become slightly
+  darker; solid areas and mosaic, blur and solid redactions look the same.
 - Update the Japanese Finder and window title for **Upscale Photo…**.
 
 - Release packaging produces a version-specific Terminal installer and detached
