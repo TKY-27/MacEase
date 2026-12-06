@@ -74,7 +74,7 @@ import Testing
             "iso2022.txt", bytes: [0x09, 0x1B, 0x24, 0x42, 0x46, 0x7C, 0x1B, 0x28, 0x42, 0x0D, 0x0A, 0x0C], in: folder)
         #expect(try ContentSniffer.identify(tabsAndEscapes) == DetectedContent(family: .text, displayName: "Text"))
 
-        var random = SystemRandomNumberGenerator()
+        var random = SeededRandom(seed: 0x4096)
         let noise = try write(
             "noise.bin", bytes: (0..<4096).map { _ in UInt8.random(in: 0...255, using: &random) }, in: folder)
         #expect(try ContentSniffer.identify(noise).family == .binary)

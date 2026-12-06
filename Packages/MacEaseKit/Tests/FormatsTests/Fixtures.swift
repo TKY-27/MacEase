@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 @testable import Formats
 
 /// Deterministic SplitMix64, so fixtures never change.
-struct FixtureRandom {
+struct FixtureRandom: RandomNumberGenerator {
     private var state: UInt64
 
     init(seed: UInt64) {
