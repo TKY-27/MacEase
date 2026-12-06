@@ -6,8 +6,8 @@ struct GalleryDownloader: Sendable {
     private static let maximumImages = 512
     private static let imageExtensions = ["jpg", "jpeg", "png", "gif", "webp", "avif", "heic", "tif", "tiff", "bmp"]
 
-    func analyze(_ page: URL) async throws -> MediaSource {
-        _ = try MediaDownloader.validateURL(page.absoluteString)
+    func analyze(_ input: URL) async throws -> MediaSource {
+        let page = try MediaDownloader.validateURL(input.absoluteString)
         let scratch = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: scratch) }

@@ -3166,7 +3166,8 @@ run request and host validation remain mandatory; the extension performs no
 network work. Finder Services provides the same operation where applicable.
 
 A native window starts with one URL field accepting newline-separated HTTP(S)
-URLs; Return or Analyze (⌘R, shown in its tooltip) obtains titles, durations,
+URLs (scheme and host are lowercased; other bytes are kept; malformed percent
+escapes are refused); Return or Analyze (⌘R, shown in its tooltip) obtains titles, durations,
 dimensions and formats. While results are listed, Return in the field downloads
 the selection; editing the URLs clears the results, so Return analyzes again.
 The idle state shows one line and, when applicable, Paste Link from Clipboard. Results
@@ -4156,6 +4157,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: URL intake lowercases scheme and host, keeps path, query and
+  fragment bytes, and rejects malformed percent escapes.
 - 2026-12-07: Provenance records a direct media or image link without its
   query or fragment, which often carry expiring signatures; pages keep theirs.
 - 2026-12-07: Download failure rows state the download reason in English and

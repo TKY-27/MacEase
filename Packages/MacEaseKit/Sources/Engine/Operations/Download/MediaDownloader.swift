@@ -33,15 +33,21 @@ public struct MediaDownloader: Sendable {
         self.tools = try tools ?? .bundled()
     }
 
+    /// Lowercases scheme and host only.
     public static func validateURL(_ text: String) throws -> URL {
+        let invalid = EngineError.invalidInput(.malformed("Enter a public HTTP or HTTPS URL without credentials"))
         guard text.utf8.count <= Limits.urlBytes,
             !text.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
-            let components = URLComponents(string: text),
+            text.wholeMatch(of: #/(?:[^%]|%[0-9A-Fa-f]{2})*/#) != nil,
+            var components = URLComponents(string: text),
             ["http", "https"].contains(components.scheme?.lowercased() ?? ""),
             let host = components.host, !host.isEmpty, components.user == nil, components.password == nil,
-            !PublicNetwork.isLiteralNonPublic(host),
-            let url = components.url
-        else { throw EngineError.invalidInput(.malformed("Enter a public HTTP or HTTPS URL without credentials")) }
+            !PublicNetwork.isLiteralNonPublic(host)
+        else { throw invalid }
+        // Extractors match lowercase hosts only.
+        components.scheme = components.scheme?.lowercased()
+        components.percentEncodedHost = components.percentEncodedHost?.lowercased()
+        guard let url = components.url, url.absoluteString.utf8.count <= Limits.urlBytes else { throw invalid }
         return url
     }
 
@@ -107,8 +113,8 @@ public struct MediaDownloader: Sendable {
         return Batch(operation: .folderDownloadMedia, items: selections)
     }
 
-    private func metadata(_ page: URL) async throws -> [MediaSource] {
-        _ = try Self.validateURL(page.absoluteString)
+    private func metadata(_ input: URL) async throws -> [MediaSource] {
+        let page = try Self.validateURL(input.absoluteString)
         let directory = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)

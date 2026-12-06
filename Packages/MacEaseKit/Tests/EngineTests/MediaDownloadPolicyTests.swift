@@ -292,6 +292,49 @@ import Testing
             ])
     }
 
+    /// Generated URLs: normalization is idempotent and case-blind.
+    @Test func urlNormalizationKeepsIdentityAndIgnoresHostCase() throws {
+        let seed: UInt64 = 0x0C45_E5ED
+        var random = SeededRandom(seed: seed)
+        let hosts = [
+            "www.youtube.com", "m.youtube.com", "youtu.be", "player.vimeo.com", "www.flickr.com", "ja.example.org",
+            "xn--bcher-kva.example", "bücher.example", "example.com:8443", "[2606:4700::1111]",
+        ]
+        let paths = ["/watch", "/embed/abc", "/a%2Fb", "/%41%42", "/ü/ä", "/photos/u/albums/1", "/"]
+        let queries = ["", "?v=AbC", "?a=1&a=2", "?q=%E2%9C%93&x", "?b=2&a=1"]
+        let fragments = ["", "#t=10", "#Frag%20ment"]
+        for _ in 0..<500 {
+            let host = hosts[Int(random.next() % UInt64(hosts.count))]
+            let varied = String(host.map { random.next() % 2 == 0 ? Character($0.uppercased()) : $0 })
+            let scheme = ["http", "HTTPS", "Https"][Int(random.next() % 3)]
+            let tail =
+                paths[Int(random.next() % UInt64(paths.count))] + queries[Int(random.next() % UInt64(queries.count))]
+                + fragments[Int(random.next() % UInt64(fragments.count))]
+            let normalized = try MediaDownloader.validateURL(scheme + "://" + varied + tail)
+            let lower = try MediaDownloader.validateURL(scheme.lowercased() + "://" + host.lowercased() + tail)
+            #expect(normalized == lower, "seed \(seed): \(varied)\(tail)")
+            #expect(try MediaDownloader.validateURL(normalized.absoluteString) == normalized, "seed \(seed)")
+            let original = try #require(URLComponents(string: scheme + "://" + host + tail), "seed \(seed)")
+            let result = try #require(URLComponents(url: normalized, resolvingAgainstBaseURL: false))
+            #expect(result.percentEncodedPath == original.percentEncodedPath, "seed \(seed): \(tail)")
+            #expect(result.percentEncodedQuery == original.percentEncodedQuery, "seed \(seed): \(tail)")
+            #expect(result.percentEncodedFragment == original.percentEncodedFragment, "seed \(seed): \(tail)")
+        }
+        #expect(throws: EngineError.self) { try MediaDownloader.validateURL("https://example.com/a%zz") }
+        #expect(throws: EngineError.self) { try MediaDownloader.validateURL("https://example.com/100%") }
+    }
+
+    @Test func uppercaseHostsReachTheSiteExtractor() async throws {
+        let page = try MediaDownloader.validateURL("HTTPS://WWW.YOUTUBE.COM/watch?v=dQw4w9WgXcQ")
+        let extractor = try await Self.python(
+            """
+            import sys
+            from yt_dlp.extractor import gen_extractor_classes
+            print(next(ie.ie_key() for ie in gen_extractor_classes() if ie.suitable(sys.argv[1])))
+            """, [page.absoluteString], tools: try Self.pinnedTools())
+        #expect(extractor == "Youtube")
+    }
+
     /// Concat list posing as media.
     private static func referenceFixture(tools: MediaDownloadTools) async throws -> (folder: URL, reference: URL) {
         let folder = try TestVolume.makeFolder()
