@@ -1,0 +1,34 @@
+# ADR 0094: Markup palette and ink
+
+Date: 2026-12-07
+Status: Accepted
+
+## Context
+
+Markup tools lived in the 300-point inspector, away from the image, with six
+fixed colours, three sizes, boxes, arrows and text edited in a side field.
+Owners asked for markup that works like Apple's Markup on iPhone: a palette of
+pens, shapes, a ruler and a colour well at the bottom of the image. PaperKit
+offers Apple's markup canvas on macOS 26, but it keeps items in view space with
+its own undo, cannot list items before macOS 27, has no ruler on macOS and
+would leave video markup on a second system. ADR 0070 requires markup in
+source-canvas coordinates rendered by the engine for preview and export alike.
+
+## Decision
+
+Keep the engine's markup model and its single rendering path. Colours become
+any sRGB value, sizes gain two steps, boxes and arrows become rectangle,
+ellipse, line and arrow, and freehand strokes join as a new mark. PencilKit
+only rasterizes ink, inside the engine, in the Aqua appearance and at a fixed
+virtual scale (docs/spikes.md). A floating glass palette replaces the
+inspector's tools; photo Markup hides the inspector. The palette uses the
+system colour well, so the colour panel supplies grid, spectrum, sliders and
+its eyedropper.
+
+## Consequences
+
+Preview, export, video frames and Save Frame keep matching because they share
+one renderer. Ink looks like Apple's pen, marker and pencil without adopting
+PaperKit. Markup has no lasso, fill, signature, stickers or shape recognition.
+Section 5's ban on custom glass now excludes this palette. Revisit PaperKit
+when the minimum system is macOS 27 and video markup can use it too.

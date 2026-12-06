@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Photo and video **Markup** tools move into a floating palette under the
+  image, with any colour from the system colour well, five sizes, ellipses,
+  plain lines and text edited in place. Photo Markup gives the image the full
+  window width, and an edit holds up to 500 markup items.
 - Release packaging produces a version-specific Terminal installer and detached
   signature. The installer verifies the disk image and app before copying to Applications.
   An existing MacEase release is replaced only if its signature, certificate and

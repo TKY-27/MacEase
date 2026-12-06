@@ -24523,6 +24523,176 @@
           }
         }
       }
+    },
+    "Eraser": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消しゴム"
+          }
+        }
+      }
+    },
+    "Rectangle": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四角形"
+          }
+        }
+      }
+    },
+    "Ellipse": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "楕円"
+          }
+        }
+      }
+    },
+    "Line": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "線"
+          }
+        }
+      }
+    },
+    "Thickness": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "太さ"
+          }
+        }
+      }
+    },
+    "Opacity": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不透明度"
+          }
+        }
+      }
+    },
+    "Markup Tools": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マークアップツール"
+          }
+        }
+      }
+    },
+    "Minimize Markup Tools": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マークアップツールをしまう"
+          }
+        }
+      }
+    },
+    "Minimize Markup Tools (⌥⌘P)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マークアップツールをしまう（⌥⌘P）"
+          }
+        }
+      }
+    },
+    "Show Markup Tools": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マークアップツールを表示"
+          }
+        }
+      }
+    },
+    "Show Markup Tools (⌥⌘P)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マークアップツールを表示（⌥⌘P）"
+          }
+        }
+      }
+    },
+    "Ruler": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定規"
+          }
+        }
+      }
+    },
+    "Ruler (R)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定規（R）"
+          }
+        }
+      }
+    },
+    "Add Text or Shape (T inserts text)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テキストや図形を追加（Tでテキスト）"
+          }
+        }
+      }
+    },
+    "Click again for the redaction style": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度クリックするとマスクの種類を選べます"
+          }
+        }
+      }
+    },
+    "Click again for thickness and opacity": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度クリックすると太さと不透明度を選べます"
+          }
+        }
+      }
+    },
+    "%@ (%@)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@（%2$@）"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -251,8 +251,10 @@ black point, sharpness, noise reduction, vignette and automatic correction.
 Styles are independent presets, not Apple's Photographic Styles. Photo zoom
 offers **Fit**, **100%**, **200%** and **400%**, where 100% shows one image
 pixel per screen pixel, and shows the current level.
-**Markup** adds mosaic, blur or solid redaction, boxes, arrows and one-line text
-to photos and videos, up to 50 items. Redactions stay on the covered content
+**Markup** adds mosaic, blur or solid redaction, rectangles, ellipses, lines,
+arrows and one-line text to photos and videos, up to 500 items, from a
+floating palette under the image with a colour well. Text is edited where it
+sits. Redactions stay on the covered content
 when you crop or rotate later; mosaic and blur can sometimes be partly reversed,
 solid cannot. Markup on HDR media saves a new SDR file.
 For several photos, use the file list to switch sources. **Copy Edits to Selected**

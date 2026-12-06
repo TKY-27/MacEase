@@ -83,8 +83,10 @@ struct MediaEditorView: View {
                         photoBar
                     }
                 }
-                Divider()
-                inspector.frame(width: 300)
+                if showsInspector {
+                    Divider()
+                    inspector.frame(width: 300)
+                }
             }
             if model.isVideo {
                 Divider()
@@ -93,6 +95,11 @@ struct MediaEditorView: View {
         }
         .disabled(model.savingBatchID != nil)
     }
+
+    /// Photo markup gives the viewer everything.
+    private var showsInspector: Bool { model.isVideo || model.category != .markup }
+
+    private var showsMarkupPalette: Bool { model.category == .markup && !model.original && model.ready }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
@@ -265,6 +272,7 @@ struct MediaEditorView: View {
                                 .background(.regularMaterial, in: Capsule())
                         }
                         Spacer()
+                        if !showsInspector { markupStatus }
                         if showsPreparing {
                             HStack(spacing: 6) {
                                 ProgressView().controlSize(.small)
@@ -282,6 +290,26 @@ struct MediaEditorView: View {
             .onChange(of: fitScale, initial: true) { _, fit in
                 if !model.isVideo { model.updatePhotoFitScale(fit) }
             }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if showsMarkupPalette { EditorMarkupPalette(model: model) }
+        }
+    }
+
+    /// The hidden inspector's save status.
+    @ViewBuilder private var markupStatus: some View {
+        if let id = model.savingBatchID {
+            saveProgress(id, title: Text("Saving…"))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(.regularMaterial, in: Capsule())
+        } else if let failure = model.saveFailure ?? model.failure {
+            ProblemLabel(text: failure)
+                .font(.callout)
+                .lineLimit(2)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(.regularMaterial, in: Capsule())
         }
     }
 

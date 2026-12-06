@@ -639,7 +639,7 @@ extension MediaEditorModelTests {
         model.selectSegment(UUID())
         XCTAssertEqual(model.values.selectedID, originalSegment)
 
-        model.addDefaultOverlay(.box)
+        model.insert(.rectangle)
         let originalOverlay = try XCTUnwrap(model.values.selectedOverlayID)
         model.selectOverlay(UUID())
         XCTAssertEqual(model.values.selectedOverlayID, originalOverlay)

@@ -118,11 +118,17 @@ final class MediaEditorModel {
     var hoverPosition: Double?
     var cropAspect = 0.0
     var cropPortrait = false
-    var markupTool = MarkupTool.select
+    var markupTool = MarkupTool.select {
+        didSet { if markupTool != .select { selectOverlay(nil) } }
+    }
     var redactionStyle = RedactionStyle.mosaic
     var markColor = MarkColor.red
     var markSize = MarkSize.medium
-    var overlayTextFocusRequest: UUID?
+    var inkStyles = InkStyle.defaults
+    var editingTextID: UUID?
+    var markupPaletteCollapsed = false
+    var markupStyleInteraction: EditorInteraction?
+    var markupStyleEnd: Task<Void, Never>?
     var position = 0.0
     var duration = 0.0
     var frameDuration = 1.0 / 30

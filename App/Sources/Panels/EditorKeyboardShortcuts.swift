@@ -187,11 +187,26 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 default: break
                 }
             }
+            let character = event.charactersIgnoringModifiers?.lowercased()
+            if modifiers == [.option, .command], character == "p" {
+                model.markupPaletteCollapsed.toggle()
+                return true
+            }
             guard modifiers.isEmpty else { return false }
-            switch event.charactersIgnoringModifiers?.lowercased() {
+            if let tool = MarkupTool.allCases.first(where: { character == String($0.key) }), tool.ink == nil,
+                tool != .eraser
+            {
+                model.markupTool = tool
+                return true
+            }
+            switch character {
             case "\u{7f}", "\u{f728}":
                 if let selected { model.deleteOverlay(selected) }
                 return true
+            case "t" where model.canAddOverlay:
+                model.insert(.text)
+            case "\r" where model.selectedOverlay.map({ if case .text = $0.mark { true } else { false } }) == true:
+                model.editingTextID = selected
             case "i" where model.isVideo && selected != nil:
                 model.setOverlayBoundaryAtPlayhead(start: true)
             case "o" where model.isVideo && selected != nil:
