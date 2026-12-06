@@ -22,6 +22,7 @@ public struct MatroskaDemuxer: MediaDemuxer {
     private let file: RandomAccessFile
     private var timestampScale: Int64 = 1_000_000
     private var segmentEnd: Int64
+    private let segmentDeclaredEnd: Int64
     private var position: Int64
     private var clusterEnd: Int64?
     private var clusterTimestamp: Int64 = 0
@@ -34,6 +35,9 @@ public struct MatroskaDemuxer: MediaDemuxer {
         guard header.id == MatroskaID.ebml, let headerSize = header.size else {
             throw FormatError.corrupt("not a Matroska file")
         }
+        guard header.dataStart <= file.size, headerSize <= file.size - header.dataStart else {
+            throw FormatError.corrupt("EBML header overruns file")
+        }
         for child in try Self.children(file, from: header.dataStart, to: header.dataStart + headerSize)
         where child.id == MatroskaID.docType {
             docType = EBML.string(try file.bytes(at: child.dataStart, count: Int(child.size ?? 0)))
@@ -44,7 +48,10 @@ public struct MatroskaDemuxer: MediaDemuxer {
         let segment = try EBML.readHeader(file, at: header.dataStart + headerSize)
         guard segment.id == MatroskaID.segment else { throw FormatError.corrupt("missing Segment") }
         let fileSize = file.size
-        segmentEnd = segment.size.map { min(segment.dataStart + $0, fileSize) } ?? fileSize
+        guard segment.dataStart <= fileSize else { throw FormatError.corrupt("truncated Segment header") }
+        // Interrupted clusters may extend beyond EOF.
+        segmentDeclaredEnd = segment.size.map { segment.dataStart + $0 } ?? .max
+        segmentEnd = min(segmentDeclaredEnd, fileSize)
         position = segment.dataStart
         var firstCluster: Int64?
         while position < segmentEnd {
@@ -58,6 +65,10 @@ public struct MatroskaDemuxer: MediaDemuxer {
                     continue
                 }
                 throw FormatError.corrupt("unknown-size top-level element")
+            }
+            let limit = element.id == MatroskaID.cluster ? segmentDeclaredEnd : segmentEnd
+            guard element.dataStart <= limit, size <= limit - element.dataStart else {
+                throw FormatError.corrupt("element overruns Segment")
             }
             switch element.id {
             case MatroskaID.info where firstCluster == nil: try parseInfo(element)
@@ -86,7 +97,7 @@ public struct MatroskaDemuxer: MediaDemuxer {
         var offset = start
         while offset < end {
             let header = try EBML.readHeader(file, at: offset)
-            guard let size = header.size, header.dataStart + size <= end else {
+            guard let size = header.size, header.dataStart <= end, size <= end - header.dataStart else {
                 throw FormatError.corrupt("child element overruns its parent")
             }
             result.append(header)
@@ -106,7 +117,8 @@ public struct MatroskaDemuxer: MediaDemuxer {
             try Task.checkCancellation()
             let element = try EBML.readHeader(file, at: offset)
             if MatroskaID.topLevel.contains(element.id) { return offset }
-            guard let size = element.size, element.dataStart + size <= segmentEnd else {
+            guard let size = element.size, element.dataStart <= segmentEnd, size <= segmentEnd - element.dataStart
+            else {
                 throw FormatError.corrupt("unknown-size cluster child")
             }
             offset = element.dataStart + size
@@ -353,9 +365,13 @@ public struct MatroskaDemuxer: MediaDemuxer {
             if let end = clusterEnd, position >= end || MatroskaID.topLevel.contains(element.id) {
                 clusterEnd = nil
             }
+            let parentEnd = clusterEnd ?? (element.id == MatroskaID.cluster ? segmentDeclaredEnd : segmentEnd)
+            guard element.dataStart <= parentEnd,
+                element.size.map({ $0 <= parentEnd - element.dataStart }) ?? (element.id == MatroskaID.cluster)
+            else { throw FormatError.corrupt("element overruns its parent") }
             switch element.id {
             case MatroskaID.cluster:
-                clusterEnd = element.size.map { element.dataStart + $0 } ?? segmentEnd
+                clusterEnd = min(element.size.map { element.dataStart + $0 } ?? segmentEnd, segmentEnd)
                 position = element.dataStart
                 continue
             case MatroskaID.clusterTimestamp where clusterEnd != nil:

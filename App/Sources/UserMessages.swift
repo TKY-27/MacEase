@@ -295,6 +295,10 @@ enum UserMessages {
                 localized:
                     "Couldn’t edit “\(file)”: its HDR gain map cannot be preserved. Convert a copy to SDR before editing."
             )
+        case .imageJoinSequence(let name):
+            String(localized: "“\(name)” contains multiple frames or pages. Choose still images to join.")
+        case .imageJoinHDR(let name):
+            String(localized: "“\(name)” has no usable SDR base image. Convert a copy to SDR before joining.")
         case .imageSequenceUnsupported:
             String(
                 localized:
@@ -414,8 +418,6 @@ enum UserMessages {
             )
         case .noTextFound:
             String(localized: "No text was found in “\(file)”.")
-        case .noTrashAvailable:
-            String(localized: "“\(file)” is on a volume without a Trash.")
         case .undoTrashItemMissing:
             String(localized: "The original of “\(file)” is no longer in the Trash.")
         case .undoOutputChanged:
@@ -671,6 +673,8 @@ enum UserMessages {
             String(
                 localized:
                     "Couldn’t process “\(file)”: it contains content MacEase can’t carry over. Nothing was changed.")
+        case .joinedImageTooLarge:
+            String(localized: "The joined image exceeds the memory limit. Choose fewer or smaller images.")
         case .frameMemoryExceeded:
             String(
                 localized:
@@ -709,8 +713,6 @@ enum UserMessages {
         switch capability {
         case .appleIntelligence:
             String(localized: "Apple Intelligence is not available. Turn it on in System Settings.")
-        case .java:
-            String(localized: "No Java runtime was found. Install Java to decompile JAR files.")
         case .speechAssets:
             String(
                 localized: "Speech recognition for this language is not installed yet. Try again after it downloads.")
@@ -719,10 +721,6 @@ enum UserMessages {
                 localized:
                     "The translation languages are not downloaded. Download them in System Settings > General > Language & Region."
             )
-        case .hardwareEncoder:
-            String(
-                localized:
-                    "Couldn’t encode: this Mac has no hardware encoder for this format. Choose another output format.")
         case .textRecognition:
             String(
                 localized:

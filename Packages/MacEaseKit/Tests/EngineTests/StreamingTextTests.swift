@@ -72,6 +72,29 @@ import Testing
         }
     }
 
+    @Test(arguments: SourceTextEncoding.allCases)
+    func trimmedBytesPreserveLineBoundariesAcrossLargeWrites(_ source: SourceTextEncoding) throws {
+        let directory = try folder()
+        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: directory) } }
+        let lines =
+            (0..<12_000).map { $0.isMultiple(of: 3) ? "" : "日本語\($0)" }
+            + [String(repeating: "x", count: StreamingText.chunkBytes + 1), "末尾"]
+        let input = directory.appending(path: "input.txt")
+        for finalBreak in ["", "\r"] {
+            let originalText =
+                lines.enumerated().map { index, line in
+                    (index == 0 ? "" : (index.isMultiple(of: 2) ? "\n" : "\r\n")) + line + " \t"
+                }.joined() + finalBreak
+            let original = try encoded(originalText, source: source)
+            try original.write(to: input)
+            let output = directory.appending(path: "output-\(finalBreak.isEmpty).txt")
+            let expected = lines.joined(separator: "\r\n") + (finalBreak.isEmpty ? "" : "\r\n")
+            _ = try StreamingText.lines(input, to: output, operation: .trim)
+            #expect(try Data(contentsOf: output) == encoded(expected, source: source))
+            #expect(try Data(contentsOf: input) == original)
+        }
+    }
+
     @Test func byteOrderMarksOverrideChosenEncodingAndSurviveNormalization() throws {
         let directory = try folder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: directory) } }

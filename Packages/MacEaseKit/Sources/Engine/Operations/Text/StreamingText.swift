@@ -110,17 +110,32 @@ enum StreamingText {
         try detected.prefix.write(to: output, options: .withoutOverwriting)
         let writer = try FileHandle(forWritingTo: output)
         try writer.seekToEnd()
+        let separator = try encoded(ending, as: detected.encoding)
+        var buffer = Data()
+        buffer.reserveCapacity(chunkBytes)
+        func append(_ bytes: Data) throws {
+            if bytes.count > chunkBytes - buffer.count, !buffer.isEmpty {
+                try writer.write(contentsOf: buffer)
+                buffer.removeAll(keepingCapacity: true)
+            }
+            if bytes.count >= chunkBytes {
+                try writer.write(contentsOf: bytes)
+            } else {
+                buffer.append(bytes)
+            }
+        }
         for (index, line) in lines.enumerated() {
             try Task.checkCancellation()
-            if index > 0 { try write(ending, as: detected.encoding, to: writer) }
-            try write(line, as: detected.encoding, to: writer)
+            if index > 0 { try append(separator) }
+            try append(encoded(line, as: detected.encoding))
         }
-        if endsWithNewline, !lines.isEmpty { try write(ending, as: detected.encoding, to: writer) }
+        if endsWithNewline, !lines.isEmpty { try append(separator) }
+        if !buffer.isEmpty { try writer.write(contentsOf: buffer) }
         try writer.close()
         return detected.encoding.foundation
     }
 
-    private static func write(_ text: String, as source: SourceTextEncoding, to writer: FileHandle) throws {
+    private static func encoded(_ text: String, as source: SourceTextEncoding) throws -> Data {
         let bytes: Data?
         switch source {
         case .utf8:
@@ -133,7 +148,7 @@ enum StreamingText {
             bytes = text.data(using: .japaneseEUC)
         }
         guard let bytes else { throw EngineError.unexpected("source encoding did not round-trip") }
-        try writer.write(contentsOf: bytes)
+        return bytes
     }
 
     static func validate(_ url: URL, encoding: String.Encoding) throws {

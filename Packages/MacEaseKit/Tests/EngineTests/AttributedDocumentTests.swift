@@ -214,9 +214,7 @@ struct AttributedDocumentTests {
     }
 
     private func withFolder(_ body: (URL) throws -> Void) throws {
-        let url = FileManager.default.temporaryDirectory.appending(path: "MacEaseDocuments-\(UUID().uuidString)")
-        TestTemporaryFolders.register(url)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        let url = try TestTemporaryFolders.makeFolder()
         try body(url)
         try FileManager.default.removeItem(at: url)
     }

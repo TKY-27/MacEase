@@ -133,7 +133,6 @@ public enum ContentSniffer {
         case .plist: return starts(header, with: ascii("bplist00")) || isText(header)
         case .text: return isText(header)
         case .archive: return isArchive(header)
-        case .jar: return isZip(header)
         case .folder, .any: return false
         }
     }

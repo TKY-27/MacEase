@@ -67,6 +67,9 @@ Run from the repository root.
 | Unit tests (build scripts, bridge, package) | `make test` (checks dependency scripts and JS isolation, then runs Go bridge and sequential Swift package tests) |
 | Build script regression tests only | `make test-build` (audio fixtures use `MACEASE_AI_BUILD_PYTHON`, default `python3.11`) |
 | Encryption bridge tests only | `make test-age` (uses the installed Go toolchain and pinned module dependencies) |
+| Activity defaults and release-link migration in an isolated app | `make test-feedback` |
+| Download integration against a controlled HTTP fixture | `make test-media-integration FIXTURE_URL=… FIXTURES=…` (add `CAPACITY=--capacity` for the disk-space check) |
+| Compare release SVG conversion and measure selective ZIP preview | `make bench-features BASELINE=… CANDIDATE=… FIXTURES=… RESULTS=…` |
 | App-hosted editor regression tests | `make test-app` |
 | Full tests on a real Mac, including capability-gated and app-hosted tests | `make test-device` |
 | Lint | `make lint` (runs `swift format lint --strict --recursive App AppTests FinderSync Packages`, then checks comment length) |
@@ -77,6 +80,16 @@ Run from the repository root.
 | Benchmarks | `scripts/bench.sh` |
 | Regenerate the app icon and template glyph assets | `swift scripts/make-app-icon.swift` |
 | Regenerate the DMG window background | `swift scripts/make-dmg-window.swift background` |
+
+For the feature benchmark, generate the inputs with
+`scripts/bench.sh feature.fixtures "$FIXTURES"`. Supply the two release
+Benchmarks executables and a fresh results directory.
+
+The media integration fixture serves `source.mp4`, DASH `manifest.mpd`, HLS
+`playlist.m3u8` and an `index.html` video with English VTT subtitles.
+Its `slow.mp4` route throttles the transfer and `disconnected.mp4` drops it
+until the harness creates `recovery.enabled` in the fixture directory.
+Use a disposable fixture directory shared with the server.
 
 Builds treat warnings as errors. Keep these commands working; if one changes,
 update this table and README.md in the same commit.

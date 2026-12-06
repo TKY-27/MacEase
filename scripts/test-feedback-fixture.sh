@@ -5,6 +5,7 @@ repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 fixture_root=$(mktemp -d)
 trap 'rm -rf "$fixture_root"' EXIT
 mkdir -p "$fixture_root/Sources/FeedbackFixture"
+cp "$repo_root/App/Sources/Preview/FinderPreviewSettings.swift" "$fixture_root/Sources/FeedbackFixture/"
 cp "$repo_root/App/Sources/SettingsStore.swift" "$fixture_root/Sources/FeedbackFixture/"
 cp "$repo_root/App/Sources/UpdateChecker.swift" "$fixture_root/Sources/FeedbackFixture/"
 cp "$repo_root/App/Sources/HostConfiguration.swift" "$fixture_root/Sources/FeedbackFixture/"

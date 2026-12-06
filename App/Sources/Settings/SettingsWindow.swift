@@ -11,7 +11,6 @@ enum SettingsWindow {
     static func make(
         store: SettingsStore, folders: FolderAccessStore, notifier: BatchNotifier, jobs: JobCenter,
         organization: OrganizationController?,
-        recipes: RecipeStore,
         supportDirectory: URL,
         showWelcome: @escaping () -> Void, rotateToken: @escaping () throws -> Void
     ) -> NSWindow {
@@ -19,7 +18,7 @@ enum SettingsWindow {
         var controller: NSHostingController<SettingsView>?
         let view = SettingsView(
             store: store, folders: folders, notifier: notifier, jobs: jobs, supportDirectory: supportDirectory,
-            organization: organization, recipes: recipes, showWelcome: showWelcome, rotateToken: rotateToken
+            organization: organization, showWelcome: showWelcome, rotateToken: rotateToken
         ) { controller?.title = $0 }
         let hosting = NSHostingController(rootView: view)
         hosting.sceneBridgingOptions = [.toolbars]
@@ -46,7 +45,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case folders
     case intelligence
     case organization
-    case recipes
     case advanced
     case about
 
@@ -54,7 +52,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     static let sidebarSections: [[SettingsPage]] = [
         [.general, .finderMenu, .finderWindows, .folderAccess],
         [.images, .video, .audio, .text, .folders, .intelligence],
-        [.organization, .recipes],
+        [.organization],
         [.advanced, .about],
     ]
 
@@ -65,7 +63,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .general: String(localized: "General", comment: "Settings page")
         case .folderAccess: String(localized: "Folder Access", comment: "Settings page")
         case .organization: String(localized: "Organization", comment: "Settings page")
-        case .recipes: String(localized: "Finishing Recipes", comment: "Settings page")
         case .finderMenu: String(localized: "Finder Menu", comment: "Settings page")
         case .finderWindows: String(localized: "Finder Windows", comment: "Settings page")
         case .images: String(localized: "Images", comment: "Settings page")
@@ -86,7 +83,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .finderWindows: "rectangle.righthalf.inset.filled"
         case .folderAccess: "folder.badge.gearshape"
         case .organization: "tray.and.arrow.down"
-        case .recipes: "square.stack.3d.up"
         case .images: "photo"
         case .video: "film"
         case .audio: "waveform"
@@ -106,7 +102,6 @@ struct SettingsView: View {
     let jobs: JobCenter
     let supportDirectory: URL
     let organization: OrganizationController?
-    let recipes: RecipeStore
     let showWelcome: () -> Void
     let rotateToken: () throws -> Void
     let showTitle: (String) -> Void
@@ -142,7 +137,6 @@ struct SettingsView: View {
         case .folderAccess: FolderAccessSettingsView(folders: folders)
         case .organization:
             if let organization { OrganizationSettingsView(controller: organization) }
-        case .recipes: RecipeLibraryView(recipeStore: recipes)
         case .finderMenu: FinderMenuSettingsView(store: store, supportDirectory: supportDirectory)
         case .finderWindows: FinderWindowsSettingsView(store: store)
         case .images: ImageSettingsView(store: store)

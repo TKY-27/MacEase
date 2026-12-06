@@ -74,9 +74,16 @@ public struct MenuBuilds: Sendable {
     public static let tagLimit = Int(Int32.max)
     static let retainedCount = 8
 
+    public enum SelectionMode: Sendable { case items, container }
+
+    public func selectionMode(tag: Int) -> SelectionMode? {
+        builds.first(where: { $0.tags.contains(tag) })?.selectionMode
+    }
+
     private struct Build {
         let tags: Range<Int>
         let file: MenuFile
+        let selectionMode: SelectionMode
     }
 
     private var builds: [Build] = []
@@ -88,13 +95,13 @@ public struct MenuBuilds: Sendable {
     }
 
     /// Entry zero's tag, or nil when exhausted.
-    public mutating func record(_ file: MenuFile) -> Int? {
+    public mutating func record(_ file: MenuFile, selectionMode: SelectionMode = .items) -> Int? {
         let count = file.entries.count + file.commandActions.count
         guard count <= Self.tagLimit - nextTag else { return nil }
         guard count > 0 else { return nextTag }
         let tags = nextTag..<nextTag + count
         nextTag = tags.upperBound
-        builds.append(Build(tags: tags, file: file))
+        builds.append(Build(tags: tags, file: file, selectionMode: selectionMode))
         if builds.count > Self.retainedCount { builds.removeFirst() }
         return tags.lowerBound
     }

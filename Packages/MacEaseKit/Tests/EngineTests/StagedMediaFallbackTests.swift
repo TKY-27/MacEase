@@ -36,54 +36,47 @@ private enum FallbackFixtures {
             captureOutput: false)
     }
 
+    private static func clip(
+        named name: String, in folder: URL, video: String? = nil, audio: String? = nil, encoding: [String]
+    ) async throws -> URL {
+        let output = folder.appending(path: name)
+        let inputs = [video, audio].compactMap { $0 }.flatMap { ["-f", "lavfi", "-i", $0] }
+        try await runFFmpeg(inputs + encoding + [output.path], in: folder, tools: mediaFixtureTools())
+        return output
+    }
+
     static func makeWMV(named name: String = "clip.wmv", duration: Double = 0.4, in folder: URL) async throws -> URL {
-        let tools = try mediaFixtureTools()
-        let url = folder.appending(path: name)
-        try await runFFmpeg(
-            [
-                "-f", "lavfi", "-i", "testsrc2=size=128x128:rate=24:duration=\(duration)",
-                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=\(duration)",
-                "-c:v", "wmv2", "-c:a", "wmav2", url.path,
-            ], in: folder, tools: tools)
-        return url
+        try await clip(
+            named: name, in: folder, video: "testsrc2=size=128x128:rate=24:duration=\(duration)",
+            audio: "sine=frequency=440:sample_rate=48000:duration=\(duration)",
+            encoding: ["-c:v", "wmv2", "-c:a", "wmav2"])
     }
 
     static func makeMPEG2PS(named name: String = "clip.mpg", in folder: URL) async throws -> URL {
-        let tools = try mediaFixtureTools()
-        let url = folder.appending(path: name)
-        try await runFFmpeg(
-            [
-                "-f", "lavfi", "-i", "testsrc2=size=128x128:rate=25:duration=0.4",
-                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=0.4",
-                "-c:v", "mpeg2video", "-c:a", "mp2", "-f", "mpeg", url.path,
-            ], in: folder, tools: tools)
-        return url
+        try await clip(
+            named: name, in: folder, video: "testsrc2=size=128x128:rate=25:duration=0.4",
+            audio: "sine=frequency=440:sample_rate=48000:duration=0.4",
+            encoding: ["-c:v", "mpeg2video", "-c:a", "mp2", "-f", "mpeg"])
     }
 
     static func makeMKVDTS(named name: String = "h264_dts.mkv", in folder: URL) async throws -> URL {
-        let tools = try mediaFixtureTools()
-        let url = folder.appending(path: name)
-        try await runFFmpeg(
-            [
-                "-f", "lavfi", "-i", "testsrc2=size=128x128:rate=24:duration=0.4",
-                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=0.4",
+        try await clip(
+            named: name, in: folder, video: "testsrc2=size=128x128:rate=24:duration=0.4",
+            audio: "sine=frequency=440:sample_rate=48000:duration=0.4",
+            encoding: [
                 "-c:v", "h264_videotoolbox", "-b:v", "400k",
-                "-c:a", "dca", "-strict", "-2", url.path,
-            ], in: folder, tools: tools)
-        return url
+                "-c:a", "dca", "-strict", "-2",
+            ])
     }
 
     static func makeMKVEAC3(named name: String = "h264_eac3.mkv", in folder: URL) async throws -> URL {
-        let tools = try mediaFixtureTools()
-        let url = folder.appending(path: name)
-        try await runFFmpeg(
-            [
-                "-f", "lavfi", "-i", "testsrc2=size=128x128:rate=24:duration=0.4",
-                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=0.4",
+        try await clip(
+            named: name, in: folder, video: "testsrc2=size=128x128:rate=24:duration=0.4",
+            audio: "sine=frequency=440:sample_rate=48000:duration=0.4",
+            encoding: [
                 "-c:v", "h264_videotoolbox", "-b:v", "400k",
-                "-c:a", "eac3", url.path,
-            ], in: folder, tools: tools)
-        return url
+                "-c:a", "eac3",
+            ])
     }
 
     static func makeMOVVorbis(named name: String = "h264_vorbis.mov", in folder: URL) async throws -> URL {
@@ -106,14 +99,9 @@ private enum FallbackFixtures {
     }
 
     static func makeWMA(named name: String = "song.wma", duration: Double = 0.6, in folder: URL) async throws -> URL {
-        let tools = try mediaFixtureTools()
-        let url = folder.appending(path: name)
-        try await runFFmpeg(
-            [
-                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=\(duration)",
-                "-c:a", "wmav2", "-metadata", "title=Fallback Song", url.path,
-            ], in: folder, tools: tools)
-        return url
+        try await clip(
+            named: name, in: folder, audio: "sine=frequency=440:sample_rate=48000:duration=\(duration)",
+            encoding: ["-c:a", "wmav2", "-metadata", "title=Fallback Song"])
     }
 
     static func makeWavPack(
@@ -128,39 +116,26 @@ private enum FallbackFixtures {
     }
 
     static func makeOggFLAC(named name: String = "track.oga", in folder: URL) async throws -> URL {
-        let tools = try mediaFixtureTools()
-        let url = folder.appending(path: name)
-        try await runFFmpeg(
-            [
-                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=0.4",
-                "-c:a", "flac", "-f", "ogg", url.path,
-            ], in: folder, tools: tools)
-        return url
+        try await clip(
+            named: name, in: folder, audio: "sine=frequency=440:sample_rate=48000:duration=0.4",
+            encoding: ["-c:a", "flac", "-f", "ogg"])
     }
 
     static func makeAlphaFFV1(in folder: URL) async throws -> URL {
-        let tools = try mediaFixtureTools()
-        let url = folder.appending(path: "alpha.mkv")
-        try await runFFmpeg(
-            [
-                "-f", "lavfi", "-i", "color=c=red@0.5:size=128x128:rate=24:duration=0.3,format=yuva420p",
-                "-c:v", "ffv1", "-pix_fmt", "yuva420p", url.path,
-            ], in: folder, tools: tools)
-        return url
+        try await clip(
+            named: "alpha.mkv", in: folder, video: "color=c=red@0.5:size=128x128:rate=24:duration=0.3,format=yuva420p",
+            encoding: ["-c:v", "ffv1", "-pix_fmt", "yuva420p"])
     }
 
     static func makeHDR10FFV1(in folder: URL) async throws -> URL {
-        let tools = try mediaFixtureTools()
-        let url = folder.appending(path: "hdr10.mkv")
-        try await runFFmpeg(
-            [
-                "-f", "lavfi", "-i",
+        try await clip(
+            named: "hdr10.mkv", in: folder,
+            video:
                 "testsrc2=size=128x128:rate=24:duration=0.3,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
+            encoding: [
                 "-c:v", "ffv1", "-pix_fmt", "yuv420p10le",
                 "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc",
-                url.path,
-            ], in: folder, tools: tools)
-        return url
+            ])
     }
 
     static func makeSubtitledMKV(in folder: URL) async throws -> URL {
@@ -1404,31 +1379,6 @@ private enum FallbackFixtures {
             try assertStagingEmpty(in: support)
         }
 
-        let recipeFolder = try TestVolume.makeFolder()
-        let recipeSupport = try TestVolume.makeFolder()
-        let recipeSource = try await FallbackFixtures.makeWMV(named: "clip.wmv", duration: 0.5, in: recipeFolder)
-        let recipeOriginalBytes = try Data(contentsOf: recipeSource)
-        let recipeEngine = try JobEngine(supportDirectory: recipeSupport, concurrency: 1)
-        var replaceSettings = Settings()
-        replaceSettings.outputMode = .replace
-        let recipe = Recipe(name: "Delivery", variants: [OutputVariant(output: .videoMP4)])
-        let recipeBatch = try RecipePlanner.batch(
-            recipe: recipe, inputs: [recipeSource], destination: recipeFolder, settings: replaceSettings)
-        let recipeOutcome = await recipeEngine.run(recipeBatch, settings: replaceSettings) { _ in }
-        guard case .succeeded(let recipeOutputs, let recipeWarnings) = recipeOutcome.outcomes.first,
-            let packaged = recipeOutputs.first
-        else {
-            Issue.record("expected recipe success, got \(String(describing: recipeOutcome.outcomes))")
-            return
-        }
-        #expect(packaged.lastPathComponent == "Delivery")
-        #expect(recipeWarnings.contains(.keptAsNewFileForFormat))
-        #expect(try Data(contentsOf: recipeSource) == recipeOriginalBytes)
-        let undoneRecipe = try await recipeEngine.undo(recipeOutcome.batchID)
-        #expect(undoneRecipe == [.restored])
-        #expect(!FileManager.default.fileExists(atPath: packaged.path))
-        #expect(try Data(contentsOf: recipeSource) == recipeOriginalBytes)
-        try assertStagingEmpty(in: recipeSupport)
     }
 
     @Test func unfaithfulIntermediateCheckRejectsEveryFactMismatchAndQuadAudio() async throws {

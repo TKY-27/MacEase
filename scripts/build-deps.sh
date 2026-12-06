@@ -32,7 +32,7 @@ for tool in cmake meson ninja pkg-config make python3 cargo; do
     command -v "$tool" >/dev/null || { echo "error: $tool is missing; run make bootstrap" >&2; exit 1; }
 done
 
-rm -rf "$work" "$prefix" "$out/CNative.xcframework" "$out/licenses" "$out/cfr.jar" "$out/THIRD_PARTY_NOTICES.txt"
+rm -rf "$work" "$prefix" "$out/CNative.xcframework" "$out/licenses" "$out/THIRD_PARTY_NOTICES.txt"
 mkdir -p "$src" "$work" "$prefix" "$out/licenses"
 
 jobs="$(sysctl -n hw.ncpu)"
@@ -297,9 +297,6 @@ merge_inputs=()
 lib="$prefix/lib"
 build icu
 
-cp "$(fetch cfr)" "$out/cfr.jar"
-mkdir -p "$out/licenses/cfr"
-cp "$(fetch cfr-license)" "$out/licenses/cfr/LICENSE"
 
 echo "Packaging CNative.xcframework"
 libraries=(

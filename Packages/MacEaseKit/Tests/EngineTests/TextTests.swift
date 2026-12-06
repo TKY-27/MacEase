@@ -358,6 +358,25 @@ private let japanese = "日本語のテキストです。\n二行目"
         return try String(contentsOf: output, encoding: .utf8)
     }
 
+    @Test(arguments: [-1, 0, 1, 2])
+    func batchConversionPreservesEligibilityAndSniffingPrecedence(ineligibleIndex: Int) async throws {
+        let inputs =
+            try (0..<3).map { index in
+                try file("table-\(index).\(index == ineligibleIndex ? "txt" : "csv")", text: "name\nAda\n")
+            } + [try file("binary.csv", bytes: [0, 1, 2])]
+        let entry = MenuEntry(op: .textConvert, preset: TextConversion.csvToJSON.rawValue, path: [])
+        let expected: [ItemOutcome] =
+            inputs.dropLast().map { url in
+                guard MenuLayout.isApplicable(entry, selection: inputs) else {
+                    return .failed(.invalidInput(.unsupportedFileType))
+                }
+                let output = url.deletingPathExtension().appendingPathExtension("json")
+                return .succeeded(outputs: [output], warnings: [])
+            } + [.skipped(.kindMismatch(expected: .text))]
+        let outcome = try await runText(.convert(.csvToJSON), op: .textConvert, on: inputs)
+        #expect(outcome.outcomes == expected)
+    }
+
     @Test func csvToJSONQuotesNewlinesAndTypeInference() async throws {
         let strings = try await converted(.csvToJSON, name: "people.csv", input: Self.csv)
         var settings = Settings()

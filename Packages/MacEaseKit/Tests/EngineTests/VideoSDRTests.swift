@@ -524,7 +524,7 @@ import VideoToolbox
         let directory = try folder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: directory) } }
         let source = try await fixture(in: directory, transfer: transfer)
-        #expect(try await HDRClassification.video(at: source) == .unknownHDR)
+        #expect(try await VideoSDR.classification(source) == .unknownHDR)
         let sourceBytes = try Data(contentsOf: source)
         let context = ItemContext(
             settings: Settings(), staging: StagingArea(supportDirectory: directory), progress: { _ in })
@@ -596,7 +596,7 @@ import VideoToolbox
                 #expect(CMFormatDescriptionGetExtension(sourceFormat, extensionKey: key) != nil)
             }
         }
-        #expect(try await HDRClassification.video(at: source) == .unknownHDR)
+        #expect(try await VideoSDR.classification(source) == .unknownHDR)
         let sourceBytes = try Data(contentsOf: source)
         let context = ItemContext(
             settings: Settings(), staging: StagingArea(supportDirectory: directory), progress: { _ in })

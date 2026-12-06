@@ -842,16 +842,6 @@
         }
       }
     },
-    "Download did not produce one media file": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ダウンロードで1つのメディアファイルが得られませんでした。"
-          }
-        }
-      }
-    },
     "Download from Official Site": {
       "localizations": {
         "ja": {
@@ -905,6 +895,125 @@
           "stringUnit": {
             "state": "translated",
             "value": "フレームを抽出"
+          }
+        }
+      }
+    },
+    "“%@” contains multiple frames or pages. Choose still images to join.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” contains multiple frames or pages. Choose still images to join."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」には複数のフレームまたはページがあります。結合するには静止画を選んでください。"
+          }
+        }
+      }
+    },
+    "“%@” has no usable SDR base image. Convert a copy to SDR before joining.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” has no usable SDR base image. Convert a copy to SDR before joining."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」には結合に使えるSDR画像がありません。SDRに変換したコピーを選んでください。"
+          }
+        }
+      }
+    },
+    "The joined image exceeds the memory limit. Choose fewer or smaller images.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The joined image exceeds the memory limit. Choose fewer or smaller images."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像の結合に必要なメモリが上限を超えます。画像の枚数を減らすか、小さい画像を選んでください。"
+          }
+        }
+      }
+    },
+    "menu.op.image.join": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join Images"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像を結合"
+          }
+        }
+      }
+    },
+    "menu.preset.image.join.vertical": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertical"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "縦に並べる"
+          }
+        }
+      }
+    },
+    "menu.preset.image.join.horizontal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horizontal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "横に並べる"
+          }
+        }
+      }
+    },
+    "menu.preset.image.join.grid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グリッド"
           }
         }
       }
@@ -2718,32 +2827,12 @@
         }
       }
     },
-    "Could Not Display SVG": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SVGを表示できませんでした"
-          }
-        }
-      }
-    },
     "Could Not Open Archive": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "アーカイブを開けませんでした"
-          }
-        }
-      }
-    },
-    "Could Not Trace Image": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像をトレースできませんでした"
           }
         }
       }
@@ -3514,16 +3603,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finderメニューのトークン"
-          }
-        }
-      }
-    },
-    "Fine": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "細かめ"
           }
         }
       }
@@ -4346,16 +4425,6 @@
         }
       }
     },
-    "Less": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "少なめ"
-          }
-        }
-      }
-    },
     "Letterbox": {
       "localizations": {
         "ja": {
@@ -5030,16 +5099,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "PDFと同じ場所に保存"
-          }
-        }
-      }
-    },
-    "No Java runtime was found. Install Java to decompile JAR files.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Javaランタイムが見つかりません。JARを逆コンパイルするにはJavaをインストールしてください。"
           }
         }
       }
@@ -6025,16 +6084,6 @@
         }
       }
     },
-    "Rendering SVG…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SVGを表示中…"
-          }
-        }
-      }
-    },
     "Replace original": {
       "comment": "Output mode",
       "localizations": {
@@ -6116,17 +6165,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple Intelligenceが必要です"
-          }
-        }
-      }
-    },
-    "Requires a Java runtime": {
-      "comment": "Menu item visibility note",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Javaランタイムが必要です"
           }
         }
       }
@@ -6250,16 +6288,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "プレビューを再試行"
-          }
-        }
-      }
-    },
-    "Review before saving": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存前に確認"
           }
         }
       }
@@ -6464,16 +6492,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "この操作には%lld個以上のファイルを選択してください。"
-          }
-        }
-      }
-    },
-    "Select at most 512 items to download": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ダウンロードできるのは一度に512件までです。選択を減らしてください。"
           }
         }
       }
@@ -7146,16 +7164,6 @@
         }
       }
     },
-    "The SVG preview could not be displayed: %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SVGのプレビューを表示できませんでした：%@"
-          }
-        }
-      }
-    },
     "The ZIP archive contains a path, link or special file that isn’t safe to extract.": {
       "localizations": {
         "ja": {
@@ -7222,16 +7230,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "選択したアーカイブ内の項目を利用できません。"
-          }
-        }
-      }
-    },
-    "The destination or media tool is not accessible": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存先またはメディアツールにアクセスできません。"
           }
         }
       }
@@ -7472,16 +7470,6 @@
         }
       }
     },
-    "Couldn’t encode: this Mac has no hardware encoder for this format. Choose another output format.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "エンコードできませんでした：このMacには、この形式のハードウェアエンコーダがありません。別の出力形式を選んでください。"
-          }
-        }
-      }
-    },
     "This operation is still running. Undo it after it finishes.": {
       "comment": "Explains why running batches cannot undo",
       "localizations": {
@@ -7626,16 +7614,6 @@
         }
       }
     },
-    "Traced SVG": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "生成したSVG"
-          }
-        }
-      }
-    },
     "Trace shapes": {
       "comment": "SVG mode",
       "localizations": {
@@ -7643,16 +7621,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "図形をトレース"
-          }
-        }
-      }
-    },
-    "Tracing…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "トレース中…"
           }
         }
       }
@@ -8309,23 +8277,6 @@
         }
       }
     },
-    "menu.custom": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Custom…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カスタム…"
-          }
-        }
-      }
-    },
     "menu.kind.any": {
       "extractionState": "manual",
       "localizations": {
@@ -8424,23 +8375,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "画像"
-          }
-        }
-      }
-    },
-    "menu.kind.jar": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JAR"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JAR"
           }
         }
       }
@@ -9005,22 +8939,6 @@
         }
       }
     },
-    "menu.op.image.traceSVG": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trace to SVG…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SVGにトレース…"
-          }
-        }
-      }
-    },
     "menu.op.image.trimBorders": {
       "extractionState": "manual",
       "localizations": {
@@ -9034,23 +8952,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "余白を切り取る"
-          }
-        }
-      }
-    },
-    "menu.op.jar.decompile": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Decompile"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "逆コンパイル"
           }
         }
       }
@@ -9956,57 +9857,6 @@
         }
       }
     },
-    "menu.preset.audio.normalize.lufs-14": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "−14 LUFS"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "−14 LUFS"
-          }
-        }
-      }
-    },
-    "menu.preset.audio.normalize.lufs-16": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "−16 LUFS"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "−16 LUFS"
-          }
-        }
-      }
-    },
-    "menu.preset.audio.normalize.lufs-23": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "−23 LUFS"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "−23 LUFS"
-          }
-        }
-      }
-    },
     "menu.preset.audio.normalize.value": {
       "extractionState": "manual",
       "localizations": {
@@ -10840,40 +10690,6 @@
         }
       }
     },
-    "menu.preset.image.flip.horizontal": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Horizontal"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "左右反転"
-          }
-        }
-      }
-    },
-    "menu.preset.image.flip.vertical": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vertical"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上下反転"
-          }
-        }
-      }
-    },
     "menu.preset.image.iconSet.appiconset": {
       "extractionState": "manual",
       "localizations": {
@@ -11435,74 +11251,6 @@
         }
       }
     },
-    "menu.preset.text.convert.csv-html": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → HTML"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → HTML"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.csv-json": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → JSON"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → JSON"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.csv-md": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → Markdown"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → Markdown"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.csv-xml": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → XML"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV → XML"
-          }
-        }
-      }
-    },
     "menu.preset.text.convert.html-txt": {
       "extractionState": "manual",
       "localizations": {
@@ -11516,57 +11264,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "TXT（表示どおり）"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.ini-json": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "INI → JSON"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "INI → JSON"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.ini-xml": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "INI → XML"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "INI → XML"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.json-csv": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JSON → CSV"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JSON → CSV"
           }
         }
       }
@@ -11601,23 +11298,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "プロパティリスト（XML）"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.json-xml": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JSON → XML"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JSON → XML"
           }
         }
       }
@@ -11788,23 +11468,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "SRT"
-          }
-        }
-      }
-    },
-    "menu.preset.text.convert.xml-json": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "XML → JSON"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "XML → JSON"
           }
         }
       }
@@ -12608,91 +12271,6 @@
         }
       }
     },
-    "menu.preset.video.flip.horizontal": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Horizontal"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "左右反転"
-          }
-        }
-      }
-    },
-    "menu.preset.video.flip.vertical": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vertical"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上下反転"
-          }
-        }
-      }
-    },
-    "menu.preset.video.fps.24": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "24 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "24 fps"
-          }
-        }
-      }
-    },
-    "menu.preset.video.fps.30": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30 fps"
-          }
-        }
-      }
-    },
-    "menu.preset.video.fps.60": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "60 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "60 fps"
-          }
-        }
-      }
-    },
     "menu.preset.video.fps.value": {
       "extractionState": "manual",
       "localizations": {
@@ -12999,23 +12577,6 @@
         }
       }
     },
-    "menu.preset.video.toAPNG.480-15": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px, 15 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px、15 fps"
-          }
-        }
-      }
-    },
     "menu.preset.video.toAPNG.settings": {
       "extractionState": "manual",
       "localizations": {
@@ -13029,40 +12590,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "APNG"
-          }
-        }
-      }
-    },
-    "menu.preset.video.toAnimatedWebP.480-15": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px, 15 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px、15 fps"
-          }
-        }
-      }
-    },
-    "menu.preset.video.toAnimatedWebP.720-24": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "720 px, 24 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "720 px、24 fps"
           }
         }
       }
@@ -13084,57 +12611,6 @@
         }
       }
     },
-    "menu.preset.video.toGIF.480-10": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px, 10 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px、10 fps"
-          }
-        }
-      }
-    },
-    "menu.preset.video.toGIF.480-15": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px, 15 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "480 px、15 fps"
-          }
-        }
-      }
-    },
-    "menu.preset.video.toGIF.720-15": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "720 px, 15 fps"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "720 px、15 fps"
-          }
-        }
-      }
-    },
     "menu.preset.video.toGIF.settings": {
       "extractionState": "manual",
       "localizations": {
@@ -13148,23 +12624,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "GIF"
-          }
-        }
-      }
-    },
-    "menu.preset.video.toGIF.x": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "X (15 MB)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "X (15 MB)"
           }
         }
       }
@@ -13510,16 +12969,6 @@
         }
       }
     },
-    "Couldn’t download “%@”: %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「%@」をダウンロードできませんでした：%@"
-          }
-        }
-      }
-    },
     "Couldn’t edit “%@”: its HDR gain map cannot be preserved. Convert a copy to SDR before editing.": {
       "localizations": {
         "ja": {
@@ -13739,16 +13188,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%1$@”を読み込めませんでした：%2$lld行%3$lld列のJSON構文が無効です。構文を修正してから再試行してください。"
-          }
-        }
-      }
-    },
-    "“%@” is on a volume without a Trash.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”はゴミ箱のないボリュームにあります。"
           }
         }
       }
@@ -14371,46 +13810,6 @@
         }
       }
     },
-    "The gallery changed. Analyze it again before downloading": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ギャラリーの内容が変わりました。ダウンロードする前にもう一度解析してください。"
-          }
-        }
-      }
-    },
-    "The gallery contains an unsupported image": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ギャラリーに未対応の画像が含まれています。"
-          }
-        }
-      }
-    },
-    "The gallery download is incomplete": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ギャラリーのダウンロードが完了していません。"
-          }
-        }
-      }
-    },
-    "The gallery produced an unexpected file": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ギャラリーから想定外のファイルが作成されました。"
-          }
-        }
-      }
-    },
     "The menu changed. Close this window and choose the service again.": {
       "extractionState": "manual",
       "localizations": {
@@ -14547,40 +13946,6 @@
         }
       }
     },
-    "Save Video": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save Video"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "動画を保存"
-          }
-        }
-      }
-    },
-    "Preview Selection": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preview Selection"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選択範囲を再生"
-          }
-        }
-      }
-    },
     "Resolution": {
       "extractionState": "manual",
       "localizations": {
@@ -14632,40 +13997,6 @@
         }
       }
     },
-    "Output duration": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Output duration"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出力の再生時間"
-          }
-        }
-      }
-    },
-    "Output dimensions": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Output dimensions"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出力の寸法"
-          }
-        }
-      }
-    },
     "seconds": {
       "extractionState": "manual",
       "localizations": {
@@ -14679,23 +14010,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "秒"
-          }
-        }
-      }
-    },
-    "Enter a valid time range and a speed from 0.5 to 4.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter a valid time range and a speed from 0.5 to 4."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "有効な時間範囲と0.5〜4倍の速度を入力してください。"
           }
         }
       }
@@ -14747,23 +14061,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "カスタム速度…"
-          }
-        }
-      }
-    },
-    "%@ seconds": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ seconds"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@秒"
           }
         }
       }
@@ -15531,16 +14828,6 @@
         }
       }
     },
-    "Use a direct post or album URL containing up to 512 images": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像が512枚以下の投稿またはアルバムを直接指すURLを入力してください。"
-          }
-        }
-      }
-    },
     "Use arrow keys to move the selection.": {
       "localizations": {
         "ja": {
@@ -15911,36 +15198,6 @@
         }
       }
     },
-    "This recipe does not support every selected file.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このレシピは選択したすべてのファイルに対応していません。"
-          }
-        }
-      }
-    },
-    "PDF: Pages (PNG)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF：ページ（PNG）"
-          }
-        }
-      }
-    },
-    "Edit Recipe": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "レシピを編集"
-          }
-        }
-      }
-    },
     "Add Videos…": {
       "localizations": {
         "ja": {
@@ -15971,32 +15228,12 @@
         }
       }
     },
-    "Package": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "パッケージ"
-          }
-        }
-      }
-    },
     "Reason": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "理由"
-          }
-        }
-      }
-    },
-    "PDF compression has no guaranteed target size.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF圧縮では目標サイズを保証できません。"
           }
         }
       }
@@ -16021,16 +15258,6 @@
         }
       }
     },
-    "Maximum bytes": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最大バイト数"
-          }
-        }
-      }
-    },
     "Proposed name": {
       "localizations": {
         "ja": {
@@ -16041,32 +15268,12 @@
         }
       }
     },
-    "The source changed while finishing: %@.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仕上げ処理中に元のファイルが変更されました：%@。"
-          }
-        }
-      }
-    },
     "Automatic Organization": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "自動整理"
-          }
-        }
-      }
-    },
-    "Image: HEIC": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像：HEIC"
           }
         }
       }
@@ -16091,52 +15298,12 @@
         }
       }
     },
-    "The selected files are in different folders. Choose an output folder.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選択したファイルが別々のフォルダにあります。出力フォルダを選択してください。"
-          }
-        }
-      }
-    },
-    "New Recipe": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新規レシピ"
-          }
-        }
-      }
-    },
     "Search old or new path": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "変更前または変更後のパスを検索"
-          }
-        }
-      }
-    },
-    "Folder limits count every output file. ZIP limits count the completed archive. If a limit can’t be met, nothing is saved.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フォルダでは各出力ファイル、ZIPでは完成したアーカイブのサイズを制限します。上限を超える場合は何も保存しません。"
-          }
-        }
-      }
-    },
-    "Choose an output folder": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出力フォルダを選択"
           }
         }
       }
@@ -16181,16 +15348,6 @@
         }
       }
     },
-    "Quality: %lld%%": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "品質：%lld%%"
-          }
-        }
-      }
-    },
     "Operation": {
       "localizations": {
         "ja": {
@@ -16211,62 +15368,12 @@
         }
       }
     },
-    "Image: AVIF": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像：AVIF"
-          }
-        }
-      }
-    },
     "Organization settings could not be saved: %@": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "自動整理の設定を保存できませんでした：%@"
-          }
-        }
-      }
-    },
-    "Outputs": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出力"
-          }
-        }
-      }
-    },
-    "Image: TIFF": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像：TIFF"
-          }
-        }
-      }
-    },
-    "Each recipe keeps the originals and saves its results to one folder or ZIP archive.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "各レシピは元のファイルを保持し、結果を1つのフォルダまたはZIPに保存します。"
-          }
-        }
-      }
-    },
-    "Maximum package size": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "パッケージの最大サイズ"
           }
         }
       }
@@ -16301,16 +15408,6 @@
         }
       }
     },
-    "%lld selected files. Originals are always kept.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld個のファイルを選択中。元のファイルは常に保持されます。"
-          }
-        }
-      }
-    },
     "Only loose files in this folder are organized. Existing folders stay in place.": {
       "localizations": {
         "ja": {
@@ -16331,16 +15428,6 @@
         }
       }
     },
-    "Each selected file must match an output rule. Multiple matching rules create multiple variants directly from the original.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選択した各ファイルに出力ルールが一致する必要があります。複数のルールが一致すると、元のファイルから複数の形式を作成します。"
-          }
-        }
-      }
-    },
     "Hold in Place": {
       "localizations": {
         "ja": {
@@ -16351,42 +15438,12 @@
         }
       }
     },
-    "Limit total package size": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "パッケージ全体のサイズ上限"
-          }
-        }
-      }
-    },
-    "Image: JPEG": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像：JPEG"
-          }
-        }
-      }
-    },
     "Open Organization…": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "自動整理を開く…"
-          }
-        }
-      }
-    },
-    "Video: MP4 (H.264)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "動画：MP4（H.264）"
           }
         }
       }
@@ -16441,26 +15498,6 @@
         }
       }
     },
-    "PDF: Document": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF：文書"
-          }
-        }
-      }
-    },
-    "ZIP": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ZIP"
-          }
-        }
-      }
-    },
     "ZIP archive": {
       "comment": "Detected file format",
       "extractionState": "manual",
@@ -16479,26 +15516,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "カメラやスキャナが付けた名前、ランダムな名前のファイルを名前変更"
-          }
-        }
-      }
-    },
-    "The recipe has no supported output for %@.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "レシピに%@用の対応出力がありません。"
-          }
-        }
-      }
-    },
-    "Choose Output Folder": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出力フォルダを選択"
           }
         }
       }
@@ -16543,32 +15560,12 @@
         }
       }
     },
-    "menu.op.files.finish": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "レシピで仕上げる…"
-          }
-        }
-      }
-    },
     "Original path": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "元のパス"
-          }
-        }
-      }
-    },
-    "Video: WebM (VP9)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "動画：WebM（VP9）"
           }
         }
       }
@@ -16613,16 +15610,6 @@
         }
       }
     },
-    "Add Output": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出力を追加"
-          }
-        }
-      }
-    },
     "Organize Once": {
       "localizations": {
         "ja": {
@@ -16633,52 +15620,12 @@
         }
       }
     },
-    "Recipe": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "レシピ"
-          }
-        }
-      }
-    },
     "The folder cannot be watched: %@": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "このフォルダを監視できません：%@"
-          }
-        }
-      }
-    },
-    "This recipe library uses an unsupported version: %lld.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このレシピライブラリのバージョン（%lld）には対応していません。"
-          }
-        }
-      }
-    },
-    "Compress PDF images": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF画像を圧縮"
-          }
-        }
-      }
-    },
-    "PDF: Pages (JPEG)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF：ページ（JPEG）"
           }
         }
       }
@@ -16715,26 +15662,6 @@
         }
       }
     },
-    "Video: Thumbnail (PNG)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "動画：サムネイル（PNG）"
-          }
-        }
-      }
-    },
-    "Remove Output": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出力を削除"
-          }
-        }
-      }
-    },
     "Resume Automation": {
       "localizations": {
         "ja": {
@@ -16751,16 +15678,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近の自動整理"
-          }
-        }
-      }
-    },
-    "This recipe has changed. To use the latest version, choose Finish With Recipe in Finder again.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このレシピは変更されています。最新の内容を使うには、Finderで「レシピで仕上げる」をもう一度選択してください。"
           }
         }
       }
@@ -16785,52 +15702,12 @@
         }
       }
     },
-    "Resolution (DPI)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "解像度（DPI）"
-          }
-        }
-      }
-    },
-    "Resize within a maximum edge": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最大辺に合わせてサイズ変更"
-          }
-        }
-      }
-    },
     "Stopped": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "停止しました"
-          }
-        }
-      }
-    },
-    "Finishing recipes": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仕上げレシピ"
-          }
-        }
-      }
-    },
-    "The recipe produced no required outputs.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "レシピから必要な出力が作成されませんでした。"
           }
         }
       }
@@ -16855,32 +15732,12 @@
         }
       }
     },
-    "The recipe contains invalid output settings.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "レシピの出力設定が無効です。"
-          }
-        }
-      }
-    },
     "Remove Folder": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "フォルダを削除"
-          }
-        }
-      }
-    },
-    "Output folder": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出力フォルダ"
           }
         }
       }
@@ -16905,92 +15762,12 @@
         }
       }
     },
-    "The output destination must be a writable folder.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出力先には書き込み可能なフォルダを指定してください。"
-          }
-        }
-      }
-    },
     "menu.op.folder.organize": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "整理…"
-          }
-        }
-      }
-    },
-    "Finish Files": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ファイルを仕上げる"
-          }
-        }
-      }
-    },
-    "Video: MOV (HEVC)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "動画：MOV（HEVC）"
-          }
-        }
-      }
-    },
-    "PDF: Text (UTF-8)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF：テキスト（UTF-8）"
-          }
-        }
-      }
-    },
-    "Finishing Recipes": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仕上げレシピ"
-          }
-        }
-      }
-    },
-    "Image: WebP": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像：WebP"
-          }
-        }
-      }
-    },
-    "Filename suffix": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ファイル名の末尾"
-          }
-        }
-      }
-    },
-    "Image: PNG": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像：PNG"
           }
         }
       }
@@ -17021,26 +15798,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "各フォルダのルールと移動プレビューを確認してから、自動化を有効にします。"
-          }
-        }
-      }
-    },
-    "Limit each output size": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "各出力のサイズ上限"
-          }
-        }
-      }
-    },
-    "Maximum edge (pixels)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最大辺（ピクセル）"
           }
         }
       }
@@ -17161,36 +15918,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "分類できません：%@"
-          }
-        }
-      }
-    },
-    "Web Publishing": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Web掲載用"
-          }
-        }
-      }
-    },
-    "Submission": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "提出用"
-          }
-        }
-      }
-    },
-    "Choose Recipe…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "レシピを選択…"
           }
         }
       }
@@ -17998,16 +16725,6 @@
         }
       }
     },
-    "Subtitle encoding or timing is invalid": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "字幕の文字コードまたはタイミングが正しくありません。"
-          }
-        }
-      }
-    },
     "Subtitle file": {
       "localizations": {
         "en": {
@@ -18240,26 +16957,6 @@
         }
       }
     },
-    "Download output is unsafe or incomplete": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ダウンロード結果が安全でないか不完全です。"
-          }
-        }
-      }
-    },
-    "Downloaded media has no valid packets": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ダウンロードしたメディアに有効なデータがありません。"
-          }
-        }
-      }
-    },
     "Downloading": {
       "localizations": {
         "en": {
@@ -18308,16 +17005,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "解析できませんでした。ログインが必要か、未対応のサイトの可能性があります。"
-          }
-        }
-      }
-    },
-    "This link leads to a private or local network address; only public websites are supported": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このリンクはプライベートまたはローカルネットワークのアドレスを指しています。公開されたWebサイトのみ対応しています。"
           }
         }
       }
@@ -19543,7 +18230,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "写真を高解像度化…"
+            "value": "高画質化…"
           }
         }
       }
@@ -20385,16 +19072,6 @@
         }
       }
     },
-    "The selected subtitles are no longer available": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選択した字幕は現在利用できません。"
-          }
-        }
-      }
-    },
     "The selected video segment no longer exists. Select another segment.": {
       "localizations": {
         "ja": {
@@ -20461,16 +19138,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "マスク"
-          }
-        }
-      }
-    },
-    "Box": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "枠"
           }
         }
       }
@@ -20655,96 +19322,6 @@
         }
       }
     },
-    "Tool": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ツール"
-          }
-        }
-      }
-    },
-    "Add %@ Region": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@領域を追加"
-          }
-        }
-      }
-    },
-    "Add Box": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "枠を追加"
-          }
-        }
-      }
-    },
-    "Add Arrow": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "矢印を追加"
-          }
-        }
-      }
-    },
-    "Add Text": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "テキストを追加"
-          }
-        }
-      }
-    },
-    "Select, move and resize markup.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "マークアップを選択、移動、サイズ変更します。"
-          }
-        }
-      }
-    },
-    "Drag over the area to hide.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "隠したい範囲をドラッグします。"
-          }
-        }
-      }
-    },
-    "Drag in the preview to draw.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレビュー上をドラッグして描きます。"
-          }
-        }
-      }
-    },
-    "Click in the preview to add text.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレビュー上をクリックしてテキストを追加します。"
-          }
-        }
-      }
-    },
     "Redaction": {
       "localizations": {
         "ja": {
@@ -20775,92 +19352,12 @@
         }
       }
     },
-    "Red": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "赤"
-          }
-        }
-      }
-    },
-    "Yellow": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "黄"
-          }
-        }
-      }
-    },
-    "Green": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "緑"
-          }
-        }
-      }
-    },
-    "Blue": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "青"
-          }
-        }
-      }
-    },
-    "White": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "白"
-          }
-        }
-      }
-    },
-    "Black": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "黒"
-          }
-        }
-      }
-    },
     "Small": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "小"
-          }
-        }
-      }
-    },
-    "Media repair changed valid packets or presentation timing": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "修復で有効なデータや表示タイミングが変わるため、修復を中止しました。"
-          }
-        }
-      }
-    },
-    "Media tool timed out without progress": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "メディアツールの処理が進まないまま時間切れになりました。"
           }
         }
       }
@@ -21001,86 +19498,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "削除（⌫）"
-          }
-        }
-      }
-    },
-    "Position (%)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "位置（%）"
-          }
-        }
-      }
-    },
-    "Start X": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "始点X"
-          }
-        }
-      }
-    },
-    "Start Y": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "始点Y"
-          }
-        }
-      }
-    },
-    "End X": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "終点X"
-          }
-        }
-      }
-    },
-    "End Y": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "終点Y"
-          }
-        }
-      }
-    },
-    "X": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "X"
-          }
-        }
-      }
-    },
-    "Y": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Y"
-          }
-        }
-      }
-    },
-    "Measured on the original frame, before crop and rotation.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "切り取りと回転の前の、元のフレームを基準にした値です。"
           }
         }
       }
@@ -21304,13 +19721,13 @@
         }
       }
     },
-    "Folder background only.": {
+    "One selected folder or folder background.": {
       "comment": "Fixed Finder menu item note",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フォルダの背景でのみ表示されます。"
+            "value": "選択した1つのフォルダまたはフォルダの背景。"
           }
         }
       }
@@ -22059,16 +20476,6 @@
         }
       }
     },
-    "There is not enough disk space for this operation": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "この処理に必要なディスク容量が足りません。"
-          }
-        }
-      }
-    },
     "There’s no audible sound to analyze in this video.": {
       "localizations": {
         "ja": {
@@ -22603,16 +21010,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "すべてのセグメントがすでにこの調整になっています。"
-          }
-        }
-      }
-    },
-    "Choose a gallery containing 1 to 512 images": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像が1〜512枚のギャラリーを選んでください。"
           }
         }
       }
@@ -23198,16 +21595,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "逆再生に必要な空き容量がありません。選択範囲を短くするか、元のファイルがあるボリュームの空き容量を増やしてください。"
-          }
-        }
-      }
-    },
-    "Requested subtitle was not downloaded": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "要求した字幕をダウンロードできませんでした。"
           }
         }
       }
@@ -23947,16 +22334,6 @@
         }
       }
     },
-    "“%@” changed after it was checked": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”は確認後に変更されました"
-          }
-        }
-      }
-    },
     "This file contains %lld hidden or direction-changing characters.": {
       "localizations": {
         "en": {
@@ -24630,6 +23007,506 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finder拡張機能がオンになったことをmacOSで確認できませんでした。開いたシステム設定のウインドウでMacEaseをオンにしてください。"
+          }
+        }
+      }
+    },
+    "Extra Small": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極小"
+          }
+        }
+      }
+    },
+    "Extra Large": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "特大"
+          }
+        }
+      }
+    },
+    "Ellipse %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "楕円%lld"
+          }
+        }
+      }
+    },
+    "Line %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "線%lld"
+          }
+        }
+      }
+    },
+    "Drawing %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "描画%lld"
+          }
+        }
+      }
+    },
+    "Pen": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペン"
+          }
+        }
+      }
+    },
+    "Marker": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マーカー"
+          }
+        }
+      }
+    },
+    "Pencil": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鉛筆"
+          }
+        }
+      }
+    },
+    "Eraser": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消しゴム"
+          }
+        }
+      }
+    },
+    "Rectangle": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四角形"
+          }
+        }
+      }
+    },
+    "Ellipse": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "楕円"
+          }
+        }
+      }
+    },
+    "Line": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "線"
+          }
+        }
+      }
+    },
+    "Thickness": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "太さ"
+          }
+        }
+      }
+    },
+    "Opacity": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不透明度"
+          }
+        }
+      }
+    },
+    "Markup Tools": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マークアップツール"
+          }
+        }
+      }
+    },
+    "Minimize Markup Tools": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マークアップツールをしまう"
+          }
+        }
+      }
+    },
+    "Minimize Markup Tools (⌥⌘P)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マークアップツールをしまう（⌥⌘P）"
+          }
+        }
+      }
+    },
+    "Show Markup Tools": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マークアップツールを表示"
+          }
+        }
+      }
+    },
+    "Show Markup Tools (⌥⌘P)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マークアップツールを表示（⌥⌘P）"
+          }
+        }
+      }
+    },
+    "Ruler": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定規"
+          }
+        }
+      }
+    },
+    "Ruler (R)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定規（R）"
+          }
+        }
+      }
+    },
+    "Click again for the redaction style": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度クリックするとマスクの種類を選べます"
+          }
+        }
+      }
+    },
+    "Click again for thickness and opacity": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度クリックすると太さと不透明度を選べます"
+          }
+        }
+      }
+    },
+    "%@ (%@)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@（%2$@）"
+          }
+        }
+      }
+    },
+    "Copied %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ をコピーしました"
+          }
+        }
+      }
+    },
+    "Pick Color from Screen": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面から色を取得"
+          }
+        }
+      }
+    },
+    "Last Color: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最後の色：%@"
+          }
+        }
+      }
+    },
+    "Copy as %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@でコピー"
+          }
+        }
+      }
+    },
+    "Add Text, Shape or Redaction (T inserts text)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テキスト、図形、マスクを追加（Tでテキスト）"
+          }
+        }
+      }
+    },
+    "Drag to rotate the ruler": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドラッグして定規を回転"
+          }
+        }
+      }
+    },
+    "This edit holds as much drawing as it can. Erase or delete a drawing to draw more.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これ以上は描画できません。描画を消すか削除すると、続けて描けます。"
+          }
+        }
+      }
+    },
+    "Download did not produce one media file": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードで1つのメディアファイルが得られませんでした。"
+          }
+        }
+      }
+    },
+    "Select at most 512 items to download": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードできるのは一度に512件までです。選択を減らしてください。"
+          }
+        }
+      }
+    },
+    "The destination or media tool is not accessible": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存先またはメディアツールにアクセスできません。"
+          }
+        }
+      }
+    },
+    "Couldn’t download “%@”: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」をダウンロードできませんでした：%@"
+          }
+        }
+      }
+    },
+    "The gallery changed. Analyze it again before downloading": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーの内容が変わりました。ダウンロードする前にもう一度解析してください。"
+          }
+        }
+      }
+    },
+    "The gallery contains an unsupported image": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーに未対応の画像が含まれています。"
+          }
+        }
+      }
+    },
+    "The gallery download is incomplete": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーのダウンロードが完了していません。"
+          }
+        }
+      }
+    },
+    "The gallery produced an unexpected file": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーから想定外のファイルが作成されました。"
+          }
+        }
+      }
+    },
+    "Use a direct post or album URL containing up to 512 images": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像が512枚以下の投稿またはアルバムを直接指すURLを入力してください。"
+          }
+        }
+      }
+    },
+    "Subtitle encoding or timing is invalid": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕の文字コードまたはタイミングが正しくありません。"
+          }
+        }
+      }
+    },
+    "Download output is unsafe or incomplete": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロード結果が安全でないか不完全です。"
+          }
+        }
+      }
+    },
+    "Downloaded media has no valid packets": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードしたメディアに有効なデータがありません。"
+          }
+        }
+      }
+    },
+    "This link leads to a private or local network address; only public websites are supported": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このリンクはプライベートまたはローカルネットワークのアドレスを指しています。公開されたWebサイトのみ対応しています。"
+          }
+        }
+      }
+    },
+    "The selected subtitles are no longer available": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択した字幕は現在利用できません。"
+          }
+        }
+      }
+    },
+    "Media repair changed valid packets or presentation timing": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修復で有効なデータや表示タイミングが変わるため、修復を中止しました。"
+          }
+        }
+      }
+    },
+    "Media tool timed out without progress": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メディアツールの処理が進まないまま時間切れになりました。"
+          }
+        }
+      }
+    },
+    "There is not enough disk space for this operation": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この処理に必要なディスク容量が足りません。"
+          }
+        }
+      }
+    },
+    "Choose a gallery containing 1 to 512 images": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像が1〜512枚のギャラリーを選んでください。"
+          }
+        }
+      }
+    },
+    "Requested subtitle was not downloaded": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求した字幕をダウンロードできませんでした。"
           }
         }
       }

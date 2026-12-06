@@ -7,9 +7,6 @@ public enum AnalysisExportFormat: String, Codable, CaseIterable, Sendable {
     case txt
     case markdown
 
-    // CSV includes a BOM for spreadsheet detection.
-    public var includesUTF8BOM: Bool { self == .csv }
-
     public var pathExtension: String { self == .markdown ? "md" : rawValue }
 }
 
