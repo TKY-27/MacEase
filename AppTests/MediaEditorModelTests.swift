@@ -3069,6 +3069,69 @@ final class MediaEditorModelTests: XCTestCase {
         XCTAssertFalse(model.canUndo)
     }
 
+    func testGeneratedInteractionsUndoOneCompletedGestureAtATime() async throws {
+        let seed: UInt64 = 11001
+        var random = SeededRandom(seed: seed)
+        let model = try await videoModel()
+        var history = [1.0]
+        for step in 0..<60 {
+            let label = "seed \(seed) step \(step)"
+            if history.count > 1 && Int.random(in: 0..<4, using: &random) == 0 {
+                model.undo()
+                history.removeLast()
+            } else {
+                let token = model.beginInteraction()
+                var last = try XCTUnwrap(history.last)
+                for _ in 0..<Int.random(in: 1...6, using: &random) {
+                    last = Double.random(in: 0.01...0.99, using: &random)
+                    model.change(in: token) { $0.volume = last }
+                }
+                model.endInteraction(token)
+                history.append(last)
+            }
+            XCTAssertEqual(model.values.volume, history.last, label)
+            XCTAssertEqual(model.canUndo, history.count > 1, label)
+        }
+        for value in history.dropLast().reversed() {
+            model.undo()
+            XCTAssertEqual(model.values.volume, value, "seed \(seed)")
+        }
+        XCTAssertFalse(model.canUndo, "seed \(seed)")
+    }
+
+    func testGeneratedSegmentActionsRespectSelectionAndTrimLocks() async throws {
+        let seed: UInt64 = 11002
+        var random = SeededRandom(seed: seed)
+        let model = try await videoModel(count: 2)
+        for step in 0..<60 {
+            let label = "seed \(seed) step \(step)"
+            let factor = [0.01, 0.5, 2, 500][Int.random(in: 0..<4, using: &random)]
+            let upper = model.maximumTimelineZoom
+            let expectedZoom = min(upper, max(1, model.timelineZoom * factor))
+            model.zoomTimeline(by: factor)
+            XCTAssertEqual(model.timelineZoom, expectedZoom, label)
+            let before = model.values.segments
+            let chosen = before[Int.random(in: before.indices, using: &random)]
+            model.selectSegment(chosen.id)
+            XCTAssertEqual(model.values.selectedID, chosen.id, label)
+            let locked = Bool.random(using: &random)
+            if locked { model.beginTimelineTrim(chosen.id, start: Bool.random(using: &random)) }
+            switch Int.random(in: 0...3, using: &random) {
+            case 0: model.duplicateSelection()
+            case 1 where before.count > 1: model.deleteSelection()
+            case 2: model.moveSelection(Bool.random(using: &random) ? 1 : -1)
+            default:
+                model.selectSegment(UUID())
+                XCTAssertEqual(model.values.selectedID, chosen.id, label)
+            }
+            if locked {
+                XCTAssertEqual(model.values.segments, before, label)
+                await model.endTimelineTrim()
+            }
+            XCTAssertTrue(model.values.segments.contains { $0.id == model.values.selectedID }, label)
+        }
+    }
+
     func testSliderDragThroughManyValuesIsOneUndoStep() async throws {
         let model = try await videoModel()
         let slider = model.beginInteraction()
