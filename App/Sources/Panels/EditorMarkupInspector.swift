@@ -300,6 +300,7 @@ private struct EditorMarkupPosition: View {
                     row(String(localized: "End Y"), "end-y", to.y) {
                         .line(from: from, to: EditPoint(x: to.x, y: $0), arrowhead: head, color: color, size: size)
                     }
+                case .stroke: EmptyView()
                 case .text(let text, let at, let color, let size):
                     row(String(localized: "X"), "x", at.x) {
                         .text(text, at: EditPoint(x: $0, y: at.y), color: color, size: size)
@@ -322,7 +323,7 @@ private struct EditorMarkupPosition: View {
         switch overlay.mark {
         case .redaction(_, let style): .redaction(rect: rect, style: style)
         case .shape(let shape, _, let color, let size): .shape(shape, rect: rect, color: color, size: size)
-        case .line, .text: overlay.mark
+        case .line, .text, .stroke: overlay.mark
         }
     }
 
@@ -420,6 +421,7 @@ extension EditMark {
         switch self {
         case .redaction: nil
         case .shape(_, _, let color, _), .line(_, _, _, let color, _), .text(_, _, let color, _): color
+        case .stroke(let stroke): stroke.color
         }
     }
 
@@ -427,6 +429,7 @@ extension EditMark {
         switch self {
         case .redaction: nil
         case .shape(_, _, _, let size), .line(_, _, _, _, let size), .text(_, _, _, let size): size
+        case .stroke(let stroke): stroke.size
         }
     }
 
@@ -437,6 +440,10 @@ extension EditMark {
         case .line(let from, let to, let head, _, let size):
             .line(from: from, to: to, arrowhead: head, color: color, size: size)
         case .text(let text, let at, _, let size): .text(text, at: at, color: color, size: size)
+        case .stroke(let stroke):
+            .stroke(
+                EditStroke(
+                    ink: stroke.ink, color: color, size: stroke.size, opacity: stroke.opacity, points: stroke.points))
         }
     }
 
@@ -447,6 +454,10 @@ extension EditMark {
         case .line(let from, let to, let head, let color, _):
             .line(from: from, to: to, arrowhead: head, color: color, size: size)
         case .text(let text, let at, let color, _): .text(text, at: at, color: color, size: size)
+        case .stroke(let stroke):
+            .stroke(
+                EditStroke(
+                    ink: stroke.ink, color: stroke.color, size: size, opacity: stroke.opacity, points: stroke.points))
         }
     }
 }

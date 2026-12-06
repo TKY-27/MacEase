@@ -201,17 +201,12 @@ public struct VideoTimeline: Hashable, Sendable {
         guard try Nanoseconds.from(seconds: duration) > 0 else {
             throw EngineError.invalidInput(.invalidNumericParameter)
         }
-        guard edit.overlays.count <= EditOverlay.maximumCount else {
-            throw EngineError.invalidInput(.invalidNumericParameter)
-        }
-        var overlayIDs = Set<UUID>()
+        try edit.overlays.map(\.overlay).validate()
         for timed in edit.overlays {
-            guard overlayIDs.insert(timed.id).inserted,
-                durations.indices.contains(timed.sourceIndex),
+            guard durations.indices.contains(timed.sourceIndex),
                 timed.start.isFinite, timed.end.isFinite,
                 timed.start >= 0, timed.start < timed.end, timed.end <= durations[timed.sourceIndex]
             else { throw EngineError.invalidInput(.invalidNumericParameter) }
-            try timed.overlay.validate()
         }
         try edit.music?.validate()
         self.segments = segments

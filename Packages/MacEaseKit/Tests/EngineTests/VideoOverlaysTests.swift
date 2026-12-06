@@ -219,6 +219,17 @@ import Testing
         let switchedImage = try CGImage.make(from: switched)
         let bluePixel = try ImageFixtures.pixel(switchedImage, x: 160, y: 179)
         #expect(bluePixel[2] > 200 && bluePixel[0] < 80)
+
+        let pen = EditOverlay(
+            mark: .stroke(
+                EditStroke(
+                    ink: .pen, color: .red, size: .large, opacity: 1,
+                    points: [EditPoint(x: 0.2, y: 0.25), EditPoint(x: 0.5, y: 0.25), EditPoint(x: 0.8, y: 0.25)])))
+        let drawn = try CGImage.make(from: processor.process(buffer, fade: 1, overlays: [pen]))
+        let penRows = try (drawn.height / 4 - 3...drawn.height / 4 + 3).map {
+            try ImageFixtures.pixel(drawn, x: 160, y: $0)
+        }
+        #expect(penRows.contains { $0[0] > 200 && $0[1] < 80 && $0[2] < 80 })
     }
 
     @Test func videoPreviewAndExportMatchWithTimedOverlays() async throws {

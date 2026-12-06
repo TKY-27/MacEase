@@ -34,16 +34,38 @@ func benchmarkEditorPhoto() async throws {
     let warmupIterations = 5
     let iterations = 20
     let percentile = 0.95
-    for count in [1, EditOverlay.maximumCount] {
+    let textCounts = [1, 50]
+    let strokeCount = 200
+    let strokePoints = 300
+    let strokes = (0..<strokeCount).map { index in
+        EditOverlay(
+            mark: .stroke(
+                EditStroke(
+                    ink: EditStroke.Ink.allCases[index % EditStroke.Ink.allCases.count], color: .red, size: .medium,
+                    opacity: 1,
+                    points: (0..<strokePoints).map { step in
+                        let t = Double(step) / Double(strokePoints - 1)
+                        return EditPoint(x: 0.05 + 0.9 * t, y: 0.5 + 0.4 * sin(t * 6 + Double(index)))
+                    })))
+    }
+    let cases =
+        textCounts.map { count in
+            (
+                "photo_overlays=\(count)",
+                (0..<count).map { index in
+                    index == 0
+                        ? EditOverlay(
+                            mark: .redaction(rect: EditCrop(x: 0.2, y: 0.2, width: 0.4, height: 0.4), style: .blur))
+                        : EditOverlay(
+                            mark: .text(
+                                "Annotation \(index)", at: EditPoint(x: 0.5, y: Double(index + 1) / Double(count + 1)),
+                                color: .white, size: .small))
+                }
+            )
+        } + [("photo_strokes=\(strokeCount)x\(strokePoints)", strokes)]
+    for (label, overlays) in cases {
         var edit = ImageEdit()
-        edit.overlays = (0..<count).map { index in
-            index == 0
-                ? EditOverlay(mark: .redaction(rect: EditCrop(x: 0.2, y: 0.2, width: 0.4, height: 0.4), style: .blur))
-                : EditOverlay(
-                    mark: .text(
-                        "Annotation \(index)", at: EditPoint(x: 0.5, y: Double(index + 1) / Double(count + 1)),
-                        color: .white, size: .small))
-        }
+        edit.overlays = overlays
         var measured: [Double] = []
         for iteration in 0..<(warmupIterations + iterations) {
             edit.adjustments[.exposure] = Double(iteration) / 100
@@ -57,7 +79,7 @@ func benchmarkEditorPhoto() async throws {
         measured.sort()
         let median = measured[iterations / 2]
         let percentile95 = measured[Int(Double(iterations - 1) * percentile)]
-        print("photo_overlays=\(count) median_ms=\(median) p95_ms=\(percentile95)")
+        print("\(label) median_ms=\(median) p95_ms=\(percentile95)")
     }
     try FileManager.default.removeItem(at: folder)
 }

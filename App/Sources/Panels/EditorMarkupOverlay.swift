@@ -33,6 +33,16 @@ extension EditMark {
         case .shape: .box
         case .line: .arrow
         case .text: .text
+        case .stroke: .box
+        }
+    }
+
+    /// Strokes resize like shapes, by their bounds.
+    var boxRect: EditCrop? {
+        switch self {
+        case .redaction(let rect, _), .shape(_, let rect, _, _): rect
+        case .stroke(let stroke): stroke.bounds
+        case .line, .text: nil
         }
     }
 
@@ -44,6 +54,7 @@ extension EditMark {
         case .line(_, _, true, _, _): "arrow.up.right"
         case .line(_, _, false, _, _): "line.diagonal"
         case .text: "textformat"
+        case .stroke(let stroke): stroke.ink.symbol
         }
     }
 
@@ -67,6 +78,12 @@ extension EditMark {
         case .text(let text, let at, let color, let size):
             return .text(
                 text, at: EditPoint(x: clamp(at.x + dx, 0, 1), y: clamp(at.y + dy, 0, 1)), color: color, size: size)
+        case .stroke(var stroke):
+            let bounds = stroke.bounds
+            let x = clamp(dx, -bounds.x, 1 - bounds.x - bounds.width)
+            let y = clamp(dy, -bounds.y, 1 - bounds.y - bounds.height)
+            stroke.points = stroke.points.map { EditPoint(x: $0.x + x, y: $0.y + y) }
+            return .stroke(stroke)
         }
     }
 
@@ -96,6 +113,54 @@ extension EditMark {
             let index = sizes.firstIndex(of: size) ?? 0
             let next = min(max(0, index + (factor > 1 ? 1 : -1)), sizes.count - 1)
             return .text(text, at: at, color: color, size: sizes[next])
+        case .stroke(let stroke):
+            return .stroke(stroke.fitted(to: scaledRect(stroke.bounds)))
+        }
+    }
+}
+
+extension EditStroke {
+    var bounds: EditCrop {
+        let xs = points.map(\.x)
+        let ys = points.map(\.y)
+        let left = xs.min() ?? 0
+        let top = ys.min() ?? 0
+        return EditCrop(x: left, y: top, width: (xs.max() ?? 0) - left, height: (ys.max() ?? 0) - top)
+    }
+
+    /// Moves points into `rect`, keeping proportions.
+    func fitted(to rect: EditCrop) -> EditStroke {
+        let old = bounds
+        func map(_ value: Double, from start: Double, _ length: Double, to newStart: Double, _ newLength: Double)
+            -> Double
+        {
+            let mapped = length > 0 ? newStart + (value - start) / length * newLength : value - start + newStart
+            return min(max(0, mapped), 1)
+        }
+        var fitted = self
+        fitted.points = points.map {
+            EditPoint(
+                x: map($0.x, from: old.x, old.width, to: rect.x, rect.width),
+                y: map($0.y, from: old.y, old.height, to: rect.y, rect.height))
+        }
+        return fitted
+    }
+}
+
+extension EditStroke.Ink {
+    var title: String {
+        switch self {
+        case .pen: String(localized: "Pen")
+        case .marker: String(localized: "Marker")
+        case .pencil: String(localized: "Pencil")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .pen: "pencil.tip"
+        case .marker: "highlighter"
+        case .pencil: "pencil"
         }
     }
 }
@@ -339,7 +404,13 @@ extension MediaEditorModel {
 
     func overlayName(_ overlay: EditOverlay) -> String {
         // Redactions share one count across styles.
-        func counter(_ mark: EditMark) -> String { mark.isAnnotation ? mark.symbol : "redaction" }
+        func counter(_ mark: EditMark) -> String {
+            switch mark {
+            case .redaction: "redaction"
+            case .stroke: "stroke"
+            default: mark.symbol
+            }
+        }
         let number =
             markupOverlays.prefix { $0.id != overlay.id }.filter { counter($0.mark) == counter(overlay.mark) }.count
             + 1
@@ -352,6 +423,7 @@ extension MediaEditorModel {
         case .line(_, _, true, _, _): return String(localized: "Arrow \(number)")
         case .line(_, _, false, _, _): return String(localized: "Line \(number)")
         case .text: return String(localized: "Text \(number)")
+        case .stroke: return String(localized: "Drawing \(number)")
         }
     }
 
@@ -368,6 +440,8 @@ extension MediaEditorModel {
                 localized: "From \(percent(from.x)), \(percent(from.y)) to \(percent(to.x)), \(percent(to.y))")
         case .text(let text, let at, _, _):
             return String(localized: "“\(text)” at \(percent(at.x)), \(percent(at.y))")
+        case .stroke(let stroke):
+            return "\(stroke.ink.title), \(stroke.color.title)"
         }
     }
 }
@@ -496,12 +570,13 @@ struct EditorMarkupOverlay: View {
 
     private func handleLocation(_ handle: Handle, _ mark: EditMark, _ size: CGSize) -> CGPoint? {
         switch mark {
-        case .shape(_, let rect, _, _):
+        case .redaction(let rect, _): return viewPoint(handlePoint(handle, rect), size)
+        case .shape, .stroke:
+            guard let rect = mark.boxRect else { return nil }
             let bounds = boxBounds(rect, size)
             return CGPoint(
                 x: bounds.minX + Double(handle.x + 1) / 2 * bounds.width,
                 y: bounds.minY + Double(handle.y + 1) / 2 * bounds.height)
-        case .redaction(let rect, _): return viewPoint(handlePoint(handle, rect), size)
         case .line, .text: return nil
         }
     }
@@ -523,6 +598,8 @@ struct EditorMarkupOverlay: View {
             }
         case .text(let text, let at, _, let markSize):
             return Path(textFrame(text, at: at, size: markSize, size))
+        case .stroke(let stroke):
+            return Path(boxBounds(stroke.bounds, size))
         }
     }
 
@@ -533,7 +610,7 @@ struct EditorMarkupOverlay: View {
         let outlined =
             switch overlay.mark {
             case .redaction: true
-            case .shape, .text: selected || hidden
+            case .shape, .text, .stroke: selected || hidden
             case .line: hidden
             }
         if outlined {
@@ -548,7 +625,7 @@ struct EditorMarkupOverlay: View {
         guard selected else { return }
         let points: [CGPoint]
         switch overlay.mark {
-        case .redaction, .shape:
+        case .redaction, .shape, .stroke:
             points = Handle.all.compactMap { handleLocation($0, overlay.mark, size) }
         case .line(let from, let to, _, _, _): points = [viewPoint(from, size), viewPoint(to, size)]
         case .text: points = []
@@ -568,21 +645,32 @@ struct EditorMarkupOverlay: View {
         case .redaction, .text: return outline(mark, size).contains(point)
         case .shape(_, let rect, _, _): return Path(boxBounds(rect, size)).contains(point)
         case .line(let from, let to, _, _, let markSize):
-            let start = viewPoint(from, size)
-            let end = viewPoint(to, size)
-            let dx = end.x - start.x
-            let dy = end.y - start.y
-            let length = max(0.001, dx * dx + dy * dy)
-            let t = min(1, max(0, ((point.x - start.x) * dx + (point.y - start.y) * dy) / length))
-            let distance = hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy))
-            return distance <= max(Self.lineHitDistance, min(size.width, size.height) * markSize.strokeFraction)
+            return Self.distance(from: point, to: viewPoint(from, size), viewPoint(to, size))
+                <= max(Self.lineHitDistance, min(size.width, size.height) * markSize.strokeFraction)
+        case .stroke(let stroke):
+            let tolerance = max(
+                Self.lineHitDistance,
+                min(size.width, size.height) * stroke.size.strokeFraction * (stroke.ink == .marker ? 1.5 : 0.5))
+            let points = stroke.points.map { viewPoint($0, size) }
+            guard let first = points.first else { return false }
+            return zip(points, points.dropFirst()).contains { Self.distance(from: point, to: $0, $1) <= tolerance }
+                || hypot(point.x - first.x, point.y - first.y) <= tolerance
         }
+    }
+
+    static func distance(from point: CGPoint, to start: CGPoint, _ end: CGPoint) -> CGFloat {
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        let length = max(0.001, dx * dx + dy * dy)
+        let t = min(1, max(0, ((point.x - start.x) * dx + (point.y - start.y) * dy) / length))
+        return hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy))
     }
 
     func target(at point: CGPoint, size: CGSize) -> Target {
         if let selected = model.selectedOverlay {
             switch selected.mark {
-            case .redaction(let rect, _), .shape(_, let rect, _, _):
+            case .redaction, .shape, .stroke:
+                guard let rect = selected.mark.boxRect else { break }
                 for handle in Handle.all {
                     guard let location = handleLocation(handle, selected.mark, size) else { continue }
                     if hypot(location.x - point.x, location.y - point.y) <= Self.handleHitRadius {
@@ -711,6 +799,10 @@ struct EditorMarkupOverlay: View {
                 let resized = model.resizeBox(
                     rect, horizontal: handle.x, vertical: handle.y, from: origin, to: normalized(point, size))
                 model.updateOverlay(id, .shape(shape, rect: resized, color: color, size: markSize), in: token)
+            case .stroke(let stroke):
+                let resized = model.resizeBox(
+                    rect, horizontal: handle.x, vertical: handle.y, from: origin, to: normalized(point, size))
+                model.updateOverlay(id, .stroke(stroke.fitted(to: resized)), in: token)
             case .line, .text: break
             }
         case .endpoint(let id, let mark, let from, let token):

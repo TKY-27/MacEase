@@ -1803,3 +1803,23 @@ An accessory-policy process calling `NSColorSampler.show` showed the system
 magnifier over other apps' windows within 3 s. No Screen Recording prompt
 appeared. The probe could not click, so a completed pick was not observed.
 The minimal `NSColorWell` popover was not exercised from the shell.
+
+Rendered width against `PKStrokePoint` size, black ink at scale 1, counting
+rows with alpha above one half across a horizontal stroke:
+
+| Point size | Pen | Marker | Pencil |
+| ---: | ---: | ---: | ---: |
+| 2 | 0 | 0 | 4 |
+| 5 | 6 | 2 | 9 |
+| 10 | 16 | 4 | 18 |
+| 20 | 36 | 10 | 38 |
+| 40 | 76 | 20 | 64 |
+| 80 | 156 | 41 | 137 |
+
+Pen width is about twice the size minus 4, marker half the size and pencil
+1.75 times. Pen ink below size 3 nearly vanishes, so the engine builds each
+drawing in a space whose short side is 4000 units and rasterizes it at the
+output scale. After that change, `scripts/bench.sh editor.photo` (release,
+960 px preview of a 12 MP HEIC, 20 runs) measured 200 strokes of 300 points at
+median 41.6 ms / p95 51.6 ms, against 20.4 ms / 23.6 ms for one redaction
+plus 49 text items on the same run.

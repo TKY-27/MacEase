@@ -24483,6 +24483,46 @@
           }
         }
       }
+    },
+    "Drawing %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "描画%lld"
+          }
+        }
+      }
+    },
+    "Pen": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペン"
+          }
+        }
+      }
+    },
+    "Marker": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マーカー"
+          }
+        }
+      }
+    },
+    "Pencil": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鉛筆"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

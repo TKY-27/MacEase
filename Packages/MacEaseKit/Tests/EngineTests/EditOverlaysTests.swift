@@ -325,6 +325,13 @@ import Testing
                 mark: .shape(
                     .rectangle, rect: EditCrop(x: 0.15, y: 0.55, width: 0.7, height: 0.3), color: .green, size: .medium)
             ),
+            EditOverlay(
+                mark: .stroke(
+                    EditStroke(
+                        ink: .pencil, color: .blue, size: .large, opacity: 0.8,
+                        points: stride(from: 0.2, through: 0.8, by: 0.02).map {
+                            EditPoint(x: $0, y: 0.4 + 0.1 * sin($0 * 12))
+                        }))),
         ]
         let preview = try await source.render(edit, maximumDimension: 240)
         let outcome = try await ImageFixtures.run(.imageEdit, .edit(edit), inputs: [url], outputMode: .newFile)

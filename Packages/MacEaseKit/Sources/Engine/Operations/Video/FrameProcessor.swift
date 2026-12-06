@@ -228,7 +228,7 @@ final class FrameProcessor {
         image = image.transformed(by: scale)
         let extent = CGRect(x: 0, y: 0, width: size.width, height: size.height)
         image = image.cropped(to: extent)
-        if let layer = annotationLayer(for: overlays, outputSize: extent.size, canvas: canvasSize) {
+        if let layer = try annotationLayer(for: overlays, outputSize: extent.size, canvas: canvasSize) {
             image = layer.composited(over: image).cropped(to: extent)
         }
         if fade < 1 { image = image.fadedToBlack(fade) }
@@ -247,8 +247,8 @@ final class FrameProcessor {
         return output
     }
 
-    private func annotationLayer(for overlays: [EditOverlay], outputSize: CGSize, canvas: CGSize) -> CIImage? {
-        annotationCache.layer(
+    private func annotationLayer(for overlays: [EditOverlay], outputSize: CGSize, canvas: CGSize) throws -> CIImage? {
+        try annotationCache.layer(
             for: overlays, size: outputSize, geometry: editorGeometry ?? EditGeometry(), canvas: canvas,
             fullOutputSize: annotationSize)
     }
