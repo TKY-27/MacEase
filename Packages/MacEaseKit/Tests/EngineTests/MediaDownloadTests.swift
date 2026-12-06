@@ -46,7 +46,7 @@ import Testing
             return
         }
         let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
-        #expect(arguments.contains("bestvideo[height=720]+bestaudio/best[height=720]"))
+        #expect(arguments.contains("bv*[height=720]+ba/b[height=720]/bv*[height=720]"))
         #expect(arguments.contains("--abort-on-unavailable-fragments"))
         #expect(arguments.contains("--xff\nnever"))
         let calls = try String(contentsOf: fixture.root.appending(path: "calls"), encoding: .utf8)

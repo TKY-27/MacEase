@@ -3187,7 +3187,9 @@ Independent invocations retain their own destination and draft. Native controls,
 lightweight tables and standard title bars follow Finder and Safari conventions.
 
 Default to best available video in its source format, without unnecessary
-re-encoding. Also offer MP4, MKV, WebM, original audio, M4A, MP3, WAV and FLAC.
+re-encoding. Muxed and video-only renditions compete on resolution before
+separate audio is added (`bv*+ba/b`); a requested height keeps that height,
+silent only when no audio can join it. Also offer MP4, MKV, WebM, original audio, M4A, MP3, WAV and FLAC.
 The Format menu groups No Re-encoding (Original Format, MKV) and Converts If
 Needed (the rest). M4A and MP3 offer Quality: Standard (192 kbps AAC or VBR
 MP3), 128, 256 or 320 kbps, applied only when the audio is converted. When
@@ -4137,6 +4139,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Best video compares muxed and video-only renditions, so a
+  1080p muxed file wins over 360p video plus separate audio.
 - 2026-12-07: yt-dlp never fakes a geographic origin header.
 - 2026-12-03: Update the isolated media runtime to FFmpeg 9.0.3,
   OpenSSL 3.5.10 and dav1d 1.5.5 for upstream security and reliability fixes.

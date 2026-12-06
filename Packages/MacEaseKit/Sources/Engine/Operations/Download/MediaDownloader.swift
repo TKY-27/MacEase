@@ -230,7 +230,7 @@ public struct MediaDownloader: Sendable {
             "download:MACEASE:%(info.format_id)s:%(progress.downloaded_bytes)s:%(progress.total_bytes)s",
             "--progress-template", "postprocess:MACEASE:POST",
             "--output", directory.appending(path: "download.%(ext)s").path,
-            "--format", formatSelector(selection),
+            "--format", Self.formatSelector(selection),
         ]
         if selection.format == .audio { arguments += ["--extract-audio", "--audio-format", "best"] }
         if let subtitle = selection.subtitle {
@@ -310,10 +310,12 @@ public struct MediaDownloader: Sendable {
         return .created(in: destination, outputs: staged)
     }
 
-    private func formatSelector(_ selection: MediaDownloadSelection) -> String {
+    static func formatSelector(_ selection: MediaDownloadSelection) -> String {
         if selection.format.audioOnly { return "bestaudio/best" }
-        if let height = selection.resolution { return "bestvideo[height=\(height)]+bestaudio/best[height=\(height)]" }
-        return "bestvideo+bestaudio/best"
+        // Muxed renditions compete before adding audio.
+        guard let height = selection.resolution else { return "bv*+ba/b" }
+        let filter = "[height=\(height)]"
+        return "bv*\(filter)+ba/b\(filter)/bv*\(filter)"
     }
 
     private func convert(_ input: URL, selection: MediaDownloadSelection, directory: URL, context: ItemContext)
