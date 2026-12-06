@@ -80,6 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Command-W closes Finder Preview while Caps Lock is on.
 - Finder Preview shows aliases and symbolic links with the macOS preview
   instead of their raw bytes or a read error.
+- Finder Preview no longer lets you play, convert or browse the previous file
+  while the next one is loading.
 
 ### Build
 

@@ -249,6 +249,9 @@ struct FinderPreviewView: View {
                 )
                 .id(shown.generation)
                 .environment(\.previewSelectionPending, state.isLoading)
+                // The outgoing file takes no more actions.
+                .disabled(state.isLoading)
+                .allowsHitTesting(!state.isLoading)
                 .opacity(pending ? Self.pendingOpacity : 1)
                 .overlay {
                     if pending { loadingIndicator }

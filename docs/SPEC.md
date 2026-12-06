@@ -3602,9 +3602,11 @@ then collapse labels to icons before anything truncates. One-line notes, such as
 a name mismatch or a restriction, sit under the bar with their full text as a
 tooltip. Images, video, PDF and Quick Look fill the panel edge to edge. The
 panel waits only for the file kind, not for metadata, decoding or folder walks.
-While the next file is inspected, the previous preview stays visible; after
-200 ms it dims to 40% with a small spinner tied to the current selection, without
-a cross-fade. When the previewed file changes, VoiceOver announces "name, kind"
+While the next file is inspected, the previous preview stays visible but
+stops taking clicks and control actions at once, and its playback or
+conversion stops; after 200 ms it dims to 40% with a small spinner tied to the
+current selection, without a cross-fade. The stepper and close button stay
+available. When the previewed file changes, VoiceOver announces "name, kind"
 using the file system's kind, queued after current speech. With a multiple
 selection, Command-Option-Left and Command-Option-Right step through it, and
 Space plays or pauses media and animations. These panel shortcuts give way to
@@ -4151,6 +4153,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: The outgoing Finder Preview stops taking actions and stops its
+  media as soon as the selection changes.
 - 2026-12-07: Finder Preview shows aliases and symbolic links with the system
   preview.
 - 2026-12-07: Finder Preview runs the newest selection read requested while

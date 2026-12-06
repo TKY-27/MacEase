@@ -171,6 +171,39 @@ final class FinderPreviewViewTests: XCTestCase {
         XCTAssertTrue(spoken.hasSuffix(folderKind), spoken)
     }
 
+    func testPreviousFileStopsTakingClicksWhileTheNextFileLoads() async throws {
+        let directory = try PreviewFixtures.directory(self)
+        let note = directory.appendingPathComponent("note.txt")
+        try Data("hello".utf8).write(to: note)
+        let state = FinderPreviewState()
+        state.urls = [note, second]
+        state.generation = 1
+        state.trust = PreviewTrust(level: .standard, resolvedPath: note.path)
+        state.kind = .text
+        let (window, host) = try await hostPanel(state) { _ in }
+        defer { window.orderOut(nil) }
+        let point = host.convert(NSPoint(x: host.bounds.midX, y: host.bounds.height * 0.25), to: host.superview)
+        try await waitUntil { Self.isInScrollView(host.hitTest(point)) }
+
+        state.generation = 2
+        state.selectedIndex = 1
+        state.kind = nil
+        state.trust = nil
+        try await waitUntil {
+            window.layoutIfNeeded()
+            return !Self.isInScrollView(host.hitTest(point))
+        }
+    }
+
+    private static func isInScrollView(_ view: NSView?) -> Bool {
+        var current = view
+        while let view = current {
+            if view is NSScrollView { return true }
+            current = view.superview
+        }
+        return false
+    }
+
     private func hostPanel(
         _ state: FinderPreviewState, select: @escaping (Int) -> Void
     ) async throws -> (NSWindow, NSHostingView<some View>) {

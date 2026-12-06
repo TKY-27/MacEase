@@ -291,6 +291,7 @@ struct PreviewMediaViewer: View {
     let restricted: Bool
     let staging: StagingArea
     @State private var playback = PreviewPlayback()
+    @Environment(\.previewSelectionPending) private var selectionPending
     private static let audioControlsWidth: CGFloat = 420
     private static let progressWidth: CGFloat = 200
 
@@ -313,6 +314,9 @@ struct PreviewMediaViewer: View {
         }
         .task {
             await playback.load(url, audioOnly: audioOnly, detected: detected, restricted: restricted, staging: staging)
+        }
+        .onChange(of: selectionPending) { _, pending in
+            if pending { playback.stop() }
         }
         .onDisappear { playback.stop() }
     }
