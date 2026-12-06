@@ -248,8 +248,7 @@ public struct MediaDownloader: Sendable {
             "download:MACEASE:%(info.format_id)s:%(progress.downloaded_bytes)s:%(progress.total_bytes)s",
             "--progress-template", "postprocess:MACEASE:POST",
             "--output", directory.appending(path: "download.%(ext)s").path,
-            "--format", Self.formatSelector(selection),
-        ]
+        ] + Self.formatArguments(selection)
         if selection.format == .audio { arguments += ["--extract-audio", "--audio-format", "best"] }
         if let subtitle = selection.subtitle {
             arguments += [
@@ -331,6 +330,12 @@ public struct MediaDownloader: Sendable {
         }
         for file in staged { try FileOrigin.record(verified.webpageURL, onStagedFile: file.url) }
         return .created(in: destination, outputs: staged)
+    }
+
+    static func formatArguments(_ selection: MediaDownloadSelection) -> [String] {
+        let selector = ["--format", formatSelector(selection)]
+        // Height before site preference; portrait too.
+        return selection.format.audioOnly ? selector : selector + ["--format-sort", "height", "--format-sort-force"]
     }
 
     static func formatSelector(_ selection: MediaDownloadSelection) -> String {

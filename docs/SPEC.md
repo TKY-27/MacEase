@@ -3192,9 +3192,11 @@ Independent invocations retain their own destination and draft. Native controls,
 lightweight tables and standard title bars follow Finder and Safari conventions.
 
 Default to best available video in its source format, without unnecessary
-re-encoding. Muxed and video-only renditions compete on resolution before
-separate audio is added (`bv*+ba/b`); a requested height keeps that height,
-silent only when no audio can join it. Also offer MP4, MKV, WebM, original audio, M4A, MP3, WAV and FLAC.
+re-encoding. Muxed and video-only renditions compete on height before
+separate audio is added (`bv*+ba/b`); video selections sort by height first,
+ahead of site preference and quality hints (`--format-sort height
+--format-sort-force`), so portrait video ranks by its long side. A requested
+height keeps that height, silent only when no audio can join it. Also offer MP4, MKV, WebM, original audio, M4A, MP3, WAV and FLAC.
 The Format menu groups No Re-encoding (Original Format, MKV, which keeps every
 video, audio and subtitle track) and Converts If
 Needed (the rest). M4A and MP3 offer Quality: Standard (192 kbps AAC or VBR

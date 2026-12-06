@@ -39,11 +39,15 @@ import Testing
         let url: String
         let ext: String
         let height: Int?
-        let vcodec: String
-        let acodec: String
+        let vcodec: String?
+        let acodec: String?
         var hasDRM: String? = nil
+        var width: Int? = nil
+        var preference: Int? = nil
+        var quality: Int? = nil
         enum CodingKeys: String, CodingKey {
-            case formatID = "format_id", url, ext, height, vcodec, acodec, hasDRM = "has_drm"
+            case formatID = "format_id", url, ext, height, vcodec, acodec, hasDRM = "has_drm", width, preference
+            case quality
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -52,8 +56,11 @@ import Testing
             try container.encode(url, forKey: .url)
             try container.encode(ext, forKey: .ext)
             try container.encodeIfPresent(height, forKey: .height)
-            try container.encode(vcodec, forKey: .vcodec)
-            try container.encode(acodec, forKey: .acodec)
+            try container.encodeIfPresent(vcodec, forKey: .vcodec)
+            try container.encodeIfPresent(acodec, forKey: .acodec)
+            try container.encodeIfPresent(width, forKey: .width)
+            try container.encodeIfPresent(preference, forKey: .preference)
+            try container.encodeIfPresent(quality, forKey: .quality)
             switch hasDRM {
             case "false": try container.encode(false, forKey: .hasDRM)
             case "maybe": try container.encode("maybe", forKey: .hasDRM)
@@ -63,7 +70,7 @@ import Testing
     }
 
     private struct SelectorCase: Encodable {
-        let selector: String
+        let arguments: [String]
         let formats: [GeneratedFormat]
         let requestedHeight: Int?
 
@@ -81,14 +88,14 @@ import Testing
             return (tallest(videos), videos.isEmpty ? nil : false)
         }
 
-        enum CodingKeys: String, CodingKey { case selector, formats }
+        enum CodingKeys: String, CodingKey { case arguments, formats }
     }
 
     private static let selectorHarness = """
         import json, sys, yt_dlp
         for number, case in enumerate(json.load(open(sys.argv[1]))):
-            parameters = {'quiet': True, 'no_warnings': True, 'simulate': True, 'check_formats': False,
-                          'format': case['selector']}
+            parameters = yt_dlp.parse_options(case['arguments']).ydl_opts
+            parameters.update(quiet=True, no_warnings=True, simulate=True, check_formats=False)
             with yt_dlp.YoutubeDL(parameters) as ydl:
                 info = {'id': str(number), 'title': 't', 'extractor': 'generic', 'extractor_key': 'Generic',
                         'webpage_url': 'https://media.invalid/' + str(number), 'formats': case['formats']}
@@ -104,20 +111,25 @@ import Testing
         let seed: UInt64 = 0x5E1E_C7ED
         var random = SeededRandom(seed: seed)
         let heights = [144, 360, 720, 1_080, 2_160]
+        let ranks: [Int?] = [nil, -10, 0, 10]
         var cases: [SelectorCase] = []
         for number in 0..<300 {
             let formats = (0..<Int(1 + random.next() % 6)).map { index in
                 let kind = random.next() % 3
+                let height = kind == 2 ? nil : heights[Int(random.next() % UInt64(heights.count))]
+                // Portrait widths make the shorter side misleading.
+                let portrait = random.next() % 2 == 0
                 return GeneratedFormat(
                     formatID: "f\(index)", url: "https://media.invalid/\(number)/\(index)",
-                    ext: random.next() % 2 == 0 ? "mp4" : "webm",
-                    height: kind == 2 ? nil : heights[Int(random.next() % UInt64(heights.count))],
+                    ext: random.next() % 2 == 0 ? "mp4" : "webm", height: height,
                     vcodec: kind == 2 ? "none" : "avc1", acodec: kind == 1 ? "none" : "mp4a",
-                    hasDRM: [nil, "false", "maybe"][Int(random.next() % 3)])
+                    hasDRM: [nil, "false", "maybe"][Int(random.next() % 3)],
+                    width: height.map { portrait ? $0 * 9 / 16 : $0 * 16 / 9 },
+                    preference: ranks[Int(random.next() % 4)], quality: ranks[Int(random.next() % 4)])
             }
             cases.append(
                 SelectorCase(
-                    selector: MediaDownloader.formatSelector(
+                    arguments: MediaDownloader.formatArguments(
                         MediaDownloadSelection(source: Self.source, format: .source)),
                     formats: formats, requestedHeight: nil))
             let offered = formats.filter { $0.hasDRM != "maybe" }.compactMap(\.height)
@@ -125,7 +137,7 @@ import Testing
             let height = offered[Int(random.next() % UInt64(offered.count))]
             cases.append(
                 SelectorCase(
-                    selector: MediaDownloader.formatSelector(
+                    arguments: MediaDownloader.formatArguments(
                         MediaDownloadSelection(source: Self.source, format: .mp4, resolution: height)),
                     formats: formats, requestedHeight: height))
         }
@@ -141,7 +153,7 @@ import Testing
             let audio = picked.contains { $0.acodec != "none" }
             #expect(
                 height == generated.expected.height && (generated.expected.audio ?? audio) == audio,
-                "seed \(seed): \(generated.selector) chose \(chosen) from \(generated.formats.map(\.formatID))")
+                "seed \(seed): \(generated.arguments) chose \(chosen) from \(generated.formats.map(\.formatID))")
         }
     }
 
@@ -157,12 +169,51 @@ import Testing
                 formatID: "audio", url: "https://media.invalid/3", ext: "m4a", height: nil, vcodec: "none",
                 acodec: "mp4a"),
         ]
-        let selector = MediaDownloader.formatSelector(MediaDownloadSelection(source: Self.source))
+        let arguments = MediaDownloader.formatArguments(MediaDownloadSelection(source: Self.source))
+        let selectorCase = SelectorCase(arguments: arguments, formats: formats, requestedHeight: nil)
         let output = try await Self.python(
-            Self.selectorHarness, ["input.json"],
-            input: try JSONEncoder().encode([SelectorCase(selector: selector, formats: formats, requestedHeight: nil)]),
+            Self.selectorHarness, ["input.json"], input: try JSONEncoder().encode([selectorCase]),
             tools: try Self.pinnedTools())
         #expect(output == #"["muxed1080"]"#)
+    }
+
+    /// Hints never outrank height; simple sources work.
+    @Test func pinnedSelectorRanksByHeightAndKeepsSimpleSources() async throws {
+        func format(
+            _ id: String, _ height: Int?, video: String? = "avc1", audio: String? = "mp4a", width: Int? = nil,
+            preference: Int? = nil
+        ) -> GeneratedFormat {
+            GeneratedFormat(
+                formatID: id, url: "https://media.invalid/" + id, ext: video == "none" ? "m4a" : "mp4",
+                height: height, vcodec: video, acodec: audio, width: width, preference: preference)
+        }
+        let best = MediaDownloadSelection(source: Self.source)
+        let audio = MediaDownloadSelection(source: Self.source, format: .m4a)
+        let cases: [(MediaDownloadSelection, [GeneratedFormat], String)] = [
+            (
+                best,
+                [
+                    format("muxed360", 360, preference: 10), format("video1080", 1_080, audio: "none"),
+                    format("audio", nil, video: "none"),
+                ], #"["video1080", "audio"]"#
+            ),
+            (
+                best, [format("square1440", 1_440, width: 1_440), format("portrait1920", 1_920, width: 1_080)],
+                #"["portrait1920"]"#
+            ),
+            (audio, [format("muxed1080", 1_080, preference: 10), format("audio", nil, video: "none")], #"["audio"]"#),
+            (audio, [format("muxed480", 480)], #"["muxed480"]"#),
+            (best, [format("muxed480", 480)], #"["muxed480"]"#),
+            (best, [format("direct", nil, video: nil, audio: nil)], #"["direct"]"#),
+        ]
+        let output = try await Self.python(
+            Self.selectorHarness, ["input.json"],
+            input: try JSONEncoder().encode(
+                cases.map {
+                    SelectorCase(arguments: MediaDownloader.formatArguments($0.0), formats: $0.1, requestedHeight: nil)
+                }),
+            tools: try Self.pinnedTools())
+        #expect(output.split(separator: "\n").map(String.init) == cases.map(\.2))
     }
 
     /// Pinned tools; Python runs `prefix` first.
