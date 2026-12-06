@@ -4153,6 +4153,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Probe playlists for a 513th entry so an unreported total cannot
+  truncate silently; more than 512 selected items disable Download with a reason.
 - 2026-12-07: A live, upcoming, protected or incomplete playlist entry is
   skipped instead of hiding its eligible siblings.
 - 2026-12-07: Standalone and shared-page selections resolve again from the

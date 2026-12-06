@@ -381,6 +381,22 @@ import Testing
         }
     }
 
+    @Test func selectionLimitIsExplicitAndUnknownTotalsAreProbed() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
+        #expect(arguments.contains("--playlist-end\n513\n"))
+        let selections = Array(repeating: MediaDownloadSelection(source: source), count: 513)
+        #expect(throws: EngineError.invalidInput(.malformed(MediaDownloader.selectionLimitMessage))) {
+            try downloader.makeBatch(MediaDownloadRequest(destination: fixture.destination, selections: selections))
+        }
+        _ = try downloader.makeBatch(
+            MediaDownloadRequest(destination: fixture.destination, selections: Array(selections.prefix(512))))
+    }
+
     @Test func escapesFilterDelimitersInMediaIdentity() async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
         defer { fixture.remove() }

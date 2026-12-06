@@ -142,6 +142,42 @@ final class MediaDownloadModelTests: XCTestCase {
         XCTAssertEqual(model.status(of: model.downloads[2], progress: nil), .cancelled)
     }
 
+    func testSelectionsBeyondTheLimitCannotStartADownload() async throws {
+        let root = try fixtureFolder()
+        let bin = root.appending(path: "bin", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: false)
+        let listing = """
+            #!/bin/sh
+            for argument; do page="$argument"; done
+            printf '{"entries":['
+            i=0
+            while [ $i -lt 300 ]; do
+              [ $i -gt 0 ] && printf ','
+              printf '{"id":"e%s","title":"E","webpage_url":"%s/%s"}' $i "$page" $i
+              i=$((i + 1))
+            done
+            printf ']}'
+            """
+        for (name, script) in [
+            ("python3", listing), ("qjs", "#!/bin/sh\nexit 0\n"), ("ffmpeg", "#!/bin/sh\nexit 0\n"),
+            ("ffprobe", "#!/bin/sh\nexit 0\n"),
+        ] {
+            try Data(script.utf8).write(to: bin.appending(path: name))
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: bin.appending(path: name).path)
+        }
+        let model = MediaDownloadModel(destination: root, tools: try MediaDownloadTools(directory: bin))
+        addTeardownBlock { await model.close() }
+        model.urls = "https://example.com/a\nhttps://example.com/b"
+        model.submitURLs { _ in (UUID(), Task { nil }) }
+        try await eventually { model.sources.count == 600 }
+        model.selectedIDs = Set(model.sources.map(\.id))
+        XCTAssertTrue(model.exceedsSelectionLimit)
+        XCTAssertFalse(model.canDownload)
+        model.selectedIDs = Set(model.sources.prefix(MediaDownloader.selectionLimit).map(\.id))
+        XCTAssertTrue(model.canDownload)
+    }
+
     private func fixtureFolder() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appending(path: "MacEaseDownloadModel-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

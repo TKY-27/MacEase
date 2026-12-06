@@ -82,7 +82,8 @@ final class MediaDownloadModel {
     var selectedSources: [MediaSource] { sources.filter { selectedIDs.contains($0.id) } }
     var isAudioOnly: Bool { format.audioOnly }
     var canAnalyze: Bool { !closed && !isAnalyzing && !urls.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    var canDownload: Bool { !closed && !isAnalyzing && !selectedSources.isEmpty }
+    var exceedsSelectionLimit: Bool { selectedSources.count > MediaDownloader.selectionLimit }
+    var canDownload: Bool { !closed && !isAnalyzing && !selectedSources.isEmpty && !exceedsSelectionLimit }
 
     var resolutions: [Int] {
         let candidates = selectedSources.isEmpty ? sources : selectedSources
@@ -450,6 +451,10 @@ struct MediaDownloadView: View {
                 Text("\(model.selectedSources.count) of \(model.sources.count) selected")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                if model.exceedsSelectionLimit {
+                    ProblemLabel(
+                        text: String(localized: String.LocalizationValue(MediaDownloader.selectionLimitMessage)))
+                }
                 Spacer()
                 let allSelected = model.selectedIDs.count == model.sources.count
                 Button(allSelected ? String(localized: "Clear Selection") : String(localized: "Select All")) {

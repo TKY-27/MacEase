@@ -6458,6 +6458,16 @@
         }
       }
     },
+    "Select at most 512 items to download": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードできるのは一度に512件までです。選択を減らしてください。"
+          }
+        }
+      }
+    },
     "Select files in Finder, right-click, and choose MacEase to convert, compress, resize and more.": {
       "comment": "Welcome description",
       "localizations": {

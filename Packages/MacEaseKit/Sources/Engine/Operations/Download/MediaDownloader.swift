@@ -7,7 +7,7 @@ public struct MediaDownloader: Sendable {
     private enum Limits {
         static let urlBytes = 8_192
         static let inputURLs = 100
-        static let selections = 512
+        static let selections = MediaDownloader.selectionLimit
         static let nameBytes = 170
         static let languageCharacters = 64
         static let playlistDepth = 8
@@ -26,6 +26,8 @@ public struct MediaDownloader: Sendable {
         static let microsecondsPerSecond = 1_000_000.0
     }
     private let tools: MediaDownloadTools
+    public static let selectionLimit = 512
+    public static let selectionLimitMessage = "Select at most 512 items to download"
 
     public init(tools: MediaDownloadTools? = nil) throws {
         self.tools = try tools ?? .bundled()
@@ -66,9 +68,11 @@ public struct MediaDownloader: Sendable {
     }
 
     public func makeBatch(_ request: MediaDownloadRequest) throws -> Batch {
-        guard request.destination.isFileURL, !request.selections.isEmpty, request.selections.count <= Limits.selections
-        else {
+        guard request.destination.isFileURL, !request.selections.isEmpty else {
             throw EngineError.invalidInput(.emptyInput)
+        }
+        guard request.selections.count <= Limits.selections else {
+            throw EngineError.invalidInput(.malformed(Self.selectionLimitMessage))
         }
         let values = try request.destination.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
         guard values.isDirectory == true, values.isSymbolicLink != true else {
@@ -111,7 +115,9 @@ public struct MediaDownloader: Sendable {
         defer { try? FileManager.default.removeItem(at: directory) }
         let result = try await invoke(
             [
-                "--dump-single-json", "--skip-download", "--no-flat-playlist", "--playlist-end", "512", "--",
+                // One extra entry reveals an unreported total.
+                "--dump-single-json", "--skip-download", "--no-flat-playlist", "--playlist-end",
+                String(Limits.selections + 1), "--",
                 page.absoluteString,
             ],
             directory: directory)
