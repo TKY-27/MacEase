@@ -263,6 +263,25 @@ import Testing
         #expect(outcome.record == nil)
     }
 
+    @Test func unreadableContainerReportsThePlanningFailure() async throws {
+        let folder = try TestTemporaryFolders.makeFolder()
+        let source = folder.appending(path: "unreadable.mov")
+        let original = Data("not a video container".utf8)
+        try original.write(to: source)
+        var work = WorkItem(inputs: [source]) { _ in
+            throw EngineError.invalidInput(.unpreservedStreams([.timecode]))
+        }
+        work.omissionOptions = .video(.edit(VideoEdit(speed: 2)))
+        work.unpreservedStreams = .omitFromNewFiles
+        var settings = Settings()
+        settings.outputMode = .replace
+        let engine = try ImageFixtures.engine()
+        let outcome = await engine.run(Batch(operation: .videoEdit, items: [work]), settings: settings) { _ in }
+        #expect(outcome.outcomes == [.failed(.decodeFailed("unrecognized video container"))])
+        #expect(outcome.record == nil)
+        #expect(try Data(contentsOf: source) == original)
+    }
+
     @Test func undecidableEditorPlanKeepsTheOriginalQuestion() async throws {
         let folder = try TestVolume.makeFolder()
         let source = try await timecodedClip(named: "source.mov", in: folder)
