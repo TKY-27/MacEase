@@ -261,6 +261,18 @@ struct MediaEditorView: View {
                         .frame(minWidth: proxy.size.width, minHeight: proxy.size.height - paletteBand)
                     }
                     .scrollIndicators(zoom > 1 ? .automatic : .never)
+                    .onScrollGeometryChange(for: CGRect.self) { scroll in
+                        let left = (scroll.contentSize.width - size.width) / 2
+                        let top = (scroll.contentSize.height - size.height) / 2
+                        let visible = scroll.visibleRect
+                        return CGRect(
+                            x: (visible.minX - left) / size.width, y: (visible.minY - top) / size.height,
+                            width: visible.width / size.width,
+                            height: (visible.height - scroll.contentInsets.bottom) / size.height
+                        ).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+                    } action: { _, visible in
+                        if !visible.isEmpty { model.markupVisibleRect = visible }
+                    }
                     .safeAreaPadding(.bottom, paletteBand)
                     .gesture(
                         MagnifyGesture()

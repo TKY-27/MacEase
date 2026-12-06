@@ -80,6 +80,12 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 handleEscape(model: model)
                 return true
             }
+            // Plain keys stay with a focused control.
+            if modifiers.subtracting(.shift).isEmpty,
+                model.markupPaletteFocused || window?.firstResponder is NSControl
+            {
+                return false
+            }
             guard model.ready, !model.editingLocked else { return false }
             if model.category == .markup, markupShortcut(event, modifiers: modifiers, model: model) {
                 return true
@@ -109,6 +115,8 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 model.showsSilencePreview = false
             } else if !model.editingLocked, model.category == .markup, model.values.selectedOverlayID != nil {
                 model.selectOverlay(nil)
+            } else if !model.editingLocked, model.category == .markup, model.ruler != nil {
+                model.ruler = nil
             } else if !model.editingLocked, model.category == .markup, model.markupTool != .select {
                 model.markupTool = .select
             } else {

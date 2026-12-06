@@ -45,7 +45,7 @@ enum MarkupTool: CaseIterable {
 }
 
 enum MarkupInsertion: CaseIterable {
-    case text, rectangle, ellipse, line, arrow
+    case text, rectangle, ellipse, line, arrow, redaction
 
     var title: String {
         switch self {
@@ -54,6 +54,7 @@ enum MarkupInsertion: CaseIterable {
         case .ellipse: String(localized: "Ellipse")
         case .line: String(localized: "Line")
         case .arrow: String(localized: "Arrow")
+        case .redaction: String(localized: "Redaction")
         }
     }
 
@@ -64,6 +65,7 @@ enum MarkupInsertion: CaseIterable {
         case .ellipse: "circle"
         case .line: "line.diagonal"
         case .arrow: "arrow.up.right"
+        case .redaction: "checkerboard.rectangle"
         }
     }
 }
@@ -279,8 +281,9 @@ extension MediaEditorModel {
     static let overlayLargeNudge = 0.1
     static let overlayScaleStep = 1.1
     static let overlayTextField = "overlay-text"
-    private static let defaultOverlayRect = CGRect(x: 0.35, y: 0.4, width: 0.3, height: 0.2)
-    private static let defaultArrow = (from: CGPoint(x: 0.38, y: 0.62), to: CGPoint(x: 0.62, y: 0.38))
+    /// Fractions of the visible image.
+    private static let defaultOverlaySize = CGSize(width: 0.3, height: 0.2)
+    private static let defaultArrowReach = 0.12
     private static let markupStyleSettle = Duration.milliseconds(600)
     /// View points; well under a screen pixel.
     private static let inkTolerance = 0.25
@@ -329,15 +332,23 @@ extension MediaEditorModel {
 
     /// The palette's "+" menu; also pointer-free.
     func insert(_ insertion: MarkupInsertion) {
-        let rect = Self.defaultOverlayRect
-        let from = canvasPoint(Self.defaultArrow.from)
-        let to = canvasPoint(Self.defaultArrow.to)
+        let visible = markupVisibleRect
+        let rect = CGRect(
+            x: visible.midX - visible.width * Self.defaultOverlaySize.width / 2,
+            y: visible.midY - visible.height * Self.defaultOverlaySize.height / 2,
+            width: visible.width * Self.defaultOverlaySize.width,
+            height: visible.height * Self.defaultOverlaySize.height)
+        let reach = CGSize(
+            width: visible.width * Self.defaultArrowReach, height: visible.height * Self.defaultArrowReach)
+        let from = canvasPoint(CGPoint(x: visible.midX - reach.width, y: visible.midY + reach.height))
+        let to = canvasPoint(CGPoint(x: visible.midX + reach.width, y: visible.midY - reach.height))
         let mark: EditMark? =
             switch insertion {
             case .text:
                 .text(
                     String(localized: "Text"), at: canvasPoint(CGPoint(x: rect.midX, y: rect.midY)), color: markColor,
                     size: markSize)
+            case .redaction: newRedaction(outputRect: rect)
             case .rectangle:
                 canvasRect(fromOutput: rect).map { .shape(.rectangle, rect: $0, color: markColor, size: markSize) }
             case .ellipse:
@@ -592,6 +603,16 @@ extension MediaEditorModel {
                 values.photo.overlays[index].mark = mark
             }
         }
+    }
+
+    /// Viewer point, normalized; the other end stays.
+    func moveEndpoint(_ id: UUID, of mark: EditMark, from: Bool, to point: CGPoint, in interaction: EditorInteraction) {
+        guard case .line(let start, let end, let arrowhead, let color, let size) = mark else { return }
+        let moved = canvasPoint(point)
+        updateOverlay(
+            id,
+            .line(from: from ? moved : start, to: from ? end : moved, arrowhead: arrowhead, color: color, size: size),
+            in: interaction)
     }
 
     func deleteOverlay(_ id: UUID) {

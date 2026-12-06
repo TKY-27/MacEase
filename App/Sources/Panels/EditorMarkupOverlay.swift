@@ -517,13 +517,7 @@ struct EditorMarkupOverlay: View {
             let next = MarkSize.allCases[min(max(0, index + steps), MarkSize.allCases.count - 1)]
             if let resized = mark.with(size: next) { model.updateOverlay(id, resized, in: token) }
         case .endpoint(let id, let mark, let from, let token):
-            guard case .line(let start, let end, let arrowhead, let color, let markSize) = mark else { return }
-            let moved = model.canvasPoint(normalized(point, size))
-            model.updateOverlay(
-                id,
-                .line(
-                    from: from ? moved : start, to: from ? end : moved, arrowhead: arrowhead, color: color,
-                    size: markSize), in: token)
+            model.moveEndpoint(id, of: mark, from: from, to: normalized(point, size), in: token)
         case .inking(let live, let under):
             let current = clamped(point, size)
             guard let first = live.points.first, let last = live.points.last else { return }

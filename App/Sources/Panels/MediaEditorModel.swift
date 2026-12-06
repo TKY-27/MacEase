@@ -127,6 +127,10 @@ final class MediaEditorModel {
     var inkStyles = InkStyle.defaults
     var editingTextID: UUID?
     var markupPaletteCollapsed = false
+    /// Plain keys then belong to the palette.
+    var markupPaletteFocused = false
+    /// Normalized output; insertions centre here.
+    var markupVisibleRect = CGRect(x: 0, y: 0, width: 1, height: 1)
     var ruler: EditorRuler?
     var markupStyleInteraction: EditorInteraction?
     var markupStyleEnd: Task<Void, Never>?
