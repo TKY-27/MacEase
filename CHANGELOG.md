@@ -61,6 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Invalid UTF-16 files no longer appear as MP3 audio.
+
 - Reject malformed Base64 padding without creating a decoded file.
 - Refuse incomplete media container reads when a source is truncated.
 - Reject empty Opus packets in audio files.

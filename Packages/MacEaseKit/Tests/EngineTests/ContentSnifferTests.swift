@@ -41,6 +41,7 @@ import Testing
     @Test func unpairedSurrogatesAndControlStreamsAreBinary() throws {
         let seed: UInt64 = 5003
         var random = SeededRandom(seed: seed)
+        let url = try temporaryFolder().appending(path: "sample")
         for index in 0..<32 {
             let label: Comment = "seed \(seed) case \(index)"
             var bytes: [UInt8]
@@ -65,9 +66,24 @@ import Testing
                     bytes += littleEndian ? [low, high] : [high, low]
                 }
             }
+            try Data(bytes).write(to: url)
+            #expect(try !ContentSniffer.matches(url, kind: .audio), label)
             #expect(ContentSniffer.identify(header: bytes).family == .binary, label)
             #expect(throws: EngineError.invalidInput(.textEncodingUndetected), label) {
                 try TextEncoding.detectedString(from: Data(bytes))
+            }
+        }
+    }
+
+    @Test func untaggedMP3RequiresASecondHeaderAtTheFrameBoundary() throws {
+        let url = try temporaryFolder().appending(path: "audio")
+        for padding in 0...1 {
+            let header: [UInt8] = [0xFF, 0xFB, 0x90 | UInt8(padding << 1), 0]
+            for offset in -1...1 {
+                let bytes = header + Array(repeating: 0, count: 417 + padding + offset - 4) + [0xFF, 0xFA, 0xB0, 0]
+                try Data(bytes).write(to: url)
+                #expect((try ContentSniffer.identify(url).family == .audio) == (offset == 0))
+                #expect(try ContentSniffer.matches(url, kind: .audio) == (offset == 0))
             }
         }
     }

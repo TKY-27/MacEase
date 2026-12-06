@@ -3626,7 +3626,9 @@ to be text." and is never decoded. Other mismatches keep the viewer and show
 format's localized name. Identification reports PDF only with `%PDF-` at offset
 zero, distinguishes Mach-O and universal binaries from Java class files, treats
 C0 control bytes other than tab, line breaks, form feed and ESC as binary, and
-shares the text test with the encoding detection below.
+shares the text test with the encoding detection below. A byte order mark
+requires decodable text. Untagged MP3 requires a second Layer III header with
+the same MPEG version and sample rate at the calculated frame boundary.
 
 **Trust.** A file is restricted when the symbolic link itself or its resolved
 target carries `com.apple.quarantine`; an attribute that cannot be read counts
@@ -4135,6 +4137,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Require consistent frame headers to identify untagged MP3.
 
 - 2026-12-03: Update the isolated media runtime to FFmpeg 9.0.3,
   OpenSSL 3.5.10 and dav1d 1.5.5 for upstream security and reliability fixes.

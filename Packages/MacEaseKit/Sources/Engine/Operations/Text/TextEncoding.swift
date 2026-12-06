@@ -310,7 +310,7 @@ public enum TextEncoding {
         }
     }
 
-    private static func hasByteOrderMark(_ bytes: [UInt8]) -> Bool {
+    static func hasByteOrderMark(_ bytes: [UInt8]) -> Bool {
         bytes.starts(with: utf32LittleEndianBOM) || bytes.starts(with: utf32BigEndianBOM)
             || bytes.starts(with: utf16LittleEndianBOM) || bytes.starts(with: utf16BigEndianBOM)
             || bytes.starts(with: utf8BOM) || bytes.starts(with: gb18030BOM)
