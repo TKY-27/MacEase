@@ -584,17 +584,40 @@ public struct MediaDownloader: Sendable {
             return url
         }
 
-        func sources(fallback: URL, playlist: Bool = false, index: Int? = nil, depth: Int = 0) throws -> [MediaSource] {
+        func sources(fallback: URL) throws -> [MediaSource] {
+            let collected = try collect(fallback: fallback, playlist: false, index: nil, depth: 0)
+            if collected.sources.isEmpty, let skipped = collected.skipped { throw skipped }
+            return collected.sources
+        }
+
+        /// Skips ineligible leaves; keeps first reason.
+        private func collect(fallback: URL, playlist: Bool, index: Int?, depth: Int) throws -> (
+            sources: [MediaSource], skipped: EngineError?
+        ) {
             guard depth < Limits.playlistDepth else { throw EngineError.decodeFailed("Playlist nesting exceeds limit") }
             if let entries {
                 guard entries.count <= Limits.selections, (playlistCount ?? entries.count) <= Limits.selections else {
                     throw EngineError.decodeFailed("Playlist exceeds 512 entries")
                 }
                 let parent = try MediaDownloader.validateURL(webpageURL ?? fallback.absoluteString)
-                return try entries.enumerated().flatMap { offset, entry in
-                    try entry?.sources(fallback: parent, playlist: true, index: offset + 1, depth: depth + 1) ?? []
+                var found: [MediaSource] = []
+                var skipped: EngineError?
+                for (offset, entry) in entries.enumerated() {
+                    guard let entry else { continue }
+                    let child = try entry.collect(fallback: parent, playlist: true, index: offset + 1, depth: depth + 1)
+                    found += child.sources
+                    skipped = skipped ?? child.skipped
                 }
+                return (found, skipped)
             }
+            do {
+                return ([try leaf(fallback: fallback, playlist: playlist, index: index)], nil)
+            } catch let error as EngineError where playlist {
+                return ([], error)
+            }
+        }
+
+        private func leaf(fallback: URL, playlist: Bool, index: Int?) throws -> MediaSource {
             guard isLive != true, liveStatus != "is_live", liveStatus != "is_upcoming", hasDRM != .protected else {
                 throw EngineError.decodeFailed("Live, upcoming and DRM-protected media are unsupported")
             }
@@ -633,17 +656,15 @@ public struct MediaDownloader: Sendable {
                     + (ext.map { [$0] } ?? [])).filter {
                         $0.count <= 16 && $0.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains)
                     })
-            return [
-                MediaSource(
-                    id: page.absoluteString + "#" + id, webpageURL: page, title: title,
-                    duration: duration.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil },
-                    resolutions: heights.sorted(by: >),
-                    subtitles: (authored + automatic).sorted {
-                        ($0.language, $0.automatic ? 1 : 0) < ($1.language, $1.automatic ? 1 : 0)
-                    }, isPlaylistEntry: playlist, availableFormats: extensions.sorted(), playlistIndex: index,
-                    videoDimensions: dimensions.sorted { ($0.height, $0.width) > ($1.height, $1.width) },
-                    thumbnailURL: thumbnail.flatMap(Self.thumbnailURL))
-            ]
+            return MediaSource(
+                id: page.absoluteString + "#" + id, webpageURL: page, title: title,
+                duration: duration.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil },
+                resolutions: heights.sorted(by: >),
+                subtitles: (authored + automatic).sorted {
+                    ($0.language, $0.automatic ? 1 : 0) < ($1.language, $1.automatic ? 1 : 0)
+                }, isPlaylistEntry: playlist, availableFormats: extensions.sorted(), playlistIndex: index,
+                videoDimensions: dimensions.sorted { ($0.height, $0.width) > ($1.height, $1.width) },
+                thumbnailURL: thumbnail.flatMap(Self.thumbnailURL))
         }
     }
 }

@@ -4153,6 +4153,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: A live, upcoming, protected or incomplete playlist entry is
+  skipped instead of hiding its eligible siblings.
 - 2026-12-07: Standalone and shared-page selections resolve again from the
   URL the user submitted, kept for the session, instead of the canonical page.
 - 2026-12-07: A transfer receipt must report its own page and ID before

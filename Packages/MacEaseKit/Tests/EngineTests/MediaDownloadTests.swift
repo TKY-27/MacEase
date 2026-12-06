@@ -88,7 +88,8 @@ import Testing
     func thumbnailsAcceptOnlyPlainHTTPS(thumbnail: String, accepted: Bool) async throws {
         let fixture = try DownloadFixture()
         defer { fixture.remove() }
-        let metadata = #"{"id":"t","title":"T","webpage_url":"https://example.com/video","thumbnail":"\#(thumbnail)"}"#
+        let metadata =
+            #"{"id":"t","title":"T","webpage_url":"https://example.com/video","thumbnail":"\#(thumbnail)"}"#
         try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
         let downloader = try MediaDownloader(tools: fixture.tools)
         let analysis = try await downloader.analyze(urls: [try #require(URL(string: "https://example.com/video"))])
@@ -348,6 +349,36 @@ import Testing
         let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
         #expect(arguments.hasSuffix("--\nhttps://example.com/article\n"))
         #expect(source.requestedPage == landing)
+    }
+
+    /// Generated orders keep exactly eligible entries.
+    @Test func ineligibleSiblingsNeverHideEligibleEntries() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/playlist"))
+        let seed: UInt64 = 0x51B1_1265
+        var random = SeededRandom(seed: seed)
+        let pageField = #""webpage_url":"https://example.com/playlist""#
+        let kinds: [(json: (Int) -> String, eligible: Bool)] = [
+            ({ #"{"id":"v\#($0)","title":"V",\#(pageField)}"# }, true),
+            ({ _ in "null" }, false),
+            ({ #"{"id":"u\#($0)","title":"U","live_status":"is_upcoming",\#(pageField)}"# }, false),
+            ({ #"{"id":"l\#($0)","title":"L","is_live":true,\#(pageField)}"# }, false),
+            ({ #"{"id":"d\#($0)","title":"D",\#(pageField),"formats":[{"height":720,"has_drm":true}]}"# }, false),
+            ({ #"{"id":"m\#($0)",\#(pageField)}"# }, false),
+        ]
+        for _ in 0..<24 {
+            let chosen = (0..<Int(1 + random.next() % 6)).map { _ in Int(random.next() % UInt64(kinds.count)) }
+            let entries = chosen.enumerated().map { kinds[$0.element].json($0.offset + 1) }
+            let metadata = #"{"entries":["# + entries.joined(separator: ",") + "]," + pageField + "}"
+            try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
+            let analysis = try await downloader.analyze(urls: [page])
+            let expected = chosen.enumerated().filter { kinds[$0.element].eligible }.map { $0.offset + 1 }
+            #expect(analysis.sources.map(\.playlistIndex) == expected.map(Optional.some), "seed \(seed): \(metadata)")
+            #expect(analysis.sources.map(\.title).allSatisfy { $0 == "V" }, "seed \(seed): \(metadata)")
+            #expect(analysis.failures.count == (expected.isEmpty ? 1 : 0), "seed \(seed): \(metadata)")
+        }
     }
 
     @Test func escapesFilterDelimitersInMediaIdentity() async throws {
