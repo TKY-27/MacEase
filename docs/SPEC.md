@@ -4193,6 +4193,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Failure reasons come from the tool's last `ERROR:` line, so
+  advice yt-dlp prints after a region restriction no longer hides it.
 - 2026-12-07: A failed analysis run is kept only as a playlist whose entry
   slots match its declared count; anything else fails with the tool's reason.
 - 2026-12-07: Without a requested resolution, a video format with only

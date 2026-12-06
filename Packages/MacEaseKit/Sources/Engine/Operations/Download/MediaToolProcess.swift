@@ -282,8 +282,10 @@ final class MediaToolProcess: Sendable {
             return .permissionDenied("The destination or media tool is not accessible")
         }
         let message = diagnostics.lowercased()
-        // Earlier warnings may mislead.
-        let terminal = message.split(whereSeparator: \.isNewline).last { !$0.allSatisfy(\.isWhitespace) } ?? ""
+        // Earlier warnings and later advice may mislead.
+        let lines = message.split(whereSeparator: \.isNewline)
+        let terminal =
+            lines.last { $0.hasPrefix("error:") } ?? lines.last { !$0.allSatisfy(\.isWhitespace) } ?? ""
         let reason: String
         if message.contains(PublicNetwork.refusal.lowercased()) {
             reason = privateAddressMessage

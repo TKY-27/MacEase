@@ -636,6 +636,31 @@ import Testing
         }
     }
 
+    /// The pinned yt-dlp ends with VPN advice.
+    @Test func regionRestrictionSurvivesThePinnedToolsAdvice() async throws {
+        let tools = try MediaDownloadPolicyTests.pinnedTools()
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let options = Array(MediaDownloader.toolArguments(tools).drop { $0 != "--ignore-config" })
+        let script = """
+            import sys, yt_dlp
+            from yt_dlp.extractor.common import InfoExtractor
+            class RegionIE(InfoExtractor):
+                _VALID_URL = r'https://region\\.invalid/(?P<id>\\w+)'
+                def _real_extract(self, url):
+                    self.raise_geo_restricted(countries=['US', 'JP'])
+            with yt_dlp.YoutubeDL(yt_dlp.parse_options(sys.argv[1:]).ydl_opts) as ydl:
+                ydl.add_info_extractor(RegionIE())
+                ydl.extract_info('https://region.invalid/v', ie_key='Region', download=False)
+            sys.exit(ydl._download_retcode)
+            """
+        await #expect(throws: EngineError.decodeFailed(MediaToolProcess.regionMessage)) {
+            _ = try await MediaToolProcess().run(
+                executable: tools.python, arguments: ["-I", "-B", "-c", script] + options, directory: folder,
+                tools: tools)
+        }
+    }
+
     @Test func terminalCauseSurvivesALongWarningPrefix() async throws {
         let folder = try TestVolume.makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
