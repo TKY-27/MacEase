@@ -10,7 +10,7 @@ final class SettingsSidebarTests: XCTestCase {
             [
                 [.general, .finderMenu, .finderWindows, .folderAccess],
                 [.images, .video, .audio, .text, .folders, .intelligence],
-                [.organization, .recipes],
+                [.organization],
                 [.advanced, .about],
             ])
     }

@@ -95,8 +95,9 @@ private final class TaskHolder: Sendable {
                 start: 0.2, end: 1.5),
             TimedOverlay(
                 overlay: EditOverlay(
-                    mark: .arrow(
-                        from: EditPoint(x: 0.2, y: 0.75), to: EditPoint(x: 0.8, y: 0.75), color: .red, size: .large)),
+                    mark: .line(
+                        from: EditPoint(x: 0.2, y: 0.75), to: EditPoint(x: 0.8, y: 0.75), arrowhead: true, color: .red,
+                        size: .large)),
                 start: 0.2, end: 1.5),
         ]
 
@@ -763,7 +764,8 @@ private final class TaskHolder: Sendable {
         let redaction = EditOverlay(
             mark: .redaction(rect: EditCrop(x: 0.2, y: 0.2, width: 0.4, height: 0.4), style: .solid))
         let annotation = EditOverlay(
-            mark: .box(rect: EditCrop(x: 0.1, y: 0.1, width: 0.8, height: 0.8), color: .red, size: .large))
+            mark: .shape(.rectangle, rect: EditCrop(x: 0.1, y: 0.1, width: 0.8, height: 0.8), color: .red, size: .large)
+        )
         edit.overlays = [
             TimedOverlay(overlay: redaction, start: 0.4, end: 2), TimedOverlay(overlay: annotation, start: 0.4, end: 2),
         ]

@@ -21,6 +21,8 @@ public enum EngineError: Error, Equatable, Sendable {
     case audioCopyTimingUnsupported
     case imageGainMapUnsupported
     case imageSequenceUnsupported
+    case imageJoinSequence(String)
+    case imageJoinHDR(String)
     case imageLoopCountUnsupported
     case imageTransparencyUnsupported
     case imageHDRUnsupported
@@ -116,6 +118,7 @@ public enum InvalidInput: Equatable, Sendable {
     case unpreservedStreams([UnpreservedStream])
     case chainedStream
     case unsupportedFileType
+    case joinedImageTooLarge
     case frameMemoryExceeded
     case invalidAnimationRange
     case videoSegmentNotFound
@@ -127,10 +130,8 @@ public enum InvalidInput: Equatable, Sendable {
 
 public enum Capability: String, Equatable, Sendable {
     case appleIntelligence
-    case java
     case speechAssets
     case translationModel
-    case hardwareEncoder
     case textRecognition
 }
 
@@ -146,7 +147,6 @@ public enum SkipReason: Equatable, Sendable {
     case nothingToRemove
     case changedSinceScan
     case noTextFound
-    case noTrashAvailable
     case undoTrashItemMissing
     case undoOutputChanged
     case undoOriginalOccupied

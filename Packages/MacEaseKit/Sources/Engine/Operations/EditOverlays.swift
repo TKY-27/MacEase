@@ -1,8 +1,10 @@
+import AppKit
 import CoreGraphics
 import CoreImage
 import CoreText
 import Formats
 import Foundation
+import PencilKit
 
 public struct EditPoint: Codable, Hashable, Sendable {
     public var x: Double
@@ -24,66 +26,152 @@ public enum RedactionStyle: String, Codable, CaseIterable, Sendable {
     case mosaic, blur, solid
 }
 
-public enum MarkColor: String, Codable, CaseIterable, Sendable {
-    case red, yellow, green, blue, white, black
+public struct MarkColor: Codable, Hashable, Sendable {
+    public static let red = MarkColor(red: 0.95, green: 0.22, blue: 0.20)
+    public static let yellow = MarkColor(red: 0.98, green: 0.80, blue: 0.12)
+    public static let green = MarkColor(red: 0.18, green: 0.78, blue: 0.35)
+    public static let blue = MarkColor(red: 0.14, green: 0.50, blue: 0.98)
+    public static let white = MarkColor(red: 1, green: 1, blue: 1)
+    public static let black = MarkColor(red: 0, green: 0, blue: 0)
 
-    public var cgColor: CGColor {
-        switch self {
-        case .red: CGColor(srgbRed: 0.95, green: 0.22, blue: 0.20, alpha: 1)
-        case .yellow: CGColor(srgbRed: 0.98, green: 0.80, blue: 0.12, alpha: 1)
-        case .green: CGColor(srgbRed: 0.18, green: 0.78, blue: 0.35, alpha: 1)
-        case .blue: CGColor(srgbRed: 0.14, green: 0.50, blue: 0.98, alpha: 1)
-        case .white: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-        case .black: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
-        }
+    /// sRGB components in 0...1.
+    public var red: Double
+    public var green: Double
+    public var blue: Double
+
+    public init(red: Double, green: Double, blue: Double) {
+        self.red = red
+        self.green = green
+        self.blue = blue
     }
 
-    public var strokeColor: CGColor {
-        switch self {
-        case .black, .blue: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-        case .red, .yellow, .green, .white: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
+    public var cgColor: CGColor { CGColor(srgbRed: red, green: green, blue: blue, alpha: 1) }
+
+    /// Black or white, whichever contrasts more.
+    public var outlineColor: CGColor {
+        func linear(_ channel: Double) -> Double {
+            channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        let contrastWithBlack = (luminance + 0.05) / 0.05
+        let contrastWithWhite = 1.05 / (luminance + 0.05)
+        return contrastWithBlack >= contrastWithWhite
+            ? CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1) : CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+    }
+
+    func validate() throws {
+        guard [red, green, blue].allSatisfy({ $0.isFinite && (0...1).contains($0) }) else {
+            throw EngineError.invalidInput(.invalidNumericParameter)
         }
     }
 }
 
 public enum MarkSize: String, Codable, CaseIterable, Sendable {
-    case small, medium, large
+    case extraSmall, small, medium, large, extraLarge
 
     public var strokeFraction: Double {
         switch self {
+        case .extraSmall: 0.0025
         case .small: 0.004
         case .medium: 0.0075
         case .large: 0.012
+        case .extraLarge: 0.018
         }
     }
 
     public var fontFraction: Double {
         switch self {
+        case .extraSmall: 0.025
         case .small: 0.035
         case .medium: 0.055
         case .large: 0.08
+        case .extraLarge: 0.11
         }
+    }
+}
+
+public enum MarkShape: String, Codable, CaseIterable, Sendable {
+    case rectangle, ellipse
+}
+
+public struct EditStroke: Codable, Hashable, Sendable {
+    public enum Ink: String, Codable, CaseIterable, Sendable {
+        case pen, marker, pencil
+
+        var inkType: PKInk.InkType {
+            switch self {
+            case .pen: .pen
+            case .marker: .marker
+            case .pencil: .pencil
+            }
+        }
+
+        /// Painted width; the live stroke matches it.
+        public func width(_ size: MarkSize, shortSide: Double) -> Double {
+            Double(EditOverlay.strokeWidth(for: size, shortSide: shortSide)) * (self == .marker ? 3 : 1)
+        }
+
+        /// Inverts PencilKit's measured width (docs/spikes.md).
+        func pointSize(forWidth width: CGFloat) -> CGFloat {
+            switch self {
+            case .pen: (width + 4) / 2
+            case .marker: width * 2
+            case .pencil: width / 1.75
+            }
+        }
+    }
+
+    public static let maximumPoints = 4096
+    public static let opacityRange = 0.1...1.0
+
+    public var ink: Ink
+    public var color: MarkColor
+    public var size: MarkSize
+    public var opacity: Double
+    public var points: [EditPoint]
+
+    public init(ink: Ink, color: MarkColor, size: MarkSize, opacity: Double, points: [EditPoint]) {
+        self.ink = ink
+        self.color = color
+        self.size = size
+        self.opacity = opacity
+        self.points = points
+    }
+
+    func validate() throws {
+        try color.validate()
+        guard (1...Self.maximumPoints).contains(points.count), opacity.isFinite,
+            Self.opacityRange.contains(opacity)
+        else {
+            throw EngineError.invalidInput(.invalidNumericParameter)
+        }
+        for point in points { try point.validate() }
     }
 }
 
 public enum EditMark: Codable, Hashable, Sendable {
     case redaction(rect: EditCrop, style: RedactionStyle)
-    case box(rect: EditCrop, color: MarkColor, size: MarkSize)
-    case arrow(from: EditPoint, to: EditPoint, color: MarkColor, size: MarkSize)
+    case shape(MarkShape, rect: EditCrop, color: MarkColor, size: MarkSize)
+    case line(from: EditPoint, to: EditPoint, arrowhead: Bool, color: MarkColor, size: MarkSize)
     case text(String, at: EditPoint, color: MarkColor, size: MarkSize)
+    case stroke(EditStroke)
 
     public var isAnnotation: Bool {
         switch self {
         case .redaction: false
-        case .box, .arrow, .text: true
+        case .shape, .line, .text, .stroke: true
         }
     }
 
     public func validate() throws {
         switch self {
-        case .redaction(let rect, _), .box(let rect, _, _):
+        case .redaction(let rect, _):
             try rect.validate()
-        case .arrow(let from, let to, _, _):
+        case .shape(_, let rect, let color, _):
+            try rect.validate()
+            try color.validate()
+        case .line(let from, let to, _, let color, _):
+            try color.validate()
             try from.validate()
             try to.validate()
             guard
@@ -91,7 +179,8 @@ public enum EditMark: Codable, Hashable, Sendable {
             else {
                 throw EngineError.invalidInput(.invalidNumericParameter)
             }
-        case .text(let raw, let at, _, _):
+        case .text(let raw, let at, let color, _):
+            try color.validate()
             try at.validate()
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, trimmed.count <= EditOverlay.maximumTextLength,
@@ -99,12 +188,15 @@ public enum EditMark: Codable, Hashable, Sendable {
             else {
                 throw EngineError.invalidInput(.invalidNumericParameter)
             }
+        case .stroke(let stroke):
+            try stroke.validate()
         }
     }
 }
 
 public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
-    public static let maximumCount = 50
+    public static let maximumCount = 500
+    public static let maximumTotalStrokePoints = 100_000
     public static let maximumTextLength = 200
     public static let minimumArrowLength = 0.01
 
@@ -121,6 +213,8 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
     private static let arrowShaftInsetRatio = 0.75
     private static let heavyWeightTrait = 0.56
     private static let textStrokePercent = 12.0
+    private static let inkSampleRate = 120.0
+    private static let inkVirtualShortSide = 4000.0
 
     public var id: UUID
     public var mark: EditMark
@@ -136,11 +230,12 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
         try mark.validate()
     }
 
-    fileprivate static func strokeWidth(for size: MarkSize, shortSide: Double) -> CGFloat {
+    static func strokeWidth(for size: MarkSize, shortSide: Double) -> CGFloat {
         CGFloat(max(minimumStrokeWidth, shortSide * size.strokeFraction))
     }
 
-    fileprivate static func fontSize(for size: MarkSize, shortSide: Double) -> CGFloat {
+    /// Pixels; the app hit-tests text with it.
+    public static func fontSize(for size: MarkSize, shortSide: Double) -> CGFloat {
         CGFloat(max(minimumFontSize, shortSide * size.fontFraction))
     }
 
@@ -154,8 +249,8 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
         return CTFontCreateWithFontDescriptor(descriptor, size, nil)
     }
 
-    fileprivate static func drawBox(
-        _ rect: EditCrop, color: MarkColor, size: MarkSize, in context: CGContext,
+    fileprivate static func drawShape(
+        _ shape: MarkShape, _ rect: EditCrop, color: MarkColor, size: MarkSize, in context: CGContext,
         geometry: EditGeometry, canvas: CGSize, outputSize: CGSize, includingCrop: Bool
     ) {
         let corners = [
@@ -182,12 +277,16 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
         context.setStrokeColor(color.cgColor)
         context.setLineWidth(strokeWidth(for: size, shortSide: shortSide))
         context.setLineJoin(.round)
-        context.stroke(CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY))
+        let bounds = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        switch shape {
+        case .rectangle: context.stroke(bounds)
+        case .ellipse: context.strokeEllipse(in: bounds)
+        }
         context.restoreGState()
     }
 
-    fileprivate static func drawArrow(
-        from: EditPoint, to: EditPoint, color: MarkColor, size: MarkSize, in context: CGContext,
+    fileprivate static func drawLine(
+        from: EditPoint, to: EditPoint, arrowhead: Bool, color: MarkColor, size: MarkSize, in context: CGContext,
         geometry: EditGeometry, canvas: CGSize, outputSize: CGSize, includingCrop: Bool
     ) {
         let start = pixelPoint(
@@ -200,6 +299,15 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
         guard length > 0.5 else { return }
         let shortSide = Double(min(outputSize.width, outputSize.height))
         let width = strokeWidth(for: size, shortSide: shortSide)
+        guard arrowhead else {
+            context.saveGState()
+            context.setStrokeColor(color.cgColor)
+            context.setLineWidth(width)
+            context.setLineCap(.round)
+            context.strokeLineSegments(between: [start, end])
+            context.restoreGState()
+            return
+        }
         let headLength = min(length * arrowHeadMaxRatio, Double(width) * arrowHeadLengthScale)
         let headHalfWidth = headLength * arrowHeadWidthRatio
         let ux = dx / length
@@ -244,7 +352,7 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
         let strokeAttributes: [CFString: Any] = [
             kCTFontAttributeName: font,
             kCTForegroundColorAttributeName: color.cgColor,
-            kCTStrokeColorAttributeName: color.strokeColor,
+            kCTStrokeColorAttributeName: color.outlineColor,
             kCTStrokeWidthAttributeName: textStrokePercent,
         ]
         let fillAttributes: [CFString: Any] = [
@@ -271,6 +379,68 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
         context.restoreGState()
     }
 
+    /// Batched: one PencilKit drawing per run.
+    fileprivate static func drawStrokes(
+        _ strokes: [EditOverlay], opacity: Double, in context: CGContext, pixelScale: CGFloat,
+        geometry: EditGeometry, canvas: CGSize, outputSize: CGSize, includingCrop: Bool
+    ) throws {
+        let shortSide = Double(min(outputSize.width, outputSize.height))
+        // PencilKit thins small widths; scale up.
+        let virtualScale = CGFloat(inkVirtualShortSide / shortSide)
+        let drawing = PKDrawing(
+            strokes: strokes.compactMap { overlay -> PKStroke? in
+                guard case .stroke(let stroke) = overlay.mark else { return nil }
+                let width = CGFloat(stroke.ink.width(stroke.size, shortSide: shortSide))
+                let pointSize = stroke.ink.pointSize(forWidth: width * virtualScale)
+                let points = stroke.points.enumerated().map { index, point in
+                    let mapped = geometry.outputPoint(point, canvas: canvas, includingCrop: includingCrop)
+                    return PKStrokePoint(
+                        location: CGPoint(
+                            x: mapped.x * outputSize.width * virtualScale,
+                            y: mapped.y * outputSize.height * virtualScale),
+                        timeOffset: Double(index) / inkSampleRate, size: CGSize(width: pointSize, height: pointSize),
+                        opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+                }
+                let color = NSColor(
+                    srgbRed: stroke.color.red, green: stroke.color.green, blue: stroke.color.blue, alpha: 1)
+                return PKStroke(
+                    ink: PKInk(stroke.ink.inkType, color: color),
+                    path: PKStrokePath(controlPoints: points, creationDate: .distantPast), transform: .identity,
+                    mask: nil, randomSeed: randomSeed(overlay.id))
+            })
+        let virtualOutput = CGRect(
+            x: 0, y: 0, width: outputSize.width * virtualScale, height: outputSize.height * virtualScale)
+        let virtualBounds = drawing.bounds.intersection(virtualOutput)
+        guard !virtualBounds.isEmpty else { return }
+        let bounds = CGRect(
+            x: virtualBounds.minX / virtualScale, y: virtualBounds.minY / virtualScale,
+            width: virtualBounds.width / virtualScale, height: virtualBounds.height / virtualScale)
+        // PencilKit inverts ink colours in dark appearances.
+        guard let appearance = NSAppearance(named: .aqua) else {
+            throw EngineError.encodeFailed("ink appearance unavailable")
+        }
+        var image: CGImage?
+        appearance.performAsCurrentDrawingAppearance {
+            var rect = CGRect(origin: .zero, size: virtualBounds.size)
+            image = drawing.image(from: virtualBounds, scale: pixelScale / virtualScale).cgImage(
+                forProposedRect: &rect, context: nil, hints: nil)
+        }
+        guard let image else { throw EngineError.encodeFailed("ink rasterization failed") }
+        context.saveGState()
+        context.setAlpha(opacity)
+        context.draw(
+            image,
+            in: CGRect(x: bounds.minX, y: outputSize.height - bounds.maxY, width: bounds.width, height: bounds.height))
+        context.restoreGState()
+    }
+
+    /// Pencil grain stays put across redraws.
+    private static func randomSeed(_ id: UUID) -> UInt32 {
+        withUnsafeBytes(of: id.uuid) { bytes in
+            bytes.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
+        }
+    }
+
     private static func pixelPoint(
         _ point: EditPoint, geometry: EditGeometry, canvas: CGSize, outputSize: CGSize, includingCrop: Bool
     ) -> CGPoint {
@@ -295,8 +465,16 @@ public struct TimedOverlay: Codable, Hashable, Sendable, Identifiable {
 }
 
 extension [EditOverlay] {
+    /// Counted against `maximumTotalStrokePoints`.
+    public var strokePointCount: Int {
+        reduce(0) { total, overlay in
+            if case .stroke(let stroke) = overlay.mark { return total + stroke.points.count }
+            return total
+        }
+    }
+
     func validate() throws {
-        guard count <= EditOverlay.maximumCount else {
+        guard count <= EditOverlay.maximumCount, strokePointCount <= EditOverlay.maximumTotalStrokePoints else {
             throw EngineError.invalidInput(.invalidNumericParameter)
         }
         var identifiers = Set<UUID>()
@@ -379,10 +557,10 @@ extension [EditOverlay] {
     func annotating(
         _ image: CIImage, geometry: EditGeometry, canvas: CGSize, includingCrop: Bool = true,
         fullOutputSize: CGSize? = nil
-    ) -> CIImage {
+    ) throws -> CIImage {
         let extent = image.extent
         guard
-            let layer = annotationLayer(
+            let layer = try annotationLayer(
                 size: extent.size, geometry: geometry, canvas: canvas, includingCrop: includingCrop,
                 fullOutputSize: fullOutputSize)
         else { return image }
@@ -390,13 +568,13 @@ extension [EditOverlay] {
             extent.origin == .zero
             ? layer
             : layer.transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
-        return positioned.composited(over: image).cropped(to: extent)
+        return try image.overlaid(by: positioned).cropped(to: extent)
     }
 
     func annotationLayer(
         size: CGSize, geometry: EditGeometry, canvas: CGSize, includingCrop: Bool = true,
         fullOutputSize: CGSize? = nil
-    ) -> CIImage? {
+    ) throws -> CIImage? {
         let annotations = filter(\.isAnnotation)
         guard !annotations.isEmpty else { return nil }
         let width = Int(size.width.rounded())
@@ -410,18 +588,40 @@ extension [EditOverlay] {
         context.setAllowsAntialiasing(true)
         context.setShouldAntialias(true)
         let outputSize = fullOutputSize ?? (includingCrop ? geometry.outputSize(canvas) : geometry.canvasSize(canvas))
-        context.scaleBy(x: CGFloat(width) / outputSize.width, y: CGFloat(height) / outputSize.height)
+        let pixelScale = CGFloat(width) / outputSize.width
+        context.scaleBy(x: pixelScale, y: CGFloat(height) / outputSize.height)
+        var strokes: [EditOverlay] = []
+        func drawStrokes(_ run: [EditOverlay], opacity: Double = 1) throws {
+            guard !run.isEmpty else { return }
+            try EditOverlay.drawStrokes(
+                run, opacity: opacity, in: context, pixelScale: pixelScale, geometry: geometry, canvas: canvas,
+                outputSize: outputSize, includingCrop: includingCrop)
+        }
         for overlay in annotations {
+            // Pencil ignores ink alpha.
+            if case .stroke(let stroke) = overlay.mark {
+                if stroke.opacity >= 1 {
+                    strokes.append(overlay)
+                } else {
+                    try drawStrokes(strokes)
+                    strokes.removeAll()
+                    try drawStrokes([overlay], opacity: stroke.opacity)
+                }
+                continue
+            }
+            try drawStrokes(strokes)
+            strokes.removeAll()
             switch overlay.mark {
-            case .redaction:
+            case .redaction, .stroke:
                 break
-            case .box(let rect, let color, let markSize):
-                EditOverlay.drawBox(
-                    rect, color: color, size: markSize, in: context, geometry: geometry, canvas: canvas,
+            case .shape(let shape, let rect, let color, let markSize):
+                EditOverlay.drawShape(
+                    shape, rect, color: color, size: markSize, in: context, geometry: geometry, canvas: canvas,
                     outputSize: outputSize, includingCrop: includingCrop)
-            case .arrow(let from, let to, let color, let markSize):
-                EditOverlay.drawArrow(
-                    from: from, to: to, color: color, size: markSize, in: context, geometry: geometry, canvas: canvas,
+            case .line(let from, let to, let arrowhead, let color, let markSize):
+                EditOverlay.drawLine(
+                    from: from, to: to, arrowhead: arrowhead, color: color, size: markSize, in: context,
+                    geometry: geometry, canvas: canvas,
                     outputSize: outputSize, includingCrop: includingCrop)
             case .text(let raw, let at, let color, let markSize):
                 EditOverlay.drawText(
@@ -429,8 +629,21 @@ extension [EditOverlay] {
                     outputSize: outputSize, includingCrop: includingCrop)
             }
         }
+        try drawStrokes(strokes)
         guard let rendered = context.makeImage() else { return nil }
         return CIImage(cgImage: rendered)
+    }
+}
+
+extension CIImage {
+    /// Blends like the live stroke: encoded sRGB.
+    func overlaid(by annotations: CIImage) throws -> CIImage {
+        guard let space = CGColorSpace(name: CGColorSpace.extendedSRGB),
+            let base = matchedFromWorkingSpace(to: space),
+            let layer = annotations.matchedFromWorkingSpace(to: space),
+            let blended = layer.composited(over: base).matchedToWorkingSpace(from: space)
+        else { throw EngineError.encodeFailed("annotation blending unavailable") }
+        return blended
     }
 }
 
@@ -450,14 +663,14 @@ final class EditAnnotationCache: @unchecked Sendable {
     func layer(
         for overlays: [EditOverlay], size: CGSize, geometry: EditGeometry, canvas: CGSize,
         fullOutputSize: CGSize
-    ) -> CIImage? {
+    ) throws -> CIImage? {
         let annotations = overlays.filter(\.isAnnotation)
         guard !annotations.isEmpty else { return nil }
         let key = Key(
             overlays: annotations, size: size, geometry: geometry, canvas: canvas, fullOutputSize: fullOutputSize)
         if let layer = lock.withLock({ cached?.key == key ? cached?.layer : nil }) { return layer }
         guard
-            let layer = annotations.annotationLayer(
+            let layer = try annotations.annotationLayer(
                 size: size, geometry: geometry, canvas: canvas, fullOutputSize: fullOutputSize)
         else { return nil }
         lock.withLock { cached = (key, layer) }

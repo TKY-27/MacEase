@@ -175,7 +175,7 @@ enum PhotoEditing {
                 image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             }
         }
-        return edit.overlays.annotating(
+        return try edit.overlays.annotating(
             image, geometry: edit.geometry, canvas: canvasSize, includingCrop: includingCrop,
             fullOutputSize: fullOutputSize)
     }

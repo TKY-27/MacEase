@@ -122,7 +122,7 @@ import Testing
     }
 
     @Test(arguments: [(24, 10), (30, 31)])
-    func roundedMovieDurationCarriesThroughFinderAndRecipe(rate: Int, frames: Int) async throws {
+    func roundedMovieDurationCarriesThroughFinder(rate: Int, frames: Int) async throws {
         let source = try await encodedSource(rate: String(rate), frames: frames)
         let asset = AVURLAsset(url: source)
         let duration = try await asset.load(.duration)
@@ -136,23 +136,6 @@ import Testing
         #expect(
             CMTimeCompare(
                 try await track.load(.timeRange).duration, CMTime(value: Int64(frames), timescale: Int32(rate))) == 0)
-        let recipe = Recipe(name: "Native Delivery", variants: [OutputVariant(output: .videoMOV)])
-        #expect(try await RecipePlanner.streamOmissions(recipe: recipe, inputs: [source]).isEmpty)
-        let batch = try RecipePlanner.batch(recipe: recipe, inputs: [source], settings: Settings())
-        let engine = try JobEngine(
-            supportDirectory: source.deletingLastPathComponent().appending(path: "recipe-engine"), concurrency: 1)
-        let outcome = await engine.run(batch, settings: Settings()) { _ in }
-        guard case .succeeded(let packages, let warnings) = outcome.outcomes.first else {
-            Issue.record("expected native MOV recipe: \(outcome.outcomes)")
-            return
-        }
-        #expect(warnings.isEmpty)
-        let package = try #require(packages.first)
-        let delivered = try #require(
-            try FileManager.default.contentsOfDirectory(at: package, includingPropertiesForKeys: nil).first {
-                $0.pathExtension == "mov"
-            })
-        try await expectExactSamples(source, delivered)
         #expect(try Data(contentsOf: source) == original)
     }
 
@@ -301,7 +284,7 @@ import Testing
         #expect(Int64(try #require(try output.resourceValues(forKeys: [.fileSizeKey]).fileSize)) <= targetBytes)
     }
     @Test(arguments: [1, 2])
-    func trimmedTimecodeAsksBeforeFinderAndRecipeEncoding(sampleCount: Int) async throws {
+    func trimmedTimecodeAsksBeforeFinderEncoding(sampleCount: Int) async throws {
         let source = try await customTimecode(frames: sampleCount == 1 ? [0] : [0, 24], trimmed: true)
         let asset = AVURLAsset(url: source)
         let track = try #require(try await asset.loadTracks(withMediaType: .timecode).first)
@@ -312,9 +295,6 @@ import Testing
             for: MediaInput.open(source), destination: .mov, preservesTiming: true)
         #expect(!plan.carriesTimecode)
         #expect(plan.omittedKinds == [.timecode])
-        let recipe = Recipe(name: "Edited Timecode", variants: [OutputVariant(output: .videoMOV)])
-        #expect(
-            try await RecipePlanner.streamOmissions(recipe: recipe, inputs: [source])[source]?.streams == [.timecode])
         let encodes = Mutex(0)
         let support = try TestVolume.makeFolder().appending(path: "edited-support")
         try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
@@ -327,22 +307,6 @@ import Testing
             _ = try await VideoCompressor.run(try movCompression(), url: source, context: context)
         }
         #expect(encodes.withLock { $0 } == 0)
-        let engine = try JobEngine(supportDirectory: support, concurrency: 1)
-        let batch = try RecipePlanner.batch(recipe: recipe, inputs: [source], settings: Settings())
-        let refused = await engine.run(batch, settings: Settings()) { progress in
-            if progress.itemPhases.contains(.encoding) { encodes.withLock { $0 += 1 } }
-        }
-        #expect(refused.outcomes == [.failed(.invalidInput(.unpreservedStreams([.timecode])))])
-        #expect(encodes.withLock { $0 } == 0)
-        let required = try await RecipePlanner.streamOmissions(recipe: recipe, inputs: [source])
-        let approved = try RecipePlanner.batch(
-            recipe: recipe, inputs: [source], settings: Settings(), omissions: required)
-        let result = await engine.run(approved, settings: Settings()) { _ in }
-        guard case .succeeded(_, let warnings) = result.outcomes.first else {
-            Issue.record("expected edited timecode omission to finish recipe: \(result.outcomes)")
-            return
-        }
-        #expect(warnings == [.streamsOmitted([.timecode])])
 
     }
 

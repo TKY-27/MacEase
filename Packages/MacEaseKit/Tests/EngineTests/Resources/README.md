@@ -67,3 +67,13 @@ for name in 30 30000_1001; do
         -video_track_timescale 30000 -c:a pcm_s16le "seek-$name.mov"
 done
 ```
+
+## Join photo fixtures
+
+- `mpf-preview.jpg` combines a red 48×48 JPEG and a green 16×16 JPEG.
+  Its big-endian MP Index identifies the first as the representative baseline
+  primary image and the second as a large thumbnail (MP type 0x010001).
+- `opaque-mif1.heif` contains one opaque, lossy HEVC image from ImageIO.
+  Its general `mif1` branding makes ImageIO identify it as `public.heif`.
+- The three 2×1 `join-*.png` files use 8-bit grayscale, a two-color RGB
+  palette and 16-bit RGB, respectively. They contain no ancillary chunks.

@@ -4,16 +4,9 @@ import Testing
 
 @testable import Engine
 
-private func temporaryFolder() throws -> URL {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "MacEasePlanning-\(UUID().uuidString)")
-    TestTemporaryFolders.register(folder)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    return folder
-}
-
 @Suite struct ContentSnifferTests {
     @Test func recognizesRealContentAndRejectsImpostors() throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         let png = folder.appending(path: "a.png")
         try Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]).write(to: png)
         let fakeVideo = folder.appending(path: "b.mp4")
@@ -33,7 +26,7 @@ private func temporaryFolder() throws -> URL {
     }
 
     @Test func recognizesV7TarAndRejectsBrokenHeaders() throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         var header = [UInt8](repeating: 0, count: 512)
         header.replaceSubrange(0..<6, with: Array("a.txt\0".utf8))
         header.replaceSubrange(100..<108, with: Array("0000644\0".utf8))
@@ -54,12 +47,12 @@ private func temporaryFolder() throws -> URL {
 
 @Suite struct ChecksumTests {
     @Test func hashesFilesAndSkipsPackages() async throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         let file = folder.appending(path: "hello.txt")
         try Data("hello".utf8).write(to: file)
         let package = folder.appending(path: "Tool.app", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        let support = try temporaryFolder()
+        let support = try TestTemporaryFolders.makeFolder()
         let engine = try JobEngine(supportDirectory: support, concurrency: 2)
         let options = try #require(OperationPlanner.options(for: .anyChecksum, preset: "sha256", settings: Settings()))
         let batch = OperationPlanner.batch(
@@ -80,7 +73,7 @@ private func temporaryFolder() throws -> URL {
     private func run(
         _ operation: Base64Operation, input: URL, outputMode: Settings.OutputMode = .newFile
     ) async throws -> BatchOutcome {
-        let support = try temporaryFolder()
+        let support = try TestTemporaryFolders.makeFolder()
         let engine = try JobEngine(supportDirectory: support, concurrency: 2)
         var settings = Settings()
         settings.outputMode = outputMode
@@ -96,7 +89,7 @@ private func temporaryFolder() throws -> URL {
         var random = SeededRandom(seed: seed)
         for index in 0..<18 {
             let label: Comment = "seed \(seed) case \(index)"
-            let folder = try temporaryFolder()
+            let folder = try TestTemporaryFolders.makeFolder()
             let source = folder.appending(path: "payload.b64")
             let count = index == 0 ? 3 * (1 << 18) : Int.random(in: 1...3000, using: &random)
             let bytes = Data((0..<count).map { _ in UInt8(truncatingIfNeeded: random.next()) })
@@ -120,7 +113,7 @@ private func temporaryFolder() throws -> URL {
 
     @Test func roundTripsEmptyTinyAndLargeFiles() async throws {
         for size in [0, 1, (1 << 20) + 123] {
-            let folder = try temporaryFolder()
+            let folder = try TestTemporaryFolders.makeFolder()
             let source = folder.appending(path: "payload-\(size).bin")
             let bytes = Data((0..<size).map { UInt8($0 % 251) })
             try bytes.write(to: source)
@@ -139,7 +132,7 @@ private func temporaryFolder() throws -> URL {
     }
 
     @Test func decodeIgnoresASCIIWhitespaceAndUsesSourceNames() async throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         let encoded = folder.appending(path: "note.txt.base64")
         try Data("aGVs\nbG8g\td29y\r\nbGQ=".utf8).write(to: encoded)
 
@@ -158,7 +151,7 @@ private func temporaryFolder() throws -> URL {
     }
 
     @Test func decodeRejectsInvalidContentAndWritesNothing() async throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         let invalid = folder.appending(path: "invalid.b64")
         try Data("not base64!".utf8).write(to: invalid)
 
@@ -178,7 +171,7 @@ private func temporaryFolder() throws -> URL {
         ((1 << 20) - 4, "AA=\nA"), ((1 << 20) - 4, "==\n=="),
     ])
     func decodeRejectsInvalidPadding(prefixBytes: Int, suffix: String) async throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         let encoded = folder.appending(path: "padding.b64")
         let text = String(repeating: "A", count: prefixBytes) + suffix
         let original = Data(text.utf8)
@@ -195,7 +188,7 @@ private func temporaryFolder() throws -> URL {
     }
 
     @Test func decodeNeverReplacesItsSource() async throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         let encoded = folder.appending(path: "payload.b64")
         let encodedBytes = Data("eA==".utf8)
         try encodedBytes.write(to: encoded)
@@ -257,7 +250,7 @@ private func temporaryFolder() throws -> URL {
 
 @Suite struct PresetLibraryTests {
     @Test func userEditsOverrideBundledPresetsAndReset() throws {
-        let support = try temporaryFolder()
+        let support = try TestTemporaryFolders.makeFolder()
         let library = PresetLibrary(supportDirectory: support)
         var discord = try #require(try library.preset(id: "discord"))
         #expect(discord.video?.targetBytes == 19_400_000)
@@ -271,7 +264,7 @@ private func temporaryFolder() throws -> URL {
     }
 
     @Test func duplicateUserEntriesDoNotCrash() throws {
-        let support = try temporaryFolder()
+        let support = try TestTemporaryFolders.makeFolder()
         let library = PresetLibrary(supportDirectory: support)
         var web = try #require(try library.preset(id: "web"))
         web.image?.quality = 60
@@ -281,7 +274,7 @@ private func temporaryFolder() throws -> URL {
     }
 
     @Test func instagramAspectRangeParses() throws {
-        let library = PresetLibrary(supportDirectory: try temporaryFolder())
+        let library = PresetLibrary(supportDirectory: try TestTemporaryFolders.makeFolder())
         let aspect = try #require(try library.preset(id: "instagram")?.image?.aspect)
         #expect(abs(aspect.min.value - 0.8) < 0.0001)
         #expect(abs(aspect.max.value - 1.91) < 0.0001)

@@ -25,14 +25,15 @@ struct FeedbackFixture {
         defaults.set("https://github.com/TKY-27/MacEase/releases/latest", forKey: "availableReleasePageURL")
         second.language = .english
         let updates = UpdateChecker(settings: second, defaults: defaults)
+        precondition(updates.availableRelease?.version == "99.0.0", "Stored release must remain available")
         precondition(
-            updates.availableRelease?.pageURL.absoluteString == "https://macease-site.pages.dev/#download",
+            updates.officialDownloadURL.absoluteString == "https://macease-site.pages.dev/#download",
             "Stored release must use the English official site")
         precondition(defaults.object(forKey: "availableReleasePageURL") == nil, "Legacy URL must be removed")
 
         second.language = .japanese
         precondition(
-            updates.availableRelease?.pageURL.absoluteString == "https://macease-site.pages.dev/ja/#download",
+            updates.officialDownloadURL.absoluteString == "https://macease-site.pages.dev/ja/#download",
             "Japanese UI must use the Japanese official site")
         print("Feedback fixture passed")
     }

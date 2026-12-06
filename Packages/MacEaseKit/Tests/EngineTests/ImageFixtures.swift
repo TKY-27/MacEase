@@ -130,10 +130,10 @@ enum ImageFixtures {
         return CGImageDestinationFinalize(destination) && data.length > 0
     }()
 
-    static func engine() throws -> JobEngine {
+    static func engine(concurrency: Int = 2) throws -> JobEngine {
         let support = FileManager.default.temporaryDirectory.appending(path: "MacEaseSupport-\(UUID().uuidString)")
         TestTemporaryFolders.register(support)
-        return try JobEngine(supportDirectory: support, concurrency: 2)
+        return try JobEngine(supportDirectory: support, concurrency: concurrency)
     }
 
     static func run(

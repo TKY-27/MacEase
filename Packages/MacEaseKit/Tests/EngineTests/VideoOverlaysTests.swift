@@ -104,7 +104,8 @@ import Testing
             VideoSegment(start: 0, end: 2, speed: 0.5),
         ]
         let inner = EditOverlay(
-            mark: .box(rect: EditCrop(x: 0.2, y: 0.2, width: 0.4, height: 0.4), color: .red, size: .medium))
+            mark: .shape(
+                .rectangle, rect: EditCrop(x: 0.2, y: 0.2, width: 0.4, height: 0.4), color: .red, size: .medium))
         duplicated.overlays = [TimedOverlay(overlay: inner, start: 0.5, end: 1.5)]
         let duplicatedTimeline = try VideoTimeline(edit: duplicated, sourceDuration: 2)
         #expect(duplicatedTimeline.overlays(at: 0.1).isEmpty)
@@ -191,7 +192,9 @@ import Testing
         let processor = try FrameProcessor(source: size, edit: edit)
 
         let arrow = EditOverlay(
-            mark: .arrow(from: EditPoint(x: 0.2, y: 0.75), to: EditPoint(x: 0.8, y: 0.75), color: .red, size: .large))
+            mark: .line(
+                from: EditPoint(x: 0.2, y: 0.75), to: EditPoint(x: 0.8, y: 0.75), arrowhead: true, color: .red,
+                size: .large))
 
         let first = try processor.process(buffer, fade: 1, overlays: [redaction, arrow])
         let firstImage = try CGImage.make(from: first)
@@ -209,11 +212,24 @@ import Testing
 
         let blueArrow = EditOverlay(
             id: arrow.id,
-            mark: .arrow(from: EditPoint(x: 0.2, y: 0.75), to: EditPoint(x: 0.8, y: 0.75), color: .blue, size: .large))
+            mark: .line(
+                from: EditPoint(x: 0.2, y: 0.75), to: EditPoint(x: 0.8, y: 0.75), arrowhead: true, color: .blue,
+                size: .large))
         let switched = try processor.process(buffer, fade: 1, overlays: [blueArrow])
         let switchedImage = try CGImage.make(from: switched)
         let bluePixel = try ImageFixtures.pixel(switchedImage, x: 160, y: 179)
         #expect(bluePixel[2] > 200 && bluePixel[0] < 80)
+
+        let pen = EditOverlay(
+            mark: .stroke(
+                EditStroke(
+                    ink: .pen, color: .red, size: .large, opacity: 1,
+                    points: [EditPoint(x: 0.2, y: 0.25), EditPoint(x: 0.5, y: 0.25), EditPoint(x: 0.8, y: 0.25)])))
+        let drawn = try CGImage.make(from: processor.process(buffer, fade: 1, overlays: [pen]))
+        let penRows = try (drawn.height / 4 - 3...drawn.height / 4 + 3).map {
+            try ImageFixtures.pixel(drawn, x: 160, y: $0)
+        }
+        #expect(penRows.contains { $0[0] > 200 && $0[1] < 80 && $0[2] < 80 })
     }
 
     @Test func videoPreviewAndExportMatchWithTimedOverlays() async throws {
@@ -229,8 +245,9 @@ import Testing
                 start: 0.5, end: 1.5),
             TimedOverlay(
                 overlay: EditOverlay(
-                    mark: .arrow(
-                        from: EditPoint(x: 0.2, y: 0.75), to: EditPoint(x: 0.8, y: 0.75), color: .red, size: .large)),
+                    mark: .line(
+                        from: EditPoint(x: 0.2, y: 0.75), to: EditPoint(x: 0.8, y: 0.75), arrowhead: true, color: .red,
+                        size: .large)),
                 start: 0.5, end: 1.5),
         ]
 

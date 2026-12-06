@@ -80,6 +80,12 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 handleEscape(model: model)
                 return true
             }
+            // Plain keys stay with a focused control.
+            if modifiers.subtracting(.shift).isEmpty,
+                model.markupPaletteFocused || window?.firstResponder is NSControl
+            {
+                return false
+            }
             guard model.ready, !model.editingLocked else { return false }
             if model.category == .markup, markupShortcut(event, modifiers: modifiers, model: model) {
                 return true
@@ -109,6 +115,8 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 model.showsSilencePreview = false
             } else if !model.editingLocked, model.category == .markup, model.values.selectedOverlayID != nil {
                 model.selectOverlay(nil)
+            } else if !model.editingLocked, model.category == .markup, model.ruler != nil {
+                model.ruler = nil
             } else if !model.editingLocked, model.category == .markup, model.markupTool != .select {
                 model.markupTool = .select
             } else {
@@ -187,11 +195,36 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 default: break
                 }
             }
+            let character = event.charactersIgnoringModifiers?.lowercased()
+            if modifiers == [.option, .command], character == "p" {
+                model.markupPaletteCollapsed.toggle()
+                return true
+            }
+            if modifiers.isEmpty || modifiers == .shift, model.ruler != nil {
+                let step = modifiers == .shift ? EditorRuler.largeKeyStep : EditorRuler.keyStep
+                switch character {
+                case "[", "{": model.rotateRuler(by: step); return true
+                case "]", "}": model.rotateRuler(by: -step); return true
+                default: break
+                }
+            }
             guard modifiers.isEmpty else { return false }
-            switch event.charactersIgnoringModifiers?.lowercased() {
+            if character == "r" {
+                model.toggleRuler()
+                return true
+            }
+            if let tool = MarkupTool.allCases.first(where: { character == String($0.key) }) {
+                model.markupTool = tool
+                return true
+            }
+            switch character {
             case "\u{7f}", "\u{f728}":
                 if let selected { model.deleteOverlay(selected) }
                 return true
+            case "t" where model.canAddOverlay:
+                model.insert(.text)
+            case "\r" where model.selectedOverlay.map({ if case .text = $0.mark { true } else { false } }) == true:
+                model.editingTextID = selected
             case "i" where model.isVideo && selected != nil:
                 model.setOverlayBoundaryAtPlayhead(start: true)
             case "o" where model.isVideo && selected != nil:

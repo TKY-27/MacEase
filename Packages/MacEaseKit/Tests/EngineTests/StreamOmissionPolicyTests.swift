@@ -129,46 +129,6 @@ import Testing
         }
     }
 
-    @Test func recipeContinuesAllInspectedKindsInOneBatch() async throws {
-        let folder = try TestVolume.makeFolder()
-        let timecoded = try await timecodedClip(named: "timecoded.mov", in: folder)
-        let chapterSource = try await VideoOperationTests().videoWithExtraTracks(includeChapter: true)
-        let chaptered = folder.appending(path: "chaptered.mov")
-        try FileManager.default.copyItem(at: chapterSource, to: chaptered)
-        let originals = try [timecoded, chaptered].map { try Data(contentsOf: $0) }
-        var settings = Settings()
-        settings.outputMode = .replace
-        let batch = try RecipePlanner.batch(
-            recipe: Recipe(name: "Both kinds", variants: [OutputVariant(output: .videoMP4)]),
-            inputs: [timecoded, chaptered], destination: folder, settings: settings,
-            unpreservedStreams: .omitFromNewFiles)
-        let engine = try JobEngine(supportDirectory: folder.appending(path: "engine"), concurrency: 1)
-        let outcome = await engine.run(batch, settings: settings) { _ in }
-        guard case .succeeded(let packages, let warnings) = outcome.outcomes.first else {
-            Issue.record("Expected all kinds to continue together: \(outcome.outcomes)")
-            return
-        }
-        #expect(outcome.batchID == batch.id)
-        #expect(warnings == [.streamsOmitted([.timecode, .chapter])])
-        let package = try #require(packages.first)
-        #expect(
-            try FileManager.default.contentsOfDirectory(atPath: package.path).sorted()
-                == ["chaptered.mp4", "timecoded.mp4"])
-        #expect(try [timecoded, chaptered].map { try Data(contentsOf: $0) } == originals)
-        #expect(await engine.history.records.count == 1)
-        let recipe = Recipe(name: "Both kinds", variants: [OutputVariant(output: .videoMP4)])
-        let omissions = try await RecipePlanner.streamOmissions(recipe: recipe, inputs: [timecoded, chaptered])
-        let manualBatch = try RecipePlanner.batch(
-            recipe: recipe, inputs: [timecoded, chaptered], destination: folder, settings: settings,
-            omissions: omissions)
-        let manual = await engine.run(manualBatch, settings: settings) { _ in }
-        guard case .succeeded(_, let manualWarnings) = manual.outcomes.first else {
-            Issue.record("Expected a manual recipe success: \(manual.outcomes)")
-            return
-        }
-        #expect(warnings == manualWarnings)
-    }
-
     @Test func failedItemRetryRetainsTheSubmittedOmissionPolicy() async throws {
         let folder = try TestVolume.makeFolder()
         let source = try await timecodedClip(named: "timecoded.mov", in: folder)
@@ -237,7 +197,7 @@ import Testing
         work.derivesOutput = true
         work.unpreservedStreams = .omitFromNewFiles
         let engine = try JobEngine(supportDirectory: folder, concurrency: 1)
-        let outcome = await engine.run(Batch(operation: .filesFinish, items: [work]), settings: Settings()) { _ in }
+        let outcome = await engine.run(Batch(operation: .videoEdit, items: [work]), settings: Settings()) { _ in }
         #expect(attempts.withLock { $0 } == 1)
         #expect(outcome.outcomes == [.failed(.invalidInput(.unpreservedStreams([.timecode])))])
     }
@@ -303,6 +263,25 @@ import Testing
         #expect(outcome.record == nil)
     }
 
+    @Test func unreadableContainerReportsThePlanningFailure() async throws {
+        let folder = try TestTemporaryFolders.makeFolder()
+        let source = folder.appending(path: "unreadable.mov")
+        let original = Data("not a video container".utf8)
+        try original.write(to: source)
+        var work = WorkItem(inputs: [source]) { _ in
+            throw EngineError.invalidInput(.unpreservedStreams([.timecode]))
+        }
+        work.omissionOptions = .video(.edit(VideoEdit(speed: 2)))
+        work.unpreservedStreams = .omitFromNewFiles
+        var settings = Settings()
+        settings.outputMode = .replace
+        let engine = try ImageFixtures.engine()
+        let outcome = await engine.run(Batch(operation: .videoEdit, items: [work]), settings: settings) { _ in }
+        #expect(outcome.outcomes == [.failed(.decodeFailed("unrecognized video container"))])
+        #expect(outcome.record == nil)
+        #expect(try Data(contentsOf: source) == original)
+    }
+
     @Test func undecidableEditorPlanKeepsTheOriginalQuestion() async throws {
         let folder = try TestVolume.makeFolder()
         let source = try await timecodedClip(named: "source.mov", in: folder)
@@ -358,47 +337,4 @@ import Testing
         }
     }
 
-    @Test func movRecipeKeepsTimecodeForTheInputThatCanCarryIt() async throws {
-        let folder = try TestVolume.makeFolder()
-        let kept = try await timecodedClip(named: "kept.mov", in: folder)
-        // Coprime scales exceed CoreMedia's exact timescale.
-        let incompatibleMovieTimeScale: Int32 = 1_000_000_007
-        let cannotCarry = try await VideoOperationTests().videoWithExtraTracks(
-            includeTimecode: true, movieTimeScale: incompatibleMovieTimeScale)
-        let omitted = folder.appending(path: "omitted.mov")
-        try FileManager.default.copyItem(at: cannotCarry, to: omitted)
-        let recipe = Recipe(name: "Selective timecode", variants: [OutputVariant(output: .videoMOV)])
-        let required = try await RecipePlanner.streamOmissions(recipe: recipe, inputs: [kept, omitted])
-        #expect(required[kept] == nil)
-        #expect(required[omitted]?.streams == [.timecode])
-        let originalBytes = try [kept, omitted].map { try Data(contentsOf: $0) }
-        var settings = Settings()
-        settings.outputMode = .replace
-        let engine = try JobEngine(supportDirectory: folder.appending(path: "engine"), concurrency: 1)
-        var automaticWarnings: [ItemWarning] = []
-        for choice in [Settings.UnpreservedStreamsChoice.omitFromNewFiles, .ask] {
-            let batch = try RecipePlanner.batch(
-                recipe: recipe, inputs: [kept, omitted], destination: folder, settings: settings,
-                omissions: choice == .ask ? required : [:], unpreservedStreams: choice)
-            let outcome = await engine.run(batch, settings: settings) { _ in }
-            guard case .succeeded(let packages, let warnings) = outcome.outcomes.first else {
-                Issue.record("Expected a MOV recipe: \(outcome.outcomes)")
-                return
-            }
-            let package = try #require(packages.first)
-            let keptTracks = try await AVURLAsset(url: package.appending(path: "kept.mov"))
-                .loadTracks(withMediaType: .timecode)
-            let omittedTracks = try await AVURLAsset(url: package.appending(path: "omitted.mov"))
-                .loadTracks(withMediaType: .timecode)
-            #expect(keptTracks.count == 1)
-            #expect(omittedTracks.isEmpty)
-            #expect(warnings == [.streamsOmitted([.timecode])])
-            if choice == .omitFromNewFiles {
-                automaticWarnings = warnings
-            } else {
-                #expect(warnings == automaticWarnings)
-            }
-        }
-        #expect(try [kept, omitted].map { try Data(contentsOf: $0) } == originalBytes)
-    }
 }

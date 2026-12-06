@@ -483,10 +483,6 @@ enum StagedMediaFallback {
                 }
             }
 
-            var isLowBitDepthIntegerAudio: Bool {
-                audioPrecisionClass == .int16
-            }
-
             var isALACLayoutExact: Bool {
                 StagedMediaFallback.isALACLayoutExact(channels: channels, channelLayout: channelLayout)
             }

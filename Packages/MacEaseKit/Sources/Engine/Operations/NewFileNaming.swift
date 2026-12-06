@@ -18,7 +18,7 @@ enum NewFileNaming: Sendable {
             case .trimBorders: self = .edit("cropped")
             case .background: self = .edit("nobg")
             case .stripMetadata: self = .edit("clean")
-            case .backdrop, .ocr, .toPDF, .toGIF, .frames, .iconSet: return nil
+            case .backdrop, .ocr, .toPDF, .toGIF, .join, .frames, .iconSet: return nil
             }
         case .video(let operation):
             switch operation {
@@ -81,7 +81,7 @@ enum NewFileNaming: Sendable {
                 }
             case .convert, .compare: return nil
             }
-        case .checksum, .base64, .copyPath, .rename, .folder, .archive, .jar, .document, .plistToJSON: return nil
+        case .checksum, .base64, .copyPath, .rename, .folder, .archive, .document, .plistToJSON: return nil
         }
     }
 

@@ -32,7 +32,7 @@ final class FinderService: NSObject {
             error.pointee = String(localized: "MacEase is starting. Try the service again.") as NSString
             return
         }
-        let allowed = file.entries.filter { MenuLayout.isApplicable($0, selection: urls) }
+        let allowed = MenuLayout.applicableEntries(file.entries, selection: urls)
         guard !allowed.isEmpty else {
             error.pointee = String(localized: "No enabled operations match this selection.") as NSString
             return

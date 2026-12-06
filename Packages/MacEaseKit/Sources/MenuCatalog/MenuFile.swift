@@ -25,9 +25,6 @@ public struct MenuEntry: Codable, Hashable, Sendable {
     public let rotationDegrees: Double?
     public let frameRate: Int?
     public let targetLoudness: Double?
-    public let recipeID: UUID?
-    public let recipeRevision: String?
-    public let acceptedKinds: Set<FileKind>?
     public let groupID: String?
     public let placement: MenuPlacement
 
@@ -36,7 +33,6 @@ public struct MenuEntry: Codable, Hashable, Sendable {
         operationSeparatorBefore: Bool = false, targetBytes: Int64? = nil, resizeValue: Int? = nil,
         parameterVersion: String? = nil,
         rotationDegrees: Double? = nil, frameRate: Int? = nil, targetLoudness: Double? = nil,
-        recipeID: UUID? = nil, recipeRevision: String? = nil, acceptedKinds: Set<FileKind>? = nil,
         groupID: String? = nil, placement: MenuPlacement? = nil
     ) {
         self.groupID = groupID
@@ -56,11 +52,10 @@ public struct MenuEntry: Codable, Hashable, Sendable {
         self.rotationDegrees = rotationDegrees
         self.frameRate = frameRate
         self.targetLoudness = targetLoudness
-        self.recipeID = recipeID
-        self.recipeRevision = recipeRevision
-        self.acceptedKinds = acceptedKinds ?? (op == .filesFinish ? [.image, .video, .pdf] : nil)
         switch op {
-        case .imageTraceSVG: self.sourceFormats = ["png"]
+        case .imageJoin:
+            self.sourceFormats = Set(FileKind.image.pathExtensions.map(FileKind.canonicalFormat))
+                .subtracting(["gif", "apng", "webp", "heics", "ico", "icns", "svg"])
         case .imageFrames: self.sourceFormats = ["gif", "apng", "webp", "heics"]
         case .archiveBrowse: self.sourceFormats = ["zip"]
         case .archiveExtract: self.sourceFormats = ["rar"]
@@ -192,8 +187,6 @@ public struct MenuFile: Codable, Equatable, Sendable {
             hash.add(entry.targetFormat, String(entry.requiresSingleSourceFormat))
             hash.add(entry.rotationDegrees.map { String($0) }, entry.frameRate.map { String($0) })
             hash.add(entry.targetLoudness.map { String($0) })
-            hash.add(entry.recipeID?.uuidString, entry.recipeRevision)
-            hash.add(list: entry.acceptedKinds?.map(\.rawValue).sorted())
             hash.add(entry.groupID, entry.placement.rawValue)
         }
         hash.add(moreTitle)

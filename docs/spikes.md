@@ -1,5 +1,15 @@
 # Spikes and Manual Verification
 
+## Join Images encoding memory (2026-12-07)
+
+On an Apple M5 running macOS 27.2.1 (26B131), the Release `Benchmarks image.join`
+job joined ten 4000 × 3000 and ten 3000 × 4000 HEIC files into a 3000 × 62500
+JPEG. With a bitmap-context snapshot, peak RSS rose from 930 MB after drawing
+to 1583 MB during ImageIO encoding. Giving ImageIO a data provider backed by
+the finished canvas kept peak RSS at 930,021,376 and 930,152,448 bytes
+on two runs. The jobs took 1.806 and 1.372 seconds, including output verification
+and commit. Input generation was outside the timed interval.
+
 ## Foundation Base64 padding (2026-12-03)
 
 On macOS 27.2.1 (26B131), Darwin Foundation's `Data(base64Encoded:)`
@@ -1771,3 +1781,86 @@ rate cap was added. Four workers fetching a 12-segment local HLS fixture with
 0.265 s. The server observed peak concurrency of one and four respectively.
 All six files had the same SHA-256. This measures request overlap on native
 fragment downloads. Plain HTTPS files use one transfer.
+
+## Join Images and MPF previews (2026-12-07)
+
+On macOS 27.2.1, ImageIO reported one image at primary index zero for
+`mpf-preview.jpg`, a two-entry MPF JPEG containing a red 48×48 primary and
+a green 16×16 preview. Join drew the red primary at full size.
+
+## PencilKit ink rasterization and the screen colour sampler (2026-12-07)
+
+Apple M5, macOS 27.2.1, Swift 6.4.2, `swiftc -O` scratch probe, macOS SDK 27.2.
+Strokes use `PKStrokePoint` with force 1, altitude π/2 and 120 Hz time offsets.
+`PKDrawing.image(from:scale:)` is drawn into an sRGB RGBA8 bitmap.
+
+| Check | Result |
+| --- | --- |
+| 20 mixed pen, marker and pencil strokes, 8 concurrent background renders plus one main-thread render | 1 distinct SHA-256 |
+| Stroke at y = 10 in a 100 by 100 drawing | Painted at bitmap row 10 from the top; PencilKit is y-down |
+| Black pen, main thread, current appearance dark Aqua, no override | Rendered white (255, 255, 255) |
+| Black pen inside `NSAppearance(named: .aqua).performAsCurrentDrawingAppearance` | Rendered black (0, 0, 0) |
+| Black pen on a background queue, no override | Rendered black |
+
+| Case | Median ms | p95 ms |
+| --- | ---: | ---: |
+| 200 strokes of 300 points, 4032 by 3024 drawing, 960 px wide preview | 32.6 | 62.9 |
+| Same strokes at full 12 MP | 253.2 | 391.1 |
+| Same strokes, Core Graphics round-cap lines, 960 px preview | 93.3 | 150.3 |
+| One 300-point pencil stroke at 1600 by 1000 | 27.2 | 52.7 |
+
+PencilKit passes the ink gate: output is deterministic across threads and the
+preview cost is below twice the 37.7 ms fifty-annotation median. Ink adapts to
+a dark appearance unless rendering forces Aqua, so the engine always does.
+One live stroke costs far more than 4 ms per drag event, so the editor draws
+the stroke in progress as a vector path and the engine renders it on release.
+
+An accessory-policy process calling `NSColorSampler.show` showed the system
+magnifier over other apps' windows within 3 s. No Screen Recording prompt
+appeared. The probe could not click, so a completed pick was not observed.
+The minimal `NSColorWell` popover was not exercised from the shell.
+
+Rendered width against `PKStrokePoint` size, black ink at scale 1, counting
+rows with alpha above one half across a horizontal stroke:
+
+| Point size | Pen | Marker | Pencil |
+| ---: | ---: | ---: | ---: |
+| 2 | 0 | 0 | 4 |
+| 5 | 6 | 2 | 9 |
+| 10 | 16 | 4 | 18 |
+| 20 | 36 | 10 | 38 |
+| 40 | 76 | 20 | 64 |
+| 80 | 156 | 41 | 137 |
+
+Pen width is about twice the size minus 4, marker half the size and pencil
+1.75 times. Pen ink below size 3 nearly vanishes, so the engine builds each
+drawing in a space whose short side is 4000 units and rasterizes it at the
+output scale. After that change, `scripts/bench.sh editor.photo` (release,
+960 px preview of a 12 MP HEIC, 20 runs) measured 200 strokes of 300 points at
+median 41.6 ms / p95 51.6 ms, against 20.4 ms / 23.6 ms for one redaction
+plus 49 text items on the same run.
+
+Follow-up, same day, `swift test` debug build. Black ink at opacity 0.5 over
+white, large size on a 1000 px canvas, measured at the centre of the stroke:
+
+| Ink | Ink alpha 0.5, linear Core Image blend | Layer alpha 0.5, encoded sRGB blend |
+| --- | ---: | ---: |
+| Pen | 190 (looks 26 %) | 128 (50 %) |
+| Marker | 188 (26 %) | 128 (50 %) |
+| Pencil | 0 (ink alpha ignored) | 128 (50 %) |
+
+The live stroke is a SwiftUI path blended in encoded sRGB, so the old render
+looked half as strong after release. Annotation layers are now composited in
+extended sRGB, and translucent strokes draw opaque ink at layer alpha. Eight
+renders of one pencil overlay gave 8 different byte hashes before a fixed
+`randomSeed` per overlay identifier and 1 after.
+
+Stroke budget, same day. `scripts/bench.sh editor.photo` (release, 960 px
+preview of a 12 MP HEIC, 20 runs) measured 200 strokes of 300 points at median
+33.0 ms / p95 34.8 ms and the 100,000-point limit (25 strokes of 4,000) at
+median 48.8 ms / p95 49.5 ms. Dropping points within 0.25 view points of the
+path at capture kept 65 of 600 points of a drawn circle, 63 of 300 of a smooth
+curve and 106 of 240 of a jittery 120 Hz stroke. At the limit, one eraser drag
+event took a median 299 ms (debug build, main thread) when it scanned every
+point; with each stroke's view bounds computed once per drag (16 ms) it took a
+median 7 µs.

@@ -181,6 +181,10 @@ public enum IconSetKind: String, Codable, CaseIterable, Sendable {
     case ico
 }
 
+public enum ImageJoinLayout: String, Codable, Sendable {
+    case vertical, horizontal, grid
+}
+
 public enum ImageOperation: Codable, Hashable, Sendable {
     case edit(ImageEdit)
     case resize(ImageResize)
@@ -196,6 +200,7 @@ public enum ImageOperation: Codable, Hashable, Sendable {
     case stripMetadata(Set<MetadataField>)
     case ocr(TextOutput)
     case toPDF
+    case join(ImageJoinLayout)
     case toGIF(framesPerSecond: Int)
     case frames
     case iconSet(IconSetKind)

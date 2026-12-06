@@ -90,7 +90,7 @@ import Testing
         let first = VideoSegment(start: 0, end: 1, sourceIndex: 1)
         let copy = VideoSegment(start: 0, end: 1, sourceIndex: 1)
         let freeze = VideoSegment(start: 0.2, end: 0.21, volume: 0, sourceIndex: 1, freezeDuration: 1)
-        let annotation = EditOverlay(mark: .box(rect: EditCrop(), color: .blue, size: .large))
+        let annotation = EditOverlay(mark: .shape(.rectangle, rect: EditCrop(), color: .blue, size: .large))
         var edit = VideoEdit()
         edit.sources = [
             VideoEditSource(url: source, duration: 1, stamp: stamp),

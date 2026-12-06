@@ -6,13 +6,6 @@ import Testing
 @testable import Engine
 
 @Suite struct ContentSnifferIdentifyTests {
-    private func temporaryFolder() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "MacEaseSniffer-\(UUID().uuidString)")
-        TestTemporaryFolders.register(folder)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
-    }
-
     private func write(_ name: String, bytes: [UInt8], in folder: URL) throws -> URL {
         let url = folder.appending(path: name)
         try Data(bytes).write(to: url)
@@ -22,7 +15,7 @@ import Testing
     @Test func transportStreamSyncPositionsDecideBothRoutingAndIdentification() throws {
         let seed: UInt64 = 5002
         var random = SeededRandom(seed: seed)
-        let url = try temporaryFolder().appending(path: "capture.ts")
+        let url = try TestTemporaryFolders.makeFolder().appending(path: "capture.ts")
         for index in 0..<72 {
             let label: Comment = "seed \(seed) case \(index)"
             let stride = index.isMultiple(of: 2) ? 188 : 192
@@ -47,7 +40,7 @@ import Testing
     @Test func unpairedSurrogatesAndControlStreamsAreBinary() throws {
         let seed: UInt64 = 5003
         var random = SeededRandom(seed: seed)
-        let url = try temporaryFolder().appending(path: "sample")
+        let url = try TestTemporaryFolders.makeFolder().appending(path: "sample")
         for index in 0..<32 {
             let label: Comment = "seed \(seed) case \(index)"
             var bytes: [UInt8]
@@ -82,7 +75,7 @@ import Testing
     }
 
     @Test func untaggedMP3RequiresASecondHeaderAtTheFrameBoundary() throws {
-        let url = try temporaryFolder().appending(path: "audio")
+        let url = try TestTemporaryFolders.makeFolder().appending(path: "audio")
         for padding in 0...1 {
             let header: [UInt8] = [0xFF, 0xFB, 0x90 | UInt8(padding << 1), 0]
             for offset in -1...1 {
@@ -96,7 +89,7 @@ import Testing
 
     @Test(arguments: [3, 2, 0], [1, 2, 3])
     func untaggedMPEGMatchesAudioToolbox(version: Int, layer: Int) throws {
-        let url = try temporaryFolder().appending(path: "audio")
+        let url = try TestTemporaryFolders.makeFolder().appending(path: "audio")
         let divisor = version == 3 ? 1 : version == 2 ? 2 : 4
         let bitrateIndex = version == 3 ? [9, 8, 4][layer - 1] : [12, 12, 8][layer - 1]
         let samplesPerFrame = layer == 3 ? 384 : layer == 1 && version != 3 ? 576 : 1152
@@ -141,7 +134,7 @@ import Testing
     @Test func truncatedUTF16KeepsCompleteScalarsAtTheHeaderLimit() throws {
         let seed: UInt64 = 5004
         var random = SeededRandom(seed: seed)
-        let url = try temporaryFolder().appending(path: "notes")
+        let url = try TestTemporaryFolders.makeFolder().appending(path: "notes")
         for index in 0..<32 {
             let label: Comment = "seed \(seed) case \(index)"
             let little = index.isMultiple(of: 2)
@@ -196,7 +189,7 @@ import Testing
     }
 
     @Test func identifiesEmptyTextSVGAndBinaryFiles() throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         let empty = try write("empty.txt", bytes: [], in: folder)
         #expect(try ContentSniffer.identify(empty) == DetectedContent(family: .empty, displayName: "Empty file"))
 
@@ -220,7 +213,7 @@ import Testing
     }
 
     @Test func signaturesInsideTextDoNotMakeItBinary() throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         let source = try write(
             "Signature.swift", bytes: Array("// Checks headers.\nlet signature = \"%PDF-1.7\"\n".utf8), in: folder)
         #expect(try ContentSniffer.identify(source) == DetectedContent(family: .text, displayName: "Text"))
@@ -230,7 +223,7 @@ import Testing
     }
 
     @Test func textDecisionFollowsDecodableEncodings() throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         let littleEndian = try write(
             "le.txt", bytes: Array("Hello, world.\n".utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }), in: folder)
         #expect(try ContentSniffer.identify(littleEndian) == DetectedContent(family: .text, displayName: "Text"))
@@ -259,7 +252,7 @@ import Testing
     }
 
     @Test func identifiesAllScriptsAcrossSupportedEncodingsAndRejectsUndecodableBinary() throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         let utf16LE: (String) -> [UInt8] = { text in
             text.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
         }
@@ -370,7 +363,7 @@ import Testing
     }
 
     @Test func identifiesMachOAndUniversalFatHeadersWithoutConfusingJavaClass() throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         let machOHeaders: [[UInt8]] = [
             [0xFE, 0xED, 0xFA, 0xCE, 0x00, 0x00, 0x00, 0x07],
             [0xCE, 0xFA, 0xED, 0xFE, 0x07, 0x00, 0x00, 0x00],
@@ -406,7 +399,7 @@ import Testing
     }
 
     @Test func identifiesImagesMediaDocumentsFontsArchivesAndPlists() throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         let cases: [(String, [UInt8], ContentFamily, String)] = [
             ("a.png", [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], .image, "PNG"),
             ("a.jpg", [0xFF, 0xD8, 0xFF, 0xE0], .image, "JPEG"),
@@ -448,14 +441,14 @@ import Testing
     }
 
     @Test func rejectsDirectoriesInIdentify() throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         #expect(throws: EngineError.invalidInput(.unsupportedFileType)) {
             try ContentSniffer.identify(folder)
         }
     }
 
     @Test func detectsConcreteEncodingsIncludingGB18030BOM() throws {
-        let folder = try temporaryFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         let gb18030 = String.Encoding(
             rawValue: CFStringConvertEncodingToNSStringEncoding(
                 CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))

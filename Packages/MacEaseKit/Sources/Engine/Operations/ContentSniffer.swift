@@ -135,7 +135,6 @@ public enum ContentSniffer {
             return starts(header, with: ascii("bplist00")) || isText(header, truncated: raw.count > headerLength)
         case .text: return isText(header, truncated: raw.count > headerLength)
         case .archive: return isArchive(header)
-        case .jar: return isZip(header)
         case .folder, .any: return false
         }
     }

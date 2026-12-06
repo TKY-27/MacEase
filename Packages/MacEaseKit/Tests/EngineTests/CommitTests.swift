@@ -6,12 +6,6 @@ import Testing
 
 @testable import Engine
 
-private func makeEngine(concurrency: Int = 2) throws -> JobEngine {
-    let support = FileManager.default.temporaryDirectory.appending(path: "MacEaseSupport-\(UUID().uuidString)")
-    TestTemporaryFolders.register(support)
-    return try JobEngine(supportDirectory: support, concurrency: concurrency)
-}
-
 private final class CommitCollisionPresenter: NSObject, NSFilePresenter, Sendable {
     let presentedItemURL: URL?
     let presentedItemOperationQueue = OperationQueue()
@@ -40,13 +34,6 @@ private func read(_ url: URL) throws -> String {
     try String(contentsOf: url, encoding: .utf8)
 }
 
-private func makeReplacementFolder() throws -> URL {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "MacEaseCommit-\(UUID().uuidString)")
-    TestTemporaryFolders.register(folder)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    return folder
-}
-
 private func replacing(_ original: URL, name: String, text: String) -> WorkItem {
     WorkItem(inputs: [original]) { context in
         let staged = try context.stagingURL(for: original, name: name)
@@ -61,7 +48,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         var random = SeededRandom(seed: seed)
         for index in 0..<6 {
             let label: Comment = "seed \(seed) case \(index)"
-            let folder = try makeReplacementFolder()
+            let folder = try TestTemporaryFolders.makeFolder()
             let source = folder.appending(path: "source.txt")
             let staged = folder.appending(path: "staged.txt")
             let missing = folder.appending(path: "missing")
@@ -114,7 +101,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
     @Test func fallbackCommitsKeepOriginalBytesAcrossOutputModes() async throws {
         let seed: UInt64 = 2002
         var random = SeededRandom(seed: seed)
-        let engine = try makeEngine(concurrency: 1)
+        let engine = try ImageFixtures.engine(concurrency: 1)
         for index in 0..<12 {
             let label: Comment = "seed \(seed) case \(index)"
             let folder = try TestVolume.makeFolder()
@@ -171,7 +158,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
                     .rename([RenamePlan(url: folder, newName: "new")])
                 }
             ])
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let renamed = await engine.run(batch, settings: Settings()) { _ in }
         #expect(try await engine.undo(renamed.batchID) == [.restored])
         #expect(FileManager.default.fileExists(atPath: folder.path))
@@ -179,11 +166,11 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
 
     @Test(arguments: ["note.txt", "note.json", "NOTE.txt"])
     func replacementSkipsOriginalEditedDuringTheJob(outputName: String) async throws {
-        let folder = try makeReplacementFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let original = folder.appending(path: "note.txt")
         try write("old", to: original)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let workItem = WorkItem(inputs: [original]) { context in
             let staged = try context.stagingURL(for: original, name: outputName)
             try write("converted", to: staged)
@@ -202,11 +189,11 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
     }
 
     @Test func replacementSkipsSameSizeEditWithChangedModificationDate() async throws {
-        let folder = try makeReplacementFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let original = folder.appending(path: "note.txt")
         try write("old", to: original)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let workItem = WorkItem(inputs: [original]) { context in
             let staged = try context.stagingURL(for: original, name: "note.txt")
             try write("replacement", to: staged)
@@ -231,7 +218,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let folder = try TestVolume.makeFolder()
         let original = folder.appending(path: "note.txt")
         try write("old", to: original)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let barrier = CommitBarrier()
         let workItems = texts.map { text in
             WorkItem(inputs: [original]) { context in
@@ -266,7 +253,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let folder = try TestVolume.makeFolder()
         let original = folder.appending(path: "race.txt")
         try write("original", to: original)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let first = await engine.run(
             Batch(operation: .textLineEndings, items: [replacing(original, name: "race.txt", text: "first")]),
             settings: Settings()
@@ -314,11 +301,11 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
     }
 
     @Test func cancelledUndoCannotBypassTheHeldCommitGate() async throws {
-        let folder = try makeReplacementFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let original = folder.appending(path: "before.txt")
         try write("keep", to: original)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let outcome = await engine.run(
             Batch(
                 operation: .folderRename,
@@ -340,7 +327,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let folder = try TestVolume.makeFolder()
         let original = folder.appending(path: "note.txt")
         try write("old", to: original)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
 
         let outcome = await engine.run(
             Batch(operation: .textLineEndings, items: [replacing(original, name: "note.txt", text: "new")]),
@@ -368,7 +355,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let original = folder.appending(path: "NOTE.txt")
         let output = folder.appending(path: "note.txt")
         try write("original", to: original)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let outcome = await engine.run(
             Batch(operation: .textLineEndings, items: [replacing(original, name: "note.txt", text: "converted")]),
             settings: Settings()
@@ -383,7 +370,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
     }
 
     @Test func folderInputWithUnreadableChildStillRunsBody() async throws {
-        let folder = try makeReplacementFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let locked = folder.appending(path: ".locked")
         try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: false)
@@ -393,7 +380,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
                 try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path)
             }
         }
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let workItem = WorkItem(inputs: [folder]) { _ in .text("folder report", .report) }
 
         let outcome = await engine.run(Batch(operation: .folderTree, items: [workItem]), settings: Settings()) { _ in }
@@ -403,7 +390,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
     }
 
     @Test func derivedFolderWithUnreadableChildStillRecordsCommit() async throws {
-        let folder = try makeReplacementFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let original = folder.appending(path: "archive.tar")
         let output = folder.appending(path: "extracted")
@@ -417,7 +404,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
                 }
             }
         }
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let workItem = WorkItem(inputs: [original]) { _ in
             let child = staged.appending(path: "locked")
             try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
@@ -441,7 +428,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let folder = try TestVolume.makeFolder()
         let original = folder.appending(path: "data.csv")
         try write("a,b", to: original)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
 
         let outcome = await engine.run(
             Batch(operation: .textConvert, items: [replacing(original, name: "data.json", text: "[]")]),
@@ -461,7 +448,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let folder = try TestVolume.makeFolder()
         let original = folder.appending(path: "clip.txt")
         try write("x", to: original)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let workItem = WorkItem(inputs: [original]) { context in
             let first = try context.stagingURL(for: original, name: "clip.txt")
             try write("one", to: first)
@@ -501,7 +488,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
     }
 
     @Test func derivedOutputRetriesAConcurrentCollision() async throws {
-        let folder = try makeReplacementFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let original = folder.appending(path: "source.txt")
         let staged = folder.appending(path: "staged.txt")
@@ -523,7 +510,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
     }
 
     @Test func renameRetriesAConcurrentCollision() throws {
-        let folder = try makeReplacementFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let original = folder.appending(path: "source.txt")
         let collision = folder.appending(path: "result.txt")
@@ -542,7 +529,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
     }
 
     @Test func renamedReplacementRetriesAConcurrentCollision() async throws {
-        let folder = try makeReplacementFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let original = folder.appending(path: "source.txt")
         let staged = folder.appending(path: "staged.txt")
@@ -571,7 +558,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let folder = try TestVolume.makeFolder()
         let original = folder.appending(path: "photo.png")
         try write("not really a png", to: original)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let workItem = WorkItem(inputs: [original]) { context in
             let staged = try context.stagingURL(for: original, name: "photo.png")
             try write("garbage", to: staged)
@@ -593,7 +580,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let good = folder.appending(path: "good.txt")
         try write("1", to: good)
         let failing = WorkItem(inputs: [good]) { _ in throw EngineError.unsupportedCodec("WMV") }
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
 
         let outcome = await engine.run(
             Batch(operation: .textLineEndings, items: [failing, replacing(good, name: "good.txt", text: "2")]),
@@ -608,7 +595,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let folder = try TestVolume.makeFolder()
         let original = folder.appending(path: "long.txt")
         try write("keep", to: original)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let stagingSeen = StagingProbe()
         let workItem = WorkItem(inputs: [original]) { context in
             let staged = try context.stagingURL(for: original, name: "long.txt")
@@ -641,7 +628,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         values.contentModificationDate = created
         try original.setResourceValues(values)
         try (original as NSURL).setResourceValue(["Red"], forKey: .tagNamesKey)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
 
         _ = await engine.run(
             Batch(operation: .textLineEndings, items: [replacing(original, name: "tagged.txt", text: "new")]),
@@ -657,7 +644,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
 
     @Test(arguments: [false, true])
     func sourceDerivedOutputPreservesFinderAttributes(sourceIsFolder: Bool) async throws {
-        let folder = try makeReplacementFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let source = folder.appending(path: sourceIsFolder ? "archive" : "document.txt")
         if sourceIsFolder {
@@ -694,7 +681,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
                 nextTo: source,
                 outputs: [StagedFile(url: staged, name: outputName, check: sourceIsFolder ? .folder : .text(.utf8))])
         }
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let outcome = await engine.run(
             Batch(operation: sourceIsFolder ? .archiveExtract : .textConvert, items: [workItem]),
             settings: Settings()
@@ -715,12 +702,12 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
     }
 
     @Test func sourceLessReportDoesNotInheritFinderTags() async throws {
-        let folder = try makeReplacementFolder()
+        let folder = try TestTemporaryFolders.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let existing = folder.appending(path: "report.txt")
         try write("existing", to: existing)
         try (existing as NSURL).setResourceValue(["Red"], forKey: .tagNamesKey)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
 
         let outcome = await engine.saveReport("saved", to: existing, operation: .folderAnalyze)
 
@@ -737,7 +724,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let second = folder.appending(path: "b.txt")
         try write("a", to: first)
         try write("b", to: second)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let workItem = WorkItem(inputs: [first, second]) { _ in
             .rename([RenamePlan(url: first, newName: "b (2).txt"), RenamePlan(url: second, newName: "c.txt")])
         }
@@ -764,7 +751,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let second = folder.appending(path: "b.txt")
         try write("a", to: first)
         try write("b", to: second)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let workItem = WorkItem(inputs: [first, second]) { _ in
             .rename([RenamePlan(url: first, newName: "b.txt"), RenamePlan(url: second, newName: "c.txt")])
         }
@@ -784,7 +771,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let folder = try TestVolume.makeFolder()
         let original = folder.appending(path: "edit.txt")
         try write("old", to: original)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let outcome = await engine.run(
             Batch(operation: .textLineEndings, items: [replacing(original, name: "edit.txt", text: "new")]),
             settings: Settings()
@@ -858,7 +845,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let folder = try TestVolume.makeFolder()
         let duplicate = folder.appending(path: "copy.txt")
         try write("dup", to: duplicate)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let outcome = await engine.run(
             Batch(
                 operation: .folderRemoveDuplicates,
@@ -872,9 +859,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
     }
 
     @Test func historyKeepsTheLastHundredBatchesAcrossLaunches() async throws {
-        let support = FileManager.default.temporaryDirectory.appending(path: "MacEaseSupport-\(UUID().uuidString)")
-        TestTemporaryFolders.register(support)
-        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        let support = try TestTemporaryFolders.makeFolder()
         let store = HistoryStore(supportDirectory: support)
         for index in 0..<105 {
             try await store.record(
@@ -909,9 +894,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
     }
 
     @Test func unreadableHistoryIsSetAsideNotFatal() async throws {
-        let support = FileManager.default.temporaryDirectory.appending(path: "MacEaseSupport-\(UUID().uuidString)")
-        TestTemporaryFolders.register(support)
-        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        let support = try TestTemporaryFolders.makeFolder()
         try write("{ not json", to: support.appending(path: "history.json"))
         let store = HistoryStore(supportDirectory: support)
         #expect(await store.records.isEmpty)
@@ -923,7 +906,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         let folder = try TestVolume.makeFolder()
         let original = folder.appending(path: "photo.JPG")
         try write("x", to: original)
-        let engine = try makeEngine()
+        let engine = try ImageFixtures.engine()
         let workItem = WorkItem(inputs: [original]) { _ in .rename([RenamePlan(url: original, newName: "photo.jpg")]) }
         _ = await engine.run(Batch(operation: .folderRename, items: [workItem]), settings: Settings()) { _ in }
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
@@ -949,9 +932,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
     }
 
     @Test func staleStagingCleanupOnlyTouchesStagingDirectories() throws {
-        let support = FileManager.default.temporaryDirectory.appending(path: "MacEaseSupport-\(UUID().uuidString)")
-        TestTemporaryFolders.register(support)
-        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        let support = try TestTemporaryFolders.makeFolder()
         let precious = try TestVolume.makeFolder()
         try write("keep", to: precious.appending(path: "file.txt"))
         let staging = StagingArea(supportDirectory: support)
