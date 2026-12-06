@@ -39,6 +39,33 @@ import Testing
         }
     }
 
+    @Test func boundedVPXPacketPrefixesReturnFramesOrDecoderErrors() throws {
+        let seed: UInt64 = 1005
+        var random = FixtureRandom(seed: seed)
+        for vp9 in [false, true] {
+            let encoder = try VPXEncoder(
+                settings: .init(
+                    codec: vp9 ? .vp9 : .vp8, width: 32, height: 16, framesPerSecond: 25, kilobitsPerSecond: 64))
+            let pixels = (0..<512).map { _ in UInt8(truncatingIfNeeded: random.next()) }
+            let frames = try encoder.encode(YUVFrame(gray: pixels, width: 32, height: 16), index: 0) + encoder.finish()
+            let packet = try #require(frames.first).payload
+            for index in 0..<24 {
+                let label: Comment = "seed \(seed) case \(vp9)/\(index)"
+                let length = index == 0 ? packet.count : Int.random(in: 1..<packet.count, using: &random)
+                let decoder = try VPXDecoder(vp9: vp9)
+                do {
+                    let decoded = try decoder.decode(packet.prefix(length))
+                    #expect(decoded.allSatisfy { $0.width == 32 && $0.height == 16 && $0.luma.count == 512 }, label)
+                    if index == 0 { #expect(decoded.count == 1, label) }
+                } catch FormatError.decoderFailure {
+                    #expect(length < packet.count, label)
+                } catch {
+                    Issue.record("seed \(seed) case \(vp9)/\(index): \(error)")
+                }
+            }
+        }
+    }
+
     @Test(arguments: fixtures)
     func fixtureMutations(name: String) throws {
         let sourceURL = try ContainerFixtures.resource(name)

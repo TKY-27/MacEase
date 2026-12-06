@@ -46,6 +46,43 @@ import Testing
         return source
     }
 
+    @Test func archivePrefixesStayWithinListingBudgets() throws {
+        let seed: UInt64 = 1001
+        var random = FixtureRandom(seed: seed)
+        let source = try sampleFolder()
+        for (index, options) in [["--format", "zip"], ["--format", "ustar"], ["-z"], ["-j"], ["-J"]].enumerated() {
+            let archive = source.appending(path: "sample-\(index)")
+            try run("/usr/bin/bsdtar", ["-cf", archive.path] + options + ["readme.txt"], in: source)
+            let original = try Data(contentsOf: archive)
+            for trial in 0..<24 {
+                let label: Comment = "seed \(seed) case \(index)/\(trial)"
+                if trial == 0 {
+                    try FileManager.default.removeItem(at: archive)
+                    #expect(throws: POSIXError(.ENOENT), label) { try ArchiveContents.list(archive) }
+                    continue
+                }
+                var bytes = original
+                switch trial % 4 {
+                case 1: bytes = bytes.prefix(Int.random(in: 0...bytes.count, using: &random))
+                case 2: bytes.append(UInt8.random(in: .min ... .max, using: &random))
+                case 3: bytes[Int.random(in: bytes.indices, using: &random)] ^= 1
+                default: break
+                }
+                try bytes.write(to: archive)
+                do {
+                    let listing = try ArchiveContents.list(archive, maximumDuration: .seconds(1))
+                    #expect(listing.entries.count <= 1, label)
+                    #expect(listing.decodedBytes <= ArchiveContents.maximumDecodedBytes, label)
+                    if bytes == original {
+                        #expect(listing.ending == .complete && listing.entries.map(\.path) == ["readme.txt"], label)
+                    }
+                } catch {
+                    #expect(error is ArchiveContents.Failure && bytes != original, label)
+                }
+            }
+        }
+    }
+
     @Test(arguments: [
         ("sample.zip", ["--format", "zip"]),
         ("sample.tar", ["--format", "ustar"]), ("sample.tar.gz", ["--format", "ustar", "--gzip"]),

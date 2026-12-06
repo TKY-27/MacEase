@@ -4,6 +4,27 @@ import Testing
 @testable import Formats
 
 @Suite struct FormatBoundaryTests {
+    @Test func generatedParameterSetCountsFitAVCFields() throws {
+        let seed: UInt64 = 1003
+        var random = FixtureRandom(seed: seed)
+        for index in 0..<48 {
+            let sequences = Int.random(in: 1...36, using: &random)
+            let pictures = Int.random(in: 240...260, using: &random)
+            let length = Int.random(in: 4...24, using: &random)
+            let keyframe = annexB(spsCount: sequences, ppsCount: pictures, spsLength: length, ppsLength: length)
+            let label: Comment = "seed \(seed) case \(index)"
+            if sequences > 31 || pictures > 255 {
+                #expect(throws: FormatError.corrupt(String(localized: "H.264 parameter sets out of range")), label) {
+                    try VideoFormat.avcConfiguration(annexB: keyframe)
+                }
+            } else {
+                let record = try VideoFormat.avcConfiguration(annexB: keyframe)
+                #expect(record.count == 7 + (sequences + pictures) * (length + 2), label)
+                #expect(record[5] & 31 == sequences && record[6 + sequences * (length + 2)] == pictures, label)
+            }
+        }
+    }
+
     @Test(arguments: [(32, 1, 4, 4), (1, 256, 4, 4), (1, 1, 65_536, 4), (1, 1, 4, 65_536)])
     func avcRejectsUnrepresentableParameterSets(spsCount: Int, ppsCount: Int, spsLength: Int, ppsLength: Int) {
         let keyframe = annexB(spsCount: spsCount, ppsCount: ppsCount, spsLength: spsLength, ppsLength: ppsLength)
