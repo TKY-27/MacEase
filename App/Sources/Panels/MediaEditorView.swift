@@ -311,19 +311,29 @@ struct MediaEditorView: View {
     }
 
     /// The hidden inspector's save status.
-    @ViewBuilder private var markupStatus: some View {
-        if let id = model.savingBatchID {
-            saveProgress(id, title: Text("Saving…"))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(.regularMaterial, in: Capsule())
-        } else if let failure = model.saveFailure ?? model.failure {
-            ProblemLabel(text: failure)
-                .font(.callout)
-                .lineLimit(2)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(.regularMaterial, in: Capsule())
+    private var markupStatus: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            if let id = model.savingBatchID {
+                saveProgress(id, title: Text("Saving…"))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.regularMaterial, in: Capsule())
+            } else if let failure = model.saveFailure ?? model.failure {
+                ProblemLabel(text: failure)
+                    .font(.callout)
+                    .lineLimit(2)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.regularMaterial, in: Capsule())
+            }
+            if let reason = model.newFileReason {
+                Label(reason, systemImage: "info.circle")
+                    .font(.callout)
+                    .lineLimit(2)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.regularMaterial, in: Capsule())
+            }
         }
     }
 
