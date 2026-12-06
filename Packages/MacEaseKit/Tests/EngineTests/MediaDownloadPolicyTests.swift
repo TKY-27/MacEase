@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 
@@ -227,6 +228,10 @@ import Testing
         ("https://www.deviantart.com/someone/gallery", false),
         ("https://bsky.app/profile/someone/feed/art", false),
         ("https://www.tumblr.com/someone", false),
+        ("https://bsky.app/profile/someone/media", false),
+        ("https://bsky.app/profile/someone/post/3kabc", true),
+        ("https://mastodon.social/@someone/111111111111111111", true),
+        ("https://www.deviantart.com/someone/gallery/12345678/folder-name", true),
     ])
     func galleryRoutesAreClassifiedBeforeAnyPageIsFetched(page: String, enumerates: Bool) async throws {
         let folder = try TestVolume.makeFolder()
@@ -242,18 +247,36 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: log.path) == enumerates)
     }
 
-    @Test func everyListingRouteExistsInThePinnedRegistry() async throws {
+    /// SHA-256 of the reviewed gallery-dl 1.32.20 routes.
+    private static let reviewedRoutes = "2cf38f99eef646b58399886f9e9d21d62cf491c51c2bcf88e1071f242106cad7"
+
+    /// Registry changes fail until reviewed.
+    @Test func galleryAllowTableMatchesThePinnedRegistry() async throws {
+        let tools = try Self.pinnedTools()
         let listing = try await Self.python(
-            "import sys; sys.argv = ['gallery-dl', '--list-extractors']; import gallery_dl; gallery_dl.main()",
-            tools: try Self.pinnedTools())
-        let routes = Set(
-            listing.split(separator: "\n").compactMap { line -> String? in
-                guard let match = line.wholeMatch(of: #/Category: (\S*) - Subcategory: (\S*)/#) else { return nil }
-                return match.1 + ":" + match.2
-            })
-        #expect(routes.count > 900)
-        #expect(GalleryDownloader.listingRoutes.subtracting(routes).isEmpty)
-        #expect(routes.contains("flickr:album") && routes.contains("flickr:user"))
+            """
+            import json
+            from gallery_dl import extractor
+            print(json.dumps(sorted({(type.__module__.rpartition('.')[2] + ':' + type.subcategory, type.example)
+                                     for type in extractor.extractors()})))
+            """, tools: tools)
+        let registry = try JSONDecoder().decode([[String]].self, from: Data(listing.utf8))
+        let routes = Set(registry.map { $0[0] })
+        let digest = SHA256.hash(data: Data(routes.sorted().joined(separator: "\n").utf8))
+            .map { String(format: "%02x", $0) }.joined()
+        #expect(digest == Self.reviewedRoutes, "gallery-dl routes changed; review GalleryDownloader.allowedRoutes")
+        #expect(GalleryDownloader.allowedRoutes.subtracting(routes).isEmpty)
+        let examples = registry.filter { URL(string: $0[1])?.scheme?.hasPrefix("http") == true }
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let classified = try await GalleryDownloader.routes(of: examples.map { $0[1] }, tools: tools, directory: folder)
+        var decided: [Bool: Int] = [:]
+        for (example, route) in zip(examples, classified) where route == example[0] {
+            let allowed = GalleryDownloader.isSingleGallery(route: route, page: try #require(URL(string: example[1])))
+            #expect(allowed == GalleryDownloader.allowedRoutes.contains(route), "\(example)")
+            decided[allowed, default: 0] += 1
+        }
+        #expect(decided[true] ?? 0 > 250 && decided[false] ?? 0 > 600, "\(decided)")
     }
 
     @Test func mkvKeepsEveryAudioAndSubtitleTrack() async throws {

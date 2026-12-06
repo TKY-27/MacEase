@@ -11,8 +11,8 @@ struct GalleryDownloader: Sendable {
         let scratch = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: scratch) }
-        let route = try await invoke(["--extractor-info", "--", page.absoluteString], directory: scratch)
-        guard Self.isSingleGallery(route: String(decoding: route.stdout, as: UTF8.self), page: page) else {
+        let route = try await Self.routes(of: [page.absoluteString], tools: tools, directory: scratch).first
+        guard let route, Self.isSingleGallery(route: route, page: page) else {
             throw EngineError.decodeFailed(Self.directGalleryMessage)
         }
         let reply = try await invoke(["--dump-json", "--", page.absoluteString], directory: scratch)
@@ -21,31 +21,92 @@ struct GalleryDownloader: Sendable {
 
     static let directGalleryMessage = "Use a direct post or album URL containing up to 512 images"
 
-    /// Subcategories naming one post, album or image.
-    static let singleGallerySubcategories: Set = [
-        "album", "article", "artwork", "asset", "chapter", "deviation", "entry", "episode", "file", "gallery",
-        "image", "issue", "item", "media", "media-album", "media-item", "note", "photo", "picture", "pin", "post",
-        "set", "status", "story", "submission", "thread", "tweet", "video", "vmpost", "wall-post", "work",
+    /// One post, album or folder; gallery-dl 1.32.20.
+    static let allowedRoutes: Set = [
+        "2ch:thread", "2chan:thread", "2chen:thread", "35photo:image", "4archive:thread", "4chan:thread",
+        "4chanarchives:thread", "500px:gallery", "500px:post", "8chan:thread", "8muses:album",
+        "adultempire:gallery", "adultphotosets:gallery", "agnph:post", "ahottie:gallery", "allporncomic:chapter",
+        "animepictures:post", "ao3:work", "arcalive:post", "artfight:post", "artstation:image", "aryion:post",
+        "batcave:issue", "bbc:gallery", "behance:gallery", "bellazon:post", "bellazon:thread", "bilibili:article",
+        "blogger:post", "bluesky:post", "boosty:post", "booth:item", "bunkr:album", "bunkr:media", "cara:post",
+        "catbox:album", "catbox:file", "chevereto:album", "chevereto:file", "cien:article", "civitai:image",
+        "civitai:post", "comedywildlifephoto:gallery", "comicartfans:artwork", "comicartfans:gallery",
+        "coomerfans:post", "cosplayrule34:post", "cyberdrop:album", "cyberdrop:media", "cyberfile:file",
+        "danbooru:post", "dandadan:chapter", "dankefuerslesen:chapter", "dcinside:gallery", "deviantart:deviation",
+        "deviantart:folder", "directlink:", "dynastyscans:chapter", "dynastyscans:image", "e621:post",
+        "eporner:gallery", "erome:album", "everia:post", "exhentai:gallery", "facebook:photo", "facebook:set",
+        "facebook:video", "fanbox:post", "fansly:post", "fantia:post", "fapachi:post", "fapello:post",
+        "febri:article", "fikfap:post", "filester:file", "fitnakedgirls:gallery", "fitnakedgirls:video",
+        "flickr:album", "flickr:gallery", "flickr:image", "foolfuuka:thread", "foolslide:chapter", "foriio:work",
+        "framedsc:image", "furaffinity:folder", "furaffinity:post", "furry34:post", "ganknow:post", "gelbooru:post",
+        "gelbooru_v01:post", "gelbooru_v02:post", "girlsreleased:set", "girlswithmuscle:post", "goonbox:album",
+        "goonbox:image", "hatenablog:entry", "hdoujin:gallery", "hentai2read:chapter", "hentaicosplays:gallery",
+        "hentaifoundry:image", "hentaifoundry:story", "hentaihand:gallery", "hentaihere:chapter",
+        "hentainexus:gallery", "hiperdex:chapter", "hitomi:gallery", "hotleak:post", "idolcomplex:post",
+        "imagebam:gallery", "imagebam:image", "imagechest:gallery", "imagefap:gallery", "imagefap:image",
+        "imagehosts:gallery", "imagehosts:image", "imagepond:album", "imagepond:file", "imageshack:gallery",
+        "imageshack:image", "imgbb:album", "imgbb:image", "imgbox:gallery", "imgbox:image", "imgpile:post",
+        "imgth:gallery", "imgur:album", "imgur:gallery", "imgur:image", "imhentai:gallery", "inkbunny:post",
+        "instagram:post", "itaku:image", "itaku:post", "iwara:image", "iwara:video", "joyreactor:post",
+        "jschan:thread", "kagane:chapter", "kaliscan:chapter", "kemono:post", "kokonotsuba:thread",
+        "komikcast:chapter", "leakgallery:post", "leftybooru:post", "lensdump:album", "lensdump:image",
+        "lightroom:gallery", "listal:image", "livedoor:post", "lofter:post", "lolisafe:album", "luscious:album",
+        "lynxchan:thread", "mangadex:chapter", "mangafire:chapter", "mangafox:chapter", "mangafreak:chapter",
+        "mangahere:chapter", "manganelo:chapter", "mangapark:chapter", "mangaread:chapter", "mangareader:chapter",
+        "mangataro:chapter", "mangatown:chapter", "mangayi:chapter", "mangoxo:album", "mastodon:status",
+        "mgrenders:post", "misskey:note", "mixdrop:file", "moebooru:post", "motherless:gallery", "motherless:media",
+        "myfigurecollection:article", "myfigurecollection:item", "myfigurecollection:picture",
+        "myhentaigallery:gallery", "myportfolio:gallery", "naverblog:post", "naverwebtoon:episode",
+        "newgrounds:image", "newgrounds:media", "nhentai:gallery", "nijie:image", "nitter:tweet", "nozomi:post",
+        "nsfwalbum:album", "nsfwalbum:image", "nudostar:image", "okporn:gallery", "onlyhaven:post", "paheal:post",
+        "patreon:post", "pawchive:post", "pexels:image", "philomena:gallery", "philomena:post", "picarto:gallery",
+        "pictoa:album", "pictoa:image", "piczel:folder", "piczel:image", "pillowfort:post", "pinterest:pin",
+        "pixeldrain:album", "pixeldrain:file", "pixiv:work", "pixnet:image", "pixnet:set", "plurk:post",
+        "poipiku:post", "poringa:post", "pornhub:gallery", "pornpics:gallery", "pornstarstube:gallery",
+        "postmill:post", "postype:post", "rawkuma:chapter", "reactor:post", "realbooru:post", "reddit:image",
+        "reddit:submission", "redgifs:image", "rule34us:post", "rule34vault:post", "rule34xyz:post",
+        "s3ndpics:post", "sakuhentai:gallery", "sankaku:post", "sankakucomplex:article", "scatbooru:post",
+        "schalenetwork:gallery", "scrolller:post", "seiga:image", "senmanga:chapter", "sexcom:pin",
+        "shareimage:gallery", "shimmie2:post", "simplyhentai:gallery", "sizebooru:gallery", "sizebooru:post",
+        "skeb:post", "slickpic:album", "smugmug:album", "smugmug:image", "snapchat:story", "sofurry:folder",
+        "sofurry:submission", "steamgriddb:asset", "subscribestar:post", "sxypix:gallery", "szurubooru:post",
+        "tapas:episode", "tcbscans:chapter", "telegraph:gallery", "tenor:image", "thefap:post",
+        "thehentaiworld:post", "tiktok:post", "tiktok:vmpost", "tistory:article", "tmohentai:gallery",
+        "toyhouse:image", "tumblr:post", "tumblrgallery:post", "tungsten:post", "turbo:album", "turbo:media",
+        "tw6:post", "twibooru:gallery", "twibooru:post", "twitter:image", "twitter:tweet", "unsplash:image",
+        "uploadir:file", "urlgalleries:gallery", "vanillarock:post", "vichan:thread", "vipergirls:post",
+        "vipergirls:thread", "vk:album", "vk:wall-post", "vsco:image", "vsco:video", "wallhaven:image",
+        "wallpapercave:image", "warosu:thread", "weasyl:folder", "weasyl:submission", "webmshare:video",
+        "webtoons:episode", "weebcentral:chapter", "weibo:status", "whitekitten:post", "wikiart:image",
+        "wikimedia:article", "xasiat:album", "xasiat:video", "xenforo:media-album", "xenforo:media-item",
+        "xenforo:post", "xenforo:thread", "xfolio:work", "xhamster:gallery", "yiffverse:post", "yourlesbians:album",
+        "zerochan:image",
     ]
 
-    /// Single-sounding routes that list a whole account.
-    static let listingRoutes: Set = [
-        "artstation:album", "artstation:artwork", "aryion:gallery", "boosty:media", "deviantart:gallery",
-        "deviantart:status", "furaffinity:gallery", "itaku:gallery", "pornhub:asset", "twitter:media",
-        "vsco:gallery", "weibo:album", "weibo:article", "xvideos:gallery",
-    ]
+    /// Extractor module and subcategory, matched offline.
+    private static let routeScript = """
 
-    /// Offline route check before any fetch.
+        import json
+        from gallery_dl import extractor
+        def _route(page):
+            found = extractor.find(page)
+            return '' if found is None else type(found).__module__.rpartition('.')[2] + ':' + found.subcategory
+        print(json.dumps([_route(page) for page in sys.argv[1:]]))
+        """
+
+    static func routes(of pages: [String], tools: MediaDownloadTools, directory: URL) async throws -> [String] {
+        let result = try await MediaToolProcess().run(
+            executable: tools.python, arguments: ["-I", "-B", "-c", PublicNetwork.pythonGuard + routeScript] + pages,
+            directory: directory, tools: tools)
+        let routes = try JSONDecoder().decode([String].self, from: result.stdout)
+        guard routes.count == pages.count else { throw EngineError.decodeFailed("Gallery route lookup failed") }
+        return routes
+    }
+
     static func isSingleGallery(route: String, page: URL) -> Bool {
-        let identity = route.split(whereSeparator: \.isNewline).lazy.compactMap { line in
-            line.wholeMatch(of: #/\s*"([a-z0-9_.-]*)" / "([^"]*)"\s*/#).map { (String($0.1), String($0.2)) }
-        }.first
-        guard let (category, subcategory) = identity else { return false }
-        if category == "directlink" { return true }
-        let key = category + ":" + subcategory
-        guard singleGallerySubcategories.contains(subcategory), !listingRoutes.contains(key) else { return false }
+        guard allowedRoutes.contains(route) else { return false }
         // Without an ID it lists every album.
-        guard key == "flickr:album" else { return true }
+        guard route == "flickr:album" else { return true }
         return page.path(percentEncoded: true).wholeMatch(of: #//photos/[^/]+/(?:album|set)s/\d+/?/#) != nil
     }
 

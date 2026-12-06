@@ -34,13 +34,13 @@ import Testing
     }
 
     @Test(arguments: [
-        ("", false), ("[gallery-dl][error] Unsupported URL", false), (#"  "flickr" / "user""#, false),
-        (#"  "deviantart" / "gallery""#, false), (#"  "imgur" / "album""#, true),
-        (#"  "directlink" / "example.com""#, true), (#"  "flickr" / "album""#, false),
+        ("", false), ("[gallery-dl][error] Unsupported URL", false), ("flickr:user", false),
+        ("deviantart:gallery", false), ("imgur:album", true), ("directlink:", true), ("flickr:album", false),
+        ("bluesky:media", false), ("mastodon:status", true), ("deviantart:folder", true),
     ])
     func routeClassificationFailsClosed(route: String, admitted: Bool) throws {
         let page = try #require(URL(string: "https://example.com/photos/someone/albums"))
-        #expect(GalleryDownloader.isSingleGallery(route: "Category / Subcategory\n" + route, page: page) == admitted)
+        #expect(GalleryDownloader.isSingleGallery(route: route, page: page) == admitted)
     }
 
     @Test func verificationRejectsPartialFilesAndLinks() async throws {
