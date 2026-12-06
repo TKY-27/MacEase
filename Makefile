@@ -7,7 +7,7 @@ SOURCES := App AppTests FinderSync Packages
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS,arch=arm64' \
 	-derivedDataPath $(DERIVED_DATA)
 
-.PHONY: bootstrap deps media-tools toolkit project build install-dev test test-build test-age test-app test-device lint format dmg
+.PHONY: bootstrap deps media-tools toolkit project build install-dev test test-build test-age test-feedback test-media-integration bench-features test-app test-device lint format dmg
 
 bootstrap:
 	brew list xcodegen cmake meson ninja pkg-config >/dev/null 2>&1 || brew install xcodegen cmake meson ninja pkg-config
@@ -58,6 +58,15 @@ test-build:
 
 test-age:
 	cd Vendor/AgeBridge && GOTOOLCHAIN=local CGO_ENABLED=0 go test -mod=readonly -count=1 ./...
+
+test-feedback:
+	scripts/test-feedback-fixture.sh
+
+test-media-integration:
+	scripts/test-media-integration.sh "$(MEDIA_TOOLS)" "$(FIXTURE_URL)" "$(FIXTURES)" $(CAPACITY)
+
+bench-features:
+	scripts/bench-features.sh "$(BASELINE)" "$(CANDIDATE)" "$(FIXTURES)" "$(RESULTS)"
 
 test-app: project
 	$(XCODEBUILD) -configuration DebugTests test
