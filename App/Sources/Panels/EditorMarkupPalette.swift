@@ -121,11 +121,7 @@ struct EditorMarkupPalette: View {
                 .frame(width: Self.itemSize, height: Self.itemSize)
                 .foregroundStyle(active ? Color.accentColor : .primary)
                 .background(active ? Color.accentColor.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 10))
-                .overlay {
-                    if active, contrast == .increased {
-                        RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 1.5)
-                    }
-                }
+                .modifier(SelectionOutline(active: active))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -152,6 +148,7 @@ struct EditorMarkupPalette: View {
             )
             .offset(y: active ? Self.raisedTop : Self.restingTop)
             .frame(width: Self.itemSize, height: Self.rowHeight, alignment: .top)
+            .modifier(SelectionOutline(active: active))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -173,6 +170,7 @@ struct EditorMarkupPalette: View {
             MarkupToolGlyph(kind: .ruler, color: nil, highContrast: contrast == .increased)
                 .offset(y: shown ? Self.raisedTop : Self.restingTop)
                 .frame(width: Self.itemSize, height: Self.rowHeight, alignment: .top)
+                .modifier(SelectionOutline(active: shown))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -253,16 +251,31 @@ private struct PaletteSurface<S: InsettableShape>: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        Group {
-            if reduceTransparency {
-                content.background(Color(nsColor: .windowBackgroundColor), in: shape)
-            } else {
-                content.glassEffect(.regular, in: shape)
+        // Glass containers hide overlays outside content.
+        let outlined = content.overlay {
+            if contrast == .increased {
+                shape.strokeBorder(Color(nsColor: .labelColor), lineWidth: 2)
+            } else if reduceTransparency {
+                shape.strokeBorder(.primary.opacity(0.25), lineWidth: 1)
             }
         }
-        .overlay {
-            if contrast == .increased || reduceTransparency {
-                shape.strokeBorder(.primary.opacity(contrast == .increased ? 0.7 : 0.25), lineWidth: 1)
+        if reduceTransparency {
+            outlined.background(Color(nsColor: .windowBackgroundColor), in: shape)
+        } else {
+            outlined.glassEffect(.regular, in: shape)
+        }
+    }
+}
+
+/// Increase Contrast needs more than raising.
+private struct SelectionOutline: ViewModifier {
+    let active: Bool
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if active, contrast == .increased {
+                RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .controlAccentColor), lineWidth: 2)
             }
         }
     }
