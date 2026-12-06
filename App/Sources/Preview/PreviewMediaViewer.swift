@@ -106,13 +106,31 @@ final class PreviewPlayback {
     private var statusObservation: NSKeyValueObservation?
     private var source: Source?
     private var conversion: Task<Void, Never>?
+    private var loading: Task<Void, Never>?
+    private var stopped = false
     private let logger = Logger(category: "finder-preview")
 
     init(limits: PreviewConversionLimits = .default) {
         self.limits = limits
     }
 
+    // A stopped viewer never starts playing.
     func load(_ url: URL, audioOnly: Bool, detected: DetectedContent?, restricted: Bool, staging: StagingArea) async {
+        guard !stopped else { return }
+        let opening = Task {
+            await open(url, audioOnly: audioOnly, detected: detected, restricted: restricted, staging: staging)
+        }
+        loading = opening
+        await withTaskCancellationHandler {
+            await opening.value
+        } onCancel: {
+            opening.cancel()
+        }
+    }
+
+    private func open(
+        _ url: URL, audioOnly: Bool, detected: DetectedContent?, restricted: Bool, staging: StagingArea
+    ) async {
         let playability: PreviewMediaAsset.Playability
         do {
             playability = try await PreviewMediaAsset.checkPlayability(url)
@@ -259,6 +277,9 @@ final class PreviewPlayback {
 
     // The staged copy goes with the selection.
     func stop() {
+        stopped = true
+        loading?.cancel()
+        loading = nil
         let activeConversion = conversion
         conversion = nil
         activeConversion?.cancel()

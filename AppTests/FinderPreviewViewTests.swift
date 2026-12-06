@@ -135,6 +135,32 @@ final class FinderPreviewViewTests: XCTestCase {
                 firstResponder: NSTextView(), in: window, fullKeyboardAccess: false))
     }
 
+    func testSpaceDoesNothingInADisabledViewer() async throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: -5_000, y: 0, width: 100, height: 100), styleMask: [.borderless],
+            backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        var presses = 0
+        let host = NSHostingView(rootView: SpaceProbe(disabled: false) { presses += 1 })
+        window.contentView = host
+        window.orderFrontRegardless()
+        let space = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+        try await waitUntil {
+            window.layoutIfNeeded()
+            return window.performKeyEquivalent(with: space)
+        }
+        XCTAssertEqual(presses, 1)
+
+        host.rootView = SpaceProbe(disabled: true) { presses += 1 }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(window.performKeyEquivalent(with: space))
+        XCTAssertEqual(presses, 1)
+    }
+
     func testLoadingIndicatorBelongsToTheGenerationThatWaited() {
         let state = FinderPreviewState()
         state.urls = [first, second]
@@ -260,5 +286,20 @@ private final class CopyableSelectionView: NSView, NSMenuItemValidation {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         menuItem.action == #selector(copy(_:)) && hasSelection
+    }
+}
+
+private struct SpaceProbe: View {
+    let disabled: Bool
+    let pressed: () -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 100, height: 100)
+            .previewShortcut(.playPause) {
+                pressed()
+                return true
+            }
+            .disabled(disabled)
     }
 }

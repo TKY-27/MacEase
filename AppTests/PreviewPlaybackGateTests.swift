@@ -133,6 +133,22 @@ final class PreviewPlaybackGateTests: XCTestCase {
     }
 
     @MainActor
+    func testStoppedPlaybackNeverFinishesItsFirstLoad() async throws {
+        let directory = try PreviewFixtures.directory(self)
+        let video = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ffmpeg-h264-aac", withExtension: "mp4"))
+        let playback = PreviewPlayback()
+        let loading = Task {
+            await playback.load(
+                video, audioOnly: false, detected: nil, restricted: false,
+                staging: StagingArea(supportDirectory: directory))
+        }
+        playback.stop()
+        await loading.value
+        XCTAssertEqual(playback.phase, .loading)
+        XCTAssertNil(playback.player)
+    }
+
+    @MainActor
     func testConversionLimitsRefuseOversizedAndOverlongMediaAndCancellationCleansUp() async throws {
         let directory = try PreviewFixtures.directory(self)
         let ogg = directory.appendingPathComponent("clip.ogg")
