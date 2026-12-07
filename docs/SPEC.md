@@ -3887,7 +3887,13 @@ counts as 8 points larger on every side, so a slow drag across either
 threshold changes placement once. With no room on either side, native full
 screen included, the pane lies over Finder's right edge, clamped inside the
 visible frame. Its height is Finder's height cut to the visible frame, and a window
-with no vertical overlap with that frame hides the pane. Global top-left
+with no vertical overlap with that frame hides the pane. Only in that overlap
+placement, a collapse button (`arrow.right.to.line`, "Collapse Preview") at the
+leading end of the header shrinks the pane to a 28 by 72 point tab centred on
+its trailing edge; the tab's `arrow.left.to.line` button ("Expand Preview")
+restores it. The collapsed state lasts until MacEase quits, applies again
+whenever the pane next overlaps Finder, and never affects a pane beside Finder
+or the permission window (ADR 0106). Global top-left
 coordinates use the primary screen's top for conversion to AppKit.
 
 Preferred pane width defaults to 360 points, with a usual minimum of 280 and a
@@ -3943,11 +3949,19 @@ NSAppleEventsUsageDescription. The Finder extension remains sandboxed and never
 reads selected file contents.
 
 **Layout.** The panel uses the opaque system window background with 16-point
-margins and shows only the file's content. One 52-point top bar, aligned with
-Finder's toolbar, holds the viewer's controls on the left and, on the right, the
-"n of m" stepper (multiple selections only) and the close button. The stepper
-uses at most 45% of the bar and collapses from "12 of 48" to "12/48" to arrows
-only; VoiceOver still reads "12 of 48". Viewer controls drop secondary text and
+margins. A 36-point header, separated by a hairline, shows the selected file's
+name (13-point semibold, middle-truncated, never narrower than 60 points, full
+name as a tooltip and a VoiceOver heading), then Edit in MacEase
+(`slider.horizontal.3`, only when Edit Photo or Edit Video applies to the file;
+it opens the editor through the same route as the Finder menu) and Open (the
+default app's icon, tooltip "Open with App", absent for folders), then the "n
+of m" stepper (multiple selections only) and the close button. These are plain
+toolbar-style buttons in the non-activating panel, so clicking them never takes
+keyboard focus from Finder; Open asks the system to open the file and logs a
+failure. The stepper collapses from "12 of 48" to "12/48" to arrows only before
+the name shrinks below its minimum; VoiceOver still reads "12 of 48". Below it,
+one 52-point bar, aligned with Finder's toolbar, holds the viewer's controls
+across its full width (ADR 0106). Viewer controls drop secondary text and
 then collapse labels to icons before anything truncates. One-line notes, such as
 a name mismatch or a restriction, sit under the bar with their full text as a
 tooltip. Images, video, PDF and Quick Look fill the panel edge to edge. The
@@ -3955,8 +3969,8 @@ panel waits only for the file kind, not for metadata, decoding or folder walks.
 While the next file is inspected, the previous preview stays visible but stops
 taking clicks, control actions and Space at once, and its media loading,
 playback or conversion stops; after 200 ms it dims to 40% with a small spinner
-tied to the current selection, without a cross-fade. The stepper and close
-button stay available. When the previewed file changes, VoiceOver announces
+tied to the current selection, without a cross-fade. The header stays
+available. When the previewed file changes, VoiceOver announces
 "name, kind" using the file system's kind, queued after current speech. With a
 multiple selection, Command-Option-Left and Command-Option-Right step through
 it, and Space plays or pauses media and animations. These panel shortcuts give
@@ -4509,6 +4523,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Finder Preview gets a header with the file's middle-truncated name, Edit in MacEase for photos and videos and Open with the default app, beside the stepper and close button; in overlap mode it can collapse to a tab on Finder's edge for the session (ADR 0106).
 - 2026-12-07: Styles show a grid of live thumbnails of the current photo or segment frame in each style, rendered off the main actor and cached per photo (ADR 0106).
 - 2026-12-07: Markup items can be multi-selected (Shift- or Command-click, Select All) and cut, copied, pasted between editors through a private pasteboard type, duplicated (Command-D, Option-drag) and arranged (Keynote's Arrange keys); Shift squares new redactions, keeps proportions while resizing and snaps endpoints to 45°, each as one Undo step within the existing limits (ADR 0106).
 - 2026-12-07: The app test host never becomes a regular app, never activates and keeps its windows behind the desktop, so running tests no longer adds Dock icons or takes focus (ADR 0106).

@@ -279,14 +279,11 @@ struct PreviewNote: View {
 }
 
 extension EnvironmentValues {
-    @Entry var previewBarTrailingInset: CGFloat = 0
     @Entry var previewMismatch: String?
 }
 
-// Leaves room for the panel's trailing controls.
 struct PreviewToolbar<Content: View>: View {
     @ViewBuilder let content: Content
-    @Environment(\.previewBarTrailingInset) private var trailingInset
     @Environment(\.previewMismatch) private var mismatch
 
     var body: some View {
@@ -297,7 +294,7 @@ struct PreviewToolbar<Content: View>: View {
             }
             .controlSize(.small)
             .padding(.leading, PreviewLayout.margin)
-            .padding(.trailing, PreviewLayout.margin + trailingInset)
+            .padding(.trailing, PreviewLayout.margin)
             .frame(maxWidth: .infinity, minHeight: PreviewLayout.barHeight)
             Divider()
             if let mismatch {

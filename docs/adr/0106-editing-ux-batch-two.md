@@ -102,6 +102,31 @@ editing improvements this ADR records, after those ADR 0104 shipped.
   footprint did not grow (decode buffers were released during the run), so
   the cache bound above is the memory cost.
 
+### Finder Preview header and overlap tab
+
+- The panel's chrome moves out of the viewer bar into a 36-point header:
+  name, Edit in MacEase, Open, stepper, close. Quick Look's title bar and its
+  "Open with App" button are the precedent; the Japanese "“%@”で開く" is
+  QuickLook.framework's `Localizable.loctable` string for "Open with %@" on
+  macOS 27.2 (read 2026-12-07). The viewer bar no longer reserves trailing
+  room for the panel's controls, so the `previewBarTrailingInset` environment
+  value is gone.
+- Edit appears only when the Finder menu's Edit Photo or Edit Video entry
+  applies (`MenuLayout.isApplicable`) and opens it through the existing panel
+  route; Open uses the default app from Launch Services and is hidden for
+  folders, which are already open in Finder. Default app, kind and editor are
+  read off the main actor per selected file; a file that vanished keeps its
+  name with no actions and the reason is logged.
+- The buttons are plain SwiftUI buttons in the existing non-activating panel
+  (`becomesKeyOnlyIfNeeded`), so a click acts without making the panel key;
+  only Close keeps its resting fill, as before.
+- Overlap mode alone gets a collapse control, because only there the pane
+  covers Finder. It shrinks the panel to a 28×72 point tab centred on its
+  trailing edge, which expands it again. The state lives in
+  `FinderPreviewState` for the session; following Finder re-applies it, and
+  the storage bar sees the tab's frame. Hover-to-expand was not added: a
+  click target is predictable and reachable with VoiceOver.
+
 ## Consequences
 
 - The test host shows as a `UIElement` in `lsappinfo` for the whole run and

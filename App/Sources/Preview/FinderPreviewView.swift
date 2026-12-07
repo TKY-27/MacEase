@@ -42,6 +42,9 @@ final class FinderPreviewState {
     }
     var dock: FinderPreviewGeometry.Dock = .right
     var docked = true
+    /// Overlap mode shows only a tab.
+    var tucked = false
+    var showsTab: Bool { docked && tucked && dock == .inset }
     // Kept until the next file is ready.
     private(set) var shown: Shown?
 
@@ -77,8 +80,7 @@ struct FinderPreviewView: View {
     let retry: () -> Void
     let select: (Int) -> Void
     let resize: (CGFloat) -> Void
-    @State private var accessoryWidth: CGFloat = 0
-    @State private var panelWidth: CGFloat = 0
+    let tuck: (Bool) -> Void
     @Environment(\.displayScale) private var displayScale
     @Environment(\.layoutDirection) private var layoutDirection
     private static let resizeEdgeWidth: CGFloat = 5
@@ -86,108 +88,62 @@ struct FinderPreviewView: View {
     // Fast inspections never show a spinner.
     private static let progressDelay = Duration.milliseconds(200)
     private static let pendingOpacity = 0.4
-    // The viewer's controls keep most room.
-    private static let accessoryShare: CGFloat = 0.45
-
     var body: some View {
-        content
-            .environment(\.previewBarTrailingInset, state.docked ? accessoryWidth : 0)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        if state.showsTab {
+            Button {
+                tuck(false)
+            } label: {
+                Image(systemName: "arrow.left.to.line").font(.system(size: 13, weight: .semibold))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .buttonStyle(PreviewButtonStyle(cornerRadius: 0, restingOpacity: 0))
             .background(Color(nsColor: .windowBackgroundColor))
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.width
-            } action: {
-                panelWidth = $0
+            .help(Text("Expand Preview"))
+            .accessibilityLabel(Text("Expand Preview"))
+        } else {
+            panel
+        }
+    }
+
+    private var panel: some View {
+        VStack(spacing: 0) {
+            if state.docked || state.selectedURL != nil {
+                FinderPreviewHeader(state: state, close: close, select: select, tuck: tuck)
+                Divider()
             }
-            .task(id: state.generation) {
-                let generation = state.generation
-                guard state.isLoading else { return }
-                do {
-                    try await Task.sleep(for: Self.progressDelay)
-                } catch {
-                    return
-                }
-                state.revealLoadingIndicator(for: generation)
+            content
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .task(id: state.generation) {
+            let generation = state.generation
+            guard state.isLoading else { return }
+            do {
+                try await Task.sleep(for: Self.progressDelay)
+            } catch {
+                return
             }
-            .task(id: state.shown?.url) {
-                if let url = state.shown?.url { await announce(url) }
+            state.revealLoadingIndicator(for: generation)
+        }
+        .task(id: state.shown?.url) {
+            if let url = state.shown?.url { await announce(url) }
+        }
+        .previewShortcut(.previousFile) { step(by: -1) }
+        .previewShortcut(.nextFile) { step(by: 1) }
+        .overlay(alignment: physicalEdge(left: state.dock == .right)) {
+            if state.docked && state.dock != .inset {
+                Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1 / displayScale)
+                    .accessibilityHidden(true)
             }
-            .overlay(alignment: .topTrailing) {
-                if state.docked { accessories }
-            }
-            .previewShortcut(.previousFile) { step(by: -1) }
-            .previewShortcut(.nextFile) { step(by: 1) }
-            .overlay(alignment: physicalEdge(left: state.dock == .right)) {
-                if state.docked && state.dock != .inset {
-                    Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1 / displayScale)
-                        .accessibilityHidden(true)
-                }
-            }
-            .overlay(alignment: physicalEdge(left: state.dock.resizesLeftEdge)) {
-                if state.docked { resizeEdge }
-            }
+        }
+        .overlay(alignment: physicalEdge(left: state.dock.resizesLeftEdge)) {
+            if state.docked { resizeEdge }
+        }
     }
 
     // Finder's side does not mirror.
     private func physicalEdge(left: Bool) -> Alignment {
         left == (layoutDirection == .leftToRight) ? .leading : .trailing
-    }
-
-    private var accessories: some View {
-        HStack(spacing: 8) {
-            if state.urls.count > 1 {
-                ViewThatFits(in: .horizontal) {
-                    selectionStepper(count: Text("\(state.selectedIndex + 1) of \(state.urls.count)"))
-                    selectionStepper(count: Text(verbatim: "\(state.selectedIndex + 1)/\(state.urls.count)"))
-                    selectionStepper(count: nil)
-                }
-            }
-            Button(action: close) {
-                Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24)
-            }
-            .buttonStyle(PreviewButtonStyle(cornerRadius: 12, restingOpacity: 0.06))
-            .help(Text("Close Preview"))
-            .accessibilityLabel(Text("Close Preview"))
-        }
-        .padding(.trailing, PreviewLayout.margin - 4)
-        .frame(minHeight: PreviewLayout.barHeight)
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.width
-        } action: {
-            accessoryWidth = $0
-        }
-        .frame(maxWidth: panelWidth > 0 ? panelWidth * Self.accessoryShare : nil, alignment: .trailing)
-        .accessibilitySortPriority(1)
-    }
-
-    // VoiceOver still reads the hidden count.
-    private func selectionStepper(count: Text?) -> some View {
-        let position = Text("\(state.selectedIndex + 1) of \(state.urls.count)")
-        return HStack(spacing: 2) {
-            Button {
-                select(state.selectedIndex - 1)
-            } label: {
-                Image(systemName: "chevron.left").frame(width: 20, height: 22)
-            }
-            .disabled(state.selectedIndex == 0)
-            .help(Text("Previous File (⌥⌘←)"))
-            .accessibilityLabel(Text("Previous File"))
-            if let count {
-                count.font(.callout).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                    .accessibilityLabel(position)
-            }
-            Button {
-                select(state.selectedIndex + 1)
-            } label: {
-                Image(systemName: "chevron.right").frame(width: 20, height: 22)
-            }
-            .disabled(state.selectedIndex == state.urls.count - 1)
-            .help(Text("Next File (⌥⌘→)"))
-            .accessibilityLabel(Text("Next File"))
-        }
-        .buttonStyle(PreviewButtonStyle(cornerRadius: 6, restingOpacity: 0))
-        .accessibilityElement(children: .contain)
-        .accessibilityValue(position)
     }
 
     private func step(by offset: Int) -> Bool {
@@ -288,10 +244,7 @@ struct FinderPreviewView: View {
     }
 
     private func barred(@ViewBuilder _ body: () -> some View) -> some View {
-        VStack(spacing: 0) {
-            if state.docked { PreviewToolbar {} }
-            body().frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
+        body().frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

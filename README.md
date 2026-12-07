@@ -107,8 +107,11 @@ resizes Finder windows. When the screen has room, the panel sits beside the
 Finder window, first on the right unless only the left has room. It then stays
 on its current side while that side has room, even if the other side frees up.
 When neither side has room, including in full screen, the panel lies over the
-right edge of the Finder window until a side has room again. Drag the panel's
-edge away from Finder to change its width.
+right edge of the Finder window until a side has room again; its collapse
+button then tucks it into a small tab on that edge until you expand it, for
+as long as MacEase runs. Drag the panel's edge away from Finder to change its
+width. The panel's header shows the file's name, **Open** with the file's
+default app and, for photos and videos, **Edit in MacEase**.
 With several files selected, the arrows in its top bar or Command-Option-Left
 and Command-Option-Right step through them.
 

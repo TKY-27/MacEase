@@ -353,7 +353,7 @@ final class PreviewTableTests: XCTestCase {
             rootView: FinderPreviewView(
                 state: state, settings: SettingsStore(defaults: defaults),
                 staging: StagingArea(supportDirectory: directory), close: {}, retry: {}, select: { _ in },
-                resize: { _ in }))
+                resize: { _ in }, tuck: { _ in }))
         window.orderBack(nil)
         defer { window.orderOut(nil) }
         let content = try XCTUnwrap(window.contentView)

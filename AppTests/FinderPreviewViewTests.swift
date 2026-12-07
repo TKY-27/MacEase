@@ -68,7 +68,7 @@ final class FinderPreviewViewTests: XCTestCase {
             rootView: FinderPreviewView(
                 state: state, settings: settings, staging: staging, close: {}, retry: {},
                 select: { selected.append($0) },
-                resize: { _ in }
+                resize: { _ in }, tuck: { _ in }
             ).onAppear { mounted = true })
         window.contentView = host
         window.level = .belowDesktop
@@ -281,7 +281,7 @@ final class FinderPreviewViewTests: XCTestCase {
         let host = NSHostingView(
             rootView: FinderPreviewView(
                 state: state, settings: settings, staging: staging, close: {}, retry: {}, select: select,
-                resize: { _ in }
+                resize: { _ in }, tuck: { _ in }
             )
             .environment(\.layoutDirection, layoutDirection)
             .onAppear { mounted = true })

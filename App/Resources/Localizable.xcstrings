@@ -23936,6 +23936,47 @@
           }
         }
       }
+    },
+    "Collapse Preview": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビューを折りたたむ"
+          }
+        }
+      }
+    },
+    "Expand Preview": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビューを展開"
+          }
+        }
+      }
+    },
+    "Edit in MacEase": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacEaseで編集"
+          }
+        }
+      }
+    },
+    "Open with %@": {
+      "comment": "Opens the previewed file in its default app",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”で開く"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

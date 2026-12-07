@@ -56,6 +56,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Crop, Z for 100%, Command-R and Option-Command-R to rotate, Command-E to
   auto-enhance and the arrow keys between photos. Rotate Left joins Rotate
   Right.
+- Finder Preview shows the selected file's name with buttons to open it in
+  its default app or, for photos and videos, edit it in MacEase. When the
+  panel has to lie over Finder, it can collapse to a small tab on Finder's
+  edge and expand again.
 - Styles show each preset as a small preview of your photo or the selected
   video segment instead of a list of names.
 - Markup items can be cut, copied, pasted (also into another open editor),
