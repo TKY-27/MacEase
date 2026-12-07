@@ -219,7 +219,7 @@ extension MediaEditorModel {
         FeatureWindowHost.EditingSession(
             fileName: fileName, hasUnsavedEdits: { self.hasUnsavedEdits }, isSaving: { self.savingBatchID != nil },
             finishSaving: { await self.finishSaving() },
-            save: { _ = await self.save(replacingOriginal: false, run: run) },
+            save: { _ = await self.saveEdits(replacingOriginal: false, run: run) },
             commands: EditorCommandResponder(model: self))
     }
 

@@ -43,6 +43,19 @@ extension MediaEditorModel {
         return nil
     }
 
+    var saveUnavailableReason: String {
+        if let failure { return failure }
+        if invalidFields.contains(where: { $0 != Self.overlayTextField }) {
+            return String(localized: "Enter a valid number first.")
+        }
+        if invalidFields.contains(Self.overlayTextField) { return String(localized: "Enter valid markup text first.") }
+        if (try? values.photo.validate()) == nil {
+            return String(localized: "Enter a valid number within the allowed range.")
+        }
+        if isVideo, values.segments.isEmpty { return String(localized: "Add a segment to save the video.") }
+        return String(localized: "Wait for the current edit to finish.")
+    }
+
     var previewMuteUnavailableReason: String? {
         hasAudio ? nil : String(localized: "This video has no sound.")
     }

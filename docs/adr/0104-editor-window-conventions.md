@@ -29,6 +29,10 @@ the window's edited state.
   quitting. An unedited session closes at once. Closing never cancels a save
   (section 8.1.1), so a close or quit made during a save waits for it, then
   closes on success and keeps the window, its edits and the error otherwise.
+- The sheet's Save is the toolbar's Save (`saveEdits`): it ends field
+  editing, waits for pending boundary snaps, trims and the preview, applies
+  the same validity rules and, when Save is not available, keeps the window
+  open and shows the reason where save problems appear.
 - Each editor window has one close state on the main actor: idle, asking,
   saving or closing. A second request joins the running one. The decision is
   taken again from the window's state after every answer or save. Quit asks

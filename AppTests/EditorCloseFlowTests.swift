@@ -129,6 +129,25 @@ extension MediaEditorModelTests {
         }
     }
 
+    func testCloseSheetSaveSettlesPendingTrimsLikeTheToolbar() async throws {
+        let model = try await videoModel()
+        let held = HeldSave()
+        let session = model.editingSession(fileName: "clip-0.mp4", run: held.run(model))
+        model.position = model.duration / 2
+        model.setTrimBoundaryAtPlayhead(start: false)
+        let saving = Task { await session.save() }
+        try await closeFlowEventually { held.isWaiting || model.saveFailure != nil }
+        held.finish(succeeding: false, output: model.url)
+        _ = await saving.value
+        let settled = try XCTUnwrap(model.values.segments.last?.end)
+        XCTAssertLessThan(settled, model.duration, "O moved the end")
+        XCTAssertEqual(held.savedEnds, [settled], "the sheet saves the settled end, as the toolbar does")
+        model.invalidFields.insert("speed")
+        await session.save()
+        XCTAssertEqual(held.runs, 1, "an invalid field refuses the save")
+        XCTAssertEqual(model.saveFailure, String(localized: "Enter a valid number first."))
+    }
+
     private func closeFlowSheet(of window: NSWindow) async throws -> NSWindow {
         try await closeFlowEventually { window.attachedSheet != nil }
         return try XCTUnwrap(window.attachedSheet)

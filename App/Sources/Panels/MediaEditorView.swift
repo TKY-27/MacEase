@@ -181,7 +181,7 @@ struct MediaEditorView: View {
 
     private func save(replacingOriginal: Bool) {
         Task {
-            if await model.save(replacingOriginal: replacingOriginal, run: save) { close() }
+            if await model.saveEdits(replacingOriginal: replacingOriginal, run: save) { close() }
         }
     }
 

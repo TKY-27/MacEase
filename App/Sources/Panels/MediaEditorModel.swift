@@ -1331,6 +1331,20 @@ final class MediaEditorModel {
         return (batch, settings)
     }
 
+    /// The toolbar's Save; closing uses it too.
+    func saveEdits(
+        replacingOriginal: Bool, run: (Batch, Engine.Settings) -> Task<BatchOutcome?, Never>
+    ) async -> Bool {
+        await finishBoundaryInput()
+        await endTimelineTrim()
+        await previewTask?.value
+        guard canSave else {
+            saveFailure = saveUnavailableReason
+            return false
+        }
+        return await save(replacingOriginal: replacingOriginal, run: run)
+    }
+
     /// `true` once every planned item was saved.
     func save(
         replacingOriginal: Bool, run: (Batch, Engine.Settings) -> Task<BatchOutcome?, Never>

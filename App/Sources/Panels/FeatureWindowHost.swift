@@ -158,6 +158,8 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
             switch await ask(owned.window, session) {
             case .alertFirstButtonReturn:
                 windows[id]?.closeState = .saving
+                // Ends field editing so typed input commits.
+                owned.window.makeFirstResponder(nil)
                 await session.save()
             case .alertThirdButtonReturn:
                 finishClose(id)

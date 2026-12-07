@@ -22160,6 +22160,16 @@
         }
       }
     },
+    "Add a segment to save the video.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビデオを保存するには、セグメントを追加してください。"
+          }
+        }
+      }
+    },
     "Enter valid markup text first.": {
       "localizations": {
         "ja": {

@@ -1286,7 +1286,9 @@ range or a set of joined videos opens unchanged. Closing the window, Cancel,
 Command-W and Quit then ask with a sheet, "Do you want to save your edits to
 “name”?", offering Save (the same new-file save as Return), Don't Save
 (Command-D) and Cancel; a failed save keeps the window open and Cancel stops
-quitting. Unedited sessions close at once. A close or quit during a save
+quitting. The sheet's Save is exactly the toolbar Save: it first finishes
+typed values, in-place text and pending trim snaps, and when Save is not
+available the window stays open and shows why. Unedited sessions close at once. A close or quit during a save
 waits for it: success closes, and failure or cancellation keeps the editor
 open with its reason and stops quitting. Quit asks each edited window in turn
 and checks every window again before closing any, so a window edited while
