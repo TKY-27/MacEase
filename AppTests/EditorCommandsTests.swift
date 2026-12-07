@@ -196,7 +196,7 @@ extension MediaEditorModelTests {
         let host = FeatureWindowHost()
         let commands = EditorCommandResponder(model: model)
         let session = FeatureWindowHost.EditingSession(
-            fileName: nil, hasUnsavedEdits: { model.hasUnsavedEdits }, isSaving: { false }, save: { false },
+            fileName: nil, hasUnsavedEdits: { model.hasUnsavedEdits }, isSaving: { false }, finishSaving: {}, save: {},
             commands: commands)
         let window = host.show(
             title: "Edit", minimumSize: NSSize(width: 400, height: 300), session: session, onClose: {}

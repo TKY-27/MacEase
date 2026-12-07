@@ -213,6 +213,16 @@ final class EditorCommandResponder: NSResponder, NSMenuItemValidation {
 }
 
 extension MediaEditorModel {
+    func editingSession(
+        fileName: String?, run: @escaping (Batch, Engine.Settings) -> Task<BatchOutcome?, Never>
+    ) -> FeatureWindowHost.EditingSession {
+        FeatureWindowHost.EditingSession(
+            fileName: fileName, hasUnsavedEdits: { self.hasUnsavedEdits }, isSaving: { self.savingBatchID != nil },
+            finishSaving: { await self.finishSaving() },
+            save: { _ = await self.save(replacingOriginal: false, run: run) },
+            commands: EditorCommandResponder(model: self))
+    }
+
     func rotate(clockwise: Bool) {
         change {
             let crop = $0.photo.geometry.crop

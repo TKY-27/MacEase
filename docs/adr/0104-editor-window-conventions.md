@@ -26,8 +26,9 @@ the window's edited state.
 - Closing the window, Cancel, Command-W and Quit ask with the standard sheet:
   Save, Cancel and Don't Save (Command-D). Save is the same new-file save as
   Return; a failed save keeps the window open, and Cancel during Quit cancels
-  quitting. An unedited session closes at once. A running save closes without
-  asking, because closing never cancels a save (section 8.1.1).
+  quitting. An unedited session closes at once. Closing never cancels a save
+  (section 8.1.1), so a close or quit made during a save waits for it, then
+  closes on success and keeps the window, its edits and the error otherwise.
 - Escape never closes the editor. It cancels the innermost thing only: the
   in-place text edit, an active crop or Markup pointer drag (restoring the
   values from before the drag and ignoring the rest of it), the selected

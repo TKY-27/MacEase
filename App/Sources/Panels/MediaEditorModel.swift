@@ -152,7 +152,8 @@ final class MediaEditorModel {
     var preparingPlayback = false
     var splitting = false
     var failure: String?
-    private var saveTask: Task<BatchOutcome?, Never>?
+    /// Ends after the outcome is applied.
+    private var saveCompletion: Task<Bool, Never>?
     private(set) var savingBatchID: UUID?
     private(set) var saveFailure: String?
     var frameTask: Task<BatchOutcome?, Never>?
@@ -1345,10 +1346,17 @@ final class MediaEditorModel {
         saveFailure = nil
         pause()
         savingBatchID = planned.batch.id
-        let task = run(planned.batch, planned.settings)
-        saveTask = task
-        let result = await task.value
-        saveTask = nil
+        let job = run(planned.batch, planned.settings)
+        let completion = Task { await finishSave(job) }
+        saveCompletion = completion
+        return await completion.value
+    }
+
+    /// Returns once a running save has settled.
+    func finishSaving() async { _ = await saveCompletion?.value }
+
+    private func finishSave(_ job: Task<BatchOutcome?, Never>) async -> Bool {
+        let result = await job.value
         savingBatchID = nil
         guard let outcome = result else { return false }
         if outcome.outcomes.contains(where: {
@@ -1593,7 +1601,7 @@ final class MediaEditorModel {
         await finishBoundaryInput()
         selectionTask?.cancel()
         await selectionTask?.value
-        _ = await saveTask?.value
+        await finishSaving()
         _ = await frameTask?.value
         for source in videoSources.values { await source.close() }
         videoSources.removeAll()

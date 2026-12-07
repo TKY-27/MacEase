@@ -89,11 +89,11 @@ extension MediaEditorModelTests {
         XCTAssertTrue(model.canUndo)
     }
 
-    func testCloseAsksOnlyWithUnsavedEditsAndNeverInterruptsASave() {
+    func testCloseAsksOnlyWithUnsavedEditsAndWaitsForARunningSave() {
         XCTAssertEqual(FeatureWindowHost.closeDecision(hasUnsavedEdits: false, isSaving: false), .close)
         XCTAssertEqual(FeatureWindowHost.closeDecision(hasUnsavedEdits: true, isSaving: false), .confirm)
-        XCTAssertEqual(FeatureWindowHost.closeDecision(hasUnsavedEdits: true, isSaving: true), .close)
-        XCTAssertEqual(FeatureWindowHost.closeDecision(hasUnsavedEdits: false, isSaving: true), .close)
+        XCTAssertEqual(FeatureWindowHost.closeDecision(hasUnsavedEdits: true, isSaving: true), .waitForSave)
+        XCTAssertEqual(FeatureWindowHost.closeDecision(hasUnsavedEdits: false, isSaving: true), .waitForSave)
     }
 
     func testEditorWindowShowsEditsKeepsEscapeAndAsksBeforeClosing() async throws {
@@ -104,11 +104,8 @@ extension MediaEditorModelTests {
         var cleanups = 0
         let session = FeatureWindowHost.EditingSession(
             fileName: model.url.lastPathComponent, hasUnsavedEdits: { model.hasUnsavedEdits },
-            isSaving: { model.savingBatchID != nil },
-            save: {
-                saves += 1
-                return false
-            }, commands: EditorCommandResponder(model: model))
+            isSaving: { model.savingBatchID != nil }, finishSaving: {},
+            save: { saves += 1 }, commands: EditorCommandResponder(model: model))
         let window = host.show(
             title: model.url.lastPathComponent, minimumSize: NSSize(width: 400, height: 300), session: session,
             onClose: { cleanups += 1 }
@@ -159,7 +156,7 @@ extension MediaEditorModelTests {
         let host = FeatureWindowHost()
         var cleanups = 0
         let session = FeatureWindowHost.EditingSession(
-            fileName: nil, hasUnsavedEdits: { model.hasUnsavedEdits }, isSaving: { false }, save: { false },
+            fileName: nil, hasUnsavedEdits: { model.hasUnsavedEdits }, isSaving: { false }, finishSaving: {}, save: {},
             commands: EditorCommandResponder(model: model))
         let window = host.show(
             title: "Edit", minimumSize: NSSize(width: 400, height: 300), session: session,
