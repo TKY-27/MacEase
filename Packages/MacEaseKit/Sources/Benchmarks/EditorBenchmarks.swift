@@ -3,11 +3,11 @@ import CoreGraphics
 import Engine
 import Foundation
 
-func benchmarkReverse(_ source: URL, start: Double = 0, seconds: Double = VideoSegmentReverser.maximumSegmentSeconds)
+func benchmarkReverse(
+    _ source: URL, support: URL, start: Double = 0, seconds: Double = VideoSegmentReverser.maximumSegmentSeconds
+)
     async throws
 {
-    let support = FileManager.default.temporaryDirectory.appending(path: "ReverseBench-\(UUID())")
-    try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
     let staging = StagingArea(supportDirectory: support)
     let segment = VideoSegment(start: start, end: start + seconds)
     var edit = VideoEdit()
@@ -21,12 +21,9 @@ func benchmarkReverse(_ source: URL, start: Double = 0, seconds: Double = VideoS
         })
     print("reverse_seconds=\((ContinuousClock.now - start) / .seconds(1))")
     await editor.close()
-    try FileManager.default.removeItem(at: support)
 }
 
-func benchmarkEditorPhoto() async throws {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "PhotoPreviewBench-\(UUID())")
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+func benchmarkEditorPhoto(in folder: URL) async throws {
     let photo = folder.appending(path: "photo.heic")
     try writePhoto(to: photo)
     let source = try await PhotoEditorSource.open(photo)
@@ -104,14 +101,11 @@ func benchmarkEditorPhoto() async throws {
         let percentile95 = measured[Int(Double(iterations - 1) * percentile)]
         print("photo_mask_drag=\(style) median_ms=\(median) p95_ms=\(percentile95)")
     }
-    try FileManager.default.removeItem(at: folder)
 }
 
 @MainActor
-func benchmarkEditorTimeline(_ source: URL, mode: String) async throws {
+func benchmarkEditorTimeline(_ source: URL, mode: String, in folder: URL) async throws {
     guard ["music", "export"].contains(mode) else { throw BenchError(description: "Unknown editor timeline benchmark") }
-    let folder = FileManager.default.temporaryDirectory.appending(path: "EditorTimelineBench-\(UUID())")
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let staging = StagingArea(supportDirectory: folder)
     let editor = try await VideoEditorSource.open(source, staging: staging)
     let details = await editor.details
@@ -158,7 +152,6 @@ func benchmarkEditorTimeline(_ source: URL, mode: String) async throws {
         for output in outputs { try FileManager.default.removeItem(at: output) }
     }
     await editor.close()
-    try FileManager.default.removeItem(at: folder)
 }
 
 private func writeBenchmarkTone(to url: URL) throws {
