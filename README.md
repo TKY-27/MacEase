@@ -267,7 +267,8 @@ Adjust, Styles and Crop, **Z** toggles 100%, **Command-R** and
 arrow keys move between photos. Photos add
 black point, sharpness, noise reduction, vignette and automatic correction.
 Styles are independent presets, not Apple's Photographic Styles, shown as
-small previews of your photo or the selected video segment. Photo zoom
+small previews of your photo or the first frame of the selected video segment,
+redactions included. Photo zoom
 offers **Fit**, **100%**, **200%** and **400%**, where 100% shows one image
 pixel per screen pixel, and shows the current level.
 **Markup** adds pen, marker and pencil drawing, mosaic, blur or solid
@@ -281,7 +282,9 @@ move a selected item by one pixel of the image (ten with Shift). Shift-click
 or Select All selects several items; Cut, Copy, Paste and Duplicate
 (Command-D, or Option-drag) work on them, also between open editors, and the
 Arrange menu layers them with Keynote's keys (Shift-Command-F and
-Shift-Command-B to the front and back, with Option for one step). Hold Shift
+Shift-Command-B to the front and back, with Option for one step). Redactions
+change only while the Select or Redact tool is active; with a drawing tool
+these commands and keys leave selected redactions where they are. Hold Shift
 to make a redaction square, keep proportions while resizing, or snap a line
 or arrow end to 45°. A small
 chevron on the selected tool means another click opens its options, and

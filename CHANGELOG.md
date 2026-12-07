@@ -66,13 +66,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its default app or, for photos and videos, edit it in MacEase. When the
   panel has to lie over Finder, it can collapse to a small tab on Finder's
   edge and expand again.
-- Styles show each preset as a small preview of your photo or the selected
-  video segment instead of a list of names.
+- Styles show each preset as a small preview of your photo or the first frame
+  of the selected video segment, redactions included, instead of a list of
+  names.
 - Markup items can be cut, copied, pasted (also into another open editor),
   duplicated with Command-D or Option-drag, selected together with Shift-click
   or Select All, and layered from the new Arrange menu with Keynote's keys.
   Shift makes a dragged-out redaction square, keeps proportions while resizing
-  and snaps line and arrow ends to 45°. Each is one Undo step.
+  and snaps line and arrow ends to 45°. Each is one Undo step. Redactions
+  change only while the Select or Redact tool is active, so Select All then
+  Delete with a drawing tool keeps them.
 - Markup arrow keys move a selected item by one image pixel (ten with Shift),
   and holding an arrow key is one Undo step. Palette tools respond to hover
   and press, and the selected tool shows a chevron when another click opens

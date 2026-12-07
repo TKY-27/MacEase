@@ -1288,7 +1288,8 @@ and at any pinch or keyboard level between the steps, the current percentage
 appears beside the control. Resizing the window keeps a chosen percentage, an
 image smaller than the viewer can still zoom out to 100%, and Crop always
 previews at Fit. The inspector groups adjustments into Light, Color and
-Detail, lists styles as selectable rows, and uses tiles for Rotate Left, Rotate Right, flips and
+Detail, shows styles as a two-column grid of thumbnails of the photo or the
+selected segment's first frame in each style, redactions included (ADR 0106), and uses tiles for Rotate Left, Rotate Right, flips and
 aspect ratios. Rotating and flipping act on the picture as shown, in any
 order: the crop, the straightening angle and markup stay on the same content. Video's inspector holds only selected-segment controls (Start,
 End and Length as m:ss.sss timecode, speed, volume, fade) and source notes.
