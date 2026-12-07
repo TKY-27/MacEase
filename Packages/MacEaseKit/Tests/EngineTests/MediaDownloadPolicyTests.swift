@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Engine
@@ -524,12 +525,7 @@ import Testing
         let folder = try TestVolume.makeFolder()
         let tools = try Self.pinnedTools()
         let result = try await Self.remuxToMKV(
-            subtitles: ["mov_text"], in: folder, tools: tools, format: .webm, extraVideo: true
-        ) { title, omissions in
-            #expect(title == "Multi")
-            #expect(omissions == [.video, .audio, .subtitle])
-            return true
-        }
+            subtitles: ["mov_text"], in: folder, tools: tools, format: .webm, extraVideo: true, approve: true)
         guard case .succeeded(let outputs, let warnings) = result.outcome.outcomes.first, let output = outputs.first
         else {
             Issue.record("Approved conversion failed: \(result.outcome.outcomes)")
@@ -546,7 +542,7 @@ import Testing
     /// Two audio languages, then `subtitles`.
     private static func remuxToMKV(
         subtitles: [String], in folder: URL, tools: MediaDownloadTools, format: MediaDownloadFormat = .mkv,
-        extraVideo: Bool = false, confirm: MediaDownloader.ConfirmOmission? = nil
+        extraVideo: Bool = false, approve: Bool = false
     ) async throws
         -> (outcome: BatchOutcome, destination: URL)
     {
@@ -574,7 +570,7 @@ import Testing
             cp '\(source.path)' download.mp4
             """
         try Data(fake.utf8).write(to: bin.python)
-        let downloader = try MediaDownloader(tools: bin, confirmOmission: confirm)
+        let downloader = try MediaDownloader(tools: bin)
         let page = try #require(URL(string: "https://example.com/video"))
         let analyzed = try #require(try await downloader.analyze(urls: [page]).sources.first)
         let destination = folder.appending(path: "destination", directoryHint: .isDirectory)
@@ -582,7 +578,18 @@ import Testing
         let engine = try JobEngine(supportDirectory: folder.appending(path: "support"), concurrency: 1)
         let request = MediaDownloadRequest(
             destination: destination, selections: [MediaDownloadSelection(source: analyzed, format: format)])
-        return (await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }, destination)
+        let pending = Mutex<WorkItem?>(nil)
+        let batch = try downloader.makeBatch(request) { index, work in
+            #expect(index == 0)
+            pending.withLock { $0 = work }
+        }
+        let outcome = await engine.run(batch, settings: Settings()) { _ in }
+        guard approve else { return (outcome, destination) }
+        #expect(outcome.outcomes == [.failed(.invalidInput(.unpreservedStreams([.video, .audio, .subtitle])))])
+        let work = try #require(pending.withLock { $0 })
+        try FileManager.default.removeItem(at: bin.python)
+        let resumed = Batch(operation: .folderDownloadMedia, items: [work])
+        return (await engine.run(resumed, settings: Settings()) { _ in }, destination)
     }
 
     /// Generated URLs: normalization is idempotent and case-blind.

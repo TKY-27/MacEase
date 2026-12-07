@@ -220,7 +220,7 @@ final class StreamConsentTests: XCTestCase {
                     starts += 1
                     activity.started(batch)
                     if closesWindow {
-                        activity.show()
+                        activity.show(activating: false)
                         if let panel = NSApp.windows.first(where: { $0.title == "MacEase Activity" }) {
                             XCTAssertFalse(activity.windowShouldClose(panel))
                         }
@@ -259,7 +259,7 @@ final class StreamConsentTests: XCTestCase {
                 XCTAssertEqual(outcome.record?.items.count, 2)
                 XCTAssertTrue(jobs.sessions.values.allSatisfy { !$0.canRetryOmittingStreams })
                 XCTAssertTrue(jobs.active.isEmpty)
-                activity.show()
+                activity.show(activating: false)
                 XCTAssertFalse(jobs.sessions.values.contains { $0.canRetryOmittingStreams })
                 activity.dismissBatch(outcome.batchID)
             }
@@ -380,7 +380,7 @@ final class StreamConsentTests: XCTestCase {
             XCTAssertEqual(try files(in: directory), ["engine", "timecoded.mov"])
             XCTAssertFalse(
                 FileManager.default.fileExists(atPath: directory.appending(path: "engine/staging.json").path))
-            activity.show()
+            activity.show(activating: false)
             activity.dismissBatch(outcome.batchID)
         }
     }

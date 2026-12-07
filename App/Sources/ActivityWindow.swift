@@ -22,23 +22,6 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
         self.settings = settings
         self.notifier = notifier
         super.init()
-        jobs.confirmDownloadOmission = { [weak self] title, streams in
-            await self?.confirmDownload(title, streams: streams) ?? false
-        }
-    }
-
-    private func confirmDownload(_ title: String, streams: [UnpreservedStream]) async -> Bool {
-        let answer = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let question = DownloadQuestion(
-            confirmation: ActivityConfirmation(index: 0, file: title, streams: streams), answer: answer.continuation)
-        log.questions.append(question)
-        defer {
-            log.questions.removeAll { $0.id == question.id }
-            answer.continuation.finish()
-        }
-        present()
-        var iterator = answer.stream.makeAsyncIterator()
-        return await iterator.next() == true
     }
 
     func started(_ batch: JobCenter.ActiveBatch) {
@@ -59,7 +42,9 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
         }
         let names = jobs.downloadSessions[outcome.batchID]?.request.selections.map(\.source.title)
         // Only this window offers the choice.
-        let awaitsStreamConsent = jobs.canContinueWithoutStreams(outcome.batchID)
+        let awaitsStreamConsent =
+            jobs.canContinueWithoutStreams(outcome.batchID)
+            || jobs.downloadSessions[outcome.batchID]?.pending.isEmpty == false
         let result = ActivityResult(
             outcome, fileNames: names,
             awaitingConsent: awaitsStreamConsent ? jobs.sessions[outcome.batchID] : nil)
@@ -79,7 +64,9 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
             discard(batch.id, removesNotification: false)
             hideIfEmpty()
         }
-        let finished = log.rows.filter { $0.result != nil }
+        let finished = log.rows.filter {
+            $0.result != nil && jobs.downloadSessions[$0.batchID]?.pending.isEmpty != false
+        }
         for old in finished.dropLast(20) { dismiss(old.id) }
         return wasVisible && log.rows.contains(where: { $0.id == batch.id && !$0.dismissed })
     }
@@ -89,10 +76,11 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
         hideIfEmpty()
     }
 
-    func show() {
+    func show(activating: Bool = true) {
         guard !log.rows.isEmpty || !jobs.pausedExtractions.isEmpty else { return }
         for index in log.rows.indices where log.rows[index].result == nil { log.rows[index].dismissed = false }
         present()
+        guard activating else { return }
         NSApp.activate()
         panel?.makeKeyAndOrderFront(nil)
     }
@@ -104,9 +92,13 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        for question in log.questions { question.answer.finish() }
-        for id in log.rows.filter({ $0.result != nil }).map(\.id) { dismiss(id) }
-        for index in log.rows.indices { log.rows[index].dismissed = true }
+        for row in log.rows where jobs.downloadSessions[row.batchID]?.pending.isEmpty != false {
+            if row.result != nil {
+                dismiss(row.id)
+            } else if let index = log.rows.firstIndex(where: { $0.id == row.id }) {
+                log.rows[index].dismissed = true
+            }
+        }
         sender.orderOut(nil)
         return false
     }
@@ -146,7 +138,7 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
     }
 
     private func hideIfEmpty() {
-        if log.questions.isEmpty && log.rows.allSatisfy(\.dismissed) && jobs.pausedExtractions.isEmpty {
+        if log.rows.allSatisfy(\.dismissed) && jobs.pausedExtractions.isEmpty {
             panel?.orderOut(nil)
         }
     }
@@ -185,14 +177,7 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
 @MainActor
 @Observable
 private final class ActivityLog {
-    var questions: [DownloadQuestion] = []
     var rows: [ActivityRow] = []
-}
-
-private struct DownloadQuestion: Identifiable {
-    let id = UUID()
-    let confirmation: ActivityConfirmation
-    let answer: AsyncStream<Bool>.Continuation
 }
 
 private struct ActivityRow: Identifiable {
@@ -276,6 +261,12 @@ struct ActivityResult {
         for index in outcome.outcomes.indices {
             let result = outcome.outcomes[index]
             let file = fileNames?[index] ?? outcome.inputs[index].first?.lastPathComponent ?? ""
+            if outcome.operation == .folderDownloadMedia,
+                case .failed(.invalidInput(.unpreservedStreams(let streams))) = result
+            {
+                confirmations.append(ActivityConfirmation(index: index, file: file, streams: streams))
+                continue
+            }
             if let streams = questions[index] {
                 confirmations.append(ActivityConfirmation(index: index, file: file, streams: streams))
                 continue
@@ -400,6 +391,7 @@ private struct StreamOmissionOffer: View {
     let operation: OperationID
     let replacesOriginals: Bool
     let enabled: Bool
+    var decline: (() -> Void)? = nil
     let proceed: () -> Void
 
     private static let spacing: CGFloat = 6
@@ -439,15 +431,22 @@ private struct StreamOmissionOffer: View {
                 ForEach(streams, id: \.self) { Text(UserMessages.consequence(of: $0, operation: operation)) }
             }
             .foregroundStyle(.secondary)
-            Text(
-                UserMessages.streamOmissionConsequence(
-                    files: confirmations.map(\.file), replacesOriginals: replacesOriginals)
-            )
-            .foregroundStyle(.secondary)
-            Button(UserMessages.continueWithout(streams), action: proceed)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(!enabled)
+            if operation == .folderDownloadMedia {
+                Text("If you decline, nothing is saved for the listed downloads.").foregroundStyle(.secondary)
+            } else {
+                Text(
+                    UserMessages.streamOmissionConsequence(
+                        files: confirmations.map(\.file), replacesOriginals: replacesOriginals)
+                )
+                .foregroundStyle(.secondary)
+            }
+            HStack {
+                Button(UserMessages.continueWithout(streams), action: proceed)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!enabled)
+                if let decline { Button("Discard Download", action: decline) }
+            }
+            .controlSize(.small)
         }
     }
 }
@@ -466,15 +465,6 @@ private struct ActivityView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Self.rowSpacing) {
-                ForEach(log.questions) { question in
-                    StreamOmissionOffer(
-                        confirmations: [question.confirmation], streams: question.confirmation.streams,
-                        operation: .folderDownloadMedia, replacesOriginals: false, enabled: true
-                    ) {
-                        question.answer.yield(true)
-                    }
-                    Button("Cancel") { question.answer.finish() }
-                }
                 ForEach(jobs.pausedExtractions) { session in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(MenuStrings.operationName(.archiveHatchExtract)).font(.headline)
@@ -704,7 +694,17 @@ private struct ActivityRowView: View {
         let name = session.request.selections[index].source.title
         return VStack(alignment: .leading, spacing: 3) {
             Text(verbatim: name).lineLimit(1).truncationMode(.middle)
-            fileStatus(session.outcome.outcomes[index], file: name)
+            if case .failed(.invalidInput(.unpreservedStreams(let streams))) = session.outcome.outcomes[index] {
+                if session.pending.contains(index) {
+                    confirmationStatus(streams, pending: UserMessages.streamsStatement(file: name, streams: streams))
+                } else if session.approved.contains(index) {
+                    Text(UserMessages.continuedWithout(streams))
+                } else {
+                    Text("Nothing was saved for this download.")
+                }
+            } else {
+                fileStatus(session.outcome.outcomes[index], file: name)
+            }
         }
         .padding(.vertical, 4)
     }
@@ -718,7 +718,13 @@ private struct ActivityRowView: View {
                         .font(.subheadline)
                         .foregroundStyle(result.isFailure ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
                 }
-                if !result.confirmations.isEmpty {
+                if let session = jobs.downloadSessions[row.batchID], !result.confirmations.isEmpty {
+                    if !session.pending.isEmpty {
+                        Label(UserMessages.confirmationCount(session.pending.count), systemImage: "questionmark.circle")
+                    } else {
+                        Text("Download decisions recorded.")
+                    }
+                } else if !result.confirmations.isEmpty {
                     confirmationStatus(
                         result.confirmationStreams, pending: UserMessages.confirmationCount(result.confirmations.count)
                     )
@@ -747,7 +753,21 @@ private struct ActivityRowView: View {
             }
             .font(.callout)
         }
-        if !result.confirmations.isEmpty, !(jobs.sessions[row.batchID]?.approvedStreamOmission == true) {
+        if let session = jobs.downloadSessions[row.batchID] {
+            let groups = Dictionary(
+                grouping: result.confirmations.filter { session.pending.contains($0.index) }, by: \.streams
+            )
+            .values.sorted { ($0.first?.index ?? 0) < ($1.first?.index ?? 0) }
+            ForEach(groups, id: \.first?.index) { group in
+                let indices = group.map(\.index)
+                StreamOmissionOffer(
+                    confirmations: group, streams: group.first?.streams ?? [], operation: result.operation,
+                    replacesOriginals: false, enabled: true,
+                    decline: {
+                        jobs.resolveDownloads(row.batchID, indices: indices, approve: false)
+                    }, proceed: { jobs.resolveDownloads(row.batchID, indices: indices, approve: true) })
+            }
+        } else if !result.confirmations.isEmpty, !(jobs.sessions[row.batchID]?.approvedStreamOmission == true) {
             StreamOmissionOffer(
                 confirmations: result.confirmations, streams: result.confirmationStreams, operation: result.operation,
                 replacesOriginals: result.replacesOriginals, enabled: jobs.canContinueWithoutStreams(row.batchID)

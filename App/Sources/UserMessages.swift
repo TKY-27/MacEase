@@ -122,6 +122,18 @@ enum UserMessages {
 
     /// Effect of leaving one kind out.
     static func consequence(of stream: UnpreservedStream, operation: OperationID? = nil) -> String {
+        if operation == .folderDownloadMedia {
+            switch stream {
+            case .audio:
+                return String(
+                    localized: "The download keeps the first audio track. Secondary audio tracks are left out.")
+            case .video:
+                return String(
+                    localized: "The download keeps the first video track. Alternate video tracks are left out.")
+            case .subtitle: return String(localized: "The downloaded file will not contain embedded subtitles.")
+            default: break
+            }
+        }
         if stream == .audio {
             switch operation {
             case .videoRemoveAudio:
@@ -789,6 +801,11 @@ struct BatchSummary {
             where error == .cancelled && outcome.details.indices.contains(index)
                 && outcome.details[index].pausedArchiveSessionID != nil:
                 let message = String(localized: "Paused.")
+                if firstReason == nil { firstReason = message }
+                reasons.append(message)
+            case .failed(.invalidInput(.unpreservedStreams(let streams)))
+            where outcome.operation == .folderDownloadMedia:
+                let message = UserMessages.streamsStatement(file: file, streams: streams)
                 if firstReason == nil { firstReason = message }
                 reasons.append(message)
             case .failed(let error):

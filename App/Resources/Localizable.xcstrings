@@ -1,6 +1,86 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "If you decline, nothing is saved for the listed downloads.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "破棄すると、ここに表示された項目は保存されません。"
+          }
+        }
+      }
+    },
+    "Discard Download": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードを破棄"
+          }
+        }
+      }
+    },
+    "Nothing was saved for this download.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この項目は保存されませんでした。"
+          }
+        }
+      }
+    },
+    "Download decisions recorded.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードの確認が完了しました。"
+          }
+        }
+      }
+    },
+    "Review download in Activity.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクティビティでダウンロードを確認してください。"
+          }
+        }
+      }
+    },
+    "The download keeps the first audio track. Secondary audio tracks are left out.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初の音声トラックを保存します。2本目以降の音声トラックは含まれません。"
+          }
+        }
+      }
+    },
+    "The download keeps the first video track. Alternate video tracks are left out.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初の映像トラックを保存します。他の映像トラックは含まれません。"
+          }
+        }
+      }
+    },
+    "The downloaded file will not contain embedded subtitles.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存するファイルに埋め込み字幕は含まれません。"
+          }
+        }
+      }
+    },
     "Analyze Links (⌘R)": {
       "localizations": {
         "ja": {

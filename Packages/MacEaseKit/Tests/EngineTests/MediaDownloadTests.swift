@@ -1093,7 +1093,7 @@ import Testing
         let source = try #require(analysis.sources.first)
         let selection = MediaDownloadSelection(source: source)
         let request = MediaDownloadRequest(
-            destination: fixture.destination, selections: [selection, selection, selection])
+            destination: fixture.destination, selections: Array(repeating: selection, count: 4))
         let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
         let outcome = await engine.run(
             Batch(
@@ -1102,6 +1102,7 @@ import Testing
                     WorkItem(inputs: []) { _ in .text("done", .clipboard) },
                     WorkItem(inputs: []) { _ in throw EngineError.decodeFailed("network") },
                     WorkItem(inputs: []) { _ in throw EngineError.cancelled },
+                    WorkItem(inputs: []) { _ in throw EngineError.invalidInput(.unpreservedStreams([.audio])) },
                 ]), settings: Settings()
         ) { _ in }
         let retry = try #require(request.retryingFailed(outcome))

@@ -7,6 +7,63 @@ import XCTest
 
 @MainActor
 final class MediaDownloadModelTests: XCTestCase {
+    func testDownloadOmissionsAppearAsDecisionsInActivity() {
+        let outcome = BatchOutcome(
+            batchID: UUID(), operation: .folderDownloadMedia, inputs: [[], []],
+            outcomes: Array(repeating: .failed(.invalidInput(.unpreservedStreams([.audio, .subtitle]))), count: 2),
+            clipboardText: nil, reportText: nil, record: nil, historyFailed: false,
+            details: [ItemDetails(), ItemDetails()])
+        let result = ActivityResult(outcome, fileNames: ["One", "Two"])
+        XCTAssertEqual(result.status, .awaitingConfirmation)
+        XCTAssertEqual(result.confirmations.map(\.file), ["One", "Two"])
+        XCTAssertTrue(result.problems.isEmpty)
+    }
+
+    func testClosingActivityRetainsDownloadsUntilGroupIsDeclined() async throws {
+        let root = try fixtureFolder()
+        let tools = try fakeTools(in: root)
+        let downloader = try MediaDownloader(tools: tools)
+        let page = try XCTUnwrap(URL(string: "https://example.com/video"))
+        let analysis = try await downloader.analyze(urls: [page])
+        let source = try XCTUnwrap(analysis.sources.first)
+        let receipt = #"{"id":"fixture","title":"Fixture","webpage_url":"https://example.com/video"}"#
+        try Data("#!/bin/sh\necho '\(receipt)' > selected.json\necho video > download.mp4\n".utf8).write(
+            to: tools.python)
+        let probe = #"{"streams":[{"codec_type":"video","nb_read_packets":"1"},{"codec_type":"subtitle"}]}"#
+        try Data("#!/bin/sh\necho '\(probe)'\n".utf8).write(to: tools.ffprobe)
+        let store = SettingsStore(defaults: try makeIsolatedDefaults())
+        store.notificationsEnabled = false
+        let notifier = BatchNotifier(settings: store)
+        let jobs = JobCenter(
+            engine: try JobEngine(supportDirectory: root.appending(path: "support"), concurrency: 1),
+            settings: store, notifier: notifier)
+        let activity = ActivityWindow(jobs: jobs, settings: store, notifier: notifier)
+        jobs.onStart = { [weak activity] in activity?.started($0) }
+        jobs.showsFinished = { [weak activity] in activity?.finished($0, outcome: $1) ?? false }
+        let request = MediaDownloadRequest(
+            destination: root, selections: Array(repeating: .init(source: source, format: .mp4), count: 3))
+        let (id, task) = try jobs.runDownloads(request, tools: tools)
+        _ = await task.value
+        XCTAssertTrue(jobs.active.isEmpty)
+        let registry = root.appending(path: "support/staging.json")
+        let inputs = try JSONDecoder().decode([String].self, from: Data(contentsOf: registry)).map {
+            URL(filePath: $0).appending(path: "download.mp4")
+        }
+        XCTAssertEqual(inputs.count, 3)
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.title == "MacEase Activity" && $0.isVisible })
+        panel.displayIfNeeded()
+        XCTAssertEqual(NSApp.activationPolicy(), .accessory)
+        XCTAssertFalse(NSApp.isActive)
+        XCTAssertFalse(activity.windowShouldClose(panel))
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertEqual(jobs.downloadSessions[id]?.pending.count, 3)
+        XCTAssertTrue(inputs.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+        jobs.resolveDownloads(id, indices: [0, 1, 2], approve: false)
+        XCTAssertTrue(inputs.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: "Fixture.mp4").path))
+        activity.dismissBatch(id)
+    }
+
     func testReturnDownloadsListedResultsButAnalyzesEditedURLs() async throws {
         let root = try fixtureFolder()
         let model = MediaDownloadModel(destination: root, tools: try fakeTools(in: root))

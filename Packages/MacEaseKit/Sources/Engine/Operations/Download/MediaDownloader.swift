@@ -25,8 +25,18 @@ public struct MediaDownloader: Sendable {
         static let mp3 = "2"
         static let microsecondsPerSecond = 1_000_000.0
     }
-    public typealias ConfirmOmission = @Sendable (String, [UnpreservedStream]) async -> Bool
-    private let confirmOmission: ConfirmOmission?
+    private final class RetainedDownload: Sendable {
+        let directory: URL
+        let staging: StagingArea
+
+        init(directory: URL, staging: StagingArea) {
+            self.directory = directory
+            self.staging = staging
+            staging.retain(directory)
+        }
+
+        deinit { staging.release(directory) }
+    }
     private let tools: MediaDownloadTools
     public static let selectionLimit = 512
     public static let selectionLimitMessage = "Select at most 512 items to download"
@@ -37,8 +47,7 @@ public struct MediaDownloader: Sendable {
         "ssa", "subrip", "text", "webvtt",
     ]
 
-    public init(tools: MediaDownloadTools? = nil, confirmOmission: ConfirmOmission? = nil) throws {
-        self.confirmOmission = confirmOmission
+    public init(tools: MediaDownloadTools? = nil) throws {
         self.tools = try tools ?? .bundled()
     }
 
@@ -82,7 +91,9 @@ public struct MediaDownloader: Sendable {
         return MediaAnalysis(sources: sources.filter { seen.insert($0.id).inserted }, failures: failures)
     }
 
-    public func makeBatch(_ request: MediaDownloadRequest) throws -> Batch {
+    public func makeBatch(
+        _ request: MediaDownloadRequest, pendingDecision: (@Sendable (Int, WorkItem) -> Void)? = nil
+    ) throws -> Batch {
         guard request.destination.isFileURL, !request.selections.isEmpty else {
             throw EngineError.invalidInput(.emptyInput)
         }
@@ -93,7 +104,7 @@ public struct MediaDownloader: Sendable {
         guard values.isDirectory == true, values.isSymbolicLink != true else {
             throw EngineError.invalidInput(.unsupportedFileType)
         }
-        let selections = try request.selections.map { selection in
+        let selections = try request.selections.enumerated().map { index, selection in
             _ = try Self.validateURL(selection.source.webpageURL.absoluteString)
             _ = try Self.validateURL(selection.source.requestedPage.absoluteString)
             if selection.source.galleryCount != nil {
@@ -116,7 +127,9 @@ public struct MediaDownloader: Sendable {
                 }
             }
             return WorkItem(inputs: [], lane: .download) { context in
-                try await download(selection, destination: request.destination, context: context)
+                try await download(
+                    selection, destination: request.destination, context: context, index: index,
+                    pendingDecision: pendingDecision)
             }
         }
         return Batch(operation: .folderDownloadMedia, items: selections)
@@ -224,7 +237,10 @@ public struct MediaDownloader: Sendable {
         return image
     }
 
-    private func download(_ selection: MediaDownloadSelection, destination: URL, context: ItemContext) async throws
+    private func download(
+        _ selection: MediaDownloadSelection, destination: URL, context: ItemContext, index: Int,
+        pendingDecision: (@Sendable (Int, WorkItem) -> Void)?
+    ) async throws
         -> ItemResult
     {
         if selection.source.galleryCount != nil {
@@ -318,7 +334,37 @@ public struct MediaDownloader: Sendable {
         let subtitles = downloaded.filter { ["srt", "vtt"].contains($0.pathExtension) }
         let media = downloaded.filter { !["srt", "vtt"].contains($0.pathExtension) }
         guard media.count == 1 else { throw EngineError.decodeFailed("Download did not produce one media file") }
-        var output = media[0]
+        let isPage = fetched.extractorKey.map { $0 != "Generic" } ?? false
+        let input = media[0]
+        let stamps = try Dictionary(
+            uniqueKeysWithValues: downloaded.map { ($0, try FileStamp(of: $0, includingIdentity: true)) })
+        @Sendable func finish(in directory: URL, context: ItemContext) async throws -> ItemResult {
+            try await finishDownload(
+                input, subtitles: subtitles, selection: selection, verified: verified,
+                isPage: isPage, destination: destination, directory: directory, context: context)
+        }
+        do {
+            return try await finish(in: directory, context: context)
+        } catch EngineError.invalidInput(.unpreservedStreams(let streams)) {
+            if let pendingDecision {
+                try Task.checkCancellation()
+                let retained = RetainedDownload(directory: directory, staging: context.staging)
+                var work = WorkItem(inputs: downloaded, lane: .download) { context in
+                    try await finish(in: retained.directory, context: context)
+                }
+                work.requiredInputStamps = stamps
+                work.omittedStreams = Set(streams)
+                pendingDecision(index, work)
+            }
+            throw EngineError.invalidInput(.unpreservedStreams(streams))
+        }
+    }
+
+    private func finishDownload(
+        _ input: URL, subtitles: [URL], selection: MediaDownloadSelection, verified: MediaSource, isPage: Bool,
+        destination: URL, directory: URL, context: ItemContext
+    ) async throws -> ItemResult {
+        var output = input
         if selection.format != .source {
             context.phase(.converting)
             output = try await convert(output, selection: selection, directory: directory, context: context)
@@ -353,8 +399,6 @@ public struct MediaDownloader: Sendable {
                     url: sidecar, name: base + "." + requested.language + "." + selection.subtitleFormat.rawValue,
                     check: .text(.utf8)))
         }
-        // Generic results are often signed direct links.
-        let isPage = fetched.extractorKey.map { $0 != "Generic" } ?? false
         for file in staged { try FileOrigin.record(verified.webpageURL, isPage: isPage, onStagedFile: file.url) }
         try await staged[0].verifyDownload(in: destination, progress: { context.progress($0) })
         return .created(in: destination, outputs: staged)
@@ -411,10 +455,9 @@ public struct MediaDownloader: Sendable {
             if probe.streams.count(where: { $0.codecType == "audio" }) > 1 { omitted.append(.audio) }
             if probe.streams.contains(where: { $0.codecType == "subtitle" }) { omitted.append(.subtitle) }
             if !omitted.isEmpty {
-                guard let confirmOmission else { throw EngineError.invalidInput(.unpreservedStreams(omitted)) }
-                guard await confirmOmission(selection.source.title, omitted) else { throw CancellationError() }
-                try Task.checkCancellation()
-                guard stamp.matchesIdentity(input.path) else { throw FileCommitter.Failure.changedSinceScan }
+                guard Set(omitted).isSubset(of: context.omittedStreams) else {
+                    throw EngineError.invalidInput(.unpreservedStreams(omitted))
+                }
                 context.warnStreamsOmitted(omitted)
             }
         }

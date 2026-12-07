@@ -3558,6 +3558,8 @@ Analysis emits only the page fields, rendition fields and caption extensions use
 
 Strict download verification and repair run in the download lane before the shared history commit gate. Capture the destination directory identity before verification. Carry it and the verified staging file’s identity, size and modification stamp into coordinated publication and check them again immediately before its exclusive move. Section 3.5 otherwise applies unchanged.
 
+When MP4 or WebM would discard secondary audio, alternate video, or embedded subtitles, stop the item and retain its downloaded files without occupying a download slot. Activity offers one decision per distinct set of omissions in the batch. Closing the window preserves the choices. Continuing resubmits the identity-checked files for conversion; declining discards those downloads without saving them.
+
 ### 22.3 Measured progress and updates
 
 Activity auto-appears after two seconds without taking Finder focus. Closing it

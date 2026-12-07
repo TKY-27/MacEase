@@ -44,11 +44,14 @@ final class JobCenter {
     struct DownloadSession {
         let request: MediaDownloadRequest
         let outcome: BatchOutcome
+        var pending: Set<Int>
+        var approved = Set<Int>()
         var retryStarted = false
 
         var failedIndices: [Int] {
             outcome.outcomes.indices.filter {
                 if case .failed(let error) = outcome.outcomes[$0] {
+                    if case .invalidInput(.unpreservedStreams) = error { return false }
                     return error != .cancelled && outcome.details[$0].outputStamps.isEmpty
                 }
                 return false
@@ -73,6 +76,7 @@ final class JobCenter {
     private(set) var completed: [CompletedBatch] = []
     private(set) var sessions: [UUID: ActivitySession] = [:]
     private(set) var downloadSessions: [UUID: DownloadSession] = [:]
+    @ObservationIgnored private var pendingDownloadItems: [UUID: [Int: WorkItem]] = [:]
     private var validatingRetries: Set<UUID> = []
     private var sessionOrder: [UUID] = []
     @ObservationIgnored private let comparisonHost = FeatureWindowHost()
@@ -84,7 +88,6 @@ final class JobCenter {
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored private let notifier: BatchNotifier
     @ObservationIgnored private var runningJobs: [UUID: RunningJob] = [:]
-    @ObservationIgnored var confirmDownloadOmission: MediaDownloader.ConfirmOmission?
     @ObservationIgnored var presentReport: ((String, OperationID) -> Void)?
     @ObservationIgnored var presentPanel: ((MenuEntry, [URL]) -> Void)?
     /// `false` when no panel can answer it.
@@ -213,17 +216,27 @@ final class JobCenter {
     }
 
     @discardableResult
-    func runDownloads(_ request: MediaDownloadRequest) throws -> (batchID: UUID, task: Task<BatchOutcome?, Never>) {
-        let downloader = try MediaDownloader(confirmOmission: confirmDownloadOmission)
-        let batch = try downloader.makeBatch(request)
+    func runDownloads(_ request: MediaDownloadRequest, tools: MediaDownloadTools? = nil) throws -> (
+        batchID: UUID, task: Task<BatchOutcome?, Never>
+    ) {
+        let pending = Mutex<[Int: WorkItem]>([:])
+        let batch = try MediaDownloader(tools: tools).makeBatch(request) { index, work in
+            pending.withLock { $0[index] = work }
+        }
         let task = run(
             settings: settings.planning, request: nil, downloadRequest: request,
-            preparing: { batch })
+            decisions: {
+                pending.withLock { held in
+                    defer { held.removeAll() }
+                    return held
+                }
+            }, preparing: { batch })
         return (batch.id, task)
     }
 
     private func run(
         settings snapshot: Settings, request: OperationRequest?, downloadRequest: MediaDownloadRequest? = nil,
+        decisions: @Sendable @escaping () -> [Int: WorkItem] = { [:] },
         preparing makeBatch: @escaping @Sendable () async -> Batch
     ) -> Task<BatchOutcome?, Never> {
         guard !terminating else { return Task { nil } }
@@ -245,7 +258,10 @@ final class JobCenter {
                 Task { @MainActor in self.update(id, progress: progress) }
             }
             if let downloadRequest {
-                self.downloadSessions[outcome.batchID] = DownloadSession(request: downloadRequest, outcome: outcome)
+                let held = decisions()
+                if !held.isEmpty { self.pendingDownloadItems[outcome.batchID] = held }
+                self.downloadSessions[outcome.batchID] = DownloadSession(
+                    request: downloadRequest, outcome: outcome, pending: Set(held.keys))
                 self.rememberSession(outcome.batchID)
             }
             self.finish(outcome, request: request, settings: snapshot, activeID: id)
@@ -392,6 +408,7 @@ final class JobCenter {
     func dismissSession(_ id: UUID) {
         sessions.removeValue(forKey: id)
         downloadSessions.removeValue(forKey: id)
+        pendingDownloadItems.removeValue(forKey: id)
         sessionOrder.removeAll { $0 == id }
     }
 
@@ -424,6 +441,23 @@ final class JobCenter {
         validateRetry(id, beginning: { try $0.beginRetry() }) { session, request in
             self.presentRetry(id, request: request, settings: session.settings)
         }
+    }
+
+    func resolveDownloads(_ id: UUID, indices: [Int], approve: Bool) {
+        guard !terminating, var session = downloadSessions[id], !indices.isEmpty,
+            Set(indices).isSubset(of: session.pending)
+        else { return }
+        let work = indices.compactMap { pendingDownloadItems[id]?.removeValue(forKey: $0) }
+        session.pending.subtract(indices)
+        if session.pending.isEmpty { pendingDownloadItems.removeValue(forKey: id) }
+        if approve { session.approved.formUnion(indices) }
+        downloadSessions[id] = session
+        guard approve else { return }
+        let request = MediaDownloadRequest(
+            destination: session.request.destination,
+            selections: indices.map { session.request.selections[$0] })
+        let batch = Batch(operation: .folderDownloadMedia, items: work)
+        _ = run(settings: settings.planning, request: nil, downloadRequest: request) { batch }
     }
 
     func canContinueWithoutStreams(_ id: UUID) -> Bool {
@@ -587,8 +621,10 @@ final class JobCenter {
 
     private func rememberSession(_ id: UUID) {
         sessionOrder.append(id)
-        while sessionOrder.count > Self.sessionCount {
-            let expired = sessionOrder.removeFirst()
+        while sessionOrder.count > Self.sessionCount,
+            let index = sessionOrder.firstIndex(where: { downloadSessions[$0]?.pending.isEmpty != false })
+        {
+            let expired = sessionOrder.remove(at: index)
             sessions.removeValue(forKey: expired)
             downloadSessions.removeValue(forKey: expired)
         }
@@ -599,6 +635,9 @@ final class JobCenter {
         outcome.historyFailed
             || outcome.outcomes.contains { result in
                 guard case .failed(let error) = result else { return false }
+                if outcome.operation == .folderDownloadMedia, case .invalidInput(.unpreservedStreams) = error {
+                    return false
+                }
                 return error != .cancelled
             }
     }

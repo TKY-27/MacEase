@@ -14,6 +14,16 @@ Measure inactivity only while the Mac is awake. Analysis allows 60 seconds witho
 
 The launcher ignores user configuration. It requests neither retry sleeps nor request pacing nor premiere waits. Live and upcoming transfers are filtered out. Native fragment retries report a warning, including after HTTP 429. The pinned downloader can also sleep until a format becomes available; its download message announces the interval. Transfer diagnostics stay enabled.
 
+## Download decisions (ADR 0075)
+
+For MP4 and WebM, stop an item when the probed file contains tracks that
+would be omitted. Keep the private staging directory through the existing
+staging registry. Activity groups the finished items by the exact set of
+omissions and lists their titles. Closing Activity preserves pending groups.
+Approval resubmits only that group with identity-bearing input stamps and
+its own approved kinds. Declining releases the staged files without saving.
+No download slot is occupied while Activity holds a decision.
+
 ## Consequences
 
 A long job can finish while it makes progress. A silent healthy helper can

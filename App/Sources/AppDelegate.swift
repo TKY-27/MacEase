@@ -129,7 +129,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         finderPreview.start()
         Task { await finishLaunching(engine: engine, jobs: jobs) }
         let isDefaultLaunch = notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool ?? false
-        if !settings.onboardingCompleted || (isDefaultLaunch && !launchedAsLoginItem) { openApp() }
+        if NSClassFromString("XCTestCase") == nil,
+            !settings.onboardingCompleted || (isDefaultLaunch && !launchedAsLoginItem)
+        {
+            openApp()
+        }
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
