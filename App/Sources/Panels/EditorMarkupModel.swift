@@ -199,6 +199,8 @@ extension EditMark {
                     x: min(max(0, center.x + (point.x - center.x) * factor), 1),
                     y: min(max(0, center.y + (point.y - center.y) * factor), 1))
             }
+            // Arrows stop shrinking at their shortest length.
+            guard EditOverlay.isLongEnough(from: scaled(from), to: scaled(to)) else { return self }
             return .line(from: scaled(from), to: scaled(to), arrowhead: arrowhead, color: color, size: size)
         case .text(let text, let at, let color, let size):
             let sizes = MarkSize.allCases
@@ -636,7 +638,12 @@ extension MediaEditorModel {
     }
 
     func updateOverlay(_ id: UUID, _ mark: EditMark, in interaction: EditorInteraction? = nil) {
-        guard (try? mark.validate()) != nil else { return }
+        do {
+            try mark.validate()
+        } catch {
+            report(error)
+            return
+        }
         change(in: interaction) { values in
             if let index = values.overlays.firstIndex(where: { $0.id == id }) {
                 values.overlays[index].overlay.mark = mark
@@ -651,10 +658,10 @@ extension MediaEditorModel {
     func moveEndpoint(_ id: UUID, of mark: EditMark, from: Bool, to point: CGPoint, in interaction: EditorInteraction) {
         guard case .line(let start, let end, let arrowhead, let color, let size) = mark else { return }
         let moved = canvasPoint(point)
+        let (head, tail) = from ? (moved, end) : (start, moved)
+        guard EditOverlay.isLongEnough(from: head, to: tail) else { return }
         updateOverlay(
-            id,
-            .line(from: from ? moved : start, to: from ? end : moved, arrowhead: arrowhead, color: color, size: size),
-            in: interaction)
+            id, .line(from: head, to: tail, arrowhead: arrowhead, color: color, size: size), in: interaction)
     }
 
     func deleteOverlay(_ id: UUID) {

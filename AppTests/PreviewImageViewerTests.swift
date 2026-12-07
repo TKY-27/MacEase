@@ -19,19 +19,13 @@ final class PreviewImageViewerTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    func testFirstFrameLatencyAtAnimationLimit() async throws {
+    func testAnimationAtTheFrameLimitOpensWithEveryFrameDelay() async throws {
         let count = PreviewImageSource.maximumAnimationFrameCount
         let url = try PreviewImageFixtures.manyFrameGIF(frameCount: count, in: directory)
-        for _ in 0..<5 {
-            let source = PreviewImageSource()
-            let start = ContinuousClock.now
-            let opened = try await source.open(url)
-            let seconds = (ContinuousClock.now - start) / .seconds(1)
-            XCTAssertEqual(opened.first.width, 1)
-            let timing = try await opened.animation?()
-            XCTAssertEqual(timing?.delays.count, count)
-            print("preview.firstFrame seconds=\(seconds)")
-        }
+        let opened = try await PreviewImageSource().open(url)
+        XCTAssertEqual(opened.first.width, 1)
+        let timing = try await opened.animation?()
+        XCTAssertEqual(timing?.delays.count, count)
     }
 
     func testDeferredAnimationMatchesImageIOTimingAndFirstPixels() async throws {

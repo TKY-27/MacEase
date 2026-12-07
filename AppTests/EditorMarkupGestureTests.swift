@@ -41,4 +41,30 @@ extension MediaEditorModelTests {
         XCTAssertEqual(model.markupOverlays.first?.mark, .redaction(rect: rect, style: .solid))
         XCTAssertNotNil(model.inkUnavailableReason)
     }
+
+    func testInvalidOverlayUpdateIsReportedAndArrowLimitsAreNot() async throws {
+        let model = try await photoModel()
+        model.category = .markup
+        let rect = EditCrop(x: 0.4, y: 0.4, width: 0.2, height: 0.2)
+        let mask = try XCTUnwrap(model.addOverlay(.redaction(rect: rect, style: .solid)))
+        model.updateOverlay(mask, .redaction(rect: EditCrop(x: 0.4, y: 0.4, width: 0, height: 0.2), style: .solid))
+        XCTAssertEqual(model.markupOverlays.first?.mark, .redaction(rect: rect, style: .solid))
+        XCTAssertNotNil(model.failure, "an invalid edit is reported")
+
+        let arrows = try await photoModel()
+        arrows.category = .markup
+        arrows.insert(.arrow)
+        let arrow = try XCTUnwrap(arrows.selectedOverlay)
+        guard case .line(let from, _, _, _, _) = arrow.mark else { return XCTFail("no arrow") }
+        let drag = arrows.beginInteraction()
+        let other = arrows.outputPoint(from)
+        arrows.moveEndpoint(arrow.id, of: arrow.mark, from: false, to: other, in: drag)
+        arrows.endInteraction(drag)
+        for _ in 0..<40 { arrows.scaleOverlay(arrow.id, by: 0.5) }
+        guard case .line(let start, let end, _, _, _) = arrows.selectedOverlay?.mark else {
+            return XCTFail("the arrow is gone")
+        }
+        XCTAssertGreaterThan(hypot(end.x - start.x, end.y - start.y), EditOverlay.minimumArrowLength)
+        XCTAssertNil(arrows.failure, "reaching an arrow's shortest length is not an error")
+    }
 }
