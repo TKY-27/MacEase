@@ -150,6 +150,27 @@ extension MediaEditorModelTests {
         XCTAssertEqual(model.saveFailure, String(localized: "Enter a valid number first."))
     }
 
+    func testCloseSheetUsesTheStandardMacOSWording() async throws {
+        XCTAssertEqual(
+            japanese("Do you want to save the changes made to the document “%@”?"), "書類“%@”に加えた変更を保存しますか?")
+        XCTAssertEqual(japanese("Your changes will be lost if you don’t save them."), "保存しないと、変更内容は失われます。")
+        let model = try await photoModel()
+        let host = FeatureWindowHost()
+        let window = host.show(
+            title: "photo.png", minimumSize: NSSize(width: 400, height: 300),
+            session: model.editingSession(
+                fileName: "photo.png", run: HeldSave().run(model), runFrame: HeldSave().run(model)), onClose: {}
+        ) { _ in Color.clear.frame(width: 400, height: 300) }
+        addTeardownBlock { await host.closeAll() }
+        model.setAdjustment(.exposure, to: 0.5)
+        window.performClose(nil)
+        let sheet = try await closeFlowSheet(of: window)
+        let texts = Self.texts(in: sheet.contentView)
+        XCTAssertTrue(texts.contains("Do you want to save the changes made to the document “photo.png”?"), "\(texts)")
+        XCTAssertTrue(texts.contains("Your changes will be lost if you don’t save them."), "\(texts)")
+        window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+    }
+
     func testNeutralStyleIntensityAndHalfTurnFlipsAreNotUnsavedAndCloseAtOnce() async throws {
         let model = try await photoModel()
         model.adjustmentBinding(\.style).wrappedValue = .vivid
@@ -189,6 +210,22 @@ extension MediaEditorModelTests {
         XCTAssertFalse(video.canSave)
     }
 
+    func testSaveProgressAndProblemsUseTheViewerStatusArea() async throws {
+        let model = try await photoModel()
+        model.inspectorShown = false
+        model.setAdjustment(.exposure, to: 0.5)
+        let held = HeldSave()
+        Task { _ = await model.save(replacingOriginal: false, run: held.run(model)) }
+        try await closeFlowEventually { held.isWaiting }
+        XCTAssertEqual(EditorViewerStatus.content(model), model.savingBatchID.map(EditorViewerStatus.Content.saving))
+        model.inspectorShown = true
+        XCTAssertNil(EditorViewerStatus.content(model), "the inspector foot shows it")
+        model.inspectorShown = false
+        held.finish(succeeding: false, output: model.url)
+        try await closeFlowEventually { model.saveFailure != nil }
+        XCTAssertEqual(EditorViewerStatus.content(model), model.saveFailure.map(EditorViewerStatus.Content.problem))
+    }
+
     private func closeFlowSheet(of window: NSWindow) async throws -> NSWindow {
         try await closeFlowEventually { window.attachedSheet != nil }
         return try XCTUnwrap(window.attachedSheet)
@@ -198,5 +235,11 @@ extension MediaEditorModelTests {
         let deadline = ContinuousClock.now + .seconds(10)
         while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertTrue(condition(), "Timed out waiting for the close flow")
+    }
+
+    private static func texts(in view: NSView?) -> [String] {
+        guard let view else { return [] }
+        let own = (view as? NSTextField).map { [$0.stringValue] } ?? []
+        return own + view.subviews.flatMap { texts(in: $0) }
     }
 }

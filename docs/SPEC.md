@@ -1248,7 +1248,8 @@ has no inspector (section 8.1.2), so the toggle is off and disabled there;
 entering and leaving it animates the inspector and the canvas together, and
 Reduce Motion makes the change instant. While the inspector is hidden, save
 progress, save problems and new-file reasons appear in the viewer's status
-area.
+area under the viewer instead of the inspector foot. Aspect ratio tiles put
+Freeform and Original Ratio on their own row so no title is cut off.
 Video adds a transport bar under the viewer (position/duration clock, previous
 frame, play/pause, next frame, preview mute, loop and Save Frame) and a
 full-width timeline with Split, Freeze Frame, Reverse, Duplicate, Delete, a
@@ -1286,8 +1287,11 @@ such as a style intensity without a style or both flips with a half turn, do
 not count, and Save with nothing to write closes without creating a job. Every edit kind counts, including Copy Edits; Undo back
 to the opened or last saved state and Reset All Edits do not, and a prefilled
 range or a set of joined videos opens unchanged. Closing the window, Cancel,
-Command-W and Quit then ask with a sheet, "Do you want to save your edits to
-“name”?", offering Save (the same new-file save as Return), Don't Save
+Command-W and Quit then ask with the standard document sheet, "Do you want to
+save the changes made to the document “name”?" and "Your changes will be lost
+if you don’t save them." (Japanese 「書類“name”に加えた変更を保存しますか?」 and
+「保存しないと、変更内容は失われます。」, AppKit's own strings; several files use
+the window title as the name), offering Save (the same new-file save as Return), Don't Save
 (Command-D) and Cancel; a failed save keeps the window open and Cancel stops
 quitting. The sheet's Save is exactly the toolbar Save: it first finishes
 typed values, in-place text and pending trim snaps, and when Save is not
@@ -1505,11 +1509,11 @@ viewer, dragging with Redact creates a region, clicking selects an item,
 dragging moves it, rectangles and ellipses have eight resize handles that keep
 their screen direction under flips, rotation and straightening, and lines and
 arrows have endpoint handles. Photo Markup hides the inspector so the viewer
-has the full width; save progress and problems appear over the viewer's
-corner, while the reason a save makes a new file (such as HDR becoming SDR)
-and the drawing limit ("Drawing limit reached. Erase or delete a drawing to
-draw more.") appear as information in the status area at the leading end of
-the bar under the viewer, never over the image, fading in and out.
+has the full width; save progress (a progress bar and "Saving…"), save
+problems, the reason a save makes a new file (such as HDR becoming SDR) and
+the drawing limit ("Drawing limit reached. Erase or delete a drawing to draw
+more.") appear in the status area at the leading end of the bar under the
+viewer (section 8.1.1), never over the image, fading in and out.
 Video Markup keeps an inspector with the item list and the Visible Range.
 Delete removes the selected item, the arrow keys nudge it by one image
 point (ten with Shift) in screen directions, a held arrow key is one Undo
@@ -4413,6 +4417,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: The editor's close and quit flow holds a request made during a save until it settles, asks again for windows edited while another asks, and makes the sheet's Save the toolbar Save; unsaved edits compare what saving would write; rotation swaps flip axes and flips mirror the crop and straightening; Compare ends on focus loss and Escape keeps Redo; Edit and Image list video Split, Freeze Frame, Save Frame and Markup Tools; the close sheet uses AppKit's document wording; save progress and problems use the status area (ADR 0104).
 
 - 2026-12-07: Markup arrow nudges move one image point (ten with Shift) and a held key is one Undo step; palette tools get hover and press feedback and a chevron on the selected tool with options; crop handles use resize pointers and show thirds only while dragging; the drawing limit and new-file notices move to the status area under the viewer as information (ADR 0104).
 - 2026-12-07: Editors bring MacEase's menu bar with Edit, View and Image commands that follow Photos for Mac (hold M, A/S/C, Z, Command-R and Option-Command-R, Command-E, arrows between photos), and Rotate Left joins Rotate Right (ADR 0104).

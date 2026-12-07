@@ -49,7 +49,13 @@ the window's edited state.
   Markup item, the ruler, then a non-Select tool; after that it does nothing.
   Popovers keep their own Escape. Other feature panels keep Escape as Cancel.
 
-Japanese follows macOS wording: 保存, 保存しない, キャンセル.
+The sheet uses AppKit's document wording, read from
+`/System/Library/Frameworks/AppKit.framework/Resources/Document.loctable` on
+macOS 27.2 (2026-12-07): "Do you want to save the changes made to the
+document “%@”?" / 「書類“%@”に加えた変更を保存しますか?」 and "Your changes will be
+lost if you don’t save them." / 「保存しないと、変更内容は失われます。」. Buttons
+follow the same table: 保存, 保存しない, キャンセル. A session of several files uses
+the window title as the name.
 
 ### Inspector
 
@@ -131,7 +137,8 @@ Japanese follows macOS wording: 保存, 保存しない, キャンセル.
 - The drawing limit and the reason a save makes a new file sit in a status
   area at the leading end of the bar under the viewer (beside the video clock
   for video) in secondary information style, not as red capsules over the
-  image. The limit reads "Drawing limit reached. Erase or delete a drawing to
+  image. While the inspector is hidden, save progress (bar and "Saving…") and
+  save problems use the same area instead of a capsule over the viewer. The limit reads "Drawing limit reached. Erase or delete a drawing to
   draw more."
 
 ## Consequences

@@ -174,7 +174,7 @@ extension MediaEditorModelTests {
         XCTAssertEqual(japanese("Don’t Save"), "保存しない")
         XCTAssertEqual(japanese("Save"), "保存")
         XCTAssertEqual(japanese("Cancel"), "キャンセル")
-        XCTAssertEqual(japanese("Your edits will be lost if you don’t save them."), "保存しないと、編集内容は失われます。")
+        XCTAssertEqual(japanese("Your changes will be lost if you don’t save them."), "保存しないと、変更内容は失われます。")
     }
 
     private func sheet(of window: NSWindow) async throws -> NSWindow {

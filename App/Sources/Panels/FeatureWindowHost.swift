@@ -177,16 +177,13 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
 
     private func ask(_ window: NSWindow, _ session: EditingSession) async -> NSApplication.ModalResponse {
         let alert = NSAlert()
-        alert.messageText =
-            if let name = session.fileName {
-                String(
-                    localized: "Do you want to save your edits to “\(name)”?",
-                    comment: "Asks before closing an edited file")
-            } else {
-                String(localized: "Do you want to save your edits?", comment: "Asks before closing edited files")
-            }
+        // AppKit's own document wording.
+        let name = session.fileName ?? window.title
+        alert.messageText = String(
+            localized: "Do you want to save the changes made to the document “\(name)”?",
+            comment: "Asks before closing an edited window")
         alert.informativeText = String(
-            localized: "Your edits will be lost if you don’t save them.", comment: "Explains closing without saving")
+            localized: "Your changes will be lost if you don’t save them.", comment: "Explains closing without saving")
         alert.addButton(withTitle: String(localized: "Save", comment: "Saves edits before closing"))
         let cancel = alert.addButton(withTitle: String(localized: "Cancel", comment: "Keeps the editor open"))
         cancel.keyEquivalent = "\u{1b}"

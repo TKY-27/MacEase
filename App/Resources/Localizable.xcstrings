@@ -23573,32 +23573,22 @@
         }
       }
     },
-    "Do you want to save your edits to “%@”?": {
+    "Do you want to save the changes made to the document “%@”?": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@”に加えた編集内容を保存しますか?"
+            "value": "書類“%@”に加えた変更を保存しますか?"
           }
         }
       }
     },
-    "Do you want to save your edits?": {
+    "Your changes will be lost if you don’t save them.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "編集内容を保存しますか?"
-          }
-        }
-      }
-    },
-    "Your edits will be lost if you don’t save them.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存しないと、編集内容は失われます。"
+            "value": "保存しないと、変更内容は失われます。"
           }
         }
       }

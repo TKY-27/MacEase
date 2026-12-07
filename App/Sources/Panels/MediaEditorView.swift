@@ -79,7 +79,9 @@ struct MediaEditorView: View {
                     preview.frame(maxWidth: .infinity, maxHeight: .infinity)
                     Divider()
                     if model.isVideo {
-                        EditorTransportBar(model: model) { Task { await model.saveFrame(run: runFrame) } }
+                        EditorTransportBar(model: model, progress: progress) {
+                            Task { await model.saveFrame(run: runFrame) }
+                        }
                     } else {
                         photoBar
                     }
@@ -226,7 +228,7 @@ struct MediaEditorView: View {
 
     private var photoBar: some View {
         HStack(spacing: 12) {
-            EditorViewerStatus(model: model).frame(maxWidth: .infinity, alignment: .leading)
+            EditorViewerStatus(model: model, progress: progress).frame(maxWidth: .infinity, alignment: .leading)
             PhotoZoomControl(model: model, pinch: pinch).fixedSize()
             Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
         }
@@ -306,7 +308,6 @@ struct MediaEditorView: View {
                                 .background(.regularMaterial, in: Capsule())
                         }
                         Spacer()
-                        if !showsInspector { markupStatus }
                         if showsPreparing {
                             HStack(spacing: 6) {
                                 ProgressView().controlSize(.small)
@@ -327,25 +328,6 @@ struct MediaEditorView: View {
         }
         .overlay(alignment: .bottom) {
             if showsMarkupPalette { EditorMarkupPalette(model: model) }
-        }
-    }
-
-    /// The hidden inspector's save status.
-    private var markupStatus: some View {
-        VStack(alignment: .trailing, spacing: 6) {
-            if let id = model.savingBatchID {
-                saveProgress(id, title: Text("Saving…"))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(.regularMaterial, in: Capsule())
-            } else if let failure = model.saveFailure ?? model.failure {
-                ProblemLabel(text: failure)
-                    .font(.callout)
-                    .lineLimit(2)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(.regularMaterial, in: Capsule())
-            }
         }
     }
 
@@ -405,16 +387,6 @@ struct MediaEditorView: View {
         .padding(.vertical, 12)
     }
 
-    private func saveProgress(_ id: UUID, title: Text) -> some View {
-        let batch = progress(id)
-        let fraction = batch.flatMap { $0.itemCount > 1 ? $0.progress : $0.currentFileFraction }
-        return HStack(spacing: 8) {
-            ProgressView(value: fraction).controlSize(.small)
-            title.font(.callout).foregroundStyle(.secondary).fixedSize()
-        }
-        .accessibilityElement(children: .combine)
-    }
-
     @ViewBuilder private var reverseStatus: some View {
         if let fraction = model.reverseProgress {
             HStack(spacing: 8) {
@@ -449,8 +421,8 @@ struct MediaEditorView: View {
 
     private var outputSummary: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let id = model.savingBatchID { saveProgress(id, title: Text("Saving…")) }
-            if let id = model.frameBatchID { saveProgress(id, title: Text("Saving Frame…")) }
+            if let id = model.savingBatchID { EditorSaveProgress(batch: progress(id), title: Text("Saving…")) }
+            if let id = model.frameBatchID { EditorSaveProgress(batch: progress(id), title: Text("Saving Frame…")) }
             frameNote
             reverseStatus
             if let failure = model.saveFailure ?? model.failure {
@@ -594,19 +566,12 @@ struct MediaEditorView: View {
                 .buttonStyle(.bordered)
             }
             InspectorSection(String(localized: "Aspect Ratio")) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                    ForEach(CropAspectOption.all, id: \.value) { option in
-                        let selected = model.cropAspect == option.value
-                        Button {
-                            model.cropAspect = option.value
-                        } label: {
-                            Text(option.title).font(.callout).lineLimit(1).minimumScaleFactor(0.8)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(selected ? .accentColor : nil)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                    }
+                // Words need wider tiles than ratios.
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 2), spacing: 6) {
+                    ForEach(CropAspectOption.named, id: \.value, content: aspectTile)
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 56), spacing: 6)], spacing: 6) {
+                    ForEach(CropAspectOption.ratios, id: \.value, content: aspectTile)
                 }
                 .onChange(of: model.cropAspect) { _, _ in model.fitCropAspect() }
                 Toggle(
@@ -650,6 +615,18 @@ struct MediaEditorView: View {
         }
     }
 
+    private func aspectTile(_ option: CropAspectOption) -> some View {
+        let selected = model.cropAspect == option.value
+        return Button {
+            model.cropAspect = option.value
+        } label: {
+            Text(option.title).font(.callout).lineLimit(1).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .tint(selected ? .accentColor : nil)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     private func cropField(_ title: String, keyPath: WritableKeyPath<EditCrop, Double>) -> some View {
         LabeledContent(title) {
             EditorNumberField(
@@ -667,30 +644,63 @@ struct MediaEditorView: View {
 /// Notices beside the viewer, never over it.
 struct EditorViewerStatus: View {
     @Bindable var model: MediaEditorModel
+    let progress: (UUID) -> JobCenter.ActiveBatch?
 
-    static func notice(_ model: MediaEditorModel) -> String? {
+    enum Content: Equatable {
+        case saving(UUID)
+        case problem(String)
+        case information(String)
+    }
+
+    /// The hidden inspector's foot moves here.
+    static func content(_ model: MediaEditorModel) -> Content? {
+        let footHidden = !(model.inspectorShown && model.inspectorAvailable)
+        if footHidden, let id = model.savingBatchID { return .saving(id) }
+        if footHidden, let failure = model.saveFailure ?? model.failure { return .problem(failure) }
         if model.category == .markup, !model.original, model.markupTool.ink != nil,
             let reason = model.inkUnavailableReason
         {
-            return reason
+            return .information(reason)
         }
-        return model.inspectorShown && model.inspectorAvailable ? nil : model.newFileReason
+        return footHidden ? model.newFileReason.map(Content.information) : nil
     }
 
     var body: some View {
-        let notice = Self.notice(model)
+        let content = Self.content(model)
         return
             ZStack(alignment: .leading) {
-                if let notice {
-                    Label(notice, systemImage: "info.circle")
+                switch content {
+                case .saving(let id):
+                    EditorSaveProgress(batch: progress(id), title: Text("Saving…")).transition(.opacity)
+                case .problem(let text):
+                    ProblemLabel(text: text).font(.callout).lineLimit(2).help(text).transition(.opacity)
+                case .information(let text):
+                    Label(text, systemImage: "info.circle")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
-                        .help(notice)
+                        .help(text)
                         .transition(.opacity)
+                case nil: EmptyView()
                 }
             }
-            .animation(.easeInOut(duration: 0.2), value: notice)
+            .animation(.easeInOut(duration: 0.2), value: content)
+    }
+}
+
+/// JobCenter progress for a running save.
+struct EditorSaveProgress: View {
+    let batch: JobCenter.ActiveBatch?
+    let title: Text
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView(value: batch.flatMap { $0.itemCount > 1 ? $0.progress : $0.currentFileFraction })
+                .controlSize(.small)
+                .frame(maxWidth: 160)
+            title.font(.callout).fixedSize()
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -780,9 +790,11 @@ private struct CropAspectOption {
     let title: String
     let value: Double
 
-    static let all = [
+    static let named = [
         CropAspectOption(title: String(localized: "Freeform"), value: 0),
         CropAspectOption(title: String(localized: "Original Ratio"), value: -1),
+    ]
+    static let ratios = [
         CropAspectOption(title: "1:1", value: 1),
         CropAspectOption(title: "4:3", value: 4.0 / 3),
         CropAspectOption(title: "3:2", value: 1.5),

@@ -44,20 +44,20 @@ extension MediaEditorModelTests {
         let model = try await photoModel(hdr: true)
         model.category = .markup
         model.markupTool = .pen
-        XCTAssertNil(EditorViewerStatus.notice(model))
+        XCTAssertNil(EditorViewerStatus.content(model))
         model.inkLimitBudget = model.remainingStrokePoints
         XCTAssertEqual(
-            EditorViewerStatus.notice(model),
-            String(localized: "Drawing limit reached. Erase or delete a drawing to draw more."))
+            EditorViewerStatus.content(model),
+            .information(String(localized: "Drawing limit reached. Erase or delete a drawing to draw more.")))
         model.markupTool = .select
-        XCTAssertNil(EditorViewerStatus.notice(model), "only drawing tools hit the limit")
+        XCTAssertNil(EditorViewerStatus.content(model), "only drawing tools hit the limit")
 
         model.category = .adjust
         model.setAdjustment(.exposure, to: 0.5)
         let reason = try XCTUnwrap(model.newFileReason)
-        XCTAssertNil(EditorViewerStatus.notice(model), "the inspector foot shows it")
+        XCTAssertNil(EditorViewerStatus.content(model), "the inspector foot shows it")
         model.inspectorShown = false
-        XCTAssertEqual(EditorViewerStatus.notice(model), reason)
+        XCTAssertEqual(EditorViewerStatus.content(model), .information(reason))
         XCTAssertEqual(
             japanese("Drawing limit reached. Erase or delete a drawing to draw more."),
             "描画の上限に達しました。描画を消すか削除すると、続けて描けます。")

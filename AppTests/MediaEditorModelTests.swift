@@ -1455,7 +1455,8 @@ final class MediaEditorModelTests: XCTestCase {
         let model = try await videoModel()
         model.seek(0.5)
         var savedFrames = 0
-        let host = NSHostingView(rootView: EditorTransportBar(model: model) { savedFrames += 1 })
+        let host = NSHostingView(
+            rootView: EditorTransportBar(model: model, progress: { _ in nil }) { savedFrames += 1 })
         host.frame = CGRect(x: 0, y: 30, width: 800, height: 44)
         let shortcut = EditorKeyboardShortcuts.ShortcutView()
         shortcut.model = model
@@ -1488,7 +1489,7 @@ final class MediaEditorModelTests: XCTestCase {
     func testTransportClockCommitsTypedTimeAndLocksDuringReverse() async throws {
         let directory = try workspace()
         let model = try await videoModel(fixture: try synthesizedVideoFixture(in: directory))
-        let bar = EditorTransportBar(model: model) {}
+        let bar = EditorTransportBar(model: model, progress: { _ in nil }) {}
         let host = NSHostingView(rootView: bar)
         let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 800, height: 44))
         window.makeKeyAndOrderFront(nil)
