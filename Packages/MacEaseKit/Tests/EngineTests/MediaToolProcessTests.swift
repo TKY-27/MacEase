@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-struct MediaToolProcessTests {
+@Suite(.serialized) struct MediaToolProcessTests {
     // Well beyond Dispatch's 64-thread soft limit.
     private static let childCount = 200
     private static let deadline = Duration.seconds(60)

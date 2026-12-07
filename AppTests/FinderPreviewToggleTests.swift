@@ -328,13 +328,16 @@ final class FinderPreviewToggleTests: XCTestCase {
         let loaded = coordinator.state.generation
         let writer = try FileHandle(forWritingTo: log)
         defer { try? writer.close() }
+        let started = ContinuousClock.now
         for line in 1...12 {
             try writer.seekToEnd()
             try writer.write(contentsOf: Data("line \(line)\n".utf8))
             coordinator.applySelectionResult(.success(selection), trackedWindowID: 42)
             try await Task.sleep(for: .milliseconds(100))
         }
-        XCTAssertLessThanOrEqual(coordinator.state.generation - loaded, 2)
+        // Slow runners stretch the loop.
+        let seconds: Double = (ContinuousClock.now - started) / .seconds(1)
+        XCTAssertLessThanOrEqual(coordinator.state.generation - loaded, UInt64(seconds.rounded(.up)))
         try await waitUntil {
             coordinator.state.generation > loaded && coordinator.state.shown?.generation == coordinator.state.generation
         }

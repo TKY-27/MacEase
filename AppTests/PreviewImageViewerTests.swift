@@ -737,12 +737,18 @@ final class PreviewImageViewerTests: XCTestCase {
         model.stop()
     }
 
-    private func requireLiveText() async throws {
-        try XCTSkipUnless(ImageAnalyzer.isSupported, "Live Text is not supported on this Mac")
-        let reason = try await TextRecognitionProbe.unavailableReason { image in
+    /// A hung recogniser costs one wait.
+    private static let liveTextUnavailableReason = Task {
+        try await TextRecognitionProbe.unavailableReason { image in
             try await ImageAnalyzer().analyze(image, orientation: .up, configuration: .init(.text)).transcript
         }
-        if let reason { throw XCTSkip("Live Text unavailable: \(reason)") }
+    }
+
+    private func requireLiveText() async throws {
+        try XCTSkipUnless(ImageAnalyzer.isSupported, "Live Text is not supported on this Mac")
+        if let reason = try await Self.liveTextUnavailableReason.value {
+            throw XCTSkip("Live Text unavailable: \(reason)")
+        }
     }
 
     private func waitForLiveText(_ model: PreviewImageModel) async throws {
