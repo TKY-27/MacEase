@@ -123,24 +123,28 @@ import Testing
             try encoder.finish(to: output)
             let source = try #require(CGImageSourceCreateWithURL(output as CFURL, nil), label)
             var elapsed = 0.0
+            var shown: [(end: Double, rgba: [UInt8])] = []
             for frameIndex in 0..<CGImageSourceGetCount(source) {
                 let properties = try #require(
                     CGImageSourceCopyPropertiesAtIndex(source, frameIndex, nil) as? [CFString: Any], label)
                 let timing = try #require(properties[kCGImagePropertyWebPDictionary] as? [CFString: Any], label)
                 let delay = try #require(timing[kCGImagePropertyWebPUnclampedDelayTime] as? Double, label)
-                // Identical neighbours may merge.
-                let expected = frames[min(frames.count - 1, Int((elapsed * Self.framesPerSecond).rounded()))]
                 let image = try #require(CGImageSourceCreateImageAtIndex(source, frameIndex, nil), label)
-                let decoded = try PixelBuffer(cgImage: image).rgba
+                elapsed += delay
+                shown.append((elapsed, try PixelBuffer(cgImage: image).rgba))
+            }
+            #expect(abs(elapsed - Double(frames.count) / Self.framesPerSecond) < 0.002, label)
+            // Merged neighbours still show every input frame.
+            for (inputIndex, expected) in frames.enumerated() {
+                let time = (Double(inputIndex) + 0.5) / Self.framesPerSecond
+                let decoded = try #require(shown.first { time < $0.end }, "\(label), frame \(inputIndex)").rgba
                 let matches = stride(from: 0, to: decoded.count, by: 4).allSatisfy { base -> Bool in
                     let alpha = expected.rgba[base + 3]
                     return decoded[base + 3] == alpha
                         && (alpha == 0 || decoded[base..<base + 3].elementsEqual(expected.rgba[base..<base + 3]))
                 }
-                #expect(matches, "\(label), frame \(frameIndex) at \(elapsed) s")
-                elapsed += delay
+                #expect(matches, "\(label), input frame \(inputIndex) at \(time) s")
             }
-            #expect(abs(elapsed - Double(frames.count) / Self.framesPerSecond) < 0.002, label)
         }
     }
 
