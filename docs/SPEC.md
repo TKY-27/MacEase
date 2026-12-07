@@ -3538,7 +3538,7 @@ subtitle outputs before a coordinated no-overwrite commit. Collision numbering,
 crash cleanup, cancellation and durable history apply. Newly downloaded files
 must never replace existing user files, regardless of the transform output mode.
 
-Before local conversion, strictly decode the staged source with the same packet checks and narrowly verified H.264 tail repair used for the final file. Verify the converted file independently before publication.
+Local conversion strictly decodes every source audio and video track in the same FFmpeg run that writes the converted file. Show decode progress, require packets in every audio and video stream, and apply the narrowly verified H.264 tail repair when eligible. Verify the resulting file independently before publication. A single audio stream kept in place needs only the final decode.
 
 Images refuses Picarto channel galleries. MyPortfolio needs one project path and WallpaperCave needs an individual wallpaper ID before enumeration.
 

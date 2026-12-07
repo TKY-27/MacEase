@@ -397,9 +397,12 @@ public struct MediaDownloader: Sendable {
     private func convert(_ input: URL, selection: MediaDownloadSelection, directory: URL, context: ItemContext)
         async throws -> URL
     {
-        let (probe, stamp) = try await Self.verifiedProbe(input, tools: tools, duration: selection.source.duration) {
-            _ in
+        let stamp = try FileStamp(of: input, includingIdentity: true)
+        if selection.format == .audio {
+            let header = try await Self.probe(input, tools: tools, countPackets: false)
+            if header.streams.count == 1, header.streams.first?.codecType == "audio" { return input }
         }
+        let probe = try await Self.probe(input, tools: tools)
         let video = probe.streams.first { $0.codecType == "video" }?.codecName
         let audio = probe.streams.first { $0.codecType == "audio" }?.codecName
         if selection.format == .mp4 || selection.format == .webm {
@@ -416,9 +419,7 @@ public struct MediaDownloader: Sendable {
             }
         }
         var suffix = selection.format.rawValue
-        var arguments =
-            ["-nostdin", "-v", "error", "-n", "-xerror", "-err_detect", "explode"]
-            + MediaInputPolicy.input(input)
+        var arguments: [String] = []
         if selection.format.audioOnly { arguments += ["-map", "0:a:0"] }
         switch selection.format {
         case .mp4:
@@ -449,7 +450,6 @@ public struct MediaDownloader: Sendable {
         case .wav: arguments += ["-c:a", audio?.hasPrefix("pcm_") == true ? "copy" : "pcm_s24le"]
         case .flac: arguments += ["-c:a", audio == "flac" ? "copy" : "flac"]
         case .audio:
-            if probe.streams.count == 1, audio != nil { return input }
             switch audio {
             case "aac", "alac": suffix = "m4a"
             case "mp3", "flac", "ac3", "eac3", "opus": suffix = audio ?? "mka"
@@ -481,16 +481,9 @@ public struct MediaDownloader: Sendable {
             arguments += requestedBitrate.map { ["-b:a", $0] } ?? ["-q:a", ConversionQuality.mp3]
         }
         let output = directory.appending(path: "converted." + suffix)
-        arguments += ["-progress", "pipe:1", "-nostats", output.path]
-        _ = try await MediaToolProcess().run(
-            executable: tools.ffmpeg, arguments: arguments, directory: directory, tools: tools, captureOutput: false,
-            noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout, watchdogReset: .mediaTime(in: directory)
-        ) { line in
-            guard line.hasPrefix("out_time_us="), let duration = selection.source.duration, duration > 0,
-                let microseconds = Double(line.dropFirst("out_time_us=".count))
-            else { return }
-            context.progress(microseconds / ConversionQuality.microsecondsPerSecond / duration)
-        }
+        _ = try await Self.verifyRead(
+            input, stamp: stamp, probe: probe, tools: tools, duration: selection.source.duration,
+            progress: context.progress, conversion: arguments + [output.path], output: output)
         return output
     }
 
@@ -498,51 +491,52 @@ public struct MediaDownloader: Sendable {
         _ output: URL, tools: MediaDownloadTools, duration: Double? = nil,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> FileStamp {
-        try await verifiedProbe(output, tools: tools, duration: duration, progress: progress).stamp
+        let stamp = try FileStamp(of: output, includingIdentity: true)
+        let probe = try await probe(output, tools: tools)
+        return try await verifyRead(
+            output, stamp: stamp, probe: probe, tools: tools, duration: duration, progress: progress)
     }
 
-    private static func verifiedProbe(
-        _ output: URL, tools: MediaDownloadTools, duration: Double?, progress: @escaping @Sendable (Double) -> Void
-    ) async throws -> (probe: Probe, stamp: FileStamp) {
-        var stamp = try FileStamp(of: output, includingIdentity: true)
-        let attributes = try output.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-        guard attributes.isRegularFile == true, attributes.isSymbolicLink == false else {
-            throw EngineError.decodeFailed("Download output is unsafe or incomplete")
-        }
-        let probe = try await probe(output, tools: tools)
-        let streams = probe.streams.filter { ["video", "audio"].contains($0.codecType) }
-        guard !streams.isEmpty, streams.allSatisfy({ (Int($0.packets ?? "") ?? 0) > 0 }) else {
-            throw EngineError.decodeFailed("Downloaded media has no valid packets")
-        }
+    private static func verifyRead(
+        _ input: URL, stamp: FileStamp, probe: Probe, tools: MediaDownloadTools, duration: Double?,
+        progress: @escaping @Sendable (Double) -> Void, conversion: [String] = [], output: URL? = nil
+    ) async throws -> FileStamp {
+        var verified = stamp
+        guard stamp.matchesIdentity(input.path) else { throw FileCommitter.Failure.changedSinceScan }
         do {
-            try await decode(output, tools: tools, duration: duration, progress: progress)
+            try await decode(input, tools: tools, duration: duration, progress: progress, conversion: conversion)
         } catch let failure as EngineError {
             guard case .decodeFailed(let reason) = failure, reason != MediaToolProcess.timedOutMessage,
                 probe.streams.filter({ $0.codecType == "video" }).count == 1,
                 let video = probe.streams.first(where: { $0.codecType == "video" }), video.codecName == "h264",
                 let index = video.index,
                 try await DownloadedMediaRepair.removeEmptyH264Tail(
-                    output, videoIndex: index, tools: tools,
+                    input, videoIndex: index, tools: tools,
                     verify: {
-                        stamp = try FileStamp(of: $0, includingIdentity: true)
-                        try await decode($0, tools: tools, duration: duration, progress: progress)
+                        if let output, FileManager.default.fileExists(atPath: output.path) {
+                            try FileManager.default.removeItem(at: output)
+                        }
+                        verified = try FileStamp(of: $0, includingIdentity: true)
+                        try await decode(
+                            $0, tools: tools, duration: duration, progress: progress, conversion: conversion)
                     })
             else { throw failure }
         }
-        guard stamp.matchesIdentity(output.path) else { throw FileCommitter.Failure.changedSinceScan }
-        return (probe, stamp)
+        guard verified.matchesIdentity(input.path) else { throw FileCommitter.Failure.changedSinceScan }
+        return verified
     }
 
     private static func decode(
-        _ output: URL, tools: MediaDownloadTools, duration: Double?, progress: @escaping @Sendable (Double) -> Void
+        _ output: URL, tools: MediaDownloadTools, duration: Double?, progress: @escaping @Sendable (Double) -> Void,
+        conversion: [String]
     ) async throws {
         _ = try await MediaToolProcess().run(
             executable: tools.ffmpeg,
             arguments: [
-                "-nostdin", "-v", "error", "-xerror", "-err_detect", "explode",
+                "-nostdin", "-v", "error", "-n", "-xerror", "-err_detect", "explode",
             ] + MediaInputPolicy.input(output) + [
                 "-map", "0:v?", "-map", "0:a?", "-progress", "pipe:1", "-nostats", "-f", "null", "-",
-            ],
+            ] + conversion,
             directory: output.deletingLastPathComponent(), tools: tools, captureOutput: false,
             noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout,
             watchdogReset: .mediaTime(in: output.deletingLastPathComponent())
@@ -554,16 +548,28 @@ public struct MediaDownloader: Sendable {
         }
     }
 
-    private static func probe(_ output: URL, tools: MediaDownloadTools) async throws -> Probe {
+    private static func probe(_ output: URL, tools: MediaDownloadTools, countPackets: Bool = true) async throws -> Probe
+    {
+        let attributes = try output.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard attributes.isRegularFile == true, attributes.isSymbolicLink == false else {
+            throw EngineError.decodeFailed("Download output is unsafe or incomplete")
+        }
         let result = try await MediaToolProcess().run(
             executable: tools.ffprobe,
-            arguments: [
-                "-v", "error", "-count_packets", "-show_entries",
+            arguments: ["-v", "error"] + (countPackets ? ["-count_packets"] : []) + [
+                "-show_entries",
                 "stream=index,codec_type,codec_name,nb_read_packets:format=format_name",
                 "-of", "json",
             ] + MediaInputPolicy.input(output),
             directory: output.deletingLastPathComponent(), tools: tools)
-        return try JSONDecoder().decode(Probe.self, from: result.stdout)
+        let probe = try JSONDecoder().decode(Probe.self, from: result.stdout)
+        if countPackets {
+            let streams = probe.streams.filter { ["video", "audio"].contains($0.codecType) }
+            guard !streams.isEmpty, streams.allSatisfy({ (Int($0.packets ?? "") ?? 0) > 0 }) else {
+                throw EngineError.decodeFailed("Downloaded media has no valid packets")
+            }
+        }
+        return probe
     }
 
     private func outputs(in directory: URL) throws -> [URL] {

@@ -567,6 +567,36 @@ import Testing
         #expect(outcome.record == nil)
     }
 
+    @Test(arguments: [true, false])
+    func eachStagedInputIsDecodedOnce(audioOnly: Bool) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        if audioOnly {
+            let json = #"{"streams":[{"codec_type":"audio","codec_name":"aac","nb_read_packets":"3"}]}"#
+            try Data("#!/bin/sh\necho '\(json)'\n".utf8).write(to: fixture.tools.ffprobe)
+        }
+        let invocations = fixture.root.appending(path: "ffmpeg-calls")
+        let converter = try String(contentsOf: fixture.tools.ffmpeg, encoding: .utf8)
+        try Data(
+            converter.replacingOccurrences(of: "#!/bin/sh", with: "#!/bin/sh\necho call >> '\(invocations.path)'").utf8
+        )
+        .write(to: fixture.tools.ffmpeg)
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let request = MediaDownloadRequest(
+            destination: fixture.destination,
+            selections: [.init(source: source, format: audioOnly ? .audio : .webm)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let result = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded = result.outcomes.first else {
+            Issue.record("Conversion failed: \(result.outcomes)")
+            return
+        }
+        #expect(
+            try String(contentsOf: invocations, encoding: .utf8).split(separator: "\n").count == (audioOnly ? 1 : 2))
+    }
+
     @Test func compatibleMP4StreamsAreCopied() async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
         defer { fixture.remove() }
@@ -1288,7 +1318,7 @@ private struct DownloadFixture {
             at: bin.appending(path: "ffprobe"))
         let converter = """
             #!/bin/sh
-            case "$*" in *"-f null"*) exit 0;; esac
+            case "$*" in *"-f null -") exit 0;; esac
             printf '%s\\n' "$@" > '\(self.root.path)/conversion-arguments'
             for argument in "$@"; do output="$argument"; done
             cp download.mp4 "$output"
