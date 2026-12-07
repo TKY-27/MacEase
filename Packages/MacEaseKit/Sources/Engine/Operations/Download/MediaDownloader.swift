@@ -395,6 +395,7 @@ public struct MediaDownloader: Sendable {
         var arguments =
             ["-nostdin", "-v", "error", "-n", "-xerror", "-err_detect", "explode"]
             + MediaInputPolicy.input(input)
+        if selection.format.audioOnly { arguments += ["-map", "0:a:0"] }
         switch selection.format {
         case .mp4:
             arguments += [
@@ -419,10 +420,10 @@ public struct MediaDownloader: Sendable {
                 ["vp8", "vp9", "av1"].contains(video ?? "") ? "copy" : "libvpx-vp9",
                 "-c:a", ["opus", "vorbis"].contains(audio ?? "") ? "copy" : "libopus",
             ]
-        case .m4a: arguments += ["-vn", "-c:a", ["aac", "alac"].contains(audio ?? "") ? "copy" : "aac"]
-        case .mp3: arguments += ["-vn", "-c:a", audio == "mp3" ? "copy" : "libmp3lame"]
-        case .wav: arguments += ["-vn", "-c:a", audio?.hasPrefix("pcm_") == true ? "copy" : "pcm_s24le"]
-        case .flac: arguments += ["-vn", "-c:a", audio == "flac" ? "copy" : "flac"]
+        case .m4a: arguments += ["-c:a", ["aac", "alac"].contains(audio ?? "") ? "copy" : "aac"]
+        case .mp3: arguments += ["-c:a", audio == "mp3" ? "copy" : "libmp3lame"]
+        case .wav: arguments += ["-c:a", audio?.hasPrefix("pcm_") == true ? "copy" : "pcm_s24le"]
+        case .flac: arguments += ["-c:a", audio == "flac" ? "copy" : "flac"]
         case .audio:
             if probe.streams.count == 1, audio != nil { return input }
             switch audio {
@@ -439,7 +440,7 @@ public struct MediaDownloader: Sendable {
                 default: suffix = "mka"
                 }
             }
-            arguments += ["-map", "0:a:0", "-c:a", "copy"]
+            arguments += ["-c:a", "copy"]
         case .source: return input
         }
         if selection.format == .mp4, !["h264", "hevc", "av1"].contains(video ?? "") {

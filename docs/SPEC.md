@@ -3544,6 +3544,8 @@ Images refuses Picarto channel galleries. MyPortfolio needs one project path and
 
 Audio Only’s Original Format preserves a lone audio stream in its existing file or copies the first audio stream into a compatible audio container. It never invokes a lossy fallback encoder.
 
+All audio-only conversions map the first audio stream. Its codec determines copy, encoder and bitrate settings regardless of another track’s default flag.
+
 ### 22.3 Measured progress and updates
 
 Activity auto-appears after two seconds without taking Finder focus. Closing it
@@ -4471,6 +4473,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Audio conversion maps the track used for codec planning.
 
 - 2026-12-07: Original Audio copies the selected stream, including PCM and AC-3.
 

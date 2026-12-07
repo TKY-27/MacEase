@@ -60,6 +60,40 @@ import Testing
         #expect(try await audioHash(output, tools: tools) == expected)
     }
 
+    @Test(arguments: [false, true])
+    func explicitAudioFormatUsesTheProbedTrack(firstIsMP3: Bool) async throws {
+        let tools = try MediaDownloadPolicyTests.pinnedTools()
+        let folder = try TestVolume.makeFolder()
+        let source = folder.appending(path: "source.mkv")
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-v", "error", "-f", "lavfi", "-i", "sine=d=1:f=440", "-f", "lavfi", "-i", "sine=d=1:f=880",
+                "-map", "0:a", "-map", "1:a", "-c:a:0", firstIsMP3 ? "libmp3lame" : "ac3",
+                "-c:a:1", firstIsMP3 ? "ac3" : "libmp3lame", "-disposition:a:0", "0", "-disposition:a:1", "default",
+                source.path,
+            ], directory: folder, tools: tools)
+        let format: MediaDownloadFormat = firstIsMP3 ? .mp3 : .wav
+        let (outcome, _) = try await download(source, as: format, tools: tools)
+        guard case .succeeded(let outputs, _) = outcome.outcomes.first, let output = outputs.first else {
+            Issue.record("Selected track failed: \(outcome.outcomes)")
+            return
+        }
+        if firstIsMP3 {
+            let expected = try await audioHash(source, tools: tools)
+            #expect(try await audioHash(output, tools: tools) == expected)
+        } else {
+            let expected = folder.appending(path: "first.wav")
+            _ = try await MediaToolProcess().run(
+                executable: tools.ffmpeg,
+                arguments: [
+                    "-v", "error", "-i", source.path, "-map", "0:a:0", "-c:a", "pcm_s24le", expected.path,
+                ], directory: folder, tools: tools)
+            let expectedHash = try await audioHash(expected, tools: tools)
+            #expect(try await audioHash(output, tools: tools) == expectedHash)
+        }
+    }
+
     private func audioHash(_ file: URL, tools: MediaDownloadTools) async throws -> Data {
         try await MediaToolProcess().run(
             executable: tools.ffmpeg,
