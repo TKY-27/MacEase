@@ -311,6 +311,12 @@ import Testing
     }
 
     @Test(arguments: [
+        ("https://picarto.tv/USER/gallery", false),
+        ("https://picarto.tv/USER/gallery/chosen-post/", false),
+        ("https://artist.myportfolio.com/", false),
+        ("https://artist.myportfolio.com/project", true),
+        ("https://wallpapercave.com/", false),
+        ("https://wallpapercave.com/w/wp12345", true),
         ("https://www.flickr.com/photos/someone/12345678901/", true),
         ("https://www.flickr.com/photos/someone/albums/72157600000000000", true),
         ("https://www.flickr.com/photos/someone/", false),
@@ -349,7 +355,7 @@ import Testing
     }
 
     /// SHA-256 of the reviewed gallery-dl 1.32.20 routes.
-    private static let reviewedRoutes = "2cf38f99eef646b58399886f9e9d21d62cf491c51c2bcf88e1071f242106cad7"
+    private static let reviewedRoutes = "e9e00d7bccd896bc6f07233884eba6906024b93ba9d2ef4070364bdf7e6860ed"
 
     /// Registry changes fail until reviewed.
     @Test func galleryAllowTableMatchesThePinnedRegistry() async throws {
@@ -363,7 +369,8 @@ import Testing
             """, tools: tools)
         let registry = try JSONDecoder().decode([[String]].self, from: Data(listing.utf8))
         let routes = Set(registry.map { $0[0] })
-        let digest = SHA256.hash(data: Data(routes.sorted().joined(separator: "\n").utf8))
+        let reviewed = routes.sorted().map { (GalleryDownloader.allowedRoutes.contains($0) ? "+" : "-") + $0 }
+        let digest = SHA256.hash(data: Data(reviewed.joined(separator: "\n").utf8))
             .map { String(format: "%02x", $0) }.joined()
         #expect(digest == Self.reviewedRoutes, "gallery-dl routes changed; review GalleryDownloader.allowedRoutes")
         #expect(GalleryDownloader.allowedRoutes.subtracting(routes).isEmpty)

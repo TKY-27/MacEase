@@ -3540,6 +3540,8 @@ must never replace existing user files, regardless of the transform output mode.
 
 Before local conversion, strictly decode the staged source with the same packet checks and narrowly verified H.264 tail repair used for the final file. Verify the converted file independently before publication.
 
+Images refuses Picarto channel galleries. MyPortfolio needs one project path and WallpaperCave needs an individual wallpaper ID before enumeration.
+
 ### 22.3 Measured progress and updates
 
 Activity auto-appears after two seconds without taking Finder focus. Closing it
@@ -4467,6 +4469,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Images rejects channel and portfolio indexes before any page request. The registry digest also pins admission decisions.
 
 - 2026-12-07: Download conversions enforce strict source and output verification.
 

@@ -61,7 +61,7 @@ struct GalleryDownloader: Sendable {
         "myhentaigallery:gallery", "myportfolio:gallery", "naverblog:post", "naverwebtoon:episode",
         "newgrounds:image", "newgrounds:media", "nhentai:gallery", "nijie:image", "nitter:tweet", "nozomi:post",
         "nsfwalbum:album", "nsfwalbum:image", "nudostar:image", "okporn:gallery", "onlyhaven:post", "paheal:post",
-        "patreon:post", "pawchive:post", "pexels:image", "philomena:gallery", "philomena:post", "picarto:gallery",
+        "patreon:post", "pawchive:post", "pexels:image", "philomena:gallery", "philomena:post",
         "pictoa:album", "pictoa:image", "piczel:folder", "piczel:image", "pillowfort:post", "pinterest:pin",
         "pixeldrain:album", "pixeldrain:file", "pixiv:work", "pixnet:image", "pixnet:set", "plurk:post",
         "poipiku:post", "poringa:post", "pornhub:gallery", "pornpics:gallery", "pornstarstube:gallery",
@@ -107,9 +107,12 @@ struct GalleryDownloader: Sendable {
 
     static func isSingleGallery(route: String, page: URL) -> Bool {
         guard allowedRoutes.contains(route) else { return false }
+        let path = page.path(percentEncoded: true)
+        if route == "myportfolio:gallery" { return path.wholeMatch(of: #//[^/]+/?/#) != nil }
+        if route == "wallpapercave:image" { return path.wholeMatch(of: #//w/wp[0-9]+/?/#) != nil }
         // Without an ID it lists every album.
         guard route == "flickr:album" else { return true }
-        return page.path(percentEncoded: true).wholeMatch(of: #//photos/[^/]+/(?:album|set)s/\d+/?/#) != nil
+        return path.wholeMatch(of: #//photos/[^/]+/(?:album|set)s/\d+/?/#) != nil
     }
 
     static func source(from encoded: Data, page: URL) throws -> MediaSource {
