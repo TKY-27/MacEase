@@ -205,8 +205,8 @@ final class PanelCoordinator {
         }
     }
 
-    func confirmClosingEditedWindows() async -> Bool {
-        await featureHost.confirmClosingEditedWindows()
+    func requestQuit() async -> Bool {
+        await featureHost.requestQuit()
     }
 
     func closeFeatureWindows() async {

@@ -65,7 +65,7 @@ extension MediaEditorModelTests {
 
         Task { _ = await model.save(replacingOriginal: false, run: run) }
         try await closeFlowEventually { held.isWaiting }
-        let quit = Task { await host.confirmClosingEditedWindows() }
+        let quit = Task { await host.requestQuit() }
         try await Task.sleep(for: .milliseconds(200))
         held.finish(succeeding: false, output: output)
         let quitAfterFailure = await quit.value
@@ -78,6 +78,60 @@ extension MediaEditorModelTests {
         held.finish(succeeding: true, output: output)
         try await closeFlowEventually { cleanups == 1 }
         XCTAssertFalse(window.isVisible, "a successful save then closes")
+    }
+
+    func testQuitNeverClosesAWindowEditedWhileAnotherWindowAsks() async throws {
+        // Some other window was checked earlier.
+        for askingIndex in 0..<3 {
+            let host = FeatureWindowHost()
+            var entries: [(model: MediaEditorModel, window: NSWindow)] = []
+            for index in 0..<3 {
+                let model = try await photoModel()
+                let window = host.show(
+                    title: "photo \(index)", minimumSize: NSSize(width: 300, height: 200),
+                    session: model.editingSession(fileName: "photo \(index)", run: HeldSave().run(model)),
+                    onClose: {}
+                ) { _ in Color.clear.frame(width: 300, height: 200) }
+                entries.append((model, window))
+            }
+            let asking = entries[askingIndex]
+            asking.model.setAdjustment(.exposure, to: 0.5)
+            var quitFinished = false
+            let quit = Task {
+                let mayQuit = await host.requestQuit()
+                quitFinished = true
+                return mayQuit
+            }
+            let first = try await closeFlowSheet(of: asking.window)
+            for (index, other) in entries.enumerated() where index != askingIndex {
+                other.model.setAdjustment(.contrast, to: 0.3)
+            }
+            var answered: Set<ObjectIdentifier> = [ObjectIdentifier(asking.window)]
+            asking.window.endSheet(first, returnCode: .alertThirdButtonReturn)
+            let deadline = ContinuousClock.now + .seconds(20)
+            while !quitFinished, ContinuousClock.now < deadline {
+                for entry in entries {
+                    if let sheet = entry.window.attachedSheet {
+                        answered.insert(ObjectIdentifier(entry.window))
+                        entry.window.endSheet(sheet, returnCode: .alertThirdButtonReturn)
+                    }
+                }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let mayQuit = await quit.value
+            XCTAssertTrue(mayQuit)
+            for entry in entries {
+                XCTAssertTrue(
+                    entry.window.isVisible || answered.contains(ObjectIdentifier(entry.window)),
+                    "\(entry.window.title) closed with edits nobody answered for")
+            }
+            await host.closeAll()
+        }
+    }
+
+    private func closeFlowSheet(of window: NSWindow) async throws -> NSWindow {
+        try await closeFlowEventually { window.attachedSheet != nil }
+        return try XCTUnwrap(window.attachedSheet)
     }
 
     private func closeFlowEventually(_ condition: () -> Bool) async throws {

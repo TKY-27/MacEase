@@ -29,6 +29,12 @@ the window's edited state.
   quitting. An unedited session closes at once. Closing never cancels a save
   (section 8.1.1), so a close or quit made during a save waits for it, then
   closes on success and keeps the window, its edits and the error otherwise.
+- Each editor window has one close state on the main actor: idle, asking,
+  saving or closing. A second request joins the running one. The decision is
+  taken again from the window's state after every answer or save. Quit asks
+  the edited windows one at a time and re-checks all of them each round, then
+  closes them in the same main-actor turn as the last check, so an edit made
+  while another window asks is asked about as well.
 - Escape never closes the editor. It cancels the innermost thing only: the
   in-place text edit, an active crop or Markup pointer drag (restoring the
   values from before the drag and ignoring the rest of it), the selected

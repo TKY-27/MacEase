@@ -1288,7 +1288,10 @@ Command-W and Quit then ask with a sheet, "Do you want to save your edits to
 (Command-D) and Cancel; a failed save keeps the window open and Cancel stops
 quitting. Unedited sessions close at once. A close or quit during a save
 waits for it: success closes, and failure or cancellation keeps the editor
-open with its reason and stops quitting. Escape never closes the editor: it ends in-place text editing, cancels
+open with its reason and stops quitting. Quit asks each edited window in turn
+and checks every window again before closing any, so a window edited while
+another asks is asked too; no window closes with edits it was not asked
+about. Escape never closes the editor: it ends in-place text editing, cancels
 an active crop or Markup drag and restores the values from before it,
 deselects the Markup item, hides the ruler, returns to Select, and otherwise
 does nothing (ADR 0104).

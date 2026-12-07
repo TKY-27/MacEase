@@ -163,7 +163,7 @@ extension MediaEditorModelTests {
             onClose: { cleanups += 1 }
         ) { _ in Color.clear.frame(width: 400, height: 300) }
         addTeardownBlock { await host.closeAll() }
-        let mayQuit = await host.confirmClosingEditedWindows()
+        let mayQuit = await host.requestQuit()
         XCTAssertTrue(mayQuit, "quitting does not ask")
         window.performClose(nil)
         try await unsavedEventually { cleanups == 1 }

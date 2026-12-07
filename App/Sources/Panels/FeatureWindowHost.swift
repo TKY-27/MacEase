@@ -98,18 +98,21 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
         return false
     }
 
-    /// Asks about each edited window; `false` cancels.
-    func confirmClosingEditedWindows() async -> Bool {
-        for id in Array(windows.keys) {
-            guard let owned = windows[id], let session = owned.session,
-                owned.closeState != .idle
-                    || Self.closeDecision(hasUnsavedEdits: session.hasUnsavedEdits(), isSaving: session.isSaving())
-                        != .close
-            else { continue }
-            owned.window.makeKeyAndOrderFront(nil)
+    /// False cancels quitting.
+    func requestQuit() async -> Bool {
+        // Re-checked each round for later edits.
+        while let id = windows.first(where: { Self.needsAnswer($0.value) })?.key {
+            windows[id]?.window.makeKeyAndOrderFront(nil)
             guard await requestClose(id).value else { return false }
         }
+        for owned in Array(windows.values) { beginClose(owned.window) }
         return true
+    }
+
+    private static func needsAnswer(_ owned: OwnedWindow) -> Bool {
+        guard let session = owned.session else { return false }
+        return owned.closeState != .idle
+            || closeDecision(hasUnsavedEdits: session.hasUnsavedEdits(), isSaving: session.isSaving()) != .close
     }
 
     func closeAll() async {
