@@ -11,7 +11,7 @@ extension MediaEditorModelTests {
         let keys = [
             "A freeze frame cannot be reversed. Select a moving segment.", "Add Videos…",
             "Add videos to the end of the timeline", "editor.silence.analyze", "Analyzing sound…",
-            "Background Music", "Compare Original", "Crop", "Delete Segment", "Delete Segment (⌫)",
+            "Background Music", "Compare with Original", "Crop", "Delete Segment", "Delete Segment (⌫)",
             "Duplicate Segment", "Enter valid markup text first.", "Freeze", "Freeze Duration",
             "More Segment Actions", "Move Segment Left", "Move Segment Right", "Mute", "Mute Preview",
             "No Segments", "Not shown in the edited video. Its range is outside every segment.", "Original",

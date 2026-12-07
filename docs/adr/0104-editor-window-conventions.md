@@ -36,6 +36,21 @@ the window's edited state.
 
 Japanese follows macOS wording: 保存, 保存しない, キャンセル.
 
+### Inspector
+
+- The inspector stays for Adjust, Styles and Crop: popovers would close in
+  the middle of slider work. It is SwiftUI's `inspector(isPresented:)` with a
+  260–380 point column (ideal 300), which fits the existing layout and gives
+  dragging to resize. A toolbar toggle with the system `sidebar.trailing`
+  symbol and Option-Command-I hides it; the choice lives in the editor model,
+  so it lasts for the window and survives tool changes.
+- Photo Markup still has no inspector. The column and the canvas animate
+  together with a 0.3 s critically damped curve; Reduce Motion makes the change
+  instant.
+- Compare with Original uses `circle.lefthalf.filled`, so it no longer looks
+  like a pane toggle next to the inspector button. Japanese: 元の画像と比較,
+  インスペクタを表示 and インスペクタを非表示.
+
 ## Consequences
 
 - `FeatureWindowHost` takes an optional editing session. Only the editor

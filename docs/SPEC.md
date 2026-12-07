@@ -1237,10 +1237,18 @@ The editor opens from Finder and Services. Its initial content size is
 source names the window. Window proportions do not change the source or output
 aspect ratio. Like common media editors it always uses the dark appearance. A
 unified toolbar centres Video (video only), Adjust, Styles, Crop and Markup,
-and keeps Compare Original, session Undo/Redo, Cancel and a prominent split Save button
-at its trailing edge. Undo is a split control whose dropdown offers Reset All
-Edits; there is no separate More menu. A large viewer sits left of a 300-point inspector,
-which photo Markup hides (section 8.1.2).
+and keeps Compare with Original (a half-filled circle, distinct from pane
+glyphs), session Undo/Redo, Cancel, a prominent split Save button and the
+Inspector toggle (the system trailing-sidebar symbol, Option-Command-I) at its
+trailing edge. Undo is a split control whose dropdown offers Reset All
+Edits; there is no separate More menu. A large viewer sits left of the system
+inspector column, 300 points wide and resizable from 260 to 380. Hiding the
+inspector is remembered for the window's session across tools. Photo Markup
+has no inspector (section 8.1.2), so the toggle is off and disabled there;
+entering and leaving it animates the inspector and the canvas together, and
+Reduce Motion makes the change instant. While the inspector is hidden, save
+progress, save problems and new-file reasons appear in the viewer's status
+area.
 Video adds a transport bar under the viewer (position/duration clock, previous
 frame, play/pause, next frame, preview mute, loop and Save Frame) and a
 full-width timeline with Split, Freeze Frame, Reverse, Duplicate, Delete, a
@@ -1582,7 +1590,7 @@ opacity: annotations blend in encoded sRGB, translucent strokes blend as
 layers, and pencil grain is seeded by the stroke's identifier so every redraw
 matches.
 All markup sizes are defined relative to the full-resolution output so that
-preview and export match. Compare Original hides markup; the Crop tab
+preview and export match. Compare with Original hides markup; the Crop tab
 still shows redactions. Markup counts as a colour edit: on HDR media it forces a
 new SDR file, and the editor says so before saving.
 
@@ -4365,6 +4373,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: The editor inspector is the system inspector column with a toolbar toggle and Option-Command-I, remembered per window; photo Markup hides it with an animated canvas, and Compare with Original uses a half-filled circle (ADR 0104).
 - 2026-12-07: The editor shows the edited dot, asks Save, Don't Save or Cancel before closing or quitting with unsaved edits, and Escape cancels only the innermost tool state, never closing the window (ADR 0104).
 - 2026-12-07: Masked photos embed a system colour profile instead of one the system did not make, converting their pixels; masked videos drop extended language tags and inherit each listed field once across scopes and aliases; make, model and lens names must look like names and share 256 bytes, bounding inherited text at 873 bytes for photos and 338 for videos (ADR 0103).
 - 2026-12-07: Masked output inherits a closed list of named, validated and re-serialised metadata fields; captions, titles, every other free-text, unknown or binary field and Finder tags are dropped, superseding the earlier choice to keep captions and titles. The byte-identity statement holds for exports rendered one at a time (ADR 0103).

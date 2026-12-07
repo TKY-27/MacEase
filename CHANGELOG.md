@@ -40,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows a dot while edits are unsaved, and closing, Cancel, Command-W or
   quitting asks Save, Don't Save or Cancel. Escape backs out of the current
   text edit, drag, selection, ruler or tool and never closes the window.
+- The editor's inspector can be hidden with the toolbar's Inspector button or
+  Option-Command-I and resized by dragging its edge. Entering and leaving photo
+  Markup slides it away instead of snapping the image, and Compare with
+  Original has its own symbol.
 
 - Photo and video **Markup** tools move into a floating palette under the
   image, with any colour from the system colour well, five sizes, ellipses,

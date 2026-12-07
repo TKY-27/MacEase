@@ -82,6 +82,10 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
             if model.category == .markup, markupShortcut(event, modifiers: modifiers, model: model) {
                 return true
             }
+            if modifiers == [.option, .command], character == "i", model.inspectorAvailable {
+                model.inspectorShown.toggle()
+                return true
+            }
             if modifiers == .command, character == "b", model.isVideo { model.split(); return true }
             if modifiers == .option, character == "f", model.isVideo { model.insertFreezeFrame(); return true }
             if modifiers == .command, character == "z" { model.undo(); return true }

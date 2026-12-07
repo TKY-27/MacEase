@@ -100,6 +100,8 @@ final class MediaEditorModel {
     var initialVideoRange: ClosedRange<Double>?
     var category: EditorCategory
     var original = false
+    /// Remembered for this window only.
+    var inspectorShown = true
     var photoZoom: PhotoZoomState = .fit
     var zoom: Double {
         get {
@@ -344,6 +346,8 @@ final class MediaEditorModel {
         return videoDetails[values.sources[index].url]?.frameDuration ?? frameDuration
     }
     var canUndo: Bool { !undoValues.isEmpty }
+    /// Photo markup gives the viewer everything.
+    var inspectorAvailable: Bool { isVideo || category != .markup }
     var hasUnsavedEdits: Bool {
         guard ready else { return false }
         return isVideo ? values.video != savedValues.video : values.photoEdits != savedValues.photoEdits

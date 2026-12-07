@@ -13,6 +13,7 @@ struct MediaEditorView: View {
     @State private var showsPreparing = false
     @GestureState private var pinch = 1.0
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var preparing: Bool { model.preparingPreview }
 
@@ -83,11 +84,13 @@ struct MediaEditorView: View {
                         photoBar
                     }
                 }
-                if showsInspector {
-                    Divider()
-                    inspector.frame(width: 300)
+                .inspector(
+                    isPresented: Binding(get: { showsInspector }, set: { model.inspectorShown = $0 })
+                ) {
+                    inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 380)
                 }
             }
+            .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: showsInspector)
             if model.isVideo {
                 Divider()
                 EditorTimeline(model: model)
@@ -96,8 +99,7 @@ struct MediaEditorView: View {
         .disabled(model.savingBatchID != nil)
     }
 
-    /// Photo markup gives the viewer everything.
-    private var showsInspector: Bool { model.isVideo || model.category != .markup }
+    private var showsInspector: Bool { model.inspectorShown && model.inspectorAvailable }
 
     private var showsMarkupPalette: Bool { model.category == .markup && !model.original && model.ready }
 
@@ -118,7 +120,7 @@ struct MediaEditorView: View {
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Toggle(isOn: $model.original) {
-                Label("Compare Original", systemImage: "square.split.2x1")
+                Label("Compare with Original", systemImage: "circle.lefthalf.filled")
             }
             .toggleStyle(.button)
             .help("Show Original (M)")
@@ -161,6 +163,14 @@ struct MediaEditorView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(!model.canSave)
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Toggle(isOn: Binding(get: { showsInspector }, set: { model.inspectorShown = $0 })) {
+                Label("Inspector", systemImage: "sidebar.trailing")
+            }
+            .toggleStyle(.button)
+            .help(model.inspectorShown ? "Hide Inspector (⌥⌘I)" : "Show Inspector (⌥⌘I)")
+            .disabled(!model.ready || !model.inspectorAvailable)
         }
     }
 

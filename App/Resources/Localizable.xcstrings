@@ -14240,16 +14240,6 @@
         }
       }
     },
-    "Compare Original": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オリジナルと比較"
-          }
-        }
-      }
-    },
     "Compare with original (M)": {
       "localizations": {
         "ja": {
@@ -23629,6 +23619,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存しない"
+          }
+        }
+      }
+    },
+    "Compare with Original": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元の画像と比較"
+          }
+        }
+      }
+    },
+    "Inspector": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタ"
+          }
+        }
+      }
+    },
+    "Hide Inspector (⌥⌘I)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタを非表示（⌥⌘I）"
+          }
+        }
+      }
+    },
+    "Show Inspector (⌥⌘I)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタを表示（⌥⌘I）"
           }
         }
       }

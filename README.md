@@ -248,7 +248,9 @@ Its dropdown offers
 output setting. Replacement is disabled when a new file is required, with a
 reason in the output summary. Drag a crop edge or corner, or
 enter selection percentages; choose free/original, 1:1, 4:3, 3:2, 4:5 or 16:9.
-Use Compare Original, per-adjustment reset and session Undo/Redo. Photos add
+Use Compare with Original, per-adjustment reset and session Undo/Redo. The
+toolbar's Inspector button (Option-Command-I) hides the inspector for more
+room; the editor remembers this until you close it. Photos add
 black point, sharpness, noise reduction, vignette and automatic correction.
 Styles are independent presets, not Apple's Photographic Styles. Photo zoom
 offers **Fit**, **100%**, **200%** and **400%**, where 100% shows one image
