@@ -32,10 +32,17 @@ enum WordImages {
         let external: Bool
     }
 
+    private struct PictureKey: Hashable {
+        let path: String
+        let width: CGFloat?
+        let height: CGFloat?
+    }
+
     /// Returns the count of pictures not kept.
-    static func restore(into document: NSMutableAttributedString, from parts: [String: Data], fitting area: CGSize)
-        throws -> Int
-    {
+    static func restore(
+        into document: NSMutableAttributedString, from parts: [String: Data], fitting area: CGSize,
+        retaining budget: inout FrameMemoryBudget
+    ) throws -> Int {
         let declared = try parts[packageRelationships].map(parse)?.relationships.values.first {
             $0.type.hasSuffix("/officeDocument")
         }
@@ -55,15 +62,26 @@ enum WordImages {
         ) { _, range, _, _ in imported.append(range) }
         let mapping = aligned(reader.paragraphs, imported.map(text.substring))
 
+        var pages = PageBound(area: area)
+        var decoded: [PictureKey: NSTextAttachment?] = [:]
         var omitted = 0
         var insertions: [(location: Int, attachment: NSTextAttachment)] = []
         for (index, picture) in reader.pictures.enumerated() {
             try Task.checkCancellation()
             guard index < maximumPictures, let relationship = relationships[picture.relationship],
                 !relationship.external, relationship.type.hasSuffix("/image"),
-                let path = resolved(relationship.target, from: folder), let bytes = parts[path.lowercased()],
-                let attachment = try attachment(bytes, size: picture.size, fitting: area)
+                let path = resolved(relationship.target, from: folder)?.lowercased()
             else {
+                omitted += 1
+                continue
+            }
+            let key = PictureKey(path: path, width: picture.size?.width, height: picture.size?.height)
+            if decoded[key] == nil {
+                decoded[key] = try parts[path].flatMap {
+                    try attachment($0, size: picture.size, fitting: area, bound: pages, retaining: &budget)
+                }
+            }
+            guard let attachment = decoded[key] ?? nil, pages.admit(attachment.bounds.size) else {
                 omitted += 1
                 continue
             }
@@ -164,16 +182,19 @@ enum WordImages {
         return mapping
     }
 
-    private static func attachment(_ bytes: Data, size: CGSize?, fitting area: CGSize) throws -> NSTextAttachment? {
+    private static func attachment(
+        _ bytes: Data, size: CGSize?, fitting area: CGSize, bound pages: PageBound,
+        retaining budget: inout FrameMemoryBudget
+    ) throws -> NSTextAttachment? {
         guard let source = CGImageSourceCreateWithData(bytes as CFData, nil), CGImageSourceGetCount(source) > 0,
             let type = CGImageSourceGetType(source) as String?,
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
             let width = properties[kCGImagePropertyPixelWidth] as? Int,
             let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
         else { return nil }
-        var budget = FrameMemoryBudget()
+        var decoding = FrameMemoryBudget()
         do {
-            try budget.reserve(source: source, index: 0)
+            try decoding.reserve(source: source, index: 0)
         } catch {
             // Counted in the not-kept warning.
             return nil
@@ -186,7 +207,16 @@ enum WordImages {
         guard natural.width > 0, natural.height > 0 else { return nil }
         let scale = min(1, area.width / natural.width, area.height / natural.height)
         let shown = CGSize(width: natural.width * scale, height: natural.height * scale)
+        var trial = pages
+        guard trial.admit(shown) else { return nil }
         let longestPixels = Int((max(shown.width, shown.height) * pixelsPerPoint).rounded(.up))
+        // ImageIO never enlarges; charge before decoding.
+        let reduction = min(1, CGFloat(longestPixels) / CGFloat(max(width, height)))
+        guard
+            (try? budget.reserve(
+                width: Int((CGFloat(width) * reduction).rounded(.up)),
+                height: Int((CGFloat(height) * reduction).rounded(.up)))) != nil
+        else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -208,6 +238,32 @@ enum WordImages {
             let picture = CGImageSourceCreateImageAtIndex(reencoded, 0, nil)
         else { throw EngineError.encodeFailed("Document picture cannot be encoded") }
         return PictureAttachment(picture: picture, size: shown)
+    }
+}
+
+/// Lower bounds on pages pictures alone need.
+private struct PageBound {
+    let area: CGSize
+    private var coveredArea: CGFloat = 0
+    /// Pictures over half a line wide stack.
+    private var stacked = (pages: 1, fill: CGFloat(0))
+
+    init(area: CGSize) { self.area = area }
+
+    /// False once overflow is certain.
+    mutating func admit(_ size: CGSize) -> Bool {
+        let limit = AttributedDocument.maximumPages
+        var next = stacked
+        if size.width * 2 > area.width {
+            next =
+                next.fill + size.height > area.height
+                ? (next.pages + 1, size.height) : (next.pages, next.fill + size.height)
+        }
+        let covered = coveredArea + size.width * size.height
+        guard next.pages <= limit, covered <= area.width * area.height * CGFloat(limit) else { return false }
+        stacked = next
+        coveredArea = covered
+        return true
     }
 }
 

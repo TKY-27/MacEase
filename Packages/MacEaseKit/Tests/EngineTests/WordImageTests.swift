@@ -530,6 +530,56 @@ struct RenderedPage: CustomStringConvertible {
         }
     }
 
+    @Test func repeatedPicturesDecodeOnceAndStopAtThePageLimit() throws {
+        try withFolder { folder in
+            let references = 1_000
+            let side = 64
+            func package(points: CGSize) throws -> WordPackage {
+                var package = WordPackage()
+                package.pictures = [.init(id: "rId1", target: "media/one.png")]
+                package.media["media/one.png"] = try WordPackage.picture(
+                    CGColor(srgbRed: 0.2, green: 0.6, blue: 0.3, alpha: 1), width: side, height: side, type: .png)
+                let drawing = WordPackage.drawing("rId1", width: points.width, height: points.height)
+                package.body = [WordPackage.paragraph(String(repeating: drawing, count: references))]
+                return package
+            }
+
+            let small = folder.appending(path: "repeated.docx")
+            try package(points: CGSize(width: 48, height: 48)).write(to: small)
+            let clock = ContinuousClock()
+            let started = clock.now
+            let (pdf, omitted) = try AttributedDocument.convert(small, toPDF: true)
+            #expect(clock.now - started < .seconds(15))
+            #expect(omitted == 0)
+            #expect(imageCount(try quartz(pdf)) == 1)
+
+            let imported = try NSAttributedString(
+                data: try Data(contentsOf: small),
+                options: [.documentType: NSAttributedString.DocumentType.officeOpenXML],
+                documentAttributes: nil)
+            let parts = try AttributedDocument.validatedParts(try Data(contentsOf: small))
+            let oneFrame = Int64(side * side * 4 + 1_024)
+            var exact = FrameMemoryBudget(limitBytes: oneFrame)
+            let kept = NSMutableAttributedString(attributedString: imported)
+            #expect(
+                try WordImages.restore(
+                    into: kept, from: parts, fitting: CGSize(width: 504, height: 684), retaining: &exact) == 0)
+            var short = FrameMemoryBudget(limitBytes: oneFrame - 1)
+            let refused = NSMutableAttributedString(attributedString: imported)
+            #expect(
+                try WordImages.restore(
+                    into: refused, from: parts, fitting: CGSize(width: 504, height: 684), retaining: &short)
+                    == references)
+
+            let pages = folder.appending(path: "pages.docx")
+            // Two per page, one per line.
+            try package(points: CGSize(width: 400, height: 300)).write(to: pages)
+            let (paged, overflow) = try AttributedDocument.convert(pages, toPDF: true)
+            #expect(overflow == references - 512)
+            #expect(try quartz(paged).numberOfPages == 256)
+        }
+    }
+
     private func wordBounds(_ text: String, in document: PDFDocument) throws -> CGRect {
         let selection = try #require(document.findString(text, withOptions: []).first)
         let bounds = selection.bounds(for: try #require(document.page(at: 0)))

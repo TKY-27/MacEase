@@ -10,7 +10,7 @@ enum AttributedDocument {
     private static let maximumEntries = 1_024
     private static let maximumPackageDepth = 64
     private static let maximumCharacters = 1_000_000
-    private static let maximumPages = 256
+    static let maximumPages = 256
     private static let archiveBlockBytes = 64 * 1_024
     private static let pageBox = CGRect(x: 0, y: 0, width: 612, height: 792)
     private static let pageMargin: CGFloat = 54
@@ -52,7 +52,9 @@ enum AttributedDocument {
         guard extensionName == "docx" else { return (try pdf(for: document), 0) }
         do {
             let restored = NSMutableAttributedString(attributedString: document)
-            let omitted = try WordImages.restore(into: restored, from: parts, fitting: contentBox.size)
+            var retained = FrameMemoryBudget.retainedImages
+            let omitted = try WordImages.restore(
+                into: restored, from: parts, fitting: contentBox.size, retaining: &retained)
             return (try pdf(for: restored), omitted)
         } catch is CancellationError {
             throw CancellationError()
@@ -124,7 +126,7 @@ enum AttributedDocument {
     }
 
     /// Lowercased keys: OPC names ignore case.
-    private static func validatedParts(_ source: Data) throws -> [String: Data] {
+    static func validatedParts(_ source: Data) throws -> [String: Data] {
         try source.withUnsafeBytes { rawBytes in
             guard let archive = archive_read_new() else {
                 throw EngineError.decodeFailed("Archive reader allocation failed")

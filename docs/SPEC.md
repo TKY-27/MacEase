@@ -2394,9 +2394,17 @@ JPEG and HEIC become JPEG; other formats become PNG. ImageIO decodes PNG,
 JPEG, GIF, TIFF, BMP and HEIC; only the first frame is kept. Pictures are
 not kept when their relationship is missing, external or not an image
 relationship, the target leaves the package, the part is absent, ImageIO
-cannot decode it (EMF and WMF), it exceeds the frame memory budget, or it
-follows the first 1,024 pictures; the result then carries a warning with
-that count and the conversion still succeeds. Restoring pictures never fails
+cannot decode it (EMF and WMF), its full decode exceeds the frame memory
+budget, the document's kept pictures would exceed a shared budget of a
+quarter of the frame memory budget (each charged at its downsampled size,
+reserved before decoding), the pictures alone would certainly exceed the
+256-page PDF limit, or it follows the first 1,024 pictures; the result then
+carries a warning with that count and the conversion still succeeds.
+References to the same target at the same size share one decoded copy. The
+page check is a lower bound: the pictures' total area must fit 256 text
+areas, and pictures wider than half the text width, one per line, must
+stack into 256 pages. A document that still exceeds the page limit after
+layout falls back to the plain import as below. Restoring pictures never fails
 a conversion: on any other error, such as unreadable package XML or a
 missing main part, the PDF is written from the plain import and every entry
 under `word/media/` is counted as not kept. External targets are never
