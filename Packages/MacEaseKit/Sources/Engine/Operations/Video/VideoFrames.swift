@@ -144,7 +144,8 @@ enum VideoStills {
         let name = "\(stem)_frame_\(frameTimestamp(outputSeconds)).\(format.rawValue)"
         let output = try context.stagingURL(for: url, name: name)
         try ImageFiles.write([try CGImage.make(from: buffer)], type: type, to: output)
-        return .derived(nextTo: url, outputs: [StagedFile(url: output, name: name, check: .image)])
+        let saved = ItemResult.derived(nextTo: url, outputs: [StagedFile(url: output, name: name, check: .image)])
+        return timeline.masksContent ? saved.hidingSourceContent : saved
     }
 
     private static func frameTimestamp(_ seconds: Double) -> String {

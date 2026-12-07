@@ -66,11 +66,14 @@ public struct StagedFile: Sendable {
     public let url: URL
     public let name: String
     public let check: OutputCheck
+    /// Masked outputs inherit no file metadata.
+    public let hidesSourceContent: Bool
 
-    public init(url: URL, name: String, check: OutputCheck) {
+    public init(url: URL, name: String, check: OutputCheck, hidesSourceContent: Bool = false) {
         self.url = url
         self.name = name
         self.check = check
+        self.hidesSourceContent = hidesSourceContent
     }
 }
 
@@ -152,6 +155,7 @@ public enum ItemWarning: Equatable, Sendable {
     case imageTransparencyFlattened
     case imageToneMappedToSDR
     case imageMetadataDropped([MetadataField])
+    case maskedContentDropped
     case videoTransparencyFlattened
     case videoToneMappedToSDR
     case videoVariableFrameRateConverted

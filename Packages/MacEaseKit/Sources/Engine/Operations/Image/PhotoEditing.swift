@@ -206,6 +206,9 @@ enum PhotoEditing {
         try requireStill(opened)
         // Tone mapping and analysis skip covered pixels.
         let loaded = edit.masksContent ? try opened.masked(by: edit.overlays) : opened
+        if edit.masksContent, MaskedOutput.withholds(opened.metadata) || !opened.gainMaps.isEmpty {
+            context.warn(.maskedContentDropped)
+        }
         var drawn = edit
         drawn.overlays.removeAll { !$0.isAnnotation }
         let forceNew = loaded.containsHDR && edit.changesColor
@@ -231,11 +234,12 @@ enum PhotoEditing {
             try ImagePixels.render(image(source, edit: drawn), like: source)
         }
         try edit.sourceStamp?.validate(url)
+        var saved = result
         if forceNew, case .replace(_, let staged) = result {
             let name =
                 url.deletingPathExtension().lastPathComponent + "_edited." + prepared.writableFormat.fileExtension
-            return .derived(nextTo: url, outputs: [StagedFile(url: staged.url, name: name, check: .sdrImage)])
+            saved = .derived(nextTo: url, outputs: [StagedFile(url: staged.url, name: name, check: .sdrImage)])
         }
-        return result
+        return edit.masksContent ? saved.hidingSourceContent : saved
     }
 }

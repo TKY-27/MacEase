@@ -127,13 +127,14 @@ struct ImageDocument {
             pixelsPerInch: pixelsPerInch, toneMapsHDR: true)
     }
 
-    /// Everything later reads only the masked pixels.
+    /// Drops gain maps, auxiliary images and previews.
     func masked(by overlays: [EditOverlay]) throws -> ImageDocument {
         var frame = frames[0]
         frame.image = try ImagePixels.masked(frame.image, by: overlays)
+        frame.metadata = MaskedOutput.metadata(frame.metadata)
         return ImageDocument(
-            url: url, contentType: contentType, frames: [frame], metadata: metadata, pixelsPerInch: pixelsPerInch,
-            containsHDR: containsHDR, containsHDRPixels: containsHDRPixels)
+            url: url, contentType: contentType, frames: [frame], metadata: MaskedOutput.metadata(metadata),
+            pixelsPerInch: pixelsPerInch, containsHDR: containsHDR, containsHDRPixels: containsHDRPixels)
     }
 
     func frameDuration(at index: Int) throws -> Double {

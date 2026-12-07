@@ -9,12 +9,13 @@ struct FinderAttributes {
     let tagNames: [String]
     let comment: Data?
 
-    init(of url: URL) throws {
+    /// A comment may describe what masks hide.
+    init(of url: URL, keepingComment: Bool = true) throws {
         let values = try url.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey, .tagNamesKey])
         creationDate = values.creationDate
         modificationDate = values.contentModificationDate
         tagNames = values.tagNames ?? []
-        comment = try Self.extendedAttribute(Self.commentAttribute, of: url)
+        comment = keepingComment ? try Self.extendedAttribute(Self.commentAttribute, of: url) : nil
     }
 
     func apply(to url: URL) throws {

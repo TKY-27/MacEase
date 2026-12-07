@@ -29,8 +29,11 @@ struct VideoMetadata {
     private let video: TrackAttributes?
     private let audio: TrackAttributes?
     private let groups: [[CMPersistentTrackID]]
+    /// Masks withheld binary items.
+    var withheld = false
 
-    static func load(from input: MediaInput) async throws -> VideoMetadata {
+    /// Masked outputs keep text, numbers and dates.
+    static func load(from input: MediaInput, masked: Bool = false) async throws -> VideoMetadata {
         guard case .asset(let asset, let videoTrack, let audioTrack) = input.backend else {
             var containerMetadata: Set<VideoMetadataProperty> = []
             if input.hasContainerDescriptiveMetadata { containerMetadata.insert(.descriptiveMetadata) }
@@ -48,7 +51,16 @@ struct VideoMetadata {
         if let audioTrack { audio = try await attributes(of: audioTrack, isVideo: false) } else { audio = nil }
         let groups = try await asset.load(.trackGroups).map { $0.trackIDs.map(\.int32Value) }
             .filter { $0.count > 1 }
-        let metadata = try await asset.load(.metadata).filter { !isEncodingMetadata($0) }
+        var withheld = false
+        func kept(_ items: [AVMetadataItem]) async throws -> [AVMetadataItem] {
+            guard masked else { return items }
+            let kept = try await MaskedOutput.items(items)
+            withheld = withheld || kept.count < items.count
+            return kept
+        }
+        let metadata = try await kept(asset.load(.metadata).filter { !isEncodingMetadata($0) })
+        if let items = video?.metadata { video?.metadata = try await kept(items) }
+        if let items = audio?.metadata { audio?.metadata = try await kept(items) }
         var mpeg4Metadata: [AVMetadataItem] = []
         for entry in metadata {
             guard entry.identifier == .quickTimeMetadataLocationISO6709 else {
@@ -77,7 +89,7 @@ struct VideoMetadata {
         return VideoMetadata(
             assetMetadata: metadata, mpeg4Metadata: mpeg4Metadata, containerMetadata: containerMetadata,
             sourceContainer: input.originalContainer,
-            video: video, audio: audio, groups: groups)
+            video: video, audio: audio, groups: groups, withheld: withheld)
     }
 
     private static func droppedFallbackMetadata(

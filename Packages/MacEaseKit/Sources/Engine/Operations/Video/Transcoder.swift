@@ -36,6 +36,8 @@ struct TranscodePlan {
     var copiedDisplayFormat: CMFormatDescription?
     var derived = false
     var carriesTimecode = false
+
+    var masksContent: Bool { timeline?.masksContent ?? false }
 }
 
 /// Pulls one output stream in time order.
@@ -141,7 +143,7 @@ enum Transcoder {
         if let cached = plan.metadata {
             properties = cached
         } else {
-            properties = try await VideoMetadata.load(from: input)
+            properties = try await VideoMetadata.load(from: input, masked: plan.masksContent)
         }
         let metadata = properties.apply(to: &tracks, container: plan.container)
         // FLV alone cannot store negative decode times.

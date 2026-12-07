@@ -7338,6 +7338,16 @@
         }
       }
     },
+    "Previews, cover art and other embedded data not kept: masks hide content.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マスクで隠した内容を残さないため、プレビュー、カバーアートなどの埋め込みデータを省略しました。"
+          }
+        }
+      }
+    },
     "Some extracted folders use default permissions and modified times.": {
       "localizations": {
         "ja": {
