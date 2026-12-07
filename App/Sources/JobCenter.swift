@@ -84,6 +84,7 @@ final class JobCenter {
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored private let notifier: BatchNotifier
     @ObservationIgnored private var runningJobs: [UUID: RunningJob] = [:]
+    @ObservationIgnored var confirmDownloadOmission: MediaDownloader.ConfirmOmission?
     @ObservationIgnored var presentReport: ((String, OperationID) -> Void)?
     @ObservationIgnored var presentPanel: ((MenuEntry, [URL]) -> Void)?
     /// `false` when no panel can answer it.
@@ -213,7 +214,7 @@ final class JobCenter {
 
     @discardableResult
     func runDownloads(_ request: MediaDownloadRequest) throws -> (batchID: UUID, task: Task<BatchOutcome?, Never>) {
-        let downloader = try MediaDownloader()
+        let downloader = try MediaDownloader(confirmOmission: confirmDownloadOmission)
         let batch = try downloader.makeBatch(request)
         let task = run(
             settings: settings.planning, request: nil, downloadRequest: request,

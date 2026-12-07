@@ -3552,6 +3552,8 @@ Explicit DRM errors, HTTP 401 and HTTP 404/410 report protection, required sign-
 
 Refuse items with extractor-specified section bounds during analysis. Native transfer does not acquire partial videos. Independently published short videos remain eligible.
 
+Before downloading MP4 or WebM, explain that only the first video and audio tracks are retained. The staged inventory determines actual omissions. Ask in Activity using the existing omission offer before conversion, bind approval to the inspected file identity and stamp, and report the omitted kinds. Requested sidecars remain independent.
+
 ### 22.3 Measured progress and updates
 
 Activity auto-appears after two seconds without taking Finder focus. Closing it
@@ -4479,6 +4481,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: MP4 and WebM downloads disclose stream mapping and request consent for actual omissions (ADR 0075).
 
 - 2026-12-07: Time-range clips report the native transfer limitation during analysis.
 

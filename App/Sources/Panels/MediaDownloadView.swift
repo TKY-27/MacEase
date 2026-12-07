@@ -693,6 +693,11 @@ struct MediaDownloadView: View {
                                 localized:
                                     "Keeps the original quality without re-encoding.")
                     )
+                    if model.format == .mp4 || model.format == .webm {
+                        Text(
+                            "Only the first video and audio tracks are saved. Activity asks before leaving out extra tracks or embedded subtitles."
+                        )
+                    }
                     if !model.isAudioOnly, model.resolutionsDiffer {
                         Text("The selected items share no resolution, so each downloads at its best.")
                     }

@@ -21,6 +21,24 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
         self.jobs = jobs
         self.settings = settings
         self.notifier = notifier
+        super.init()
+        jobs.confirmDownloadOmission = { [weak self] title, streams in
+            await self?.confirmDownload(title, streams: streams) ?? false
+        }
+    }
+
+    private func confirmDownload(_ title: String, streams: [UnpreservedStream]) async -> Bool {
+        let answer = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let question = DownloadQuestion(
+            confirmation: ActivityConfirmation(index: 0, file: title, streams: streams), answer: answer.continuation)
+        log.questions.append(question)
+        defer {
+            log.questions.removeAll { $0.id == question.id }
+            answer.continuation.finish()
+        }
+        present()
+        var iterator = answer.stream.makeAsyncIterator()
+        return await iterator.next() == true
     }
 
     func started(_ batch: JobCenter.ActiveBatch) {
@@ -86,6 +104,7 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        for question in log.questions { question.answer.finish() }
         for id in log.rows.filter({ $0.result != nil }).map(\.id) { dismiss(id) }
         for index in log.rows.indices { log.rows[index].dismissed = true }
         sender.orderOut(nil)
@@ -127,7 +146,9 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
     }
 
     private func hideIfEmpty() {
-        if log.rows.allSatisfy(\.dismissed) && jobs.pausedExtractions.isEmpty { panel?.orderOut(nil) }
+        if log.questions.isEmpty && log.rows.allSatisfy(\.dismissed) && jobs.pausedExtractions.isEmpty {
+            panel?.orderOut(nil)
+        }
     }
 
     private func makePanel() -> NSPanel {
@@ -164,7 +185,14 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
 @MainActor
 @Observable
 private final class ActivityLog {
+    var questions: [DownloadQuestion] = []
     var rows: [ActivityRow] = []
+}
+
+private struct DownloadQuestion: Identifiable {
+    let id = UUID()
+    let confirmation: ActivityConfirmation
+    let answer: AsyncStream<Bool>.Continuation
 }
 
 private struct ActivityRow: Identifiable {
@@ -367,7 +395,10 @@ private struct ActivityProblemView: View {
 }
 
 private struct StreamOmissionOffer: View {
-    let result: ActivityResult
+    let confirmations: [ActivityConfirmation]
+    let streams: [UnpreservedStream]
+    let operation: OperationID
+    let replacesOriginals: Bool
     let enabled: Bool
     let proceed: () -> Void
 
@@ -376,7 +407,7 @@ private struct StreamOmissionOffer: View {
 
     var body: some View {
         GroupBox {
-            content(result.confirmationStreams)
+            content(streams)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Self.spacing / 2)
         }
@@ -386,12 +417,12 @@ private struct StreamOmissionOffer: View {
 
     private func content(_ streams: [UnpreservedStream]) -> some View {
         VStack(alignment: .leading, spacing: Self.spacing) {
-            if let only = result.confirmations.first, result.confirmations.count == 1 {
+            if let only = confirmations.first, confirmations.count == 1 {
                 Text(UserMessages.streamsStatement(file: only.file, streams: only.streams))
             } else {
                 Text(UserMessages.streamsListIntroduction)
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Self.spacing * 2, verticalSpacing: 2) {
-                    ForEach(Array(result.confirmations.enumerated()), id: \.offset) { _, confirmation in
+                    ForEach(Array(confirmations.enumerated()), id: \.offset) { _, confirmation in
                         GridRow {
                             Text(verbatim: confirmation.file)
                                 .lineLimit(1)
@@ -405,12 +436,12 @@ private struct StreamOmissionOffer: View {
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(streams, id: \.self) { Text(UserMessages.consequence(of: $0, operation: result.operation)) }
+                ForEach(streams, id: \.self) { Text(UserMessages.consequence(of: $0, operation: operation)) }
             }
             .foregroundStyle(.secondary)
             Text(
                 UserMessages.streamOmissionConsequence(
-                    files: result.confirmations.map(\.file), replacesOriginals: result.replacesOriginals)
+                    files: confirmations.map(\.file), replacesOriginals: replacesOriginals)
             )
             .foregroundStyle(.secondary)
             Button(UserMessages.continueWithout(streams), action: proceed)
@@ -435,6 +466,15 @@ private struct ActivityView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Self.rowSpacing) {
+                ForEach(log.questions) { question in
+                    StreamOmissionOffer(
+                        confirmations: [question.confirmation], streams: question.confirmation.streams,
+                        operation: .folderDownloadMedia, replacesOriginals: false, enabled: true
+                    ) {
+                        question.answer.yield(true)
+                    }
+                    Button("Cancel") { question.answer.finish() }
+                }
                 ForEach(jobs.pausedExtractions) { session in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(MenuStrings.operationName(.archiveHatchExtract)).font(.headline)
@@ -708,7 +748,10 @@ private struct ActivityRowView: View {
             .font(.callout)
         }
         if !result.confirmations.isEmpty, !(jobs.sessions[row.batchID]?.approvedStreamOmission == true) {
-            StreamOmissionOffer(result: result, enabled: jobs.canContinueWithoutStreams(row.batchID)) {
+            StreamOmissionOffer(
+                confirmations: result.confirmations, streams: result.confirmationStreams, operation: result.operation,
+                replacesOriginals: result.replacesOriginals, enabled: jobs.canContinueWithoutStreams(row.batchID)
+            ) {
                 jobs.continueWithoutStreams(row.batchID)
             }
         }

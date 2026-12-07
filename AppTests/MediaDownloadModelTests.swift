@@ -1,3 +1,5 @@
+import SwiftUI
+import Vision
 import XCTest
 
 @testable import Engine
@@ -197,6 +199,46 @@ final class MediaDownloadModelTests: XCTestCase {
         XCTAssertEqual(activity.problems.first?.message, expected)
         XCTAssertTrue(activity.details.contains(expected))
         XCTAssertTrue(BatchSummary(outcome, fileNames: ["Concert"]).body.contains(expected))
+    }
+
+    func testMP4AndWebMExplainEmbeddedTracksBeforeDownload() async throws {
+        let model = MediaDownloadModel(destination: try fixtureFolder())
+        addTeardownBlock { await model.close() }
+        let frame = NSRect(x: -5000, y: 0, width: 820, height: 640)
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let host = NSHostingView(
+            rootView: MediaDownloadView(
+                model: model, close: {},
+                start: { _ in throw CancellationError() }, progress: { _ in nil }
+            )
+            .environment(\.locale, Locale(identifier: "en"))
+            .background(Color(nsColor: .windowBackgroundColor)))
+        window.contentView = host
+        let notice =
+            "Only the first video and audio tracks are saved. Activity asks before leaving out extra tracks or embedded subtitles."
+        for format in [MediaDownloadFormat.mp4, .webm, .source] {
+            model.format = format
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            try await Task.sleep(for: .milliseconds(100))
+            let rendered = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rendered)
+            let snapshot = XCTAttachment(
+                data: try XCTUnwrap(rendered.representation(using: .png, properties: [:])),
+                uniformTypeIdentifier: "public.png")
+            snapshot.name = "download-panel-" + format.rawValue
+            snapshot.lifetime = .keepAlways
+            add(snapshot)
+            let recognition = VNRecognizeTextRequest()
+            recognition.recognitionLanguages = ["en-US"]
+            let bitmap = try XCTUnwrap(rendered.cgImage)
+            try VNImageRequestHandler(cgImage: bitmap).perform([recognition])
+            let words = (recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+            let visible = words.joined(separator: " ")
+            XCTAssertEqual(visible.contains(notice), format != .source, visible)
+        }
     }
 
     private func fixtureFolder() throws -> URL {

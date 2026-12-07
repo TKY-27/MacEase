@@ -25,6 +25,8 @@ public struct MediaDownloader: Sendable {
         static let mp3 = "2"
         static let microsecondsPerSecond = 1_000_000.0
     }
+    public typealias ConfirmOmission = @Sendable (String, [UnpreservedStream]) async -> Bool
+    private let confirmOmission: ConfirmOmission?
     private let tools: MediaDownloadTools
     public static let selectionLimit = 512
     public static let selectionLimitMessage = "Select at most 512 items to download"
@@ -35,7 +37,8 @@ public struct MediaDownloader: Sendable {
         "ssa", "subrip", "text", "webvtt",
     ]
 
-    public init(tools: MediaDownloadTools? = nil) throws {
+    public init(tools: MediaDownloadTools? = nil, confirmOmission: ConfirmOmission? = nil) throws {
+        self.confirmOmission = confirmOmission
         self.tools = try tools ?? .bundled()
     }
 
@@ -391,9 +394,24 @@ public struct MediaDownloader: Sendable {
     private func convert(_ input: URL, selection: MediaDownloadSelection, directory: URL, context: ItemContext)
         async throws -> URL
     {
+        let checksOmissions = selection.format == .mp4 || selection.format == .webm
+        let stamp = checksOmissions ? try FileStamp(of: input, includingIdentity: true) : nil
         let probe = try await Self.verifiedProbe(input, tools: tools, duration: selection.source.duration) { _ in }
         let video = probe.streams.first { $0.codecType == "video" }?.codecName
         let audio = probe.streams.first { $0.codecType == "audio" }?.codecName
+        if let stamp {
+            var omitted: [UnpreservedStream] = []
+            if probe.streams.count(where: { $0.codecType == "video" }) > 1 { omitted.append(.video) }
+            if probe.streams.count(where: { $0.codecType == "audio" }) > 1 { omitted.append(.audio) }
+            if probe.streams.contains(where: { $0.codecType == "subtitle" }) { omitted.append(.subtitle) }
+            if !omitted.isEmpty {
+                guard let confirmOmission else { throw EngineError.invalidInput(.unpreservedStreams(omitted)) }
+                guard await confirmOmission(selection.source.title, omitted) else { throw CancellationError() }
+                try Task.checkCancellation()
+                guard stamp.matchesIdentity(input.path) else { throw FileCommitter.Failure.changedSinceScan }
+                context.warnStreamsOmitted(omitted)
+            }
+        }
         var suffix = selection.format.rawValue
         var arguments =
             ["-nostdin", "-v", "error", "-n", "-xerror", "-err_detect", "explode"]

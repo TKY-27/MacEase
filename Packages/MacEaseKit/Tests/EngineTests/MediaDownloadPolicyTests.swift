@@ -453,15 +453,52 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: remux.destination.path).isEmpty)
     }
 
+    @Test(arguments: [MediaDownloadFormat.mp4, .webm])
+    func conversionRequiresConsentForActualOmissions(format: MediaDownloadFormat) async throws {
+        let folder = try TestVolume.makeFolder()
+        let result = try await Self.remuxToMKV(
+            subtitles: ["mov_text"], in: folder, tools: Self.pinnedTools(), format: format, extraVideo: true)
+        #expect(
+            result.outcome.outcomes.first == .failed(.invalidInput(.unpreservedStreams([.video, .audio, .subtitle]))))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: result.destination.path).isEmpty)
+    }
+
+    @Test func consentAppliesOnlyToTheProbedDownload() async throws {
+        let folder = try TestVolume.makeFolder()
+        let tools = try Self.pinnedTools()
+        let result = try await Self.remuxToMKV(
+            subtitles: ["mov_text"], in: folder, tools: tools, format: .webm, extraVideo: true
+        ) { title, omissions in
+            #expect(title == "Multi")
+            #expect(omissions == [.video, .audio, .subtitle])
+            return true
+        }
+        guard case .succeeded(let outputs, let warnings) = result.outcome.outcomes.first, let output = outputs.first
+        else {
+            Issue.record("Approved conversion failed: \(result.outcome.outcomes)")
+            return
+        }
+        #expect(warnings == [.streamsOmitted([.video, .audio, .subtitle])])
+        let probe = try await MediaToolProcess().run(
+            executable: tools.ffprobe,
+            arguments: ["-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", output.path],
+            directory: folder, tools: tools)
+        #expect(String(decoding: probe.stdout, as: UTF8.self).split(separator: "\n") == ["video", "audio"])
+    }
+
     /// Two audio languages, then `subtitles`.
-    private static func remuxToMKV(subtitles: [String], in folder: URL, tools: MediaDownloadTools) async throws
+    private static func remuxToMKV(
+        subtitles: [String], in folder: URL, tools: MediaDownloadTools, format: MediaDownloadFormat = .mkv,
+        extraVideo: Bool = false, confirm: MediaDownloader.ConfirmOmission? = nil
+    ) async throws
         -> (outcome: BatchOutcome, destination: URL)
     {
         let captions = folder.appending(path: "captions.srt")
         try Data("1\n00:00:00,000 --> 00:00:01,000\nHello\n".utf8).write(to: captions)
         let source = folder.appending(path: "source.mp4")
         let inputs = subtitles.flatMap { _ in ["-i", captions.path] }
-        let maps = (0..<(3 + subtitles.count)).flatMap { ["-map", String($0)] }
+        let maps =
+            (0..<(3 + subtitles.count)).flatMap { ["-map", String($0)] } + (extraVideo ? ["-map", "0:v:0"] : [])
         let codecs = subtitles.enumerated().flatMap { ["-c:s:\($0.offset)", $0.element] }
         _ = try await MediaToolProcess().run(
             executable: tools.ffmpeg,
@@ -480,14 +517,14 @@ import Testing
             cp '\(source.path)' download.mp4
             """
         try Data(fake.utf8).write(to: bin.python)
-        let downloader = try MediaDownloader(tools: bin)
+        let downloader = try MediaDownloader(tools: bin, confirmOmission: confirm)
         let page = try #require(URL(string: "https://example.com/video"))
         let analyzed = try #require(try await downloader.analyze(urls: [page]).sources.first)
         let destination = folder.appending(path: "destination", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
         let engine = try JobEngine(supportDirectory: folder.appending(path: "support"), concurrency: 1)
         let request = MediaDownloadRequest(
-            destination: destination, selections: [MediaDownloadSelection(source: analyzed, format: .mkv)])
+            destination: destination, selections: [MediaDownloadSelection(source: analyzed, format: format)])
         return (await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }, destination)
     }
 

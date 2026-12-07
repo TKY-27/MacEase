@@ -17051,6 +17051,16 @@
         }
       }
     },
+    "Only the first video and audio tracks are saved. Activity asks before leaving out extra tracks or embedded subtitles.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存するのは最初の映像・音声トラックです。ほかのトラックや埋め込み字幕がある場合は、省略してよいかアクティビティで確認します。"
+          }
+        }
+      }
+    },
     "This media requires login; only public media is supported": {
       "localizations": {
         "ja": {
