@@ -32,6 +32,16 @@ enum WordImages {
         let size: CGSize?
         /// Visible fraction of the oriented source.
         var crop = uncropped
+        /// Clockwise, in 60,000ths of a degree.
+        var rotation = 0
+        var flipsHorizontally = false
+        var flipsVertically = false
+
+        /// Flip, then turn; y up.
+        var turn: CGAffineTransform {
+            CGAffineTransform(rotationAngle: -CGFloat(rotation) / 60_000 * .pi / 180)
+                .scaledBy(x: flipsHorizontally ? -1 : 1, y: flipsVertically ? -1 : 1)
+        }
     }
 
     fileprivate struct Relationship {
@@ -220,10 +230,11 @@ enum WordImages {
                 width: visible.width * pointsPerInch / defaultPixelsPerInch,
                 height: visible.height * pointsPerInch / defaultPixelsPerInch)
         guard visible.width >= 1, visible.height >= 1, natural.width > 0, natural.height > 0 else { return nil }
-        let scale = min(1, area.width / natural.width, area.height / natural.height)
+        let turned = PictureAttachment.box(natural, turn: geometry.turn)
+        let scale = min(1, area.width / turned.width, area.height / turned.height)
         let shown = CGSize(width: natural.width * scale, height: natural.height * scale)
         var trial = pages
-        guard trial.admit(shown) else { return nil }
+        guard trial.admit(CGSize(width: turned.width * scale, height: turned.height * scale)) else { return nil }
         // ImageIO never enlarges; charge before decoding.
         let reduction = min(
             1, max(shown.width * pixelsPerPoint / visible.width, shown.height * pixelsPerPoint / visible.height))
@@ -260,7 +271,7 @@ enum WordImages {
             let reencoded = CGImageSourceCreateWithData(encoded, nil),
             let picture = CGImageSourceCreateImageAtIndex(reencoded, 0, nil)
         else { throw EngineError.encodeFailed("Document picture cannot be encoded") }
-        return PictureAttachment(picture: picture, size: shown)
+        return PictureAttachment(picture: picture, size: shown, turn: geometry.turn)
     }
 }
 
@@ -293,13 +304,25 @@ private struct PageBound {
 /// The PDF writer draws these itself.
 final class PictureAttachment: NSTextAttachment {
     let picture: CGImage
+    /// Unturned; bounds hold the turned box.
+    let drawnSize: CGSize
+    let turn: CGAffineTransform
 
-    init(picture: CGImage, size: CGSize) {
+    init(picture: CGImage, size: CGSize, turn: CGAffineTransform) {
         self.picture = picture
+        drawnSize = size
+        self.turn = turn
         super.init(data: nil, ofType: nil)
+        let box = Self.box(size, turn: turn)
         // An empty image only reserves space.
-        image = NSImage(size: size)
-        bounds = CGRect(origin: .zero, size: size)
+        image = NSImage(size: box)
+        bounds = CGRect(origin: .zero, size: box)
+    }
+
+    static func box(_ size: CGSize, turn: CGAffineTransform) -> CGSize {
+        let turned = CGRect(origin: .zero, size: size).applying(turn).size
+        // Quarter turns leave float residue.
+        return CGSize(width: (turned.width * 1e6).rounded() / 1e6, height: (turned.height * 1e6).rounded() / 1e6)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -313,6 +336,8 @@ private final class PartReader: NSObject, XMLParserDelegate {
     ]
     private static let vmlNamespace = "urn:schemas-microsoft-com:vml"
     private static let pictureNamespace = "http://schemas.openxmlformats.org/drawingml/2006/picture"
+    private static let drawingNamespace = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    private static let groupNamespace = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"
     private static let cropUnits: CGFloat = 100_000
     private static let compatibilityNamespace = "http://schemas.openxmlformats.org/markup-compatibility/2006"
     private static let emusPerPoint: CGFloat = 12_700
@@ -336,6 +361,13 @@ private final class PartReader: NSObject, XMLParserDelegate {
     /// Recorded once the whole picture is read.
     private var pendingBlip: String?
     private var pendingCrop = WordImages.Geometry.uncropped
+    private var pendingTurn = (rotation: 0, horizontal: false, vertical: false)
+    private var pendingChildSize: CGSize?
+    private var inPictureProperties = false
+    private var groupDepth = 0
+    private var inGroupProperties = false
+    /// The group's child coordinate size.
+    private var groupChildSize: CGSize?
 
     func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) {
         declaresEntities = true
@@ -368,13 +400,25 @@ private final class PartReader: NSObject, XMLParserDelegate {
         case "br" where word && runDepth > 0:
             current += Self.attribute("type", in: attributes) == "page" ? "\u{000C}" : "\u{2028}"
         case "extent":
-            guard let width = Self.attribute("cx", in: attributes).flatMap(Double.init),
-                let height = Self.attribute("cy", in: attributes).flatMap(Double.init)
-            else { return }
-            pendingSize = CGSize(width: CGFloat(width) / Self.emusPerPoint, height: CGFloat(height) / Self.emusPerPoint)
+            guard let size = Self.size(attributes) else { return }
+            pendingSize = size
         case "shape" where vml, "rect" where vml:
             pendingSize = Self.attribute("style", in: attributes).flatMap(Self.vmlSize)
         case "pic" where namespaceURI == Self.pictureNamespace: pictureDepth += 1
+        case "spPr" where namespaceURI == Self.pictureNamespace && pictureDepth > 0: inPictureProperties = true
+        case "wgp" where namespaceURI == Self.groupNamespace: groupDepth += 1
+        case "grpSpPr" where namespaceURI == Self.groupNamespace && groupDepth == 1: inGroupProperties = true
+        case "xfrm" where namespaceURI == Self.drawingNamespace && inPictureProperties:
+            let fullTurn = 21_600_000
+            let rotation = Self.attribute("rot", in: attributes).flatMap(Int.init) ?? 0
+            pendingTurn = (
+                (rotation % fullTurn + fullTurn) % fullTurn, Self.flag("flipH", in: attributes),
+                Self.flag("flipV", in: attributes)
+            )
+        case "ext" where namespaceURI == Self.drawingNamespace && inPictureProperties:
+            pendingChildSize = Self.size(attributes)
+        case "chExt" where namespaceURI == Self.drawingNamespace && inGroupProperties:
+            groupChildSize = Self.size(attributes)
         case "srcRect" where pictureDepth > 0:
             let edge = { (name: String) in
                 min(max(Self.attribute(name, in: attributes).flatMap(Double.init) ?? 0, 0), Self.cropUnits)
@@ -395,14 +439,12 @@ private final class PartReader: NSObject, XMLParserDelegate {
             fallbackDepth -= 1
             return
         }
-        if fallbackDepth == 0, namespaceURI == Self.pictureNamespace, elementName == "pic", pictureDepth > 0 {
-            pictureDepth -= 1
-            if pictureDepth == 0, let pendingBlip { record(pendingBlip) }
-            pendingBlip = nil
-            pendingCrop = WordImages.Geometry.uncropped
+        guard fallbackDepth == 0 else { return }
+        if namespaceURI == Self.pictureNamespace || namespaceURI == Self.groupNamespace {
+            endDrawing(elementName)
             return
         }
-        guard fallbackDepth == 0, namespaceURI.map(Self.wordNamespaces.contains) ?? false else { return }
+        guard namespaceURI.map(Self.wordNamespaces.contains) ?? false else { return }
         switch elementName {
         case "body": inBody = false
         case "p" where paragraphDepth > 0:
@@ -414,6 +456,27 @@ private final class PartReader: NSObject, XMLParserDelegate {
         }
     }
 
+    private func endDrawing(_ elementName: String) {
+        switch elementName {
+        case "pic" where pictureDepth > 0:
+            pictureDepth -= 1
+            if pictureDepth == 0, let pendingBlip { record(pendingBlip) }
+            pendingBlip = nil
+            pendingCrop = WordImages.Geometry.uncropped
+            pendingTurn = (0, false, false)
+            pendingChildSize = nil
+        case "spPr": inPictureProperties = false
+        case "grpSpPr": inGroupProperties = false
+        case "wgp" where groupDepth > 0:
+            groupDepth -= 1
+            if groupDepth == 0 {
+                pendingSize = nil
+                groupChildSize = nil
+            }
+        default: break
+        }
+    }
+
     func parser(_ parser: XMLParser, foundCharacters string: String) {
         if collectsText { current += string }
     }
@@ -421,11 +484,38 @@ private final class PartReader: NSObject, XMLParserDelegate {
     /// Missing ids still count toward the warning.
     private func record(_ relationship: String?) {
         guard inBody else { return }
+        var size = pendingSize
+        if groupDepth > 0, let child = pendingChildSize {
+            // Group children scale with the group.
+            size =
+                if let group = pendingSize, let groupChildSize, groupChildSize.width > 0, groupChildSize.height > 0 {
+                    CGSize(
+                        width: child.width * group.width / groupChildSize.width,
+                        height: child.height * group.height / groupChildSize.height)
+                } else {
+                    child
+                }
+        }
         pictures.append(
             WordImages.Picture(
                 paragraph: paragraphs.count, offset: paragraphDepth > 0 ? current.utf16.count : 0,
-                relationship: relationship ?? "", geometry: WordImages.Geometry(size: pendingSize, crop: pendingCrop)))
-        pendingSize = nil
+                relationship: relationship ?? "",
+                geometry: WordImages.Geometry(
+                    size: size, crop: pendingCrop, rotation: pendingTurn.rotation,
+                    flipsHorizontally: pendingTurn.horizontal, flipsVertically: pendingTurn.vertical)))
+        if groupDepth == 0 { pendingSize = nil }
+    }
+
+    /// DrawingML sizes, in points.
+    private static func size(_ attributes: [String: String]) -> CGSize? {
+        guard let width = attribute("cx", in: attributes).flatMap(Double.init),
+            let height = attribute("cy", in: attributes).flatMap(Double.init)
+        else { return nil }
+        return CGSize(width: CGFloat(width) / emusPerPoint, height: CGFloat(height) / emusPerPoint)
+    }
+
+    private static func flag(_ name: String, in attributes: [String: String]) -> Bool {
+        ["1", "true", "on"].contains(attribute(name, in: attributes))
     }
 
     /// Attribute keys keep their document's prefix.

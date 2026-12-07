@@ -25,7 +25,8 @@ struct WordPackage {
         xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" \
         xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" \
         xmlns:v="urn:schemas-microsoft-com:vml" \
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" \
+        xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"
         """
     private static let imageType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
 
@@ -40,17 +41,30 @@ struct WordPackage {
         #"<w:r><w:t xml:space="preserve">\#(words)</w:t></w:r>"#
     }
 
-    static func drawing(
-        _ id: String, width: Double, height: Double, anchored: Bool = false, crop: String = ""
+    static func emus(_ points: Double) -> Int { Int(points * Double(emusPerPoint)) }
+
+    /// Word writes the unturned size in `a:ext`.
+    static func pictureElement(
+        _ id: String, width: Double, height: Double, crop: String = "", transform: String = ""
     ) -> String {
-        let extent =
-            #"<wp:extent cx="\#(Int(width * Double(emusPerPoint)))" cy="\#(Int(height * Double(emusPerPoint)))"/>"#
+        """
+        <pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="p"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>\
+        <a:blip r:embed="\(id)"/>\(crop)<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr>\
+        <a:xfrm\(transform)><a:off x="0" y="0"/><a:ext cx="\(emus(width))" cy="\(emus(height))"/></a:xfrm>\
+        <a:prstGeom prst="rect"/></pic:spPr></pic:pic>
+        """
+    }
+
+    static func drawing(
+        _ id: String, width: Double, height: Double, anchored: Bool = false, crop: String = "",
+        transform: String = ""
+    ) -> String {
+        let extent = #"<wp:extent cx="\#(emus(width))" cy="\#(emus(height))"/>"#
         let graphic = """
             <wp:docPr id="1" name="Picture"/><a:graphic><a:graphicData \
-            uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr>\
-            <pic:cNvPr id="0" name="p"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="\(id)"/>\
-            \(crop)<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:prstGeom prst="rect"/></pic:spPr>\
-            </pic:pic></a:graphicData></a:graphic>
+            uri="http://schemas.openxmlformats.org/drawingml/2006/picture">\
+            \(pictureElement(id, width: width, height: height, crop: crop, transform: transform))\
+            </a:graphicData></a:graphic>
             """
         guard anchored else { return "<w:r><w:drawing><wp:inline>\(extent)\(graphic)</wp:inline></w:drawing></w:r>" }
         return """
@@ -60,6 +74,18 @@ struct WordPackage {
             <wp:posOffset>0</wp:posOffset></wp:positionV>\(extent)<wp:wrapSquare wrapText="bothSides"/>\
             \(graphic)</wp:anchor></w:drawing></w:r>
             """
+    }
+
+    /// Children use the group's own coordinates.
+    static func group(width: Double, height: Double, scale: Double, _ children: [String]) -> String {
+        """
+        <w:r><w:drawing><wp:inline><wp:extent cx="\(emus(width))" cy="\(emus(height))"/>\
+        <wp:docPr id="2" name="Group"/><a:graphic><a:graphicData \
+        uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wpg:wgp><wpg:cNvGrpSpPr/>\
+        <wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="\(emus(width))" cy="\(emus(height))"/>\
+        <a:chOff x="0" y="0"/><a:chExt cx="\(emus(width / scale))" cy="\(emus(height / scale))"/></a:xfrm>\
+        </wpg:grpSpPr>\(children.joined())</wpg:wgp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>
+        """
     }
 
     static func vml(_ id: String, width: Double, height: Double) -> String {
@@ -649,6 +675,86 @@ struct RenderedPage: CustomStringConvertible {
                 #expect(abs(bounds.width - 60) <= 1 && abs(bounds.height - height) <= 1, "\(index) \(bounds)")
             }
             #expect(quarters[0].minX < quarters[1].minX && quarters[0].maxY < quarters[2].maxY)
+        }
+    }
+
+    /// Grids name quadrant colours, rows top first.
+    @Test func turnedAndFlippedPicturesKeepTheirOrientation() throws {
+        try withFolder { folder in
+            var package = WordPackage()
+            package.pictures = [.init(id: "rId1", target: "media/quadrants.png")]
+            package.media["media/quadrants.png"] = try WordPackage.quadrants(width: 240, height: 120)
+            let cases: [(transform: String, box: CGSize, grid: [[Int]])] = [
+                (#" rot="5400000""#, CGSize(width: 60, height: 120), [[2, 0], [3, 1]]),
+                (#" rot="10800000""#, CGSize(width: 120, height: 60), [[3, 2], [1, 0]]),
+                (#" flipH="1""#, CGSize(width: 120, height: 60), [[1, 0], [3, 2]]),
+                (#" rot="16200000" flipV="1""#, CGSize(width: 60, height: 120), [[3, 1], [2, 0]]),
+            ]
+            for (index, turn) in cases.enumerated() {
+                package.body += [
+                    WordPackage.paragraph(WordPackage.text("Case\(index)")),
+                    WordPackage.paragraph(
+                        WordPackage.drawing("rId1", width: 120, height: 60, transform: turn.transform)),
+                ]
+            }
+            let url = folder.appending(path: "turned.docx")
+            try package.write(to: url)
+            let (pdf, omitted) = try AttributedDocument.convert(url, toPDF: true)
+            #expect(omitted == 0)
+            let document = try #require(PDFDocument(data: pdf))
+            let page = try RenderedPage(try #require(quartz(pdf).page(at: 1)))
+            for (index, turn) in cases.enumerated() {
+                let top = try wordBounds("Case\(index)", in: document).maxY
+                let bottom = index + 1 < cases.count ? try wordBounds("Case\(index + 1)", in: document).minY : 792
+                let found = try page.bounds(of: WordPackage.quadrantColors, tolerance: 3, rows: top..<bottom).map {
+                    try #require($0, "case \(index)")
+                }
+                let box = found.dropFirst().reduce(found[0]) { $0.union($1) }
+                #expect(abs(box.width - turn.box.width) <= 1 && abs(box.height - turn.box.height) <= 1, "\(box)")
+                for (row, colors) in turn.grid.enumerated() {
+                    for (column, color) in colors.enumerated() {
+                        let quadrant = found[color]
+                        #expect(
+                            abs(quadrant.minX - (box.minX + CGFloat(column) * box.width / 2)) <= 1
+                                && abs(quadrant.minY - (box.minY + CGFloat(row) * box.height / 2)) <= 1,
+                            "case \(index) colour \(color) at \(quadrant) in \(box)")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func groupedPicturesTakeTheirOwnSizes() throws {
+        try withFolder { folder in
+            var package = WordPackage()
+            let colors: [[UInt8]] = [[230, 20, 20], [20, 40, 230]]
+            for (index, color) in colors.enumerated() {
+                package.pictures.append(.init(id: "rId\(index)", target: "media/g\(index).png"))
+                package.media["media/g\(index).png"] = try WordPackage.picture(
+                    CGColor(
+                        srgbRed: CGFloat(color[0]) / 255, green: CGFloat(color[1]) / 255,
+                        blue: CGFloat(color[2]) / 255, alpha: 1),
+                    width: 40, height: 40, type: .png)
+            }
+            package.body = [
+                WordPackage.paragraph(
+                    WordPackage.text("Group "),
+                    WordPackage.group(
+                        width: 150, height: 50, scale: 0.5,
+                        [
+                            WordPackage.pictureElement("rId0", width: 200, height: 100),
+                            WordPackage.pictureElement("rId1", width: 100, height: 100),
+                        ]))
+            ]
+            let url = folder.appending(path: "group.docx")
+            try package.write(to: url)
+            let (pdf, omitted) = try AttributedDocument.convert(url, toPDF: true)
+            #expect(omitted == 0)
+            let page = try RenderedPage(try #require(quartz(pdf).page(at: 1)))
+            let found = try page.bounds(of: colors, tolerance: 3).map { try #require($0) }
+            #expect(abs(found[0].width - 100) <= 1 && abs(found[0].height - 50) <= 1, "\(found[0])")
+            #expect(abs(found[1].width - 50) <= 1 && abs(found[1].height - 50) <= 1, "\(found[1])")
+            #expect(readsBefore(found[0], found[1]))
         }
     }
 

@@ -243,7 +243,12 @@ enum AttributedDocument {
                 context.saveGState()
                 context.translateBy(x: line.minX + baseline.x, y: line.minY + baseline.y)
                 context.scaleBy(x: 1, y: -1)
-                context.draw(attachment.picture, in: attachment.bounds)
+                context.translateBy(x: attachment.bounds.midX, y: attachment.bounds.midY)
+                context.concatenate(attachment.turn)
+                let drawn = attachment.drawnSize
+                context.draw(
+                    attachment.picture,
+                    in: CGRect(x: -drawn.width / 2, y: -drawn.height / 2, width: drawn.width, height: drawn.height))
                 context.restoreGState()
             }
             context.restoreGState()

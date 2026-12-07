@@ -2393,7 +2393,16 @@ down to fit 504 × 684 pt, and downsampled to two pixels per point. A
 DrawingML crop (`a:srcRect` `l`, `t`, `r`, `b`, in thousandths of a percent;
 negative values, which pad, count as zero) is cut from the source, after its
 EXIF orientation, before downsampling, and only the visible region is kept
-and fills the picture's box. Opaque
+and fills the picture's box. The picture's own `a:xfrm` rotation (`rot`,
+clockwise, in 60,000ths of a degree, any angle) and `flipH` and `flipV` are
+applied when drawing: flip first, then turn, about the picture's centre.
+Word stores the unturned size in `wp:extent` and `a:ext` and records the
+turn's overhang in `wp:effectExtent`; the picture is drawn at `wp:extent` and
+the line reserves the turned picture's bounding box, which is also what
+must fit 504 × 684 pt. Pictures in a Word group (`wpg:wgp`) each take their
+own `a:ext`, scaled by the group's `wp:extent` over its `a:chExt`, and are
+placed inline one after another in document order; the group's own
+rotation and the children's offsets are not applied. Opaque
 JPEG and HEIC become JPEG; other formats become PNG. ImageIO decodes PNG,
 JPEG, GIF, TIFF, BMP and HEIC; only the first frame is kept. Pictures are
 not kept when their relationship is missing, external or not an image
