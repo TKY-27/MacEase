@@ -92,6 +92,80 @@ import UniformTypeIdentifiers
             canary, since: started, engine: engine, excluding: [source] + outputs, volume: false)
     }
 
+    @Test(arguments: [CGColorSpace.sRGB, CGColorSpace.displayP3, CGColorSpace.adobeRGB1998].map { $0 as String })
+    func maskedPhotoEmbedsASystemProfileWithTheSameColours(name: String) async throws {
+        let space = name as CFString
+        let canary = try Canary()
+        let folder = try AudioSignals.temporaryFolder()
+        let profiled = try canary.profiledSpace(like: space)
+        let patches: [[CGFloat]] = [
+            [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [0, 1, 1], [1, 0, 1], [0.5, 0.5, 0.5], [0.9, 0.6, 0.45],
+            [0.15, 0.35, 0.8],
+        ]
+        let side = 8
+        let width = side * (patches.count + 1)
+        let context = try #require(
+            CGContext(
+                data: nil, width: width, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: profiled,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        for (index, patch) in patches.enumerated() {
+            context.setFillColor(try #require(CGColor(colorSpace: profiled, components: patch + [1])))
+            context.fill(CGRect(x: index * side, y: 0, width: side, height: side))
+        }
+        let source = folder.appending(path: "colours.tiff")
+        let destination = try #require(
+            CGImageDestinationCreateWithURL(source as CFURL, UTType.tiff.identifier as CFString, 1, nil))
+        // Names a profile the pixels lack.
+        let metadata = CGImageMetadataCreateMutable()
+        try #require(
+            CGImageMetadataSetValueWithPath(
+                metadata, nil, "photoshop:ICCProfile" as CFString, "sRGB IEC61966-2.1" as CFString))
+        CGImageDestinationAddImageAndMetadata(destination, try #require(context.makeImage()), metadata, nil)
+        try #require(CGImageDestinationFinalize(destination))
+        var edit = ImageEdit()
+        // Only the spare last patch is covered.
+        let covered = 1 / Double(patches.count + 1)
+        edit.overlays = [EditOverlay(mark: .redaction(rect: EditCrop(x: 1 - covered, width: covered), style: .solid))]
+        edit.sourceStamp = try MediaSourceStamp(url: source)
+        let engine = try ImageFixtures.engine(concurrency: 1)
+        let settings = Settings()
+        let outcome = await engine.run(
+            MediaEditing.photos([PhotoEditInput(url: source, edit: edit)], settings: settings), settings: settings
+        ) { _ in }
+        let output = try #require(try Self.outputs(of: outcome, count: 1).first)
+        let saved = try ImageFixtures.image(output)
+        let system = try #require(CGColorSpace(name: space)?.copyICCData() as Data?)
+        #expect(saved.colorSpace?.copyICCData() as Data? == system, "\(space) output embeds the system profile")
+        let named = CGImageSourceCopyMetadataAtIndex(try ImageFixtures.source(output), 0, nil)
+            .flatMap { CGImageMetadataCopyStringValueWithPath($0, nil, "photoshop:ICCProfile" as CFString) }
+        #expect(named as String? == ImageSDR.profileNames[name])
+        let original = try ImageFixtures.image(source)
+        var largest = 0.0
+        for index in patches.indices {
+            let x = index * side + side / 2
+            let before = try Self.lab(original, x: x, y: side / 2)
+            let after = try Self.lab(saved, x: x, y: side / 2)
+            largest = max(largest, sqrt(zip(before, after).map { ($0 - $1) * ($0 - $1) }.reduce(0, +)))
+        }
+        #expect(largest < 1, "\(space) largest ΔE76 \(largest)")
+    }
+
+    /// CIELAB as Core Graphics colour-manages it.
+    private static func lab(_ image: CGImage, x: Int, y: Int) throws -> [Double] {
+        let space = try #require(CGColorSpace(name: CGColorSpace.extendedSRGB))
+        var components = [Float](repeating: 0, count: 4)
+        let context = try #require(
+            CGContext(
+                data: &components, width: 1, height: 1, bitsPerComponent: 32, bytesPerRow: 16, space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents.rawValue
+                    | CGBitmapInfo.byteOrder32Little.rawValue))
+        context.draw(image, in: CGRect(x: -x, y: -(image.height - 1 - y), width: image.width, height: image.height))
+        let color = try #require(CGColor(colorSpace: space, components: components.map { CGFloat($0) }))
+        let lab = try #require(CGColorSpace(name: CGColorSpace.genericLab))
+        let converted = try #require(color.converted(to: lab, intent: .relativeColorimetric, options: nil))
+        return try #require(converted.components).prefix(3).map { Double($0) }
+    }
+
     // MARK: Videos
 
     @Test(arguments: [Settings.OutputMode.newFile, .replace], ["mp4", "mov"])
@@ -272,7 +346,8 @@ import UniformTypeIdentifiers
         ]
         let destination = try #require(
             CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
-        CGImageDestinationAddImageAndMetadata(destination, canary.picture, metadata, options as CFDictionary)
+        let profiled = try #require(canary.picture.copy(colorSpace: try canary.profiledSpace()))
+        CGImageDestinationAddImageAndMetadata(destination, profiled, metadata, options as CFDictionary)
         if auxiliary { try addAuxiliaryImages(canary, to: destination, type: type) }
         try #require(CGImageDestinationFinalize(destination))
         if type == .png { try addPNGChunks(canary, xmp: metadata, to: url) }
@@ -337,6 +412,10 @@ import UniformTypeIdentifiers
             let tag = CGImageMetadataCopyTagWithPath(metadata, nil, path as CFString)
             let read = tag.flatMap(CGImageMetadataTagCopyValue) as? String
             try #require(read == value, "planted \(path): \(read?.prefix(40) ?? "missing")")
+        }
+        if type != .png {
+            let profile = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil)?.colorSpace?.copyICCData())
+            try #require((profile as Data).range(of: canary.jpeg) != nil, "colour profile")
         }
         let properties = try ImageFixtures.properties(url)
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
@@ -462,6 +541,8 @@ import UniformTypeIdentifiers
         try #require(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
         let frame = try Self.pixelBuffer(canary.picture)
+        let profile = try #require(try canary.profiledSpace().copyICCData())
+        CVBufferSetAttachment(frame, kCVImageBufferICCProfileKey, profile, .shouldPropagate)
         let frames = Int((Canary.clipSeconds * 30).rounded())
         for index in 0..<frames {
             for (input, adaptor) in zip(inputs, adaptors) {
@@ -478,6 +559,10 @@ import UniformTypeIdentifiers
             try await requirePlanted(planted, in: asset.load(.metadata), at: "file")
             let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
             try await requirePlanted(trackItems, in: track.load(.metadata), at: "track")
+            let format = try #require(try await track.load(.formatDescriptions).first)
+            let embedded = CMFormatDescriptionGetExtension(
+                format, extensionKey: kCMFormatDescriptionExtension_ICCProfile)
+            try #require((embedded as? Data)?.range(of: canary.jpeg) != nil, "video colour profile")
         }
         try canary.plantFileSystemChannels(on: url)
         return url

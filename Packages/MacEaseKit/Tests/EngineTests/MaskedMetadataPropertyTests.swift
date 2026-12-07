@@ -42,7 +42,7 @@ import UniformTypeIdentifiers
             survivors += try Self.expectListed(kept, label: "seed \(Self.seed) case \(index)")
         }
         // Some generated fields must survive.
-        #expect(survivors > 100)
+        #expect(survivors > 100, "survivors \(survivors)")
     }
 
     @Test func maskedSavesKeepOnlyListedMetadata() async throws {
@@ -124,7 +124,8 @@ import UniformTypeIdentifiers
             let schema = schemas[Int.random(in: schemas.indices, using: &random)]
             let listed =
                 MaskedOutput.photoSchemas.first { $0.namespace == schema.namespace }?.fields.keys.sorted() ?? []
-            let names = [listed, droppedNames, ["Unknown\(Int.random(in: 0...9, using: &random))"]]
+            // Listed names doubled, so many survive.
+            let names = [listed, listed, droppedNames, ["Unknown\(Int.random(in: 0...9, using: &random))"]]
                 .filter { !$0.isEmpty }
             let pool = names[Int.random(in: names.indices, using: &random)]
             let name = pool[Int.random(in: pool.indices, using: &random)]
@@ -171,7 +172,7 @@ import UniformTypeIdentifiers
             "\(Int.random(in: 0...500, using: &random))/\(Int.random(in: 0...500, using: &random))",
             "2.8", "99999999999999999999", "2024-05-01T10:00:00.12+09:00", "2024:05:01 10:00:00",
             "2024-13-45T99:00", "+09:00", "+25:00", "35,30.5N", "200,99X", "True", "N",
-            "+35.5000+139.7000+010.000/", "+95.0+139.7/",
+            "+35.5000+139.7000+010.000/", "+95.0+139.7/", "Display P3", "Canon", "EOS 5D Mark IV",
         ]
         return candidates[Int.random(in: candidates.indices, using: &random)]
     }

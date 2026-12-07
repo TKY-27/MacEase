@@ -130,10 +130,17 @@ struct ImageDocument {
     /// Drops gain maps, auxiliary images and previews.
     func masked(by overlays: [EditOverlay]) throws -> ImageDocument {
         var frame = frames[0]
+        var metadata = MaskedOutput.metadata(metadata)
         frame.image = try ImagePixels.masked(frame.image, by: overlays)
         frame.metadata = MaskedOutput.metadata(frame.metadata)
+        // Tone mapping gives HDR a system space.
+        if !containsHDRPixels, let space = try MaskedOutput.colorSpace(replacing: frame.image.colorSpace) {
+            frame.image = try ImagePixels.render(CIImage(cgImage: frame.image), like: frame.image, in: space)
+            frame.metadata = try ImageSDR.metadataForSDR(frame.metadata, image: frame.image)
+            metadata = try ImageSDR.metadataForSDR(metadata, image: frame.image)
+        }
         return ImageDocument(
-            url: url, contentType: contentType, frames: [frame], metadata: MaskedOutput.metadata(metadata),
+            url: url, contentType: contentType, frames: [frame], metadata: metadata,
             pixelsPerInch: pixelsPerInch, containsHDR: containsHDR, containsHDRPixels: containsHDRPixels)
     }
 

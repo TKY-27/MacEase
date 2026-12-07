@@ -127,6 +127,34 @@ struct Canary {
         try #require(try URL(filePath: url.path).resourceValues(forKeys: [.tagNamesKey]).tagNames == tags, "tags")
     }
 
+    /// A system profile hiding the canary.
+    func profiledSpace(like name: CFString = CGColorSpace.sRGB) throws -> CGColorSpace {
+        let base = try #require(CGColorSpace(name: name)?.copyICCData() as Data?)
+        return try #require(CGColorSpace(iccData: Self.profile(base, carrying: jpeg) as CFData))
+    }
+
+    static func profile(_ base: Data, carrying payload: Data) -> Data {
+        var profile = [UInt8](base)
+        func read(_ offset: Int) -> Int { profile[offset..<offset + 4].reduce(0) { $0 << 8 | Int($1) } }
+        func bigEndian(_ value: Int) -> [UInt8] { (0..<4).map { UInt8(truncatingIfNeeded: value >> (24 - 8 * $0)) } }
+        let count = read(128)
+        let tableEnd = 132 + count * 12
+        // The new table entry moves every tag.
+        for entry in 0..<count {
+            let offset = 136 + entry * 12
+            profile.replaceSubrange(offset..<offset + 4, with: bigEndian(read(offset) + 12))
+        }
+        while !profile.count.isMultiple(of: 4) { profile.append(0) }
+        let entry = Array("cnry".utf8) + bigEndian(profile.count + 12) + bigEndian(payload.count)
+        profile.insert(contentsOf: entry, at: tableEnd)
+        profile.replaceSubrange(128..<132, with: bigEndian(count + 1))
+        profile += payload
+        profile.replaceSubrange(0..<4, with: bigEndian(profile.count))
+        // An unset profile ID skips its checksum.
+        profile.replaceSubrange(84..<100, with: repeatElement(0, count: 16))
+        return Data(profile)
+    }
+
     static func setAttribute(_ name: String, _ value: Data, on url: URL) throws {
         let status = value.withUnsafeBytes { setxattr(url.path, name, $0.baseAddress, value.count, 0, 0) }
         try #require(status == 0, "setxattr \(name): \(String(cString: strerror(errno)))")

@@ -219,6 +219,12 @@ public enum ImageSDR {
         return found
     }
 
+    /// Descriptions of the system profiles MacEase embeds.
+    static let profileNames = [
+        CGColorSpace.sRGB as String: "sRGB IEC61966-2.1", CGColorSpace.displayP3 as String: "Display P3",
+        CGColorSpace.adobeRGB1998 as String: "Adobe RGB (1998)",
+    ]
+
     static func metadataForSDR(_ metadata: CGImageMetadata?, image: CGImage) throws -> CGImageMetadata? {
         guard let metadata else { return nil }
         guard let copy = CGImageMetadataCreateMutableCopy(metadata) else { throw EngineError.hdrConversionUnsupported }
@@ -243,7 +249,7 @@ public enum ImageSDR {
                 copy, kCGImagePropertyExifDictionary, kCGImagePropertyExifColorSpace, colorSpace as CFNumber)
         else { throw EngineError.hdrConversionUnsupported }
         for path in profiles {
-            let profile = image.colorSpace?.name == CGColorSpace.sRGB ? "sRGB IEC61966-2.1" : "Display P3"
+            let profile = (image.colorSpace?.name as String?).flatMap { profileNames[$0] } ?? "Display P3"
             guard CGImageMetadataSetValueWithPath(copy, nil, path, profile as CFString)
             else { throw EngineError.hdrConversionUnsupported }
         }
