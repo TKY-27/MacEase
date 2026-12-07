@@ -2,25 +2,59 @@ import CoreImage
 import Foundation
 
 extension ImagePixels {
+    static func checkMaskBudget(
+        sourceRowBytes: Int, convertedRowBytes: Int?, height: Int, renderedPixelBytes: Int, regions: [CGRect]
+    ) throws {
+        var budget = FrameMemoryBudget()
+        try budget.reserve(bytesPerRow: Int64(sourceRowBytes), height: height)
+        let baseRowBytes = Int64(convertedRowBytes ?? sourceRowBytes)
+        if convertedRowBytes != nil { try budget.reserve(bytesPerRow: baseRowBytes, height: height) }
+        try budget.reserve(bytesPerRow: baseRowBytes, height: height)
+        // Provider bytes expire before rendering.
+        var copying = budget
+        try copying.reserve(bytesPerRow: baseRowBytes, height: height)
+        for region in regions {
+            var rendering = budget
+            try rendering.reserve(
+                width: Int(region.width), height: Int(region.height), bytesPerPixel: renderedPixelBytes)
+        }
+    }
+
     /// Masks a copy without touching other bytes.
     static func masked(_ source: CGImage, by overlays: [EditOverlay]) throws -> CGImage {
         let extent = CGRect(x: 0, y: 0, width: source.width, height: source.height)
         let regions = try overlays.maskRegions(in: extent, canvas: extent)
         guard !regions.isEmpty else { return source }
-        var budget = FrameMemoryBudget()
-        try budget.reserve(source)
+        let sourceLayout = PixelLayout(source)
+        let convertedPixelBytes = source.bitsPerComponent > 8 ? 8 : 4
+        let convertedRowBytes = sourceLayout == nil ? source.width * convertedPixelBytes : nil
+        let renderedPixelBytes =
+            sourceLayout.map { (source.colorSpace?.model == .monochrome ? 2 : 4) * $0.componentBytes }
+            ?? convertedPixelBytes
+        try checkMaskBudget(
+            sourceRowBytes: source.bytesPerRow, convertedRowBytes: convertedRowBytes, height: source.height,
+            renderedPixelBytes: renderedPixelBytes, regions: regions.map(\.pixels))
         // Core Image writes only RGB and gray.
         let base =
-            PixelLayout(source) == nil
-            ? try draw(width: source.width, height: source.height, like: source, fill: nil) { context in
+            sourceLayout == nil
+            ? try draw(
+                width: source.width, height: source.height, like: source, fill: nil, bytesPerRow: convertedRowBytes ?? 0
+            ) { context in
                 context.setBlendMode(.copy)
                 context.draw(source, in: extent)
             } : source
-        guard let layout = PixelLayout(base), let space = base.colorSpace, let original = base.dataProvider?.data,
-            let bytes = CFDataCreateMutableCopy(nil, 0, original),
-            CFDataGetLength(bytes) >= base.bytesPerRow * base.height, let pixels = CFDataGetMutableBytePtr(bytes)
+        let length = base.bytesPerRow * base.height
+        guard let layout = PixelLayout(base), let space = base.colorSpace,
+            let bytes = CFDataCreateMutable(nil, length)
         else { throw EngineError.encodeFailed("masked source") }
-        try budget.reserve(base)
+        CFDataSetLength(bytes, length)
+        guard let pixels = CFDataGetMutableBytePtr(bytes) else { throw EngineError.encodeFailed("masked source") }
+        try autoreleasepool {
+            guard let original = base.dataProvider?.data, CFDataGetLength(original) >= length else {
+                throw EngineError.encodeFailed("masked source")
+            }
+            CFDataGetBytes(original, CFRange(location: 0, length: length), pixels)
+        }
         let channels = space.model == .monochrome ? 2 : 4
         var masked = try overlays.redacting(CIImage(cgImage: base))
         if !layout.premultiplied { masked = masked.unpremultiplyingAlpha() }

@@ -91,7 +91,8 @@ enum ImagePixels {
     }
 
     static func draw(
-        width: Int, height: Int, like reference: CGImage, fill: CGColor?, _ body: (CGContext) -> Void
+        width: Int, height: Int, like reference: CGImage, fill: CGColor?, bytesPerRow: Int = 0,
+        _ body: (CGContext) -> Void
     ) throws -> CGImage {
         let componentBits = reference.bitsPerComponent > 8 ? 16 : 8
         var bitmap = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
@@ -104,7 +105,7 @@ enum ImagePixels {
         try budget.reserve(width: width, height: height, bytesPerPixel: componentBits / 8 * 4)
         guard
             let context = CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: componentBits, bytesPerRow: 0,
+                data: nil, width: width, height: height, bitsPerComponent: componentBits, bytesPerRow: bytesPerRow,
                 space: workingSpace(of: reference), bitmapInfo: bitmap.rawValue)
         else { throw EngineError.encodeFailed("bitmap context") }
         context.interpolationQuality = .high

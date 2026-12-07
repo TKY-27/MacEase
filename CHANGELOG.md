@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Masking a large photo now reports the memory limit before allocating its working buffers.
+
 - Media Download shows the tool failure when every playlist entry is unavailable.
 
 - Redactions no longer let hidden pixels influence edges after rotation or straightening.
