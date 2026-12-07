@@ -1367,7 +1367,11 @@ and Crop (C keeps selecting the segment in video), Rotate Left (Command-R),
 Rotate Right (Option-Command-R), Flip Horizontal, Flip Vertical, Auto Enhance
 (Command-E, photos), Reset All Edits, video Save Frame (Shift-Command-S) and a
 Markup Tools submenu with Select (V), Pen (P), Marker (H), Pencil (N), Eraser
-(E), Redact (X), Ruler (R) and Text (T), enabled in Markup. Items enable,
+(E), Redact (X), Ruler (R) and Text (T), enabled in Markup. Edit adds
+Duplicate (Command-D) after Paste, and an Arrange menu holds Bring to Front
+(Shift-Command-F), Bring Forward (Option-Shift-Command-F), Send Backward
+(Option-Shift-Command-B) and Send to Back (Shift-Command-B), the keys of
+Keynote for Mac (ADR 0106). Items enable,
 check and retitle with the editor, and the keys follow Photos for Mac.
 Single-key commands never fire while a text field, the palette or another
 control has focus; the menus and the keys share that rule. Outside Markup
@@ -1542,7 +1546,8 @@ keeping its region and Visible Range, as one Undo step. The colour
 well uses the system colour popover and colour panel; any sRGB colour is
 allowed and wide-gamut picks clamp into sRGB. Sizes have five steps. With an
 item selected, the colour well, the selected Select tool's popover and the
-item's context menu (Edit Text, Redaction style, Thickness, Delete) restyle that item, and a
+item's context menu (Edit Text, Redaction style, Thickness, Delete) restyle that item
+(the colour well, sizes and opacity restyle every selected item that has them), and a
 continuous colour or slider drag is one Undo step; otherwise they set the style
 of new items. Inserted items appear selected at the centre of the visible part
 of the image, sized to it, and the tool returns to Select; a box too small for
@@ -1561,7 +1566,32 @@ the drawing limit ("Drawing limit reached. Erase or delete a drawing to draw
 more.") appear in the status area at the leading end of the bar under the
 viewer (section 8.1.1), never over the image, fading in and out.
 Video Markup keeps an inspector with the item list and the Visible Range.
-Delete removes the selected item, the arrow keys nudge it by one image
+Shift-click or Command-click adds or removes an item from the selection, and
+Select All selects every item shown at the viewed frame; dragging any selected
+item moves the selection as one, stopping the whole group at the image edge.
+Handles and in-place text need exactly one selected item. Cut, Copy, Paste,
+Duplicate and Delete work on the selection from the Edit menu and the viewer's
+context menu, which also lists the Arrange items. Copy writes only the items'
+own geometry, style and text in normalized source-canvas coordinates under
+the private pasteboard type `io.github.tky27.MacEase.markup-items`, so another
+open editor can paste them; Paste validates each item, adds them in front and
+selects them. Paste and Duplicate place a copy 2% of the viewed image down and
+right of any identical item already there (repeating while it would still
+cover one, the other way at the edge), so a paste into a different image lands
+at the same place. Option-dragging a selected item copies it once the pointer
+travels three points and moves the copy; video copies made by Duplicate or
+Option-drag keep the original's Visible Range, while pasted items get the
+range of new items. A copied redaction is a redaction, and only the Select and
+Redact tools move or copy items. Arrange reorders within drawings and within
+redactions, because redactions always render under drawings; an item already
+in place leaves its command disabled. Holding Shift while dragging out a
+redaction makes it square in image pixels, while dragging a resize handle
+keeps the item's proportions, and while dragging a line or arrow endpoint
+snaps it to 45° steps in image pixels. Each of these is one Undo step; a
+paste or duplicate that would pass 500 items or the stroke point budget adds
+nothing and shows "Up to 500 items." or the drawing-limit message in the
+status area until an item is deleted or added.
+Delete removes the selected items, the arrow keys nudge them by one image
 point (ten with Shift) in screen directions, a held arrow key is one Undo
 step, and Escape deselects, then hides the ruler, then
 returns to Select. While a palette or other control has keyboard focus, plain
@@ -4469,6 +4499,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Markup items can be multi-selected (Shift- or Command-click, Select All) and cut, copied, pasted between editors through a private pasteboard type, duplicated (Command-D, Option-drag) and arranged (Keynote's Arrange keys); Shift squares new redactions, keeps proportions while resizing and snaps endpoints to 45°, each as one Undo step within the existing limits (ADR 0106).
 - 2026-12-07: The app test host never becomes a regular app, never activates and keeps its windows behind the desktop, so running tests no longer adds Dock icons or takes focus (ADR 0106).
 - 2026-12-07: Editor windows close through one check (idle, asking or saving; pending async edits wait up to two seconds): a close during a save is refused, never queued, and the sheet's Save closes only on success. Quit is answered at once and shows one AppKit-worded alert (Review Changes…, Cancel, Discard Changes, without Discard while a save runs); joined videos and prefilled ranges need saving until written; a running save can be cancelled from its progress (ADR 0104).
 - 2026-12-07: MacEase stays a regular app until the last editor window has finished closing and checks each activation-policy switch (ADR 0104).

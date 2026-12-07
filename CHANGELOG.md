@@ -56,6 +56,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Crop, Z for 100%, Command-R and Option-Command-R to rotate, Command-E to
   auto-enhance and the arrow keys between photos. Rotate Left joins Rotate
   Right.
+- Markup items can be cut, copied, pasted (also into another open editor),
+  duplicated with Command-D or Option-drag, selected together with Shift-click
+  or Select All, and layered from the new Arrange menu with Keynote's keys.
+  Shift makes a dragged-out redaction square, keeps proportions while resizing
+  and snaps line and arrow ends to 45°. Each is one Undo step.
 - Markup arrow keys move a selected item by one image pixel (ten with Shift),
   and holding an arrow key is one Undo step. Palette tools respond to hover
   and press, and the selected tool shows a chevron when another click opens

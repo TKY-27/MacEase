@@ -272,7 +272,13 @@ well. Hold Shift to draw a straight line, or show the ruler (R) and draw along
 its edge; the eraser removes whole drawings shown at the current frame and
 leaves redactions alone. Select a redaction and click Redact to switch it
 between mosaic, blur and solid. Text is edited where it sits. The arrow keys
-move a selected item by one pixel of the image (ten with Shift). A small
+move a selected item by one pixel of the image (ten with Shift). Shift-click
+or Select All selects several items; Cut, Copy, Paste and Duplicate
+(Command-D, or Option-drag) work on them, also between open editors, and the
+Arrange menu layers them with Keynote's keys (Shift-Command-F and
+Shift-Command-B to the front and back, with Option for one step). Hold Shift
+to make a redaction square, keep proportions while resizing, or snap a line
+or arrow end to 45°. A small
 chevron on the selected tool means another click opens its options, and
 notices such as the drawing limit appear under the image, not over it. Crop
 handles show resize pointers, and the thirds grid appears while you drag.

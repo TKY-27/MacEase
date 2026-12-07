@@ -23881,6 +23881,61 @@
           }
         }
       }
+    },
+    "Arrange": {
+      "comment": "Main menu title",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置"
+          }
+        }
+      }
+    },
+    "Bring to Front": {
+      "comment": "Arrange menu item",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最前面へ"
+          }
+        }
+      }
+    },
+    "Bring Forward": {
+      "comment": "Arrange menu item",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前面へ"
+          }
+        }
+      }
+    },
+    "Send Backward": {
+      "comment": "Arrange menu item",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "背面へ"
+          }
+        }
+      }
+    },
+    "Send to Back": {
+      "comment": "Arrange menu item",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最背面へ"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

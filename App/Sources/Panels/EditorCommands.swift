@@ -7,11 +7,12 @@ enum EditorCommand: String, CaseIterable {
     case toggleInspector, zoomIn, zoomOut, actualSize, zoomToFit, compare, previousPhoto, nextPhoto
     case video, adjust, styles, crop, markup
     case rotateLeft, rotateRight, flipHorizontal, flipVertical, autoEnhance, resetEdits, saveFrame
-    case split, freezeFrame
+    case split, freezeFrame, duplicate
+    case bringToFront, bringForward, sendBackward, sendToBack
     case selectTool, penTool, markerTool, pencilTool, eraserTool, redactTool, ruler, text
 
-    /// Markup is a submenu of Image.
-    enum Menu { case edit, view, image, markup }
+    /// Clipboard items follow Paste.
+    enum Menu { case edit, clipboard, view, image, markup, arrange }
 
     var menu: Menu {
         switch self {
@@ -21,6 +22,8 @@ enum EditorCommand: String, CaseIterable {
             .autoEnhance, .resetEdits, .saveFrame:
             .image
         case .split, .freezeFrame: .edit
+        case .duplicate: .clipboard
+        case .bringToFront, .bringForward, .sendBackward, .sendToBack: .arrange
         case .selectTool, .penTool, .markerTool, .pencilTool, .eraserTool, .redactTool, .ruler, .text: .markup
         }
     }
@@ -28,6 +31,16 @@ enum EditorCommand: String, CaseIterable {
     /// Separators follow these items.
     var endsGroup: Bool {
         [.toggleInspector, .zoomToFit, .compare, .markup, .flipVertical, .resetEdits, .redactTool].contains(self)
+    }
+
+    var arrangement: MarkupArrangement? {
+        switch self {
+        case .bringToFront: .front
+        case .bringForward: .forward
+        case .sendBackward: .backward
+        case .sendToBack: .back
+        default: nil
+        }
     }
 
     var markupTool: MarkupTool? {
@@ -62,13 +75,15 @@ enum EditorCommand: String, CaseIterable {
         case .saveFrame: String(localized: "Save Frame")
         case .split: String(localized: "Split")
         case .freezeFrame: String(localized: "Freeze Frame")
+        case .duplicate: String(localized: "Duplicate", comment: "Edit menu item")
+        case .bringToFront, .bringForward, .sendBackward, .sendToBack: arrangement?.title ?? ""
         case .selectTool, .penTool, .markerTool, .pencilTool, .eraserTool, .redactTool: markupTool?.title ?? ""
         case .ruler: String(localized: "Ruler")
         case .text: String(localized: "Text")
         }
     }
 
-    /// Photos for Mac keys where defined.
+    /// Photos keys; Keynote's for items.
     var keyEquivalent: String {
         switch self {
         case .toggleInspector: "i"
@@ -87,6 +102,9 @@ enum EditorCommand: String, CaseIterable {
         case .saveFrame: "s"
         case .split: "b"
         case .freezeFrame: "f"
+        case .duplicate: "d"
+        case .bringToFront, .bringForward: "f"
+        case .sendBackward, .sendToBack: "b"
         case .selectTool, .penTool, .markerTool, .pencilTool, .eraserTool, .redactTool:
             markupTool.map { String($0.key) } ?? ""
         case .ruler: "r"
@@ -102,8 +120,9 @@ enum EditorCommand: String, CaseIterable {
     var modifiers: NSEvent.ModifierFlags {
         switch self {
         case .toggleInspector, .rotateRight: [.option, .command]
-        case .zoomIn, .zoomOut, .zoomToFit, .rotateLeft, .autoEnhance, .split: .command
-        case .saveFrame: [.shift, .command]
+        case .zoomIn, .zoomOut, .zoomToFit, .rotateLeft, .autoEnhance, .split, .duplicate: .command
+        case .saveFrame, .bringToFront, .sendToBack: [.shift, .command]
+        case .bringForward, .sendBackward: [.option, .shift, .command]
         case .freezeFrame: .option
         default: []
         }
@@ -155,6 +174,9 @@ enum EditorCommand: String, CaseIterable {
         case .saveFrame: return model.canSaveFrame
         case .split: return model.isVideo && model.canSplit
         case .freezeFrame: return model.isVideo && model.canInsertFreezeFrame
+        case .duplicate: return model.canCopyMarkup
+        case .bringToFront, .bringForward, .sendBackward, .sendToBack:
+            return arrangement.map(model.canArrange) ?? false
         case .selectTool, .penTool, .markerTool, .pencilTool, .eraserTool, .redactTool, .ruler:
             return model.category == .markup && !model.original
         case .text: return model.category == .markup && !model.original && model.canAddOverlay
@@ -197,6 +219,8 @@ enum EditorCommand: String, CaseIterable {
         case .saveFrame: saveFrame()
         case .split: model.split()
         case .freezeFrame: model.insertFreezeFrame()
+        case .duplicate: model.duplicateMarkup()
+        case .bringToFront, .bringForward, .sendBackward, .sendToBack: arrangement.map(model.arrange)
         case .selectTool, .penTool, .markerTool, .pencilTool, .eraserTool, .redactTool:
             markupTool.map { model.markupTool = $0 }
         case .ruler: model.toggleRuler()
@@ -241,6 +265,10 @@ final class EditorCommandResponder: NSResponder, NSMenuItemValidation {
     @objc private func undo(_ sender: Any?) { model.undo() }
     @objc private func redo(_ sender: Any?) { model.redo() }
     @objc private func delete(_ sender: Any?) { model.deleteSelectedItem() }
+    @objc private func cut(_ sender: Any?) { model.cutMarkup() }
+    @objc private func copy(_ sender: Any?) { model.copyMarkup() }
+    @objc private func paste(_ sender: Any?) { model.pasteMarkup() }
+    @objc override func selectAll(_ sender: Any?) { model.selectAllMarkup() }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         let editable = model.ready && !model.editingLocked
@@ -248,6 +276,9 @@ final class EditorCommandResponder: NSResponder, NSMenuItemValidation {
         case #selector(undo(_:)): return editable && model.canUndo
         case #selector(redo(_:)): return editable && model.canRedo
         case #selector(delete(_:)): return editable && model.canDeleteSelectedItem
+        case #selector(cut(_:)), #selector(copy(_:)): return model.canCopyMarkup
+        case #selector(paste(_:)): return model.canPasteMarkup()
+        case #selector(selectAll(_:)): return model.canSelectAllMarkup
         default: break
         }
         guard let command = command(of: menuItem) else { return false }
@@ -309,7 +340,7 @@ extension MediaEditorModel {
 
     /// Arrows step photos without a selection.
     func adjacentPhoto(_ offset: Int) -> URL? {
-        guard !isVideo, category != .crop, values.selectedOverlayID == nil,
+        guard !isVideo, category != .crop, values.selectedOverlayIDs.isEmpty,
             let index = photoURLs.firstIndex(of: url), photoURLs.indices.contains(index + offset)
         else { return nil }
         return photoURLs[index + offset]
@@ -321,12 +352,12 @@ extension MediaEditorModel {
     }
 
     var canDeleteSelectedItem: Bool {
-        category == .markup ? values.selectedOverlayID != nil : isVideo && hasSelection
+        category == .markup ? !values.selectedOverlayIDs.isEmpty : isVideo && hasSelection
     }
 
     func deleteSelectedItem() {
         if category == .markup {
-            if let selected = values.selectedOverlayID { deleteOverlay(selected) }
+            deleteOverlays(values.selectedOverlayIDs)
         } else if isVideo {
             deleteSelection()
         }

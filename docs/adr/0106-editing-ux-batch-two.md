@@ -32,9 +32,62 @@ editing improvements this ADR records, after those ADR 0104 shipped.
   already sit off every display and keep their levels, because those tests
   check ordering against the pane's real level.
 
+### Markup items
+
+- Selection becomes a set (`selectedOverlayIDs`). Handles, in-place text and
+  the type-specific context items still need exactly one item; colour, size,
+  opacity and redaction style apply to every selected item that has them, as
+  one Undo step. Shift- and Command-click toggle an item, Select All takes the
+  items shown at the viewed frame, and a selected group moves as one, stopping
+  at the image edge together. A marquee was not added.
+- Cut, Copy and Paste answer the standard `cut:`, `copy:`, `paste:` and
+  `selectAll:` actions from the editor's responder, so text fields keep their
+  own. Duplicate is an `EditorCommand` (Command-D) listed after Paste.
+- The pasteboard carries a JSON array of `EditMark` under
+  `io.github.tky27.MacEase.markup-items`, fixed across Debug and Release so
+  builds exchange items, and nothing else: no picture, file name or path.
+  Paste treats the data as untrusted, validates every item and reports a
+  failure instead of pasting part of it. Items stay in normalized
+  source-canvas coordinates, so another photo or video receives them at the
+  same relative place.
+- Placement follows Keynote: a paste or duplicate that would land exactly on
+  an identical item moves 2% of the viewed image down and right (in screen
+  directions under rotation and flips) until it covers nothing identical,
+  turning back at the edge; otherwise it keeps the place. Repeated pastes
+  cascade.
+- Option-drag copies only after three points of travel, so an Option-click
+  copies nothing; the copy and the move are one pointer drag and one Undo
+  step. Only the Select and Redact tools reach items, so drawing tools never
+  move or copy redactions, and a copied redaction stays a redaction.
+- Arrange keeps redactions under drawings, as rendering already does (ADR
+  0101), by reordering drawings and redactions separately; Bring Forward and
+  Send Backward pass the next item of the same kind. Keys come from
+  [Keyboard shortcuts for Keynote on Mac](https://support.apple.com/guide/keynote/tanfde4a3e6d/mac)
+  (read 2026-12-07): Bring to Front Shift-Command-F, Bring Forward
+  Option-Shift-Command-F, Send Backward Option-Shift-Command-B, Send to Back
+  Shift-Command-B, Duplicate Command-D or Option-drag, Shift-drag a handle to
+  keep proportions. None collides with the editor's keys (Split stays
+  Command-B, Save Frame Shift-Command-S). Japanese titles come from
+  Freeform's `CRLMacMainMenu.loctable` on macOS 27.2: 配置, 最前面へ, 前面へ,
+  背面へ, 最背面へ and 複製.
+- Shift squares a redaction being dragged out and snaps endpoints to 45°,
+  both in image pixels, and keeps the proportions of a box or drawing being
+  resized from any handle (edges scale the other side around its centre).
+  Rectangles and ellipses are inserted, not drawn, so a circle comes from an
+  ellipse made round by hand; drawing shapes by drag is not in this batch.
+- A paste, duplicate or Option-drag adds all its items or none. Passing 500
+  items or the stroke point budget shows the existing "Up to 500 items." or
+  drawing-limit text in the status area.
+
 ## Consequences
 
 - The test host shows as a `UIElement` in `lsappinfo` for the whole run and
   the frontmost app does not change.
 - Promoting the real app to a regular app is no longer exercised by app tests;
   the decision is.
+- Markup item operations are tested through the model, the overlay's drag
+  functions with explicit modifier flags, the menu table and the editor's
+  responder. Choosing items from the real menu bar, a pasteboard round trip
+  between two running editor windows and a real Option-drag with the pointer
+  were not automated; two models sharing one private pasteboard stand in for
+  the windows.

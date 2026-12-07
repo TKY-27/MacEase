@@ -667,6 +667,9 @@ struct EditorViewerStatus: View {
         {
             return .information(reason)
         }
+        if model.category == .markup, !model.original, let notice = model.markupLimitNotice {
+            return .information(notice)
+        }
         return footHidden ? model.newFileReason.map(Content.information) : nil
     }
 

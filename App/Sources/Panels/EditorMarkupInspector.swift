@@ -87,7 +87,7 @@ struct EditorMarkupInspector: View {
     }
 
     private func overlayRow(_ overlay: EditOverlay) -> some View {
-        let active = model.values.selectedOverlayID == overlay.id
+        let active = model.values.selectedOverlayIDs.contains(overlay.id)
         let name = model.overlayName(overlay)
         return HStack(spacing: 8) {
             Button {

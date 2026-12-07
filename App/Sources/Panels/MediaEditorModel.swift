@@ -34,7 +34,12 @@ struct EditorValues: Equatable {
     var segments: [VideoSegment] = []
     var selectedID: UUID?
     var overlays: [TimedOverlay] = []
-    var selectedOverlayID: UUID?
+    var selectedOverlayIDs: Set<UUID> = []
+    /// Handles and styling need exactly one.
+    var selectedOverlayID: UUID? {
+        get { selectedOverlayIDs.count == 1 ? selectedOverlayIDs.first : nil }
+        set { selectedOverlayIDs = newValue.map { [$0] } ?? [] }
+    }
     var music: BackgroundMusic?
 
     var selectedIndex: Int? { segments.firstIndex { $0.id == selectedID } }
@@ -138,6 +143,8 @@ final class MediaEditorModel {
     var ruler: EditorRuler?
     /// Budget left when drawing hit it.
     var inkLimitBudget: Int?
+    /// Why a paste or duplicate failed.
+    var markupLimitNotice: String?
     var markupStyleInteraction: EditorInteraction?
     var markupStyleEnd: Task<Void, Never>?
     var position = 0.0
