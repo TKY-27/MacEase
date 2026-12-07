@@ -143,6 +143,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cancelling a download, or one that stalls, also stops helper processes the
   media tool left running after it exited.
 - Ogg files with damaged bytes between pages can yield audio after the gap.
+- Category suggestions for a newly added organization folder go to that folder
+  and no longer overwrite the settings of the folder selected meanwhile.
+- **Add Videos…** in the video editor accepts every video type MacEase opens,
+  including MKV.
+- **Find Related Files…** clears earlier results when you choose another
+  folder, so results from the old folder no longer appear.
+- A Finder menu command acts on the items or the folder background it was
+  opened for, even after another kind of menu opened in between.
+- The **Download Media…** note in Finder menu settings says it appears for one
+  selected folder or the folder background.
+- The Advanced concurrency picker keeps a saved value above this Mac's
+  processor count instead of showing it blank.
 
 - Reject malformed Base64 padding without creating a decoded file.
 - Refuse incomplete media container reads when a source is truncated.

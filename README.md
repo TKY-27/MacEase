@@ -258,7 +258,9 @@ its edge; the eraser removes whole drawings shown at the current frame and
 leaves redactions alone. Select a redaction and click Redact to switch it
 between mosaic, blur and solid. Text is edited where it sits. Redactions stay on the covered content
 when you crop or rotate later; mosaic and blur can sometimes be partly reversed,
-solid cannot. A file saved with a redaction keeps only dates and time zones,
+solid cannot. Drawing over something with the pen, marker or shapes does not
+remove it from the file's metadata or embedded previews; only redactions (solid,
+mosaic or blur) change what the saved file keeps. A file saved with a redaction keeps only dates and time zones,
 pixel size and resolution, colour space, camera and lens, exposure settings and
 location from the original (for videos: creation date, make, model and
 location), and a custom colour profile is replaced by sRGB, Display P3 or
