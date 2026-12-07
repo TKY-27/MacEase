@@ -51,7 +51,10 @@ editing improvements this ADR records, after those ADR 0104 shipped.
   `io.github.tky27.MacEase.markup-items`, fixed across Debug and Release so
   builds exchange items, and nothing else: no picture, file name or path.
   Paste treats the data as untrusted, validates every item and reports a
-  failure instead of pasting part of it. Items stay in normalized
+  failure instead of pasting part of it. Cut deletes only after
+  `setData(_:forType:)` reports the write succeeded; a refused write keeps
+  the items and shows Copy Path's existing "The clipboard could not be
+  updated. Try again." in the editor's failure display. Items stay in normalized
   source-canvas coordinates, so another photo or video receives them at the
   same relative place.
 - Placement follows Keynote: a paste or duplicate that would land exactly on

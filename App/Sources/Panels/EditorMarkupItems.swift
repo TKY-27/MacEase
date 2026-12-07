@@ -90,7 +90,10 @@ extension MediaEditorModel {
         do {
             let encoded = try JSONEncoder().encode(editableSelection.map(\.mark))
             pasteboard.clearContents()
-            pasteboard.setData(encoded, forType: Self.markupPasteboardType)
+            guard pasteboard.setData(encoded, forType: Self.markupPasteboardType) else {
+                failure = FinderCommands.Failure.pasteboardWrite.localizedDescription
+                return false
+            }
             return true
         } catch {
             report(error)

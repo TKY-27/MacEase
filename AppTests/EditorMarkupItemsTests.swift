@@ -114,6 +114,21 @@ extension MediaEditorModelTests {
         XCTAssertEqual(model.values.photo.overlays, start.photo.overlays, "Delete removes the selection in one step")
     }
 
+    func testCutKeepsTheItemsWhenTheClipboardRefusesThem() async throws {
+        let model = try await markupPhoto()
+        let pasteboard = RefusingPasteboard.withUniqueName()
+        addTeardownBlock { pasteboard.releaseGlobally() }
+        XCTAssertTrue(pasteboard is RefusingPasteboard)
+        _ = try XCTUnwrap(
+            model.addOverlay(.text("Keep", at: EditPoint(x: 0.5, y: 0.5), color: .black, size: .small)))
+        let before = model.values
+
+        XCTAssertFalse(model.copyMarkup(to: pasteboard))
+        model.cutMarkup(to: pasteboard)
+        XCTAssertEqual(model.values, before, "nothing is deleted that was not copied")
+        XCTAssertEqual(model.failure, String(localized: "The clipboard could not be updated. Try again."))
+    }
+
     func testVideoDuplicatesKeepTheirRange() async throws {
         let model = try await videoModel()
         model.category = .markup
@@ -341,4 +356,9 @@ extension MediaEditorModelTests {
         XCTAssertFalse(enabled("copy:"), "items are edited in Markup")
         XCTAssertFalse(EditorCommand.duplicate.isEnabled(model))
     }
+}
+
+/// A clipboard another app took over.
+private final class RefusingPasteboard: NSPasteboard {
+    override func setData(_ data: Data?, forType dataType: NSPasteboard.PasteboardType) -> Bool { false }
 }

@@ -1606,7 +1606,9 @@ context menu, which also lists the Arrange items. Copy writes only the items'
 own geometry, style and text in normalized source-canvas coordinates under
 the private pasteboard type `io.github.tky27.MacEase.markup-items`, so another
 open editor can paste them; Paste validates each item, adds them in front and
-selects them. Paste and Duplicate place a copy 2% of the viewed image down and
+selects them. Cut deletes only once the clipboard has accepted the items;
+otherwise it keeps them and reports "The clipboard could not be updated. Try
+again." Paste and Duplicate place a copy 2% of the viewed image down and
 right of any identical item already there (repeating while it would still
 cover one, the other way at the edge), so a paste into a different image lands
 at the same place. Option-dragging a selected item copies it once the pointer
