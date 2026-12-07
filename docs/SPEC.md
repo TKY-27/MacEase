@@ -1409,7 +1409,8 @@ engine's per-photo HDR rule. Preview SDR permission
 follows source and edit requirements, independently of the global setting.
 
 Both media types offer exposure, brightness, contrast, highlights, shadows,
-saturation, vibrance, warmth and tint. Photos also offer black point, sharpness,
+saturation, vibrance, warmth and tint; more warmth always renders warmer
+(redder against blue) and less renders cooler. Photos also offer black point, sharpness,
 noise reduction and vignette. Styles are Original, Vivid, Warm, Cool, Dramatic
 and Monochrome with adjustable intensity; these are independent presets and
 claim no compatibility with Apple's Photographic Styles. The Styles inspector
@@ -4556,6 +4557,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Positive Warmth and the Warm style render warmer and the Cool style cooler; all three were reversed before. Photos, video previews, video exports and style tiles that use Warmth, Warm or Cool now render with the opposite colour cast to earlier versions; no stored preset or Copy Edits value needs migrating (ADR 0106).
 - 2026-12-07: Japanese uses macOS's terms: オーディオ for audio, 墨消し for redaction and カラー for colour controls, across the app and README.ja.md, guarded by a test of forbidden variants (ADR 0106).
 - 2026-12-07: Save panels for exports that keep existing files refuse a taken name with Foundation's message instead of asking to replace it; numbering stays for names taken after the panel closes (ADR 0106).
 - 2026-12-07: The Markup palette's colour control is the standard colour well with the last eight colours of the session and an eyedropper; Pick Color from Screen and Copy as confirm with a banner naming the format (ADR 0106).

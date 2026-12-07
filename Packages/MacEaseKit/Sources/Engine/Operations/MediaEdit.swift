@@ -243,12 +243,7 @@ public struct MediaAdjustments: Codable, Hashable, Sendable {
             image = image.applyingFilter("CIExposureAdjust", parameters: ["inputEV": self[.exposure]])
         }
         if self[.warmth] != 0 || self[.tint] != 0 {
-            image = image.applyingFilter(
-                "CITemperatureAndTint",
-                parameters: [
-                    "inputNeutral": CIVector(x: 6500, y: 0),
-                    "inputTargetNeutral": CIVector(x: 6500 + self[.warmth] * 2500, y: self[.tint] * 100),
-                ])
+            image = Self.whiteBalanced(image, warmth: self[.warmth], tint: self[.tint])
         }
         if self[.highlights] != 0 || self[.shadows] != 0 {
             image = image.applyingFilter(
@@ -308,17 +303,26 @@ public struct MediaAdjustments: Codable, Hashable, Sendable {
             filtered = image.applyingFilter(
                 "CIColorControls", parameters: ["inputSaturation": 1.35, "inputContrast": 1.08])
         case .warm, .cool:
-            filtered = image.applyingFilter(
-                "CITemperatureAndTint",
-                parameters: [
-                    "inputNeutral": CIVector(x: 6500, y: 0),
-                    "inputTargetNeutral": CIVector(x: style == .warm ? 8500 : 4500, y: 0),
-                ])
+            filtered = Self.whiteBalanced(image, warmth: style == .warm ? Self.styleWarmth : -Self.styleWarmth, tint: 0)
         case .dramatic: filtered = image.applyingFilter("CIPhotoEffectProcess")
         case .monochrome: filtered = image.applyingFilter("CIPhotoEffectMono")
         }
         return image.applyingFilter(
             "CIDissolveTransition", parameters: ["inputTargetImage": filtered, "inputTime": styleIntensity])
+    }
+
+    /// Warm 4500 K, Cool 8500 K.
+    private static let styleWarmth = 0.8
+
+    /// Positive warmth renders warmer.
+    private static func whiteBalanced(_ image: CIImage, warmth: Double, tint: Double) -> CIImage {
+        // A cooler target neutral renders warmer.
+        image.applyingFilter(
+            "CITemperatureAndTint",
+            parameters: [
+                "inputNeutral": CIVector(x: 6500, y: 0),
+                "inputTargetNeutral": CIVector(x: 6500 - warmth * 2500, y: tint * 100),
+            ])
     }
 }
 

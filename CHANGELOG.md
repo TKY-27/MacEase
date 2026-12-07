@@ -131,6 +131,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Positive Warmth and the Warm style made photos and videos bluer, and the
+  Cool style made them yellower. Warmth now warms, Warm is warm and Cool is
+  cool, so edits that use them look the other way round from before.
 - Saving a report or an archive member under a name that is already taken
   now asks for another name in the save dialog instead of offering to
   replace a file MacEase would keep anyway.

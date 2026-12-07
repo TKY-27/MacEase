@@ -183,8 +183,23 @@ editing improvements this ADR records, after those ADR 0104 shipped.
 - While writing the Styles grid it became visible that the engine's Warm style
   and positive Warmth make pictures cooler: `CITemperatureAndTint` with a
   higher target neutral shifts toward blue (measured: grey 128 becomes
-  121/128/141 at 8500 K and 141/126/103 at 4500 K). That predates this ADR and
-  is left for its own change.
+  121/128/141 at 8500 K and 141/126/103 at 4500 K). The filter treats the
+  target as the light to correct for, so the engine had the sign backwards
+  for both the Warmth slider (target 6500 + 2500 × warmth) and the styles
+  (Warm 8500 K, Cool 4500 K). One function, `whiteBalanced`, now maps
+  warmth to a target of 6500 − 2500 × warmth for the slider and the styles,
+  with Warm and Cool at warmth ±0.8, the same 4500 K and 8500 K targets
+  swapped. Photos, video playback, video export and the style tiles all
+  render through `MediaAdjustments.applying(to:)`, so all of them change.
+  A property test checks over random images that more Warmth never lowers
+  the mean red-to-blue ratio and that Warm ends warmer and Cool cooler than
+  Original.
+- Edits saved before this change with Warmth or the Warm or Cool style now
+  render with the opposite cast if reopened from the same values, and Warm
+  is stronger than Cool because 4500 K is further from 6500 K in mireds.
+  Edits are not stored between sessions and neither presets nor Copy Edits
+  keep pixels, so no stored value needs migrating. Tint follows the filter's
+  own convention (positive is greener) and is unchanged.
 
 ### Save panels that never replace
 
