@@ -10,12 +10,13 @@ enum DocumentPlanner {
     static func batch(_ output: DocumentOutput, inputs: [URL]) -> Batch {
         let work = inputs.map { url in
             OperationPlanner.validated(url, kind: .document) { context in
-                let bytes = try AttributedDocument.convert(url, toPDF: output == .pdf)
+                let (bytes, omittedImages) = try AttributedDocument.convert(url, toPDF: output == .pdf)
                 try Task.checkCancellation()
                 let name = url.deletingPathExtension().lastPathComponent + "." + output.rawValue
                 let staged = try context.stagingURL(for: url, name: name)
                 try bytes.write(to: staged)
                 context.warn(.documentLayoutChanged)
+                if omittedImages > 0 { context.warn(.documentImagesOmitted(count: omittedImages)) }
                 return .derived(
                     nextTo: url,
                     outputs: [StagedFile(url: staged, name: name, check: output == .pdf ? .pdf : .text(.utf8))])

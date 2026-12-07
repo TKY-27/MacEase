@@ -186,6 +186,7 @@ public enum ItemWarning: Equatable, Sendable {
     case dolbyVisionRemoved
     case unmappableCharactersReplaced
     case documentLayoutChanged
+    case documentImagesOmitted(count: Int)
     case htmlOfflineContent
     case structuredTextFormattingLost
     case markdownUnsafeContentOmitted

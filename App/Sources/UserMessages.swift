@@ -454,6 +454,11 @@ enum UserMessages {
                 localized:
                     "Basic text and formatting kept; pagination, fields and revisions may change. TXT omits formatting and attachments."
             )
+        case .documentImagesOmitted(let count):
+            String(
+                localized:
+                    "\(count) pictures not kept: missing, linked, unreadable, in a format that can’t be shown, or over the size or page limits."
+            )
         case .htmlOfflineContent:
             String(
                 localized:

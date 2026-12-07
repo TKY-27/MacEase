@@ -6,16 +6,21 @@ import Foundation
 
 enum AttributedDocument {
     private static let maximumFileBytes: Int64 = 8 * 1_024 * 1_024
+    /// Room for original phone photos.
+    private static let maximumWordFileBytes: Int64 = 64 * 1_024 * 1_024
     private static let maximumExpandedBytes: Int64 = 32 * 1_024 * 1_024
+    private static let maximumWordMediaBytes: Int64 = 96 * 1_024 * 1_024
     private static let maximumEntries = 1_024
     private static let maximumPackageDepth = 64
     private static let maximumCharacters = 1_000_000
-    private static let maximumPages = 256
+    static let maximumPages = 256
     private static let archiveBlockBytes = 64 * 1_024
     private static let pageBox = CGRect(x: 0, y: 0, width: 612, height: 792)
     private static let pageMargin: CGFloat = 54
+    private static let contentBox = pageBox.insetBy(dx: pageMargin, dy: pageMargin)
 
-    static func convert(_ url: URL, toPDF: Bool) throws -> Data {
+    /// Also counts DOCX pictures the PDF lacks.
+    static func convert(_ url: URL, toPDF: Bool) throws -> (bytes: Data, omittedImages: Int) {
         let extensionName = url.pathExtension.lowercased()
         let documentType: NSAttributedString.DocumentType
         switch extensionName {
@@ -28,6 +33,7 @@ enum AttributedDocument {
 
         var attributes: NSDictionary?
         let document: NSAttributedString
+        var package: DocumentParts?
         if extensionName == "rtfd" {
             let wrapper = try validatedPackage(at: url)
             guard let imported = NSAttributedString(rtfdFileWrapper: wrapper, documentAttributes: &attributes) else {
@@ -35,9 +41,10 @@ enum AttributedDocument {
             }
             document = imported
         } else {
-            let source = try ConversionInput.read(url, limit: maximumFileBytes)
-            if extensionName == "docx" || extensionName == "odt" {
-                try validateArchive(source)
+            let isWord = extensionName == "docx"
+            let source = try ConversionInput.read(url, limit: isWord ? maximumWordFileBytes : maximumFileBytes)
+            if isWord || extensionName == "odt" {
+                package = try validatedParts(source, separatesMedia: isWord)
             }
             document = try NSAttributedString(
                 data: source, options: [.documentType: documentType], documentAttributes: &attributes)
@@ -45,8 +52,20 @@ enum AttributedDocument {
         guard document.length <= maximumCharacters else {
             throw EngineError.invalidInput(.malformed("Document has too many characters"))
         }
-        if !toPDF { return Data(document.string.utf8) }
-        return try pdf(for: document)
+        if !toPDF { return (Data(document.string.utf8), 0) }
+        guard extensionName == "docx", let package else { return (try pdf(for: document), 0) }
+        do {
+            let restored = NSMutableAttributedString(attributedString: document)
+            var retained = FrameMemoryBudget.retainedImages
+            let omitted = try WordImages.restore(
+                into: restored, from: package, fitting: contentBox.size, retaining: &retained)
+            return (try pdf(for: restored), omitted)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // Pictures must never fail the text.
+            return (try pdf(for: document), package.media.count)
+        }
     }
 
     private static func validatedPackage(at url: URL) throws -> FileWrapper {
@@ -109,23 +128,14 @@ enum AttributedDocument {
         return try visit(url, depth: 0)
     }
 
-    private static func validateArchive(_ source: Data) throws {
-        try source.withUnsafeBytes { rawBytes in
-            guard let archive = archive_read_new() else {
-                throw EngineError.decodeFailed("Archive reader allocation failed")
-            }
-            defer { archive_read_free(archive) }
-            try ArchiveReadSupport.enableFilters(archive, compressed: false)
-            guard archive_read_support_format_zip(archive) == ARCHIVE_OK else {
-                throw EngineError.decodeFailed("Document archive cannot be opened")
-            }
-            guard archive_read_open_memory(archive, rawBytes.baseAddress, rawBytes.count) == ARCHIVE_OK else {
-                throw EngineError.decodeFailed("Document archive cannot be opened")
-            }
-
+    /// Word media stay compressed until needed.
+    static func validatedParts(_ source: Data, separatesMedia: Bool) throws -> DocumentParts {
+        try withArchive(source, seekable: false) { archive in
             var entry: OpaquePointer?
+            var parts: [String: Data] = [:]
+            var media: [String: Int64] = [:]
             var entryCount = 0
-            var totalBytes: Int64 = 0
+            var totals = (parts: Int64(0), media: Int64(0))
             var buffer = [UInt8](repeating: 0, count: archiveBlockBytes)
             while true {
                 try Task.checkCancellation()
@@ -151,24 +161,85 @@ enum AttributedDocument {
                 else {
                     throw EngineError.invalidInput(.malformed("Document archive contains a link or special file"))
                 }
+                let name = path.lowercased()
+                let isMedia = separatesMedia && kind == S_IFREG && name.hasPrefix(WordImages.mediaFolder)
+                let limit = isMedia ? maximumWordMediaBytes : maximumExpandedBytes
+                let remaining = limit - (isMedia ? totals.media : totals.parts)
+                let exceeded = EngineError.invalidInput(.tooLarge(limitBytes: limit))
                 if archive_entry_size_is_set(entry) != 0 {
                     let claimedBytes = archive_entry_size(entry)
-                    guard claimedBytes >= 0, claimedBytes <= maximumExpandedBytes - totalBytes else {
-                        throw EngineError.invalidInput(.tooLarge(limitBytes: maximumExpandedBytes))
-                    }
+                    guard claimedBytes >= 0, claimedBytes <= remaining else { throw exceeded }
                 }
-                while true {
-                    try Task.checkCancellation()
-                    let bytes = buffer.withUnsafeMutableBytes { archive_read_data(archive, $0.baseAddress, $0.count) }
-                    guard bytes >= 0 else { throw EngineError.decodeFailed("Document archive is malformed") }
-                    if bytes == 0 { break }
-                    guard Int64(bytes) <= maximumExpandedBytes - totalBytes else {
-                        throw EngineError.invalidInput(.tooLarge(limitBytes: maximumExpandedBytes))
-                    }
-                    totalBytes += Int64(bytes)
+                let read = try drain(archive, into: &buffer, limit: remaining, exceeded: exceeded, keeping: !isMedia)
+                if isMedia {
+                    totals.media += read.count
+                    media[name] = read.count
+                } else {
+                    totals.parts += read.count
+                    if kind == S_IFREG { parts[name] = read.contents }
                 }
             }
             guard entryCount > 0 else { throw EngineError.invalidInput(.emptyInput) }
+            return DocumentParts(source: source, parts: parts, media: media)
+        }
+    }
+
+    /// Seeks through the central directory.
+    fileprivate static func media(_ path: String, bytes: Int64, in source: Data) throws -> Data? {
+        try withArchive(source, seekable: true) { archive in
+            var entry: OpaquePointer?
+            var buffer = [UInt8](repeating: 0, count: archiveBlockBytes)
+            while true {
+                try Task.checkCancellation()
+                let result = archive_read_next_header(archive, &entry)
+                if result == ARCHIVE_EOF { return nil }
+                guard result == ARCHIVE_OK, let entry else {
+                    throw EngineError.decodeFailed("Document archive is malformed")
+                }
+                guard let pathname = archive_entry_pathname(entry),
+                    String(validatingCString: pathname)?.lowercased() == path
+                else { continue }
+                // Validation measured this entry.
+                return try drain(
+                    archive, into: &buffer, limit: bytes,
+                    exceeded: EngineError.decodeFailed("Document archive is malformed"), keeping: true
+                ).contents
+            }
+        }
+    }
+
+    private static func withArchive<Result>(
+        _ source: Data, seekable: Bool, _ body: (OpaquePointer) throws -> Result
+    ) throws -> Result {
+        try source.withUnsafeBytes { rawBytes in
+            guard let archive = archive_read_new() else {
+                throw EngineError.decodeFailed("Archive reader allocation failed")
+            }
+            defer { archive_read_free(archive) }
+            try ArchiveReadSupport.enableFilters(archive, compressed: false)
+            let format = seekable ? archive_read_support_format_zip_seekable : archive_read_support_format_zip
+            guard format(archive) == ARCHIVE_OK,
+                archive_read_open_memory(archive, rawBytes.baseAddress, rawBytes.count) == ARCHIVE_OK
+            else {
+                throw EngineError.decodeFailed("Document archive cannot be opened")
+            }
+            return try body(archive)
+        }
+    }
+
+    private static func drain(
+        _ archive: OpaquePointer, into buffer: inout [UInt8], limit: Int64, exceeded: EngineError, keeping: Bool
+    ) throws -> (count: Int64, contents: Data) {
+        var count: Int64 = 0
+        var contents = Data()
+        while true {
+            try Task.checkCancellation()
+            let bytes = buffer.withUnsafeMutableBytes { archive_read_data(archive, $0.baseAddress, $0.count) }
+            guard bytes >= 0 else { throw EngineError.decodeFailed("Document archive is malformed") }
+            if bytes == 0 { return (count, contents) }
+            guard Int64(bytes) <= limit - count else { throw exceeded }
+            count += Int64(bytes)
+            if keeping { contents.append(buffer, count: bytes) }
         }
     }
 
@@ -188,7 +259,6 @@ enum AttributedDocument {
         let storage = NSTextStorage(attributedString: document)
         let layout = NSLayoutManager()
         storage.addLayoutManager(layout)
-        let contentBox = pageBox.insetBy(dx: pageMargin, dy: pageMargin)
         let totalGlyphs = layout.numberOfGlyphs
         var offset = 0
         var pages = 0
@@ -212,6 +282,24 @@ enum AttributedDocument {
             layout.drawBackground(forGlyphRange: visible, at: .zero)
             layout.drawGlyphs(forGlyphRange: visible, at: .zero)
             NSGraphicsContext.restoreGraphicsState()
+            // NSImage drawing shifts colours through Generic RGB.
+            let characters = layout.characterRange(forGlyphRange: visible, actualGlyphRange: nil)
+            storage.enumerateAttribute(.attachment, in: characters) { value, range, _ in
+                guard let attachment = value as? PictureAttachment else { return }
+                let glyph = layout.glyphIndexForCharacter(at: range.location)
+                let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                let baseline = layout.location(forGlyphAt: glyph)
+                context.saveGState()
+                context.translateBy(x: line.minX + baseline.x, y: line.minY + baseline.y)
+                context.scaleBy(x: 1, y: -1)
+                context.translateBy(x: attachment.bounds.midX, y: attachment.bounds.midY)
+                context.concatenate(attachment.turn)
+                let drawn = attachment.drawnSize
+                context.draw(
+                    attachment.picture,
+                    in: CGRect(x: -drawn.width / 2, y: -drawn.height / 2, width: drawn.width, height: drawn.height))
+                context.restoreGState()
+            }
             context.restoreGState()
             context.endPDFPage()
             offset = NSMaxRange(visible)
@@ -220,5 +308,19 @@ enum AttributedDocument {
         context.closePDF()
         closed = true
         return output as Data
+    }
+}
+
+/// Lowercased paths: OPC names ignore case.
+struct DocumentParts {
+    let source: Data
+    let parts: [String: Data]
+    /// Expanded sizes measured by validation.
+    let media: [String: Int64]
+
+    func contents(_ path: String) throws -> Data? {
+        if let part = parts[path] { return part }
+        guard let bytes = media[path] else { return nil }
+        return try AttributedDocument.media(path, bytes: bytes, in: source)
     }
 }

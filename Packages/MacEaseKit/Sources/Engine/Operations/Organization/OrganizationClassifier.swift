@@ -250,7 +250,7 @@ public actor OrganizationClassifier {
             return String(excerpts.joined(separator: "\n").prefix(maximumContext))
         }
         if ["docx", "odt", "rtf"].contains(ext) {
-            let bytes = try AttributedDocument.convert(url, toPDF: false)
+            let bytes = try AttributedDocument.convert(url, toPDF: false).bytes
             guard let text = String(data: bytes, encoding: .utf8) else {
                 throw EngineError.decodeFailed("Document text")
             }
