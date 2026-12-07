@@ -1306,7 +1306,13 @@ history from before it,
 deselects the Markup item, hides the ruler, returns to Select, and otherwise
 does nothing (ADR 0104).
 
-While an editor is open, MacEase shows its menu bar. Edit holds Undo, Redo,
+While an editor is open, MacEase shows its menu bar: it becomes a regular app
+(Dock icon, menu bar, Command-Tab) when the first editor window opens and
+returns to an agent only after the last editor window has finished closing,
+so a vetoed close or an editor opening as another closes never flips it, and
+each switch is checked and logged when refused. Settings, Activity, Welcome,
+the status item, Finder Preview and the storage bar work in both states. Edit
+holds Undo, Redo,
 Cut, Copy, Paste, Delete (the selected Markup item or video segment) and
 Select All, then video Split (Command-B) and Freeze Frame (Option-F); text
 fields keep their own editing. View holds Show/Hide Inspector
@@ -4418,6 +4424,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: MacEase stays a regular app until the last editor window has finished closing and checks each activation-policy switch (ADR 0104).
 - 2026-12-07: The editor's close and quit flow holds a request made during a save until it settles, asks again for windows edited while another asks, and makes the sheet's Save the toolbar Save; unsaved edits compare what saving would write; rotation swaps flip axes and flips mirror the crop and straightening; Compare ends on focus loss and Escape keeps Redo; Edit and Image list video Split, Freeze Frame, Save Frame and Markup Tools; the close sheet uses AppKit's document wording; save progress and problems use the status area (ADR 0104).
 
 - 2026-12-07: Markup arrow nudges move one image point (ten with Shift) and a held key is one Undo step; palette tools get hover and press feedback and a chevron on the selected tool with options; crop handles use resize pointers and show thirds only while dragging; the drawing limit and new-file notices move to the status area under the viewer as information (ADR 0104).

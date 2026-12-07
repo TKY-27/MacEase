@@ -210,6 +210,42 @@ extension MediaEditorModelTests {
         XCTAssertFalse(video.canSave)
     }
 
+    func testEditorActivationWaitsUntilTheLastEditorHasClosed() async throws {
+        XCTAssertEqual(FeatureWindowHost.activationPolicy(openEditors: 0), .accessory)
+        XCTAssertEqual(FeatureWindowHost.activationPolicy(openEditors: 1), .regular)
+        XCTAssertEqual(FeatureWindowHost.activationPolicy(openEditors: 2), .regular)
+        let model = try await photoModel()
+        let other = try await photoModel()
+        let host = FeatureWindowHost()
+        addTeardownBlock { await host.closeAll() }
+        var gate: CheckedContinuation<Void, Never>?
+        var cleanedUp = false
+        let first = host.show(
+            title: "first", minimumSize: NSSize(width: 300, height: 200),
+            session: model.editingSession(
+                fileName: "first", run: HeldSave().run(model), runFrame: HeldSave().run(model)),
+            onClose: {
+                await withCheckedContinuation { gate = $0 }
+                cleanedUp = true
+            }
+        ) { _ in Color.clear.frame(width: 300, height: 200) }
+        XCTAssertEqual(NSApp.activationPolicy(), .regular)
+        first.performClose(nil)
+        try await closeFlowEventually { gate != nil }
+        XCTAssertEqual(NSApp.activationPolicy(), .regular, "the first editor is still closing")
+        let second = host.show(
+            title: "second", minimumSize: NSSize(width: 300, height: 200),
+            session: other.editingSession(
+                fileName: "second", run: HeldSave().run(other), runFrame: HeldSave().run(other)), onClose: {}
+        ) { _ in Color.clear.frame(width: 300, height: 200) }
+        gate?.resume()
+        try await closeFlowEventually { cleanedUp }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(NSApp.activationPolicy(), .regular, "the second editor keeps the menu bar")
+        second.performClose(nil)
+        try await closeFlowEventually { NSApp.activationPolicy() == .accessory }
+    }
+
     func testSaveProgressAndProblemsUseTheViewerStatusArea() async throws {
         let model = try await photoModel()
         model.inspectorShown = false

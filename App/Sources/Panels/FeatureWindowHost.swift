@@ -1,5 +1,7 @@
 import AppKit
+import Engine
 import SwiftUI
+import os
 
 private final class FeatureWindow: NSWindow {
     /// Editors keep Escape for their tools.
@@ -44,6 +46,13 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
 
     private var windows: [ObjectIdentifier: OwnedWindow] = [:]
     private var closing: [UUID: Task<Void, Never>] = [:]
+    /// Closed editors whose cleanup is still running.
+    private var closingEditors = 0
+
+    /// Agents lack a menu bar.
+    static func activationPolicy(openEditors: Int) -> NSApplication.ActivationPolicy {
+        openEditors > 0 ? .regular : .accessory
+    }
 
     @discardableResult
     func show<Content: View>(
@@ -71,8 +80,6 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
         if let commands = session?.commands {
             commands.nextResponder = hosting.nextResponder
             hosting.nextResponder = commands
-            // Agents lack a menu bar.
-            NSApp.setActivationPolicy(.regular)
         }
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         let available = screen?.visibleFrame.size ?? initialSize ?? minimumSize
@@ -80,6 +87,7 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
         window.setContentSize(
             NSSize(width: min(requested.width, available.width), height: min(requested.height, available.height - 40)))
         windows[ObjectIdentifier(window)] = OwnedWindow(window: window, session: session, cleanup: onClose)
+        updateActivationPolicy()
         if let session { trackEdits(window, session) }
         if let screen {
             let frame = screen.visibleFrame
@@ -215,9 +223,7 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
 
     private func beginClose(_ window: NSWindow) {
         guard let owned = windows.removeValue(forKey: ObjectIdentifier(window)) else { return }
-        if owned.session != nil, !windows.values.contains(where: { $0.session != nil }) {
-            NSApp.setActivationPolicy(.accessory)
-        }
+        if owned.session != nil { closingEditors += 1 }
         window.orderOut(nil)
         window.contentViewController = nil
         let id = UUID()
@@ -226,7 +232,22 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
             owned.window.delegate = nil
             owned.window.close()
             self?.closing.removeValue(forKey: id)
+            if owned.session != nil {
+                self?.closingEditors -= 1
+                self?.updateActivationPolicy()
+            }
         }
         closing[id] = task
+    }
+
+    /// Demotes after the last editor closes.
+    private func updateActivationPolicy() {
+        let editors = windows.values.filter { $0.session != nil }.count + closingEditors
+        let wanted = Self.activationPolicy(openEditors: editors)
+        guard NSApp.activationPolicy() != wanted else { return }
+        guard NSApp.setActivationPolicy(wanted), NSApp.activationPolicy() == wanted else {
+            Logger(category: "editor").error("Activation policy did not change to \(wanted.rawValue, privacy: .public)")
+            return
+        }
     }
 }

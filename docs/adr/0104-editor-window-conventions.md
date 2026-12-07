@@ -77,7 +77,12 @@ the window title as the name.
 - MacEase is an agent (`LSUIElement`), so it had no visible menu bar and Edit ▸
   Undo was greyed out while Command-Z worked through a key monitor. While an
   editor window is open the app becomes a regular app (Dock icon, menu bar,
-  Command-Tab) and returns to an agent when the last editor closes.
+  Command-Tab) and returns to an agent when the last editor closes. The host
+  decides from the number of editor windows still open or still cleaning up
+  (`activationPolicy(openEditors:)`), promotes before activating the new
+  window, demotes only from the last cleanup, so a vetoed close or an editor
+  opened while another closes never flips the policy, and logs a switch that
+  `setActivationPolicy` refuses.
 - Commands are one table, `EditorCommand`, read by the menu bar and the key
   monitor. A responder inserted between the editor's hosting controller and
   its window answers `undo:`, `redo:`, `delete:` and the View and Image items,
