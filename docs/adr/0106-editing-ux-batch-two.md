@@ -203,8 +203,8 @@ editing improvements this ADR records, after those ADR 0104 shipped.
   render with the opposite cast if reopened from the same values, and Warm
   is stronger than Cool because 4500 K is further from 6500 K in mireds.
   Edits are not stored between sessions and neither presets nor Copy Edits
-  keep pixels, so no stored value needs migrating. Tint follows the filter's
-  own convention (positive is greener) and is unchanged.
+  keep pixels, so no stored value needs migrating. Tint kept the filter's
+  own convention (positive is greener); ADR 0108 reverses it.
 
 ### Save panels that never replace
 

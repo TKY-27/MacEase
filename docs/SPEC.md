@@ -1415,7 +1415,8 @@ follows source and edit requirements, independently of the global setting.
 
 Both media types offer exposure, brightness, contrast, highlights, shadows,
 saturation, vibrance, warmth and tint; more warmth always renders warmer
-(redder against blue) and less renders cooler. Photos also offer black point, sharpness,
+(redder against blue) and less renders cooler; more tint always renders more
+magenta (red and blue against green) and less renders greener. Photos also offer black point, sharpness,
 noise reduction and vignette. Styles are Original, Vivid, Warm, Cool, Dramatic
 and Monochrome with adjustable intensity; these are independent presets and
 claim no compatibility with Apple's Photographic Styles. The Styles inspector
@@ -4585,6 +4586,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Positive Tint renders more magenta and negative Tint greener, matching the green-to-magenta Tint in Photos; both were reversed before. Photos, video previews and video exports that use Tint now render with the opposite colour cast to earlier versions; no style uses Tint and no stored value needs migrating (ADR 0108).
 - 2026-12-08: Record two history limits: a crash between a published Replace and its record loses the Undo entry but no data, and two instances sharing a support folder can truncate history appends. Write-ahead recovery was tried twice and rejected in review.
 - 2026-12-07: Fuse download source verification with conversion, preserve conventional original audio extensions, accept full zero-start episodes and retain downloads for grouped omission decisions.
 
