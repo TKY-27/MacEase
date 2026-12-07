@@ -3215,7 +3215,8 @@ that bound. Earlier whole-key results remain historical evidence in
   App-hosted tests use an isolated `DebugTests` configuration with its own bundle
   ID and support folder. Only that test host disables library validation to
   load unteamed XCTest/package bundles; normal Debug and Release do not.
-  The test host (`MacEaseInteractive` is `NO` only in `DebugTests`) never
+  The test host (`MacEaseInteractive` is `NO` only in `DebugTests`; a missing
+  key or any other value means an interactive app) never
   becomes a regular app, never activates itself and orders its windows behind
   the desktop picture, so a test run leaves the Dock, the menu bar and the
   frontmost app alone; editors still decide the activation policy and tests

@@ -9,12 +9,18 @@ struct HostConfiguration: Sendable {
 
     static let current: HostConfiguration = {
         guard let scheme = Bundle.main.object(forInfoDictionaryKey: "MacEaseURLScheme") as? String,
-            let folder = Bundle.main.object(forInfoDictionaryKey: "MacEaseSupportFolder") as? String,
-            let interactive = Bundle.main.object(forInfoDictionaryKey: "MacEaseInteractive") as? String
+            let folder = Bundle.main.object(forInfoDictionaryKey: "MacEaseSupportFolder") as? String
         else { preconditionFailure("Info.plist lacks the MacEase keys") }
         let support = URL.applicationSupportDirectory.appending(path: folder, directoryHint: .isDirectory)
-        return HostConfiguration(urlScheme: scheme, supportDirectory: support, interactive: interactive == "YES")
+        return HostConfiguration(
+            urlScheme: scheme, supportDirectory: support,
+            interactive: isInteractive(Bundle.main.object(forInfoDictionaryKey: "MacEaseInteractive")))
     }()
+
+    /// Only an explicit NO hides the host.
+    static func isInteractive(_ value: Any?) -> Bool {
+        value as? String != "NO" && value as? Bool != false
+    }
 
     var menuFile: URL { supportDirectory.appending(path: "menu.json") }
 

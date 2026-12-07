@@ -18,7 +18,11 @@ editing improvements this ADR records, after those ADR 0104 shipped.
 
 - `HostConfiguration.interactive` comes from the `MacEaseInteractive`
   Info.plist key, `YES` in Debug and Release and `NO` in `DebugTests`. Only an
-  interactive host switches the activation policy or activates itself.
+  explicit `NO` (string or Boolean) makes the host non-interactive; a missing
+  key or any other value means interactive, so a packaging mistake can never
+  ship an app that will not come forward, and the key is not required for
+  launch. Only an interactive host switches the activation policy or
+  activates itself.
 - Windows are ordered in through `HostConfiguration.present`, which activates
   an interactive host and puts a test host's window behind the desktop picture
   (one level below the desktop window). Sheets inherit the level. Moving the
