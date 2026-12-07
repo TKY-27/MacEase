@@ -1,0 +1,32 @@
+name: Verify signing identity
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-26
+    steps:
+      - name: Compare the stored certificate with the pinned leaf
+        env:
+          CERT_P12_BASE64: ${{ secrets.MACEASE_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.MACEASE_CERT_PASSWORD }}
+          PINNED_LEAF: 9082DC4834D061B107DEE9605C0C7FBABB5CA3C7
+        run: |
+          set -euo pipefail
+          keychain_password="$(openssl rand -hex 32)"
+          echo "::add-mask::$keychain_password"
+          keychain="$RUNNER_TEMP/verify.keychain-db"
+          p12="$RUNNER_TEMP/identity.p12"
+          trap 'rm -f "$p12"; security delete-keychain "$keychain" 2>/dev/null || true' EXIT
+          security create-keychain -p "$keychain_password" "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          printf '%s' "$CERT_P12_BASE64" | base64 --decode >"$p12"
+          security import "$p12" -k "$keychain" -P "$CERT_PASSWORD" -f pkcs12 -T /usr/bin/codesign >/dev/null
+          leaf="$(security find-certificate -c "MacEase Release" -Z "$keychain" | awk '/SHA-1 hash:/ { print $3 }')"
+          echo "leaf: $leaf"
+          [[ "$leaf" == "$PINNED_LEAF" ]]
+          security find-identity -p codesigning "$keychain" | grep -q '"MacEase Release"'
