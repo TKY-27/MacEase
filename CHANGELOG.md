@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Join Images stops if a measured input is replaced before it is drawn.
+
 - Masking a large photo now reports the memory limit before allocating its working buffers.
 
 - Media Download shows the tool failure when every playlist entry is unavailable.

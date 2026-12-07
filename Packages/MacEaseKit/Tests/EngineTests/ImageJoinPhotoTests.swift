@@ -119,6 +119,30 @@ extension ImageJoinTests {
         }
     }
 
+    @Test func replacedSecondImageFailsBeforeStaging() throws {
+        let folder = try TestVolume.makeFolder()
+        let photo = try ImageFixtures.photo(width: 100, height: 100)
+        let first = try ImageFixtures.write([photo], as: .jpeg, to: folder.appending(path: "a.jpg"))
+        let second = try ImageFixtures.write([photo], as: .jpeg, to: folder.appending(path: "b.jpg"))
+        let replacement = try ImageFixtures.write(
+            [ImageFixtures.photo(width: 200, height: 100)], as: .jpeg, to: folder.appending(path: "wide.jpg"))
+        let encoded = try Data(contentsOf: replacement)
+        let context = ItemContext(settings: Settings(), staging: StagingArea(supportDirectory: folder)) { fraction in
+            if fraction == 0.5 {
+                #expect(throws: Never.self) { try encoded.write(to: second, options: .atomic) }
+            }
+        }
+        defer { context.removeStaging() }
+        #expect(
+            throws: EngineError.invalidInput(
+                .malformed(String(localized: "the file changed while it was being processed")))
+        ) {
+            try ImageJoin.render([first, second], layout: .vertical, context: context)
+        }
+        #expect(
+            try Set(FileManager.default.contentsOfDirectory(atPath: folder.path)) == ["a.jpg", "b.jpg", "wide.jpg"])
+    }
+
     @Test(arguments: [false, true])
     func interruptionBetweenDrawsPublishesNothing(cancel: Bool) async throws {
         let folder = try TestVolume.makeFolder()
