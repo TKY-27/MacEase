@@ -2377,7 +2377,30 @@ Document import uses AppKit attributed strings. PDF lays out the imported text
 and supported attachments on US Letter pages with 54 pt margins. This is basic
 rich-text reflow, not Office layout reproduction. Original page breaks, fields,
 revisions, comments, and complex tables can differ. TXT contains only the
-imported string. Every document export reports these fidelity limits. Ordinary
+imported string. Every document export reports these fidelity limits.
+
+AppKit's DOCX import drops every picture, so DOCX to PDF restores them from
+the package (ADR 0109). The main part is found through `_rels/.rels`, or is
+`word/document.xml` when undeclared, as AppKit assumes; body
+pictures are DrawingML `a:blip` (`r:embed`) and VML `v:imagedata`, with
+`mc:Fallback` content skipped. Each is placed inline in its paragraph at the
+character offset given by the preceding run text, matched to the imported
+paragraph by text; when the offset or paragraph cannot be verified, the
+picture goes to the end of the nearest matched paragraph. Floating pictures
+are placed inline at their anchor. The picture is shown at its `wp:extent`
+size (VML: its CSS width and height; otherwise 96 pixels per inch), scaled
+down to fit 504 × 684 pt, and downsampled to two pixels per point. Opaque
+JPEG and HEIC become JPEG; other formats become PNG. ImageIO decodes PNG,
+JPEG, GIF, TIFF, BMP and HEIC; only the first frame is kept. Pictures are
+not kept when their relationship is missing, external or not an image
+relationship, the target leaves the package, the part is absent, ImageIO
+cannot decode it (EMF and WMF), it exceeds the frame memory budget, or it
+follows the first 1,024 pictures; the result then carries a warning with
+that count and the conversion still succeeds. External targets are never
+fetched. Pictures in headers, footers, charts and SmartArt are not kept and
+not counted, because AppKit omits those parts entirely. TXT and documents
+without pictures are unchanged. ODT `draw:image` and RTF `\pict` pictures
+are dropped by AppKit as well and are not restored. Ordinary
 files are capped at 8 MiB before import; ZIP document contents and RTFD packages
 are capped at 32 MiB and 1,024 entries. RTFD traversal is limited to 64 levels.
 Packages reject links and special files; ZIP entries must use safe relative paths.
@@ -4586,6 +4609,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: DOCX to PDF keeps embedded pictures, which AppKit's importer dropped. Pictures are read from the package, placed inline in reading order at their Word size and downsampled; pictures that cannot be shown are counted in a warning. ODT and RTF pictures remain a known limit (ADR 0109).
 - 2026-12-07: Positive Tint renders more magenta and negative Tint greener, matching the green-to-magenta Tint in Photos; both were reversed before. Photos, video previews and video exports that use Tint now render with the opposite colour cast to earlier versions; no style uses Tint and no stored value needs migrating (ADR 0108).
 - 2026-12-08: Record two history limits: a crash between a published Replace and its record loses the Undo entry but no data, and two instances sharing a support folder can truncate history appends. Write-ahead recovery was tried twice and rejected in review.
 - 2026-12-07: Fuse download source verification with conversion, preserve conventional original audio extensions, accept full zero-start episodes and retain downloads for grouped omission decisions.

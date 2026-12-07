@@ -1,5 +1,35 @@
 # Spikes and Manual Verification
 
+## Word picture import (2026-12-07)
+
+On an Apple M5 running macOS 27.2.1 (26B131), `NSAttributedString` with
+`.officeOpenXML` imported hand-built DOCX packages without any picture. Inline
+`wp:inline`, floating `wp:anchor`, table-cell and legacy VML `v:imagedata`
+pictures all vanished and left no attachment character, placeholder or
+attribute. Headers and footers were not imported at all, text included. The
+surrounding text survived unchanged, one imported paragraph per body `w:p`,
+including table-cell paragraphs and image-only paragraphs, which became empty
+lines. `w:tab` became U+0009, `w:br` U+2028, a page break U+000C; `w:cr`,
+`w:noBreakHyphen`, `w:softHyphen`, `w:sym`, footnote references,
+`w:delText` and `w:instrText` produced nothing; text-box paragraphs joined
+their anchoring paragraph. Without `_rels/.rels` the importer still read
+`word/document.xml`. `.openDocument` dropped ODT `draw:image` frames
+and `.rtf` dropped `\pict` PNG blips the same way.
+
+AppKit draws an `NSTextAttachment` image into a PDF context inside a
+transparency group whose blending space is Generic RGB, so sRGB colours
+shift: 230/20/20 rendered as 230/33/21 and 220/0/220 as 219/54/220. Drawing
+the `CGImage` straight into the page context kept 230/26/26 exact. A JPEG
+`CGImage` from ImageIO entered the PDF as DCTDecode without recompression.
+
+A generated 50-page DOCX with 100 distinct 4000 × 3000 JPEG gradients
+(2.1 MB package, 20.8 MB expanded) converted to PDF in 0.06 s and 26 MB
+above the starting footprint without pictures (11 pages, 28 KB), and in
+0.70 s and 44 MB with them (50 pages, 2.0 MB), each picture downsampled to
+two pixels per displayed point. Two 12-megapixel noise JPEGs took 33 ms each.
+Camera photos of 3–5 MB each exceed the unchanged 8 MiB DOCX input limit
+after two or three pictures.
+
 ## Join Images encoding memory (2026-12-07)
 
 On an Apple M5 running macOS 27.2.1 (26B131), the Release `Benchmarks image.join`
