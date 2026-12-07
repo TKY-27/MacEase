@@ -52,6 +52,12 @@ struct VideoMetadata {
         let groups = try await asset.load(.trackGroups).map { $0.trackIDs.map(\.int32Value) }
             .filter { $0.count > 1 }
         var withheld = false
+        // Private-use subtags hold free text.
+        if masked {
+            withheld = video?.extendedLanguageTag != nil || audio?.extendedLanguageTag != nil
+            video?.extendedLanguageTag = nil
+            audio?.extendedLanguageTag = nil
+        }
         func kept(_ items: [AVMetadataItem]) async throws -> [AVMetadataItem] {
             guard masked else { return items }
             let kept = try await MaskedOutput.items(items)

@@ -188,6 +188,11 @@ import UniformTypeIdentifiers
             #expect(oracle.findings.isEmpty, "video \(mode) \(container): \(oracle.findings)")
             let items = try await AVURLAsset(url: output).load(.metadata)
             #expect(items.first { $0.commonKey == .commonKeyTitle } == nil, "titles may describe what masks hide")
+            let track = try #require(try await AVURLAsset(url: output).loadTracks(withMediaType: .video).first)
+            #expect(try await track.load(.extendedLanguageTag) == nil, "language tags hold free text")
+            #expect(try await track.load(.languageCode) == "eng")
+            let privateUse = Data(Self.languageTag(canary).dropFirst(5).utf8)
+            #expect(try Data(contentsOf: output).range(of: privateUse) == nil, "\(container) keeps the language tag")
             if container == "mov" {
                 for (identifier, value) in Self.listedMovieItems {
                     let kept = try #require(items.first { $0.identifier == identifier }, "\(identifier.rawValue)")
@@ -497,7 +502,18 @@ import UniformTypeIdentifiers
         return item
     }
 
-    static func movie(_ canary: Canary, to url: URL, tracks: Int = 1) async throws -> URL {
+    /// A private-use tag holding the canary bytes.
+    static func languageTag(_ canary: Canary) -> String {
+        let hex = Array(canary.hex)
+        return "en-x-"
+            + stride(from: 0, to: hex.count, by: 8).map { String(hex[$0..<min($0 + 8, hex.count)]) }
+            .joined(separator: "-")
+    }
+
+    /// `scoped` adds file, video and audio-track items.
+    static func movie(_ canary: Canary, to url: URL, tracks: Int = 1, scoped: [[AVMetadataItem]] = [])
+        async throws -> URL
+    {
         let quickTime = url.pathExtension == "mov"
         let writer = try AVAssetWriter(outputURL: url, fileType: quickTime ? .mov : .mp4)
         let artwork = item(quickTime ? .quickTimeMetadataArtwork : .iTunesMetadataCoverArt, canary.jpeg as NSData)
@@ -523,8 +539,11 @@ import UniformTypeIdentifiers
                 item(.iTunesMetadataComposer, url.absoluteString as NSString),
             ]
         }
-        let trackItems = quickTime ? [unknownItem("com.macease.canary-track", canary.pictureText)] : []
-        writer.metadata = tracks == 1 ? planted : []
+        let trackItems =
+            (quickTime ? [unknownItem("com.macease.canary-track", canary.pictureText)] : [])
+            + scoped.dropFirst().prefix(1)
+            .flatMap { $0 }
+        writer.metadata = tracks == 1 ? planted + (scoped.first ?? []) : []
         let inputs = (0..<tracks).map { _ in
             AVAssetWriterInput(
                 mediaType: .video,
@@ -533,12 +552,18 @@ import UniformTypeIdentifiers
                     AVVideoHeightKey: Canary.side,
                 ])
         }
-        if tracks == 1 { inputs[0].metadata = trackItems }
+        if tracks == 1 {
+            inputs[0].metadata = trackItems
+            inputs[0].languageCode = "eng"
+            inputs[0].extendedLanguageTag = languageTag(canary)
+        }
         let adaptors = inputs.map {
             AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: $0, sourcePixelBufferAttributes: nil)
         }
         for input in inputs { writer.add(input) }
+        let audio = try await scoped.count == 3 ? audioTrack(items: scoped[2], to: writer) : nil
         try #require(writer.startWriting())
+        if let audio { try #require(audio.reader.startReading()) }
         writer.startSession(atSourceTime: .zero)
         let frame = try Self.pixelBuffer(canary.picture)
         let profile = try #require(try canary.profiledSpace().copyICCData())
@@ -552,13 +577,25 @@ import UniformTypeIdentifiers
             }
         }
         for input in inputs { input.markAsFinished() }
+        if let audio {
+            while let sample = audio.output.copyNextSampleBuffer() {
+                while !audio.input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+                try #require(audio.input.append(sample))
+            }
+            audio.input.markAsFinished()
+        }
         await writer.finishWriting()
         try #require(writer.status == .completed, "\(String(describing: writer.error))")
         if tracks == 1 {
             let asset = AVURLAsset(url: url)
-            try await requirePlanted(planted, in: asset.load(.metadata), at: "file")
+            try await requirePlanted(planted + (scoped.first ?? []), in: asset.load(.metadata), at: "file")
             let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
             try await requirePlanted(trackItems, in: track.load(.metadata), at: "track")
+            try #require(try await track.load(.extendedLanguageTag) == languageTag(canary), "language tag")
+            if scoped.count == 3 {
+                let sound = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+                try await requirePlanted(scoped[2], in: sound.load(.metadata), at: "audio track")
+            }
             let format = try #require(try await track.load(.formatDescriptions).first)
             let embedded = CMFormatDescriptionGetExtension(
                 format, extensionKey: kCMFormatDescriptionExtension_ICCProfile)
@@ -566,6 +603,26 @@ import UniformTypeIdentifiers
         }
         try canary.plantFileSystemChannels(on: url)
         return url
+    }
+
+    /// Copies the fixture's AAC packets.
+    private static func audioTrack(items: [AVMetadataItem], to writer: AVAssetWriter) async throws
+        -> (input: AVAssetWriterInput, output: AVAssetReaderTrackOutput, reader: AVAssetReader)
+    {
+        let fixture = AVURLAsset(
+            url: try #require(
+                Bundle.module.url(forResource: "ffmpeg-h264-aac", withExtension: "mp4", subdirectory: "Resources")))
+        let track = try #require(try await fixture.loadTracks(withMediaType: .audio).first)
+        let reader = try AVAssetReader(asset: fixture)
+        reader.timeRange = CMTimeRange(
+            start: .zero, duration: CMTime(seconds: Canary.clipSeconds, preferredTimescale: 600))
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        reader.add(output)
+        let input = AVAssetWriterInput(
+            mediaType: .audio, outputSettings: nil, sourceFormatHint: try await track.load(.formatDescriptions).first)
+        input.metadata = items
+        writer.add(input)
+        return (input, output, reader)
     }
 
     private static func requirePlanted(_ planted: [AVMetadataItem], in read: [AVMetadataItem], at place: String)
