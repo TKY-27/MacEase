@@ -536,7 +536,7 @@ video, audio and subtitle track) and **Converts If Needed**
 Standard, 128, 256 or 320 kbps, applied when the audio is converted. Available resolutions come from actual video streams and show pixel dimensions, including portrait video. With multiple selections, only common resolutions are listed; when none are shared, the window explains that each item downloads at its best. A source offering one resolution cannot supply other native resolutions.
 Compatible streams are copied; a format with incompatible codecs requires
 re-encoding. Optional authored or automatic subtitles are saved alongside the media
-as SRT or VTT in the selected language.
+as SRT or VTT in the selected language. Audio Only’s Original Format copies the soundtrack without re-encoding.
 
 Up to two downloads run concurrently. For native HLS and DASH streams, each
 download can fetch four fragments at a time. Activity supports cancellation, retrying only failed

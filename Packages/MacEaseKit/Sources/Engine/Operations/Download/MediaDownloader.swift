@@ -267,7 +267,6 @@ public struct MediaDownloader: Sendable {
                 "--progress-template", "postprocess:MACEASE:POST",
                 "--output", directory.appending(path: "download.%(ext)s").path,
             ] + Self.formatArguments(selection)
-        if selection.format == .audio { arguments += ["--extract-audio", "--audio-format", "best"] }
         if let subtitle = selection.subtitle {
             arguments += [
                 subtitle.automatic ? "--write-auto-subs" : "--write-subs",
@@ -314,7 +313,7 @@ public struct MediaDownloader: Sendable {
         let media = downloaded.filter { !["srt", "vtt"].contains($0.pathExtension) }
         guard media.count == 1 else { throw EngineError.decodeFailed("Download did not produce one media file") }
         var output = media[0]
-        if selection.format != .source && selection.format != .audio {
+        if selection.format != .source {
             context.phase(.converting)
             output = try await convert(output, selection: selection, directory: directory, context: context)
         }
@@ -389,10 +388,10 @@ public struct MediaDownloader: Sendable {
     private func convert(_ input: URL, selection: MediaDownloadSelection, directory: URL, context: ItemContext)
         async throws -> URL
     {
-        let output = directory.appending(path: "converted." + selection.format.rawValue)
         let probe = try await Self.verifiedProbe(input, tools: tools, duration: selection.source.duration) { _ in }
         let video = probe.streams.first { $0.codecType == "video" }?.codecName
         let audio = probe.streams.first { $0.codecType == "audio" }?.codecName
+        var suffix = selection.format.rawValue
         var arguments =
             ["-nostdin", "-v", "error", "-n", "-xerror", "-err_detect", "explode"]
             + MediaInputPolicy.input(input)
@@ -424,7 +423,24 @@ public struct MediaDownloader: Sendable {
         case .mp3: arguments += ["-vn", "-c:a", audio == "mp3" ? "copy" : "libmp3lame"]
         case .wav: arguments += ["-vn", "-c:a", audio?.hasPrefix("pcm_") == true ? "copy" : "pcm_s24le"]
         case .flac: arguments += ["-vn", "-c:a", audio == "flac" ? "copy" : "flac"]
-        case .source, .audio: break
+        case .audio:
+            if probe.streams.count == 1, audio != nil { return input }
+            switch audio {
+            case "aac", "alac": suffix = "m4a"
+            case "mp3", "flac", "ac3", "eac3", "opus": suffix = audio ?? "mka"
+            case "vorbis": suffix = "ogg"
+            default:
+                // Preserve codecs specific to their container.
+                let container = probe.format?["format_name"]?.split(separator: ",").first.map(String.init) ?? ""
+                switch container {
+                case "mpegts": suffix = "ts"
+                case "mov", "avi", "asf", "flv", "mpeg", "ogg", "caf", "aiff", "wav", "nut", "rm":
+                    suffix = container
+                default: suffix = "mka"
+                }
+            }
+            arguments += ["-map", "0:a:0", "-c:a", "copy"]
+        case .source: return input
         }
         if selection.format == .mp4, !["h264", "hevc", "av1"].contains(video ?? "") {
             arguments += ["-q:v", ConversionQuality.h264, "-b:v", "0", "-pix_fmt", "yuv420p"]
@@ -439,6 +455,7 @@ public struct MediaDownloader: Sendable {
         if selection.format == .mp3, audio != "mp3" {
             arguments += requestedBitrate.map { ["-b:a", $0] } ?? ["-q:a", ConversionQuality.mp3]
         }
+        let output = directory.appending(path: "converted." + suffix)
         arguments += ["-progress", "pipe:1", "-nostats", output.path]
         _ = try await MediaToolProcess().run(
             executable: tools.ffmpeg, arguments: arguments, directory: directory, tools: tools, captureOutput: false
@@ -506,7 +523,8 @@ public struct MediaDownloader: Sendable {
         let result = try await MediaToolProcess().run(
             executable: tools.ffprobe,
             arguments: [
-                "-v", "error", "-count_packets", "-show_entries", "stream=index,codec_type,codec_name,nb_read_packets",
+                "-v", "error", "-count_packets", "-show_entries",
+                "stream=index,codec_type,codec_name,nb_read_packets:format=format_name",
                 "-of", "json",
             ] + MediaInputPolicy.input(output),
             directory: output.deletingLastPathComponent(), tools: tools)
@@ -581,6 +599,7 @@ public struct MediaDownloader: Sendable {
     }
 
     private struct Probe: Decodable {
+        let format: [String: String]?
         let streams: [Stream]
         struct Stream: Decodable {
             let index: Int?

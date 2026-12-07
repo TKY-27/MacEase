@@ -40,6 +40,35 @@ import Testing
         }
     }
 
+    @Test(arguments: ["pcm_s24le", "ac3", "adpcm_ima_qt"])
+    func originalAudioCopiesPacketPayloads(codec: String) async throws {
+        let tools = try MediaDownloadPolicyTests.pinnedTools()
+        let folder = try TestVolume.makeFolder()
+        let source = folder.appending(path: codec == "adpcm_ima_qt" ? "source.mov" : "source.mkv")
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-v", "error", "-f", "lavfi", "-i", "testsrc=d=1:s=64x48", "-f", "lavfi", "-i", "sine=d=1",
+                "-c:v", "mpeg4", "-c:a", codec, source.path,
+            ], directory: folder, tools: tools)
+        let (outcome, _) = try await download(source, as: .audio, tools: tools)
+        guard case .succeeded(let outputs, _) = outcome.outcomes.first, let output = outputs.first else {
+            Issue.record("Original audio failed: \(outcome.outcomes)")
+            return
+        }
+        let expected = try await audioHash(source, tools: tools)
+        #expect(try await audioHash(output, tools: tools) == expected)
+    }
+
+    private func audioHash(_ file: URL, tools: MediaDownloadTools) async throws -> Data {
+        try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-v", "error", "-i", file.path, "-map", "0:a:0", "-c", "copy", "-f", "streamhash", "-",
+            ], directory: file.deletingLastPathComponent(), tools: tools
+        ).stdout
+    }
+
     private func download(_ source: URL, as format: MediaDownloadFormat, tools: MediaDownloadTools) async throws -> (
         BatchOutcome, URL
     ) {
