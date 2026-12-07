@@ -534,7 +534,7 @@ struct EditorMarkupOverlay: View {
             if NSEvent.modifierFlags.contains(.shift) {
                 points = [first, current]
             } else if hypot(current.x - last.x, current.y - last.y) >= Self.inkSpacing {
-                points = live.points + [current]
+                points = model.ruler?.appending(current, to: live.points, in: size) ?? live.points + [current]
             } else {
                 return
             }

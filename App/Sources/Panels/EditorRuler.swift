@@ -39,18 +39,40 @@ struct EditorRuler: Equatable {
     /// Points toward the lower edge at 0°.
     var normal: CGVector { CGVector(dx: -direction.dy, dy: direction.dx) }
 
+    /// Which edge a stroke follows, if any.
+    private func edgeSide(of start: CGPoint, in size: CGSize) -> Double? {
+        let origin = centerPoint(in: size)
+        let offset = (start.x - origin.x) * normal.dx + (start.y - origin.y) * normal.dy
+        let half = Self.width / 2
+        guard abs(offset) > half, abs(offset) <= half + Self.edgeReach else { return nil }
+        return offset < 0 ? -1 : 1
+    }
+
+    private func distanceAlong(_ point: CGPoint, in size: CGSize) -> Double {
+        let origin = centerPoint(in: size)
+        return (point.x - origin.x) * direction.dx + (point.y - origin.y) * direction.dy
+    }
+
+    /// Guided strokes need only their turning points.
+    func appending(_ point: CGPoint, to points: [CGPoint], in size: CGSize) -> [CGPoint] {
+        guard let start = points.first, points.count > 1, edgeSide(of: start, in: size) != nil else {
+            return points + [point]
+        }
+        let before = distanceAlong(points[points.count - 2], in: size)
+        let last = distanceAlong(points[points.count - 1], in: size)
+        let turns = (last - before) * (distanceAlong(point, in: size) - last) < 0
+        return (turns ? points : points.dropLast()) + [point]
+    }
+
     /// Snaps strokes starting near an edge.
     func guide(_ points: [CGPoint], in size: CGSize, inkWidth: CGFloat) -> [CGPoint] {
-        guard let start = points.first else { return points }
+        guard let start = points.first, let side = edgeSide(of: start, in: size) else { return points }
         let origin = centerPoint(in: size)
         let along = direction
         let across = normal
-        let offset = (start.x - origin.x) * across.dx + (start.y - origin.y) * across.dy
-        let half = Self.width / 2
-        guard abs(offset) > half, abs(offset) <= half + Self.edgeReach else { return points }
-        let line = (offset < 0 ? -1 : 1) * (half + inkWidth / 2)
+        let line = side * (Self.width / 2 + inkWidth / 2)
         let projected = points.map { point in
-            let distance = (point.x - origin.x) * along.dx + (point.y - origin.y) * along.dy
+            let distance = distanceAlong(point, in: size)
             return CGPoint(
                 x: origin.x + distance * along.dx + line * across.dx,
                 y: origin.y + distance * along.dy + line * across.dy)
