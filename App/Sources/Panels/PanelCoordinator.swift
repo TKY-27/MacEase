@@ -139,25 +139,28 @@ final class PanelCoordinator {
         let model = MediaEditorModel(
             urls: ordered, isVideo: isVideo, settings: store.planning, staging: jobs.engine.staging)
         model.initialVideoRange = range
+        let run = { (batch: Batch, settings: Engine.Settings) -> Task<BatchOutcome?, Never> in
+            let edit = self.jobs.run(batch: batch, settings: settings)
+            guard let next else { return edit }
+            Task {
+                guard let outcome = await edit.value, !outcome.wasCancelled else { return }
+                let edited = Self.continuing(outcome)
+                if !edited.isEmpty { self.launch(next.op, next.options, edited) }
+            }
+            return edit
+        }
+        let runFrame = { (batch: Batch, settings: Engine.Settings) in self.jobs.run(batch: batch, settings: settings) }
+        let session = model.editingSession(
+            fileName: ordered.count == 1 ? ordered[0].displayName : nil, run: run, runFrame: runFrame)
         featureHost.show(
-            title: ordered.count == 1
-                ? ordered[0].displayName : MenuStrings.operationName(isVideo ? .videoEdit : .imageEdit),
+            title: session.fileName ?? MenuStrings.operationName(isVideo ? .videoEdit : .imageEdit),
             minimumSize: NSSize(width: 960, height: 600),
-            initialSize: NSSize(width: 1280, height: 720), onClose: { await model.close() }
+            initialSize: NSSize(width: 1280, height: 720), session: session, onClose: { await model.close() }
         ) { close in
             MediaEditorView(
-                model: model, close: close,
-                save: { batch, settings in
-                    let edit = self.jobs.run(batch: batch, settings: settings)
-                    guard let next else { return edit }
-                    Task {
-                        guard let outcome = await edit.value, !outcome.wasCancelled else { return }
-                        let edited = Self.continuing(outcome)
-                        if !edited.isEmpty { self.launch(next.op, next.options, edited) }
-                    }
-                    return edit
-                }, runFrame: { batch, settings in self.jobs.run(batch: batch, settings: settings) },
-                progress: { id in self.jobs.active.first { $0.batchID == id } })
+                model: model, close: close, save: run,
+                runFrame: runFrame,
+                progress: { id in self.jobs.active.first { $0.batchID == id } }, cancelSave: self.jobs.cancel)
         }
     }
 
@@ -202,6 +205,11 @@ final class PanelCoordinator {
                 self.launch(.videoSpeed, .video(.speed(speed)), inputs)
             }
         }
+    }
+
+    /// Answers at once; edited editors refuse.
+    func editorsAllowQuit() -> Bool {
+        featureHost.allowsQuit()
     }
 
     func closeFeatureWindows() async {

@@ -63,7 +63,7 @@ Xcode 26 and runs on macOS 26.
 
 | Component | Bundle ID | Sandbox | Role |
 | --- | --- | --- | --- |
-| `MacEase.app` | `io.github.tky27.MacEase` | No | Menu bar agent (`LSUIElement`). Receives requests, runs jobs, shows panels, progress, notifications, settings, onboarding. Writes the menu file. |
+| `MacEase.app` | `io.github.tky27.MacEase` | No | Menu bar agent (`LSUIElement`); a regular app with a Dock icon and menu bar while a photo or video editor is open (ADR 0104). Receives requests, runs jobs, shows panels, progress, notifications, settings, onboarding. Writes the menu file. |
 | `MacEaseFinderSync.appex` | `io.github.tky27.MacEase.FinderSync` | Yes (required for extensions) | Reads the menu file, builds the context menu, forwards the chosen entry and selection to the host by URL. Performs no file I/O on the selection. |
 
 Debug builds use the bundle ID suffix `.dev`, the display name `MacEase Dev`,
@@ -968,7 +968,8 @@ section 8.1.2), and repeated explanatory labels are excluded, consistent with th
 [Apple menu guidance](https://developer.apple.com/design/human-interface-guidelines/menus).
 
 Input panels center on the active screen, accept Return for the action and Esc
-for Cancel, and focus the first field. They validate inline and disable invalid
+for Cancel, and focus the first field. The photo and video editor keeps Esc
+for its tools and asks before closing with unsaved edits (section 8.1.1). They validate inline and disable invalid
 actions. Forms are about 420 pt wide, media panels 600 pt, with content-driven
 heights that support larger text. Keyboard controls provide alternatives
 to dragging. Reduce Motion, Reduce Transparency, and Increase Contrast use
@@ -1246,24 +1247,34 @@ The editor opens from Finder and Services. Its initial content size is
 source names the window. Window proportions do not change the source or output
 aspect ratio. Like common media editors it always uses the dark appearance. A
 unified toolbar centres Video (video only), Adjust, Styles, Crop and Markup,
-and keeps Compare Original, session Undo/Redo, Cancel and a prominent split Save button
-at its trailing edge. Undo is a split control whose dropdown offers Reset All
-Edits; there is no separate More menu. A large viewer sits left of a 300-point inspector,
-which photo Markup hides (section 8.1.2).
+and keeps Compare with Original (a half-filled circle, distinct from pane
+glyphs), session Undo/Redo, Cancel, a prominent split Save button and the
+Inspector toggle (the system trailing-sidebar symbol, Option-Command-I) at its
+trailing edge. Undo is a split control whose dropdown offers Reset All
+Edits; there is no separate More menu. A large viewer sits left of the system
+inspector column, 300 points wide and resizable from 260 to 380. Hiding the
+inspector is remembered for the window's session across tools. Photo Markup
+has no inspector (section 8.1.2), so the toggle is off and disabled there;
+entering and leaving it animates the inspector and the canvas together, and
+Reduce Motion makes the change instant. While the inspector is hidden, save
+progress, save problems and new-file reasons appear in the viewer's status
+area under the viewer instead of the inspector foot. Aspect ratio tiles put
+Freeform and Original Ratio on their own row so no title is cut off.
 Video adds a transport bar under the viewer (position/duration clock, previous
 frame, play/pause, next frame, preview mute, loop and Save Frame) and a
 full-width timeline with Split, Freeze Frame, Reverse, Duplicate, Delete, a
 segment menu, Remove Silence…, Add Music…, Add Videos… and zoom. Clicking the
 clock makes its time editable; Return seeks there. Photos show Fit, 100%, 200%
 and 400% under the viewer, plus pinch zoom and Command-plus, Command-minus and
-Command-0. Percentages count real pixels: 100% is one image pixel per screen
+Command-0, and Z toggles 100%. Percentages count real pixels: 100% is one image pixel per screen
 pixel, as in the Finder Preview image viewer. Fit is an explicit state; at Fit,
 and at any pinch or keyboard level between the steps, the current percentage
 appears beside the control. Resizing the window keeps a chosen percentage, an
 image smaller than the viewer can still zoom out to 100%, and Crop always
 previews at Fit. The inspector groups adjustments into Light, Color and
-Detail, lists styles as selectable rows, and uses tiles for rotation, flips and
-aspect ratios. Video's inspector holds only selected-segment controls (Start,
+Detail, lists styles as selectable rows, and uses tiles for Rotate Left, Rotate Right, flips and
+aspect ratios. Rotating and flipping act on the picture as shown, in any
+order: the crop, the straightening angle and markup stay on the same content. Video's inspector holds only selected-segment controls (Start,
 End and Length as m:ss.sss timecode, speed, volume, fade) and source notes.
 Speed is a 0.5×/1×/1.5×/2×/4× segmented preset plus one numeric custom field.
 **Apply Adjustments to All Segments** copies the selected segment's
@@ -1277,9 +1288,90 @@ invalid edits disable Save.
 
 Clicking Save or pressing Return always saves a new file and preserves the original.
 The editor stays open and disabled while its batch runs, showing JobCenter
-progress in the foot. Success closes it. Failure keeps it open with the first
-item's one-line reason and Save enabled for a retry; cancellation keeps it
-open silently. Closing the editor never cancels the save.
+progress and a Cancel Saving button (an x in a circle) in the foot, or in the
+viewer's status area while the inspector is hidden. Success closes it. Failure
+keeps it open with the first item's one-line reason and Save enabled for a
+retry; cancelling through that button or Activity keeps it open silently with
+every edit. Closing the editor never cancels the save.
+Each editor window is idle, asking or saving, and one check decides whether
+it may close: a running save (including the settling before its job starts)
+refuses; edits still arriving (trim, Markup range and split frame snaps, music
+loading, adding videos, reversing) are pending; otherwise the window needs
+saving when what saving would write differs from the last save, when its
+output must be written although nothing was edited (a joined set of videos
+or a prefilled range, until a save writes it), or when a typed number or
+in-place text is invalid. Values that cannot change the output, such as a style
+intensity without a style or both flips with a half turn, do not count, and
+Save with nothing to write closes without creating a job. Every edit kind
+counts, including Copy Edits and Auto Enhance (its analysis only previews the
+correction already recorded); Undo back to the last saved state and Reset All
+Edits do not. The close button shows the standard edited dot whenever the
+window could not close at once. Input-method text being composed is accepted
+before the check, and the check reads invalid fields before anything can
+move focus and clear them.
+Closing the window, Cancel and Command-W while saving refuse and bring the
+window forward with its progress. While pending they wait up to two seconds
+for the edits to land, then decide again, treating edits still not landed as
+needing saving. A window that needs saving shows the standard document sheet,
+"Do you want to save the changes made to the document “name”?" and "Your
+changes will be lost if you don’t save them." (Japanese
+「書類“name”に加えた変更を保存しますか?」 and 「保存しないと、変更内容は失われます。」,
+AppKit's own strings; several files use the window title as the name),
+offering Save, Don't Save (Command-D) and Cancel. Its Save is exactly the
+toolbar Save: it settles typed values, in-place text, trim and Markup range
+snaps and music loading first, and the window closes only when that save
+reports success and nothing is left to save; failure, cancellation or an
+unavailable Save keeps it open and idle with the reason shown. Don't Save closes
+at once, Cancel returns to idle, and another close request while the sheet is
+up only brings it forward. Nothing is queued: a refused close is not retried
+later.
+Quit (menu, Command-Q, Dock, logout) is answered at once. With no editor
+asking, saving, pending or needing saving it goes ahead; otherwise MacEase
+refuses termination and then shows one app-modal alert in AppKit's quit
+wording: "You have N MacEase documents with unsaved changes. Do you want to
+review these changes before quitting?" (「変更内容を保存していないN個のMacEase書類があります。
+終了する前にこれらの変更内容を確認しますか?」), "If you don’t review your documents,
+all your changes will be lost." (「書類を確認しないと、すべての変更内容が失われます。」),
+with Review Changes… (変更内容を確認…, default), Cancel and the destructive
+Discard Changes (変更内容を破棄). Review Changes brings each such editor
+forward for the user to close one by one and quit again; Discard Changes
+closes every editor and terminates in the same main-actor turn. While any
+editor is saving, Discard Changes is not offered and the text reads "A save
+is in progress. Quit again when it finishes." (「保存中です。完了してから、もう一度終了してください。」);
+a quit request made while the alert is up is refused without a second alert.
+No window closes with edits the user did not answer for.
+Escape never closes the editor: it ends in-place text editing, cancels
+an active crop or Markup drag and restores the values and the Undo and Redo
+history from before it,
+deselects the Markup item, hides the ruler, returns to Select, and otherwise
+does nothing (ADR 0104).
+
+While an editor is open, MacEase shows its menu bar: it becomes a regular app
+(Dock icon, menu bar, Command-Tab) when the first editor window opens and
+returns to an agent only after the last editor window has finished closing,
+so a vetoed close or an editor opening as another closes never flips it, and
+each switch is checked and logged when refused. Settings, Activity, Welcome,
+the status item, Finder Preview and the storage bar work in both states. Edit
+holds Undo, Redo,
+Cut, Copy, Paste, Delete (the selected Markup item or video segment) and
+Select All, then video Split (Command-B) and Freeze Frame (Option-F); text
+fields keep their own editing. View holds Show/Hide Inspector
+(Option-Command-I), Zoom In (Command-plus), Zoom Out (Command-minus), Actual
+Size (Z, which returns to the previous level when pressed again, as in Photos),
+Zoom to Fit (Command-0), Compare with Original (hold M; it also ends when the
+window or MacEase stops being active, because the key-up never arrives) and
+Previous/Next Photo
+(Left and Right Arrow for several photos when no Markup item is selected and
+Crop is not open). Image holds the tools, with A, S and C for Adjust, Styles
+and Crop (C keeps selecting the segment in video), Rotate Left (Command-R),
+Rotate Right (Option-Command-R), Flip Horizontal, Flip Vertical, Auto Enhance
+(Command-E, photos), Reset All Edits, video Save Frame (Shift-Command-S) and a
+Markup Tools submenu with Select (V), Pen (P), Marker (H), Pencil (N), Eraser
+(E), Redact (X), Ruler (R) and Text (T), enabled in Markup. Items enable,
+check and retitle with the editor, and the keys follow Photos for Mac.
+Single-key commands never fire while a text field, the palette or another
+control has focus; the menus and the keys share that rule. Outside Markup
+Tools no single-key command uses a Markup tool letter.
 After partial photo success, saved photos leave the session; retry saves only
 the remaining photos, including after cancellation. Undo/Redo retains only the
 remaining photos' edits. Saving pauses active playback. Keyboard shortcuts also
@@ -1303,7 +1395,9 @@ claim no compatibility with Apple's Photographic Styles. Photo Auto Enhance
 analyzes the original once per source and retains its correction before manual
 adjustments. Histograms and slider tick rows are not displayed or computed.
 
-Crop supports corner/edge drags, moving the selection, percentage fields,
+Crop supports corner/edge drags with the system resize pointers, moving the
+selection with the grab pointer, rule-of-thirds lines only while dragging,
+percentage fields,
 free/original aspect, 1:1, 4:3, 3:2, 4:5, 16:9 and portrait/landscape switching.
 Quarter turns, horizontal/vertical flips and ±45° straightening share the
 geometry model. Straightening fills the canvas without introducing corners.
@@ -1416,7 +1510,11 @@ tool and colour; clicking the pill restores it; the grabber is at least 20
 points tall. Pen, Marker, Pencil, Eraser and Ruler are tool silhouettes rising
 from the palette's lower edge, each ink with an outlined band in its colour;
 the selected tool or shown ruler rises further, Select and Redact are tinted,
-and with Reduce Motion nothing slides. Increase Contrast outlines the palette,
+and with Reduce Motion nothing slides. Hovering lifts a silhouette 2 points
+and gives Select and Redact a faint fill; pressing scales a tool to 96% at
+once; with Reduce Motion hovering only fills and pressing dims. A selected
+tool whose next click opens options shows a small upward chevron, and its
+tooltip says so ("Pen: click for thickness and opacity"). Increase Contrast outlines the palette,
 the tools and the ruler; Reduce Transparency makes the palette and the ruler
 opaque. Each ink keeps its own colour, thickness and opacity (10% to 100%); defaults are black pen, half-transparent yellow marker and dark grey
 pencil. Clicking the selected ink again opens its thickness and opacity.
@@ -1457,11 +1555,15 @@ viewer, dragging with Redact creates a region, clicking selects an item,
 dragging moves it, rectangles and ellipses have eight resize handles that keep
 their screen direction under flips, rotation and straightening, and lines and
 arrows have endpoint handles. Photo Markup hides the inspector so the viewer
-has the full width, and save progress, problems and the reason a save makes a
-new file (such as HDR becoming SDR) appear over the viewer.
+has the full width; save progress (a progress bar and "Saving…"), save
+problems, the reason a save makes a new file (such as HDR becoming SDR) and
+the drawing limit ("Drawing limit reached. Erase or delete a drawing to draw
+more.") appear in the status area at the leading end of the bar under the
+viewer (section 8.1.1), never over the image, fading in and out.
 Video Markup keeps an inspector with the item list and the Visible Range.
-Delete removes the selected item, the arrow keys nudge it by 1% (10% with
-Shift) in screen directions, and Escape deselects, then hides the ruler, then
+Delete removes the selected item, the arrow keys nudge it by one image
+point (ten with Shift) in screen directions, a held arrow key is one Undo
+step, and Escape deselects, then hides the ruler, then
 returns to Select. While a palette or other control has keyboard focus, plain
 keys such as Space, Return, the arrows and tool letters go to that control
 rather than to playback or markup shortcuts; with keyboard navigation on, Tab
@@ -1579,7 +1681,7 @@ opacity: annotations blend in encoded sRGB, translucent strokes blend as
 layers, and pencil grain is seeded by the stroke's identifier so every redraw
 matches.
 All markup sizes are defined relative to the full-resolution output so that
-preview and export match. Compare Original hides markup; the Crop tab
+preview and export match. Compare with Original hides markup; the Crop tab
 still shows redactions. Markup counts as a colour edit: on HDR media it forces a
 new SDR file, and the editor says so before saving.
 
@@ -4362,6 +4464,14 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Editor windows close through one check (idle, asking or saving; pending async edits wait up to two seconds): a close during a save is refused, never queued, and the sheet's Save closes only on success. Quit is answered at once and shows one AppKit-worded alert (Review Changes…, Cancel, Discard Changes, without Discard while a save runs); joined videos and prefilled ranges need saving until written; a running save can be cancelled from its progress (ADR 0104).
+- 2026-12-07: MacEase stays a regular app until the last editor window has finished closing and checks each activation-policy switch (ADR 0104).
+- 2026-12-07: The editor's close sheet's Save is the toolbar Save; unsaved edits compare what saving would write; rotation swaps flip axes and flips mirror the crop and straightening; Compare ends on focus loss and Escape keeps Redo; Edit and Image list video Split, Freeze Frame, Save Frame and Markup Tools; the close sheet uses AppKit's document wording; save progress and problems use the status area (ADR 0104).
+
+- 2026-12-07: Markup arrow nudges move one image point (ten with Shift) and a held key is one Undo step; palette tools get hover and press feedback and a chevron on the selected tool with options; crop handles use resize pointers and show thirds only while dragging; the drawing limit and new-file notices move to the status area under the viewer as information (ADR 0104).
+- 2026-12-07: Editors bring MacEase's menu bar with Edit, View and Image commands that follow Photos for Mac (hold M, A/S/C, Z, Command-R and Option-Command-R, Command-E, arrows between photos), and Rotate Left joins Rotate Right (ADR 0104).
+- 2026-12-07: The editor inspector is the system inspector column with a toolbar toggle and Option-Command-I, remembered per window; photo Markup hides it with an animated canvas, and Compare with Original uses a half-filled circle (ADR 0104).
+- 2026-12-07: The editor shows the edited dot, asks Save, Don't Save or Cancel before closing or quitting with unsaved edits, and Escape cancels only the innermost tool state, never closing the window (ADR 0104).
 - 2026-12-07: A masked save checks that its staging directory is owner-only, with no group, other or ACL access, before writing into it, and fails the item otherwise; on volumes that do not record permissions this isolation depends on how the volume is mounted (ADR 0103).
 - 2026-12-07: Masked edited content takes only the original's permission bits, never setuid, setgid or sticky; Undo restores those as far as the system allows (ADR 0103).
 - 2026-12-07: The Trash copy made by a same-name Replace takes the original's group, mode and whole ACL, inherited entries included, before the original is touched, so Undo restores its access (ADR 0103).

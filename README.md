@@ -240,12 +240,27 @@ Light, Color and Detail in the inspector. When no segment is selected, the
 inspector says to select one in the timeline. Save or Return always creates a
 new file. The editor stays open with compact progress while saving, closes on
 success, and stays open with the failure reason so you can adjust and retry.
+The close button shows a dot while you have unsaved edits, and closing,
+Cancel or Command-W then asks whether to save them; quitting lists the editors
+with unsaved edits and offers Review Changes…, Cancel or Discard Changes. A
+running save can be cancelled with the button beside its progress. Escape only
+backs out of the current tool, drag or selection; it never closes the editor.
 Its dropdown offers
 **Replace Original**, with a Trash/Undo hint, independently of the global
 output setting. Replacement is disabled when a new file is required, with a
 reason in the output summary. Drag a crop edge or corner, or
 enter selection percentages; choose free/original, 1:1, 4:3, 3:2, 4:5 or 16:9.
-Use Compare Original, per-adjustment reset and session Undo/Redo. Photos add
+Use Compare with Original, per-adjustment reset and session Undo/Redo. The
+toolbar's Inspector button (Option-Command-I) hides the inspector for more
+room; the editor remembers this until you close it.
+While an editor is open, MacEase shows a menu bar and a Dock icon. The Edit,
+View and Image menus list the main editor commands with their shortcuts,
+including video Split, Freeze Frame and Save Frame and a Markup Tools submenu,
+following Photos:
+hold **M** to compare with the original, **A**, **S** and **C** switch to
+Adjust, Styles and Crop, **Z** toggles 100%, **Command-R** and
+**Option-Command-R** rotate left and right, **Command-E** auto-enhances and the
+arrow keys move between photos. Photos add
 black point, sharpness, noise reduction, vignette and automatic correction.
 Styles are independent presets, not Apple's Photographic Styles. Photo zoom
 offers **Fit**, **100%**, **200%** and **400%**, where 100% shows one image
@@ -256,7 +271,12 @@ videos, up to 500 items, from a floating palette under the image with a colour
 well. Hold Shift to draw a straight line, or show the ruler (R) and draw along
 its edge; the eraser removes whole drawings shown at the current frame and
 leaves redactions alone. Select a redaction and click Redact to switch it
-between mosaic, blur and solid. Text is edited where it sits. Redactions stay on the covered content
+between mosaic, blur and solid. Text is edited where it sits. The arrow keys
+move a selected item by one pixel of the image (ten with Shift). A small
+chevron on the selected tool means another click opens its options, and
+notices such as the drawing limit appear under the image, not over it. Crop
+handles show resize pointers, and the thirds grid appears while you drag.
+Redactions stay on the covered content
 when you crop or rotate later; mosaic and blur can sometimes be partly reversed,
 solid cannot. Drawing over something with the pen, marker or shapes does not
 remove it from the file's metadata or embedded previews; only redactions (solid,

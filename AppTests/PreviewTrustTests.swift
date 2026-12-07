@@ -1143,7 +1143,7 @@ final class PreviewTrustTests: XCTestCase {
         try probe.click(webPoint: editPoint, clickCount: 2)
         _ = NSApp.sendAction(#selector(NSText.cut(_:)), to: probe.container.webView, from: nil)
         _ = NSApp.sendAction(#selector(NSText.paste(_:)), to: probe.container.webView, from: nil)
-        _ = probe.container.webView.tryToPerform(Selector(("undo:")), with: nil)
+        _ = probe.container.webView.tryToPerform(NSSelectorFromString("undo:"), with: nil)
         let fieldPoint = try await probe.center(of: "#field")
         try probe.click(webPoint: fieldPoint)
         _ = NSApp.sendAction(#selector(NSText.paste(_:)), to: probe.container.webView, from: nil)

@@ -280,7 +280,7 @@ extension RedactionStyle {
 extension MediaEditorModel {
     nonisolated static let minimumOverlaySide = 0.01
     static let overlayNudge = 0.01
-    static let overlayLargeNudge = 0.1
+    static let largeNudgeImagePoints = 10.0
     static let overlayScaleStep = 1.1
     static let overlayTextField = "overlay-text"
     /// Fractions of the visible image.
@@ -685,11 +685,20 @@ extension MediaEditorModel {
     }
 
     /// Nudges in screen directions.
-    func nudgeOverlay(_ id: UUID, dx: Double, dy: Double) {
+    func nudgeOverlay(_ id: UUID, dx: Double, dy: Double, in interaction: EditorInteraction? = nil) {
         guard let overlay = markupOverlays.first(where: { $0.id == id }) else { return }
         let origin = canvasPoint(CGPoint(x: 0.5, y: 0.5), clamped: false)
         let moved = canvasPoint(CGPoint(x: 0.5 + dx, y: 0.5 + dy), clamped: false)
-        updateOverlay(id, overlay.mark.translated(dx: moved.x - origin.x, dy: moved.y - origin.y))
+        updateOverlay(id, overlay.mark.translated(dx: moved.x - origin.x, dy: moved.y - origin.y), in: interaction)
+    }
+
+    /// Arrow keys move whole output pixels.
+    func nudgeOverlay(
+        _ id: UUID, imagePointsX: Double, imagePointsY: Double, in interaction: EditorInteraction? = nil
+    ) {
+        let size = outputSize
+        guard size.width > 0, size.height > 0 else { return }
+        nudgeOverlay(id, dx: imagePointsX / size.width, dy: imagePointsY / size.height, in: interaction)
     }
 
     func scaleOverlay(_ id: UUID, by factor: Double) {

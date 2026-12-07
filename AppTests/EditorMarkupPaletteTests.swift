@@ -145,7 +145,7 @@ extension MediaEditorModelTests {
         let japanese = try XCTUnwrap(Bundle(path: path))
         for key in [
             "Drag to rotate the ruler", "Add Text, Shape or Redaction (T inserts text)",
-            "This edit holds as much drawing as it can. Erase or delete a drawing to draw more.",
+            "Drawing limit reached. Erase or delete a drawing to draw more.",
         ] {
             XCTAssertNotEqual(japanese.localizedString(forKey: key, value: nil, table: nil), key)
         }

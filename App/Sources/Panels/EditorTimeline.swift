@@ -12,15 +12,20 @@ extension MediaEditorModel {
 /// Playback controls centred under the viewer.
 struct EditorTransportBar: View {
     @Bindable var model: MediaEditorModel
+    let progress: (UUID) -> JobCenter.ActiveBatch?
+    let cancelSave: (UUID) -> Void
     let saveFrame: () -> Void
 
     var clockDisabled: Bool { model.editingLocked || model.values.segments.isEmpty }
 
     var body: some View {
         HStack(spacing: 0) {
-            TransportClock(position: model.position, duration: model.outputDuration, seek: model.seek)
-                .disabled(clockDisabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 12) {
+                TransportClock(position: model.position, duration: model.outputDuration, seek: model.seek)
+                    .disabled(clockDisabled)
+                EditorViewerStatus(model: model, progress: progress, cancelSave: cancelSave)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 18) {
                 Button {
                     model.stepFrame(-1)

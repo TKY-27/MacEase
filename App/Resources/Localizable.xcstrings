@@ -14240,16 +14240,6 @@
         }
       }
     },
-    "Compare Original": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オリジナルと比較"
-          }
-        }
-      }
-    },
     "Compare with original (M)": {
       "localizations": {
         "ja": {
@@ -17307,16 +17297,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "この音声は変換しないと再生タイミングを保てません。可逆圧縮の形式を選んでください。"
-          }
-        }
-      }
-    },
-    "Show Original (M)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オリジナルを表示（M）"
           }
         }
       }
@@ -22180,6 +22160,16 @@
         }
       }
     },
+    "Add a segment to save the video.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビデオを保存するには、セグメントを追加してください。"
+          }
+        }
+      }
+    },
     "Enter valid markup text first.": {
       "localizations": {
         "ja": {
@@ -23333,16 +23323,6 @@
         }
       }
     },
-    "This edit holds as much drawing as it can. Erase or delete a drawing to draw more.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "これ以上は描画できません。描画を消すか削除すると、続けて描けます。"
-          }
-        }
-      }
-    },
     "Download did not produce one media file": {
       "localizations": {
         "ja": {
@@ -23593,6 +23573,206 @@
         }
       }
     },
+    "Do you want to save the changes made to the document “%@”?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書類“%@”に加えた変更を保存しますか?"
+          }
+        }
+      }
+    },
+    "Your changes will be lost if you don’t save them.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存しないと、変更内容は失われます。"
+          }
+        }
+      }
+    },
+    "Don’t Save": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存しない"
+          }
+        }
+      }
+    },
+    "Compare with Original": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元の画像と比較"
+          }
+        }
+      }
+    },
+    "Inspector": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタ"
+          }
+        }
+      }
+    },
+    "Hide Inspector (⌥⌘I)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタを非表示（⌥⌘I）"
+          }
+        }
+      }
+    },
+    "Show Inspector (⌥⌘I)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタを表示（⌥⌘I）"
+          }
+        }
+      }
+    },
+    "Show Inspector": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタを表示"
+          }
+        }
+      }
+    },
+    "Hide Inspector": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタを非表示"
+          }
+        }
+      }
+    },
+    "Zoom to Fit": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全体表示"
+          }
+        }
+      }
+    },
+    "Previous Photo": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前の写真"
+          }
+        }
+      }
+    },
+    "Next Photo": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次の写真"
+          }
+        }
+      }
+    },
+    "Rotate Left": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左に90度回転"
+          }
+        }
+      }
+    },
+    "Image": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "イメージ"
+          }
+        }
+      }
+    },
+    "Rotate Left (⌘R)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左に90度回転（⌘R）"
+          }
+        }
+      }
+    },
+    "Rotate Right (⌥⌘R)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右に90度回転（⌥⌘R）"
+          }
+        }
+      }
+    },
+    "Show Original (hold M)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元の画像を表示（Mキーを長押し）"
+          }
+        }
+      }
+    },
+    "Drawing limit reached. Erase or delete a drawing to draw more.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "描画の上限に達しました。描画を消すか削除すると、続けて描けます。"
+          }
+        }
+      }
+    },
+    "%@: click for thickness and opacity": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：クリックすると太さと不透明度を選べます"
+          }
+        }
+      }
+    },
+    "%@: click for the redaction style": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：クリックするとマスクの種類を選べます"
+          }
+        }
+      }
+    },
     "Trace to SVG": {
       "localizations": {
         "ja": {
@@ -23619,6 +23799,85 @@
           "stringUnit": {
             "state": "translated",
             "value": "JARを逆コンパイル"
+          }
+        }
+      }
+    },
+    "You have %lld MacEase documents with unsaved changes. Do you want to review these changes before quitting?": {
+      "comment": "Asks before quitting with edited editors",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You have %lld MacEase document with unsaved changes. Do you want to review these changes before quitting?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You have %lld MacEase documents with unsaved changes. Do you want to review these changes before quitting?"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更内容を保存していない%lld個のMacEase書類があります。終了する前にこれらの変更内容を確認しますか?"
+          }
+        }
+      }
+    },
+    "If you don’t review your documents, all your changes will be lost.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書類を確認しないと、すべての変更内容が失われます。"
+          }
+        }
+      }
+    },
+    "A save is in progress. Quit again when it finishes.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存中です。完了してから、もう一度終了してください。"
+          }
+        }
+      }
+    },
+    "Review Changes…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更内容を確認…"
+          }
+        }
+      }
+    },
+    "Discard Changes": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更内容を破棄"
+          }
+        }
+      }
+    },
+    "Cancel Saving": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存をキャンセル"
           }
         }
       }

@@ -6,17 +6,12 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
     let audio: AudioTrimModel?
     var save: (() -> Void)?
     var saveFrame: (() -> Void)?
-    var close: (() -> Void)?
 
-    init(
-        model: MediaEditorModel, save: @escaping () -> Void, saveFrame: @escaping () -> Void,
-        close: @escaping () -> Void
-    ) {
+    init(model: MediaEditorModel, save: @escaping () -> Void, saveFrame: @escaping () -> Void) {
         self.model = model
         audio = nil
         self.save = save
         self.saveFrame = saveFrame
-        self.close = close
     }
     init(audio: AudioTrimModel) { model = nil; self.audio = audio }
 
@@ -26,7 +21,6 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
         view.audio = audio
         view.save = save
         view.saveFrame = saveFrame
-        view.close = close
         return view
     }
 
@@ -35,7 +29,6 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
         view.audio = audio
         view.save = save
         view.saveFrame = saveFrame
-        view.close = close
     }
     static func dismantleNSView(_ view: ShortcutView, coordinator: ()) { view.stopMonitoring() }
 
@@ -44,8 +37,11 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
         var audio: AudioTrimModel?
         var save: (() -> Void)?
         var saveFrame: (() -> Void)?
-        var close: (() -> Void)?
         private var monitor: Any?
+        private var focusObservers: [any NSObjectProtocol] = []
+        /// M showed the original until release.
+        private var holdsOriginal = false
+        private var nudgeInteraction: EditorInteraction?
         private enum ArrowKey {
             static let left: UInt16 = 123
             static let right: UInt16 = 124
@@ -53,18 +49,60 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
             static let up: UInt16 = 126
         }
 
+        private func arrow(_ event: NSEvent) -> (dx: Double, dy: Double)? {
+            switch event.keyCode {
+            case ArrowKey.left: (-1, 0)
+            case ArrowKey.right: (1, 0)
+            case ArrowKey.up: (0, -1)
+            case ArrowKey.down: (0, 1)
+            default: nil
+            }
+        }
+
         func stopMonitoring() {
             if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            focusObservers.forEach(NotificationCenter.default.removeObserver)
+            focusObservers = []
         }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             stopMonitoring()
             guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                let consumed = MainActor.assumeIsolated { self?.handleKeyDown(event) ?? false }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+                let consumed = MainActor.assumeIsolated {
+                    event.type == .keyUp ? self?.handleKeyUp(event) ?? false : self?.handleKeyDown(event) ?? false
+                }
                 return consumed ? nil : event
             }
+            // Key-up never arrives after switching away.
+            let endCompare: @Sendable (Notification) -> Void = { [weak self] _ in
+                MainActor.assumeIsolated { self?.endHeldOriginal() }
+            }
+            let center = NotificationCenter.default
+            focusObservers = [
+                center.addObserver(
+                    forName: NSWindow.didResignKeyNotification, object: window, queue: nil, using: endCompare),
+                center.addObserver(
+                    forName: NSApplication.didResignActiveNotification, object: nil, queue: nil, using: endCompare),
+            ]
+        }
+
+        private func endHeldOriginal() {
+            guard holdsOriginal else { return }
+            holdsOriginal = false
+            model?.original = false
+        }
+
+        private func handleKeyUp(_ event: NSEvent) -> Bool {
+            if let token = nudgeInteraction, event.window === window, arrow(event) != nil {
+                nudgeInteraction = nil
+                model?.endInteraction(token)
+            }
+            guard holdsOriginal, event.window === window, event.charactersIgnoringModifiers?.lowercased() == "m"
+            else { return false }
+            endHeldOriginal()
+            return true
         }
 
         private func handleKeyDown(_ event: NSEvent) -> Bool {
@@ -80,22 +118,10 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 handleEscape(model: model)
                 return true
             }
-            // Plain keys stay with a focused control.
-            if modifiers.subtracting(.shift).isEmpty,
-                model.markupPaletteFocused || window?.firstResponder is NSControl
-            {
-                return false
-            }
+            if modifiers.subtracting(.shift).isEmpty, model.focusOwnsPlainKeys(window?.firstResponder) { return false }
             guard model.ready, !model.editingLocked else { return false }
             if model.category == .markup, markupShortcut(event, modifiers: modifiers, model: model) {
                 return true
-            }
-            if modifiers == .command, character == "b", model.isVideo { model.split(); return true }
-            if modifiers == .option, character == "f", model.isVideo { model.insertFreezeFrame(); return true }
-            if modifiers == .command, character == "z" { model.undo(); return true }
-            if modifiers == [.command, .shift], character == "z" { model.redo(); return true }
-            if modifiers == [.command, .shift], character == "s", model.canSaveFrame {
-                saveFrame?(); return true
             }
             if modifiers.isEmpty, character == "\r" {
                 if model.showsSilencePreview {
@@ -104,63 +130,48 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 }
                 if model.canSave { save?(); return true }
             }
-            if zoomShortcut(character, modifiers: modifiers, model: model) { return true }
+            if modifiers == .shift, character == "z", model.isVideo {
+                model.timelineZoom = 1
+                return true
+            }
+            // Photos shows the original while held.
+            if modifiers.isEmpty, character == "m" {
+                if !event.isARepeat, !model.original {
+                    model.original = true
+                    holdsOriginal = true
+                }
+                return true
+            }
+            if let command = EditorCommand.matching(character, modifiers: modifiers, in: model),
+                command.isEnabled(model)
+            {
+                command.perform(model) { saveFrame?() }
+                return true
+            }
             guard modifiers.isEmpty else { return false }
             return plainShortcut(event, character: character, model: model)
         }
 
+        /// Innermost first; never closes the window.
         private func handleEscape(model: MediaEditorModel) {
             if model.showsSilencePreview {
                 model.cancelSilenceAnalysis()
                 model.showsSilencePreview = false
+            } else if model.cancelPointerDrag() {
+                return
             } else if !model.editingLocked, model.category == .markup, model.values.selectedOverlayID != nil {
                 model.selectOverlay(nil)
             } else if !model.editingLocked, model.category == .markup, model.ruler != nil {
                 model.ruler = nil
             } else if !model.editingLocked, model.category == .markup, model.markupTool != .select {
                 model.markupTool = .select
-            } else {
-                close?()
             }
-        }
-
-        private func zoomShortcut(
-            _ character: String?, modifiers: NSEvent.ModifierFlags, model: MediaEditorModel
-        ) -> Bool {
-            if modifiers == .shift, character == "z", model.isVideo {
-                model.timelineZoom = 1
-                return true
-            }
-            guard modifiers == .command || modifiers == [.command, .shift] else { return false }
-            switch character {
-            case "=", "+":
-                if model.isVideo {
-                    model.zoomTimeline(by: 2)
-                } else if model.category != .crop {
-                    model.setPhotoZoom(model.zoom * 2)
-                } else {
-                    return false
-                }
-            case "-" where modifiers == .command:
-                if model.isVideo {
-                    model.zoomTimeline(by: 0.5)
-                } else if model.category != .crop {
-                    model.setPhotoZoom(model.zoom / 2)
-                } else {
-                    return false
-                }
-            case "0" where modifiers == .command && !model.isVideo && model.category != .crop:
-                model.setPhotoZoomStep(.fit)
-            default: return false
-            }
-            return true
         }
 
         private func plainShortcut(_ event: NSEvent, character: String?, model: MediaEditorModel) -> Bool {
             switch character {
             case "i" where model.isVideo: model.setTrimBoundaryAtPlayhead(start: true)
             case "o" where model.isVideo: model.setTrimBoundaryAtPlayhead(start: false)
-            case "m": model.original.toggle()
             case "c" where model.isVideo: model.selectSegmentAtPlayhead()
             case " " where model.isVideo: model.play()
             case "j" where model.isVideo: model.shuttle(-1)
@@ -185,15 +196,16 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
             _ event: NSEvent, modifiers: NSEvent.ModifierFlags, model: MediaEditorModel
         ) -> Bool {
             let selected = model.values.selectedOverlayID
-            if modifiers.isEmpty || modifiers == .shift, let selected {
-                let step = modifiers == .shift ? MediaEditorModel.overlayLargeNudge : MediaEditorModel.overlayNudge
-                switch event.keyCode {
-                case ArrowKey.left: model.nudgeOverlay(selected, dx: -step, dy: 0); return true
-                case ArrowKey.right: model.nudgeOverlay(selected, dx: step, dy: 0); return true
-                case ArrowKey.up: model.nudgeOverlay(selected, dx: 0, dy: -step); return true
-                case ArrowKey.down: model.nudgeOverlay(selected, dx: 0, dy: step); return true
-                default: break
-                }
+            if modifiers.isEmpty || modifiers == .shift, let selected, let direction = arrow(event) {
+                let step = modifiers == .shift ? MediaEditorModel.largeNudgeImagePoints : 1
+                // A held key is one Undo step.
+                let token =
+                    event.isARepeat && model.isActiveInteraction(nudgeInteraction)
+                    ? nudgeInteraction : model.beginInteraction()
+                nudgeInteraction = token
+                model.nudgeOverlay(
+                    selected, imagePointsX: direction.dx * step, imagePointsY: direction.dy * step, in: token)
+                return true
             }
             let character = event.charactersIgnoringModifiers?.lowercased()
             if modifiers == [.option, .command], character == "p" {

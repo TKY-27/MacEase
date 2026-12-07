@@ -77,11 +77,45 @@ public struct EditGeometry: Codable, Hashable, Sendable {
 
     public var isIdentity: Bool { self == Self() }
 
+    /// Both flips are a half turn.
+    public var normalized: EditGeometry {
+        guard flipHorizontal, flipVertical else { return self }
+        var geometry = self
+        geometry.flipHorizontal = false
+        geometry.flipVertical = false
+        geometry.quarterTurns = (quarterTurns + 2) % 4
+        return geometry
+    }
+
     public func validate() throws {
         guard (0...3).contains(quarterTurns), straighten.isFinite, (-45...45).contains(straighten) else {
             throw EngineError.invalidInput(.invalidNumericParameter)
         }
         try crop.validate()
+    }
+
+    /// Turns the displayed picture; the crop follows.
+    public mutating func rotate(clockwise: Bool) {
+        // Flips apply after the turn.
+        swap(&flipHorizontal, &flipVertical)
+        quarterTurns = (quarterTurns + (clockwise ? 1 : 3)) % 4
+        crop =
+            clockwise
+            ? EditCrop(x: max(0, 1 - crop.y - crop.height), y: crop.x, width: crop.height, height: crop.width)
+            : EditCrop(x: crop.y, y: max(0, 1 - crop.x - crop.width), width: crop.height, height: crop.width)
+    }
+
+    /// Mirrors the displayed picture; the crop follows.
+    public mutating func flip(horizontal: Bool) {
+        if horizontal {
+            flipHorizontal.toggle()
+            crop.x = max(0, 1 - crop.x - crop.width)
+        } else {
+            flipVertical.toggle()
+            crop.y = max(0, 1 - crop.y - crop.height)
+        }
+        // Straightening applies after the flip.
+        straighten = -straighten
     }
 
     public func canvasSize(_ source: CGSize) -> CGSize {
@@ -183,6 +217,15 @@ public struct MediaAdjustments: Codable, Hashable, Sendable {
     }
 
     public var isIdentity: Bool { values.values.allSatisfy { $0 == 0 } && (style == .original || styleIntensity == 0) }
+
+    /// Intensity without a style renders nothing.
+    public var normalized: MediaAdjustments {
+        guard style == .original || styleIntensity == 0 else { return self }
+        var adjustments = self
+        adjustments.style = .original
+        adjustments.styleIntensity = 1
+        return adjustments
+    }
 
     public func validate() throws {
         guard styleIntensity.isFinite, (0...1).contains(styleIntensity) else {

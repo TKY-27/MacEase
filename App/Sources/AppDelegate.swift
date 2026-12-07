@@ -230,6 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let jobs else { return .terminateNow }
         guard !terminationPending else { return .terminateLater }
+        guard panels?.editorsAllowQuit() ?? true else { return .terminateCancel }
         terminationPending = true
         Task {
             do {

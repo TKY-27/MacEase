@@ -387,7 +387,7 @@ final class MediaEditorModelTests: XCTestCase {
         let host = NSHostingView(
             rootView: MediaEditorView(
                 model: model, close: {}, save: { _, _ in Task { nil } }, runFrame: { _, _ in Task { nil } },
-                progress: { _ in nil }))
+                progress: { _ in nil }, cancelSave: { _ in }))
         let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 1_280, height: 720))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
@@ -418,7 +418,7 @@ final class MediaEditorModelTests: XCTestCase {
         let host = NSHostingView(
             rootView: MediaEditorView(
                 model: model, close: {}, save: { _, _ in Task { nil } }, runFrame: { _, _ in Task { nil } },
-                progress: { _ in nil }))
+                progress: { _ in nil }, cancelSave: { _ in }))
         let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 1_280, height: 720))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
@@ -1276,17 +1276,14 @@ final class MediaEditorModelTests: XCTestCase {
         model.analyzeSilence()
         try await eventually { model.silenceTask == nil }
         var saved = false
-        var closed = false
         let shortcut = EditorKeyboardShortcuts.ShortcutView()
         shortcut.model = model
         shortcut.save = { saved = true }
-        shortcut.close = { closed = true }
         let window = hostedWindow(shortcut, frame: CGRect(x: 0, y: 0, width: 200, height: 80))
         defer { shortcut.stopMonitoring(); window.close() }
         model.showsSilencePreview = true
         try sendEditorKey("\u{1b}", window: window)
         XCTAssertFalse(model.showsSilencePreview)
-        XCTAssertFalse(closed)
         model.showsSilencePreview = true
         try sendEditorKey("\r", window: window)
         XCTAssertEqual(model.values.segments.count, 3)
@@ -1458,7 +1455,10 @@ final class MediaEditorModelTests: XCTestCase {
         let model = try await videoModel()
         model.seek(0.5)
         var savedFrames = 0
-        let host = NSHostingView(rootView: EditorTransportBar(model: model) { savedFrames += 1 })
+        let host = NSHostingView(
+            rootView: EditorTransportBar(model: model, progress: { _ in nil }, cancelSave: { _ in }) {
+                savedFrames += 1
+            })
         host.frame = CGRect(x: 0, y: 30, width: 800, height: 44)
         let shortcut = EditorKeyboardShortcuts.ShortcutView()
         shortcut.model = model
@@ -1491,7 +1491,7 @@ final class MediaEditorModelTests: XCTestCase {
     func testTransportClockCommitsTypedTimeAndLocksDuringReverse() async throws {
         let directory = try workspace()
         let model = try await videoModel(fixture: try synthesizedVideoFixture(in: directory))
-        let bar = EditorTransportBar(model: model) {}
+        let bar = EditorTransportBar(model: model, progress: { _ in nil }, cancelSave: { _ in }) {}
         let host = NSHostingView(rootView: bar)
         let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 800, height: 44))
         window.makeKeyAndOrderFront(nil)
@@ -2690,12 +2690,13 @@ final class MediaEditorModelTests: XCTestCase {
     }
 
     func sendEditorKey(
-        _ characters: String, modifiers: NSEvent.ModifierFlags = [], window: NSWindow
+        _ characters: String, modifiers: NSEvent.ModifierFlags = [], window: NSWindow,
+        type: NSEvent.EventType = .keyDown
     ) throws {
         let unrelatedPhysicalKey: UInt16 = 0
         let event = try XCTUnwrap(
             NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                with: type, location: .zero, modifierFlags: modifiers, timestamp: 0,
                 windowNumber: window.windowNumber, context: nil, characters: characters,
                 charactersIgnoringModifiers: characters, isARepeat: false, keyCode: unrelatedPhysicalKey))
         NSApp.sendEvent(event)

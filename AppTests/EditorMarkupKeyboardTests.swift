@@ -48,13 +48,11 @@ extension MediaEditorModelTests {
         model.play()
     }
 
-    func testEscapeHidesTheRulerBeforeItCanCloseTheEditor() async throws {
+    func testEscapeHidesTheRulerThenReturnsToSelectAndThenDoesNothing() async throws {
         let model = try await photoModel()
         model.category = .markup
         let shortcut = EditorKeyboardShortcuts.ShortcutView()
         shortcut.model = model
-        var closes = 0
-        shortcut.close = { closes += 1 }
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 200, height: 80), styleMask: [.titled],
             backing: .buffered, defer: false)
@@ -66,12 +64,13 @@ extension MediaEditorModelTests {
         try sendEditorKey("\u{1b}", window: window)
         XCTAssertNil(model.ruler)
         XCTAssertEqual(model.markupTool, .pen)
-        XCTAssertEqual(closes, 0)
         try sendEditorKey("\u{1b}", window: window)
         XCTAssertEqual(model.markupTool, .select)
-        XCTAssertEqual(closes, 0)
+        let settled = model.values
         try sendEditorKey("\u{1b}", window: window)
-        XCTAssertEqual(closes, 1)
+        XCTAssertEqual(model.markupTool, .select)
+        XCTAssertEqual(model.values, settled)
+        XCTAssertEqual(model.category, .markup)
     }
 
     func testAddMenuInsertsAtTheCentreOfTheVisibleImageIncludingRedactions() async throws {

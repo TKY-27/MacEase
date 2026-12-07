@@ -100,7 +100,11 @@ final class MediaEditorModel {
     var initialVideoRange: ClosedRange<Double>?
     var category: EditorCategory
     var original = false
+    /// Remembered for this window only.
+    var inspectorShown = true
     var photoZoom: PhotoZoomState = .fit
+    /// Where Z returns from 100%.
+    var zoomBeforeActualSize: PhotoZoomState?
     var zoom: Double {
         get {
             switch photoZoom {
@@ -150,6 +154,10 @@ final class MediaEditorModel {
     var failure: String?
     private var saveTask: Task<BatchOutcome?, Never>?
     private(set) var savingBatchID: UUID?
+    /// Save is settling input before its job.
+    private var preparingSave = false
+    /// A successful save wrote this session's output.
+    private var wroteOutput = false
     private(set) var saveFailure: String?
     var frameTask: Task<BatchOutcome?, Never>?
     var frameBatchID: UUID?
@@ -195,10 +203,16 @@ final class MediaEditorModel {
     var importing = false
     var loadingPhoto = false
     private var baseline = EditorValues()
+    /// Values matching what is on disk.
+    private var savedValues = EditorValues()
     private var undoValues: [EditorValues] = []
     private var redoValues: [EditorValues] = []
     private(set) var activeInteraction: EditorInteraction?
     private var recordedInteraction: EditorInteraction?
+    /// The pointer drag Escape can cancel.
+    private(set) var pointerDrag: EditorInteraction?
+    private var historyBeforeDrag: (values: EditorValues, undo: [EditorValues], redo: [EditorValues])?
+    private var cancelledDrag: EditorInteraction?
     private(set) var closed = false
     private var timeObserver: Any?
     private var playbackEndObserver: (any NSObjectProtocol)?
@@ -339,6 +353,54 @@ final class MediaEditorModel {
         return videoDetails[values.sources[index].url]?.frameDuration ?? frameDuration
     }
     var canUndo: Bool { !undoValues.isEmpty }
+    /// Photo markup gives the viewer everything.
+    var inspectorAvailable: Bool { isVideo || category != .markup }
+    var hasUnsavedEdits: Bool {
+        guard ready else { return false }
+        return isVideo
+            ? Self.written(values.video) != Self.written(savedValues.video)
+            : Self.written(values.photoEdits) != Self.written(savedValues.photoEdits)
+    }
+
+    /// Closing now would lose output.
+    var needsSaving: Bool {
+        hasUnsavedEdits || ready && isVideo && !wroteOutput && writesNewVideo
+    }
+
+    /// Joined or trimmed output, edited or not.
+    private var writesNewVideo: Bool {
+        values.sources.count > 1 || Self.written(values.video) != Self.written(baseline.video)
+    }
+
+    /// What closing this editor now would lose.
+    var closeReadiness: FeatureWindowHost.Readiness {
+        if savingBatchID != nil || preparingSave { return .saving }
+        // Edits still arriving from async work.
+        if editPending || musicTask != nil || importing || reverseProgress != nil { return .pending }
+        // Invalid typed input is unsaved work.
+        return needsSaving || !invalidFields.isEmpty ? .needsSaving : .closable
+    }
+
+    /// What saving writes, minus invisible settings.
+    private static func written(_ edits: [URL: ImageEdit]) -> [URL: ImageEdit] {
+        edits.mapValues { edit in
+            var edit = edit
+            edit.geometry = edit.geometry.normalized
+            edit.adjustments = edit.adjustments.normalized
+            return edit
+        }.filter { !$0.value.isIdentity }
+    }
+
+    private static func written(_ edit: VideoEdit) -> VideoEdit {
+        var edit = edit
+        edit.geometry = edit.geometry.normalized
+        edit.segments = edit.segments?.map { segment in
+            var segment = segment
+            segment.adjustments = segment.adjustments.normalized
+            return segment
+        }
+        return edit
+    }
     var canRedo: Bool { !redoValues.isEmpty }
     var changesColor: Bool { isVideo ? values.video.changesColor : values.photo.changesColor }
     var adjustments: MediaAdjustments { isVideo ? values.videoAdjustments : values.photo.adjustments }
@@ -423,9 +485,9 @@ final class MediaEditorModel {
             renderedRevision == revision,
             (try? values.photo.validate()) != nil
         else { return false }
-        if !isVideo { return values.photoEdits.values.contains { !$0.isIdentity } }
+        if !isVideo { return !Self.written(values.photoEdits).isEmpty }
         guard timeline != nil, !values.segments.isEmpty else { return false }
-        return values.sources.count > 1 || values.video != baseline.video
+        return writesNewVideo
     }
 
     func load() {
@@ -477,6 +539,7 @@ final class MediaEditorModel {
                     values.segments[0].start = min(range.lowerBound, duration)
                     values.segments[0].end = min(range.upperBound, duration)
                 }
+                savedValues = values
                 ready = true
                 refresh()
             } catch is CancellationError { return } catch { report(error) }
@@ -523,7 +586,7 @@ final class MediaEditorModel {
     var editingLocked: Bool { closed || savingBatchID != nil || reverseProgress != nil }
 
     func change(in interaction: EditorInteraction? = nil, _ mutation: (inout EditorValues) -> Void) {
-        guard !editingLocked else { return }
+        guard !editingLocked, interaction == nil || interaction != cancelledDrag else { return }
         let previous = values
         var edited = previous
         mutation(&edited)
@@ -789,11 +852,39 @@ final class MediaEditorModel {
         return token
     }
 
+    func beginPointerDrag() -> EditorInteraction {
+        let token = beginInteraction()
+        pointerDrag = token
+        historyBeforeDrag = (values, undoValues, redoValues)
+        return token
+    }
+
+    /// Restores the values from before the drag.
+    @discardableResult
+    func cancelPointerDrag() -> Bool {
+        guard !editingLocked, let token = pointerDrag, isActiveInteraction(token), let history = historyBeforeDrag
+        else { return false }
+        values = history.values
+        undoValues = history.undo
+        redoValues = history.redo
+        pointerDrag = nil
+        historyBeforeDrag = nil
+        cancelledDrag = token
+        activeInteraction = nil
+        recordedInteraction = nil
+        refresh()
+        return true
+    }
+
     func isActiveInteraction(_ token: EditorInteraction?) -> Bool {
         token != nil && activeInteraction == token
     }
 
     func endInteraction(_ token: EditorInteraction) {
+        if pointerDrag == token {
+            pointerDrag = nil
+            historyBeforeDrag = nil
+        }
         guard !editingLocked, activeInteraction == token else { return }
         activeInteraction = nil
         if !hasPendingBoundaryInput { recordedInteraction = nil }
@@ -1294,6 +1385,26 @@ final class MediaEditorModel {
         return (batch, settings)
     }
 
+    /// The toolbar's Save; closing uses it too.
+    func saveEdits(
+        replacingOriginal: Bool, run: (Batch, Engine.Settings) -> Task<BatchOutcome?, Never>
+    ) async -> Bool {
+        preparingSave = true
+        await finishBoundaryInput()
+        await endTimelineTrim()
+        while let snap = overlayBoundaryTask { await snap.value }
+        await musicTask?.value
+        await previewTask?.value
+        preparingSave = false
+        guard canSave else {
+            // Nothing to write.
+            guard needsSaving else { return true }
+            saveFailure = saveUnavailableReason
+            return false
+        }
+        return await save(replacingOriginal: replacingOriginal, run: run)
+    }
+
     /// `true` once every planned item was saved.
     func save(
         replacingOriginal: Bool, run: (Batch, Engine.Settings) -> Task<BatchOutcome?, Never>
@@ -1331,7 +1442,10 @@ final class MediaEditorModel {
                 case .failed(let error): return UserMessages.describeResult(error, file: file)
                 }
             }.first
-        return saveFailure == nil
+        guard saveFailure == nil else { return false }
+        savedValues = values
+        wroteOutput = true
+        return true
     }
 
     private func finishSavedPhotos(_ outcome: BatchOutcome) {
@@ -1353,6 +1467,7 @@ final class MediaEditorModel {
         }
         values = removingSavedPhotos(values)
         baseline = removingSavedPhotos(baseline)
+        savedValues = removingSavedPhotos(savedValues)
         undoValues = undoValues.map(removingSavedPhotos)
         redoValues = redoValues.map(removingSavedPhotos)
         selectedPhotos.subtract(saved)

@@ -36,6 +36,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The photo and video editor no longer loses edits silently. Its close button
+  shows a dot while edits are unsaved, and closing, Cancel or Command-W asks
+  Save, Don't Save or Cancel; the window closes after Save only once the save
+  succeeds. Quitting with unsaved edits shows one alert with Review Changes…,
+  Cancel and Discard Changes. A save in progress can be cancelled from its
+  progress and is never discarded by closing or quitting. Joined videos and
+  prefilled ranges are asked about too. Escape backs out of the current text
+  edit, drag, selection, ruler or tool and never closes the window.
+- The editor's inspector can be hidden with the toolbar's Inspector button or
+  Option-Command-I and resized by dragging its edge. Entering and leaving photo
+  Markup slides it away instead of snapping the image, and Compare with
+  Original has its own symbol.
+- While an editor is open, MacEase shows a menu bar with Edit, View and Image
+  menus that list the main editor commands and shortcuts, including video
+  Split, Freeze Frame and Save Frame and a Markup Tools submenu, and Edit ▸
+  Undo works.
+  Shortcuts follow Photos: hold M to compare, A, S and C for Adjust, Styles
+  and Crop, Z for 100%, Command-R and Option-Command-R to rotate, Command-E to
+  auto-enhance and the arrow keys between photos. Rotate Left joins Rotate
+  Right.
+- Markup arrow keys move a selected item by one image pixel (ten with Shift),
+  and holding an arrow key is one Undo step. Palette tools respond to hover
+  and press, and the selected tool shows a chevron when another click opens
+  its options. Crop handles show resize pointers and the thirds grid only
+  while dragging. The drawing-limit and HDR notices appear under the image as
+  information instead of red labels over it.
+
 - Photo and video **Markup** tools move into a floating palette under the
   image, with any colour from the system colour well, five sizes, ellipses,
   plain lines and text edited in place. Photo Markup gives the image the full

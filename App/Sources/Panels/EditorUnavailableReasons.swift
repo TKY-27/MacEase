@@ -4,7 +4,7 @@ import Foundation
 /// Tooltips and VoiceOver hints for disabled controls.
 extension MediaEditorModel {
     /// Busy states show their own progress.
-    private var editPending: Bool {
+    var editPending: Bool {
         splitting || trimming || hasPendingBoundaryInput || overlayBoundaryTask != nil
     }
 
@@ -43,6 +43,19 @@ extension MediaEditorModel {
         return nil
     }
 
+    var saveUnavailableReason: String {
+        if let failure { return failure }
+        if invalidFields.contains(where: { $0 != Self.overlayTextField }) {
+            return String(localized: "Enter a valid number first.")
+        }
+        if invalidFields.contains(Self.overlayTextField) { return String(localized: "Enter valid markup text first.") }
+        if (try? values.photo.validate()) == nil {
+            return String(localized: "Enter a valid number within the allowed range.")
+        }
+        if isVideo, values.segments.isEmpty { return String(localized: "Add a segment to save the video.") }
+        return String(localized: "Wait for the current edit to finish.")
+    }
+
     var previewMuteUnavailableReason: String? {
         hasAudio ? nil : String(localized: "This video has no sound.")
     }
@@ -73,7 +86,7 @@ extension MediaEditorModel {
     var inkUnavailableReason: String? {
         let spent = remainingStrokePoints == 0 || inkLimitBudget.map { remainingStrokePoints <= $0 } == true
         return spent
-            ? String(localized: "This edit holds as much drawing as it can. Erase or delete a drawing to draw more.")
+            ? String(localized: "Drawing limit reached. Erase or delete a drawing to draw more.")
             : nil
     }
 

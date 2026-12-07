@@ -122,12 +122,15 @@ struct EditorMarkupPalette: View {
                 .foregroundStyle(active ? Color.accentColor : .primary)
                 .background(active ? Color.accentColor.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 10))
                 .modifier(SelectionOutline(active: active))
+                .overlay(alignment: .bottomTrailing) {
+                    if active, hasPopover(tool) { DisclosureMark().padding(2) }
+                }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaletteButtonStyle(kind: .symbol, active: active))
         .padding(.bottom, 4)
         .focused($focus, equals: .tool(tool))
-        .help("\(tool.title) (\(String(tool.key).uppercased()))")
+        .help(help(tool, active: active))
         .accessibilityLabel(Text(tool.title))
         .accessibilityValue(tool == .redact ? Text(model.activeRedactionStyle.title) : Text(""))
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -149,14 +152,14 @@ struct EditorMarkupPalette: View {
             .offset(y: active ? Self.raisedTop : Self.restingTop)
             .frame(width: Self.itemSize, height: Self.rowHeight, alignment: .top)
             .modifier(SelectionOutline(active: active))
+            .overlay(alignment: .topTrailing) {
+                if active, hasPopover(tool) { DisclosureMark().padding(.top, 6) }
+            }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaletteButtonStyle(kind: .glyph, active: active))
         .focused($focus, equals: .tool(tool))
-        .help(
-            tool.ink.flatMap { _ in model.inkUnavailableReason }
-                ?? "\(tool.title) (\(String(tool.key).uppercased()))"
-        )
+        .help(tool.ink.flatMap { _ in model.inkUnavailableReason } ?? help(tool, active: active))
         .accessibilityLabel(Text(tool.title))
         .accessibilityValue(ink.map { Text($0.color.title) } ?? Text(""))
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -173,7 +176,7 @@ struct EditorMarkupPalette: View {
                 .modifier(SelectionOutline(active: shown))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaletteButtonStyle(kind: .glyph, active: shown))
         .focused($focus, equals: .ruler)
         .help("Ruler (R)")
         .accessibilityLabel(Text("Ruler"))
@@ -217,6 +220,14 @@ struct EditorMarkupPalette: View {
         }
     }
 
+    /// Names what the next click opens.
+    private func help(_ tool: MarkupTool, active: Bool) -> String {
+        guard active, hasPopover(tool) else { return "\(tool.title) (\(String(tool.key).uppercased()))" }
+        return tool == .redact || tool == .select && selectsMask
+            ? String(localized: "\(tool.title): click for the redaction style")
+            : String(localized: "\(tool.title): click for thickness and opacity")
+    }
+
     private func hint(_ tool: MarkupTool) -> String {
         tool == .redact || tool == .select && selectsMask
             ? String(localized: "Click again for the redaction style")
@@ -241,6 +252,63 @@ struct EditorMarkupPalette: View {
         } else {
             MarkupStyleControls(model: model)
         }
+    }
+}
+
+/// Hover and press feedback, from pointer-down.
+private struct PaletteButtonStyle: ButtonStyle {
+    enum Kind { case glyph, symbol }
+    let kind: Kind
+    let active: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        PaletteButtonBody(configuration: configuration, kind: kind, active: active)
+    }
+}
+
+private struct PaletteButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let kind: PaletteButtonStyle.Kind
+    let active: Bool
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isEnabled) private var enabled
+    private static let lift = 2.0
+    private static let pressedScale = 0.96
+    private static let hoverFill = 0.06
+    private static let contrastHoverFill = 0.15
+    private static let reducedPressOpacity = 0.7
+    private static let feedback = Animation.spring(response: 0.2, dampingFraction: 1)
+
+    private var hovered: Bool { hovering && enabled && !active }
+    /// Reduce Motion fills instead of lifting.
+    private var lifts: Bool { kind == .glyph && !reduceMotion }
+
+    var body: some View {
+        configuration.label
+            .background {
+                if hovered, !lifts {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(.primary.opacity(contrast == .increased ? Self.contrastHoverFill : Self.hoverFill))
+                }
+            }
+            .offset(y: hovered && lifts ? -Self.lift : 0)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? Self.pressedScale : 1)
+            .opacity(configuration.isPressed && reduceMotion ? Self.reducedPressOpacity : 1)
+            .animation(reduceMotion ? nil : Self.feedback, value: hovered)
+            .animation(configuration.isPressed || reduceMotion ? nil : Self.feedback, value: configuration.isPressed)
+            .onHover { hovering = $0 }
+    }
+}
+
+/// The next click opens options.
+private struct DisclosureMark: View {
+    var body: some View {
+        Image(systemName: "chevron.up")
+            .font(.system(size: 8, weight: .bold))
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
     }
 }
 
