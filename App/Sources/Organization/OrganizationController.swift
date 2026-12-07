@@ -15,8 +15,13 @@ final class OrganizationController {
     private(set) var registrations: [OrganizationRegistration] = []
     var selectedRoot: UUID?
     var proposals: [OrganizationProposal] = []
-    var policy = OrganizationPolicy()
-    var categoriesText = OrganizationPolicy().categories.joined(separator: "\n")
+    var policy = OrganizationPolicy() {
+        didSet { if policy != oldValue { draftRevision &+= 1 } }
+    }
+    var categoriesText = OrganizationPolicy().categories.joined(separator: "\n") {
+        didSet { if categoriesText != oldValue { draftRevision &+= 1 } }
+    }
+    @ObservationIgnored private var draftRevision: UInt64 = 0
     var search = ""
     var showingRecent = false
     private(set) var recent: [RecentMove] = []
@@ -156,7 +161,7 @@ final class OrganizationController {
                     $0.rootIdentity?.matches(first, directory: true) == true
                 })
             {
-                select(registration.id)
+                if selectedRoot != registration.id { select(registration.id) }
             } else if selectedRoot == nil, let first = registrations.first {
                 select(first.id)
             }
@@ -185,8 +190,11 @@ final class OrganizationController {
             let registration = try OrganizationRegistration(root: root, policy: OrganizationPolicy())
             registrations.append(registration)
             select(registration.id)
+            let revision = draftRevision
             await persist()
-            if let suggestion = suggestCategories(for: registration, saveInitialPolicy: true) { await suggestion.value }
+            if let suggestion = suggestCategories(for: registration, saveInitialPolicy: true, revision: revision) {
+                await suggestion.value
+            }
         } catch { failure = error.localizedDescription }
     }
 
@@ -248,11 +256,11 @@ final class OrganizationController {
     @discardableResult
     func suggestCategories(saveInitialPolicy: Bool = false) -> Task<Void, Never>? {
         guard let registration = selected else { return nil }
-        return suggestCategories(for: registration, saveInitialPolicy: saveInitialPolicy)
+        return suggestCategories(for: registration, saveInitialPolicy: saveInitialPolicy, revision: draftRevision)
     }
 
     private func suggestCategories(
-        for registration: OrganizationRegistration, saveInitialPolicy: Bool
+        for registration: OrganizationRegistration, saveInitialPolicy: Bool, revision: UInt64
     ) -> Task<Void, Never>? {
         guard !isScanning, !isApplying, settings.planning.intelligence.aiEnabled else { return nil }
         let task = Task {
@@ -267,13 +275,14 @@ final class OrganizationController {
                 suggestedPolicy.categories = try await suggest(
                     URL(fileURLWithPath: registration.path), suggestedPolicy.instructions, language)
                 try Task.checkCancellation()
+                guard selectedRoot != registration.id || revision == draftRevision else { return }
                 if saveInitialPolicy, let index = registrations.firstIndex(where: { $0.id == registration.id }),
                     !registrations[index].automatic, registrations[index].policy == registration.policy
                 {
                     registrations[index].policy = suggestedPolicy
                     try await saveRegistrations(registrations)
                 }
-                if selectedRoot == registration.id {
+                if selectedRoot == registration.id, revision == draftRevision {
                     policy = suggestedPolicy
                     categoriesText = policy.categories.joined(separator: "\n")
                     proposals = []
