@@ -48,7 +48,7 @@ struct EditorMarkupOverlay: View {
         case empty
     }
 
-    private enum MarkupDrag {
+    enum MarkupDrag {
         case pending(CGPoint)
         case creating(UUID, CGPoint, EditorInteraction)
         case moving(UUID, EditMark, EditPoint, start: CGPoint, wasSelected: Bool, EditorInteraction)
@@ -426,13 +426,16 @@ struct EditorMarkupOverlay: View {
             }
     }
 
-    private func begin(at point: CGPoint, size: CGSize) -> MarkupDrag {
+    func begin(at point: CGPoint, size: CGSize) -> MarkupDrag {
         if model.editingTextID != nil { model.editingTextID = nil }
-        // Drags always draw; a plain click selects.
-        if let ink = model.markupTool.ink, let style = model.inkStyles[ink], model.remainingStrokePoints > 0 {
+        // Ink drags never move items; clicks select.
+        if let ink = model.markupTool.ink, let style = model.inkStyles[ink] {
             let under: UUID? =
                 if case .body(let id, _) = target(at: point, size: size) { id } else { nil }
-            return .inking(LiveInk(points: [clamped(point, size)], ink: ink, style: style), under: under)
+            let spent = model.remainingStrokePoints == 0
+            return .inking(
+                LiveInk(points: spent ? [] : [clamped(point, size)], ink: ink, style: style, capped: spent),
+                under: under)
         }
         if model.markupTool == .eraser {
             let token = model.beginInteraction()
