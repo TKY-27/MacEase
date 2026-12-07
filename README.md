@@ -796,6 +796,11 @@ without scanning folders for media.
 <summary><b>Limits and safeguards</b></summary>
 
 Document export uses basic rich-text reflow and can change Office layouts.
+DOCX pictures appear in the PDF at their Word size, inline where they occur;
+floating pictures are placed inline too. Headers and footers are left out.
+EMF and WMF drawings, linked pictures and missing files cannot be shown, and
+the result says how many pictures were left out. ODT and RTF pictures are
+not included.
 HTML rendering blocks scripts and external resources and exports one continuous
 PDF page. Markdown omits raw HTML and unsafe links. Structured conversions can
 lose comments and formatting and reject unsupported value mappings. JSON to CSV

@@ -134,6 +134,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Converting a Word document (DOCX) to PDF keeps its embedded pictures at
+  their Word size and in reading order, including floating pictures and
+  pictures in tables. EMF and WMF drawings, linked pictures and missing files
+  cannot be shown; the result says how many pictures were left out.
 - Media downloads report whether a site requires sign-in, protects the media, removed it, restricts it by region, or refused a request. The panel and Activity show the same reason.
 - Stalled analysis, transfers and conversions release their slot after 60 seconds of inactivity while the Mac is awake. Local packet scans can finish on slow disks. Transfer output, staged writes and announced waits keep healthy downloads running.
 - Before MP4 or WebM drops extra audio, alternate video or embedded subtitles, Activity lists the affected downloads. Closing Activity keeps the files available for a decision. Declining saves nothing for those items.

@@ -14,8 +14,10 @@ enum AttributedDocument {
     private static let archiveBlockBytes = 64 * 1_024
     private static let pageBox = CGRect(x: 0, y: 0, width: 612, height: 792)
     private static let pageMargin: CGFloat = 54
+    private static let contentBox = pageBox.insetBy(dx: pageMargin, dy: pageMargin)
 
-    static func convert(_ url: URL, toPDF: Bool) throws -> Data {
+    /// Also counts DOCX pictures the PDF lacks.
+    static func convert(_ url: URL, toPDF: Bool) throws -> (bytes: Data, omittedImages: Int) {
         let extensionName = url.pathExtension.lowercased()
         let documentType: NSAttributedString.DocumentType
         switch extensionName {
@@ -28,6 +30,7 @@ enum AttributedDocument {
 
         var attributes: NSDictionary?
         let document: NSAttributedString
+        var parts: [String: Data] = [:]
         if extensionName == "rtfd" {
             let wrapper = try validatedPackage(at: url)
             guard let imported = NSAttributedString(rtfdFileWrapper: wrapper, documentAttributes: &attributes) else {
@@ -37,7 +40,7 @@ enum AttributedDocument {
         } else {
             let source = try ConversionInput.read(url, limit: maximumFileBytes)
             if extensionName == "docx" || extensionName == "odt" {
-                try validateArchive(source)
+                parts = try validatedParts(source)
             }
             document = try NSAttributedString(
                 data: source, options: [.documentType: documentType], documentAttributes: &attributes)
@@ -45,8 +48,11 @@ enum AttributedDocument {
         guard document.length <= maximumCharacters else {
             throw EngineError.invalidInput(.malformed("Document has too many characters"))
         }
-        if !toPDF { return Data(document.string.utf8) }
-        return try pdf(for: document)
+        if !toPDF { return (Data(document.string.utf8), 0) }
+        guard extensionName == "docx" else { return (try pdf(for: document), 0) }
+        let restored = NSMutableAttributedString(attributedString: document)
+        let omitted = try WordImages.restore(into: restored, from: parts, fitting: contentBox.size)
+        return (try pdf(for: restored), omitted)
     }
 
     private static func validatedPackage(at url: URL) throws -> FileWrapper {
@@ -109,7 +115,8 @@ enum AttributedDocument {
         return try visit(url, depth: 0)
     }
 
-    private static func validateArchive(_ source: Data) throws {
+    /// Lowercased keys: OPC names ignore case.
+    private static func validatedParts(_ source: Data) throws -> [String: Data] {
         try source.withUnsafeBytes { rawBytes in
             guard let archive = archive_read_new() else {
                 throw EngineError.decodeFailed("Archive reader allocation failed")
@@ -124,6 +131,7 @@ enum AttributedDocument {
             }
 
             var entry: OpaquePointer?
+            var parts: [String: Data] = [:]
             var entryCount = 0
             var totalBytes: Int64 = 0
             var buffer = [UInt8](repeating: 0, count: archiveBlockBytes)
@@ -157,6 +165,7 @@ enum AttributedDocument {
                         throw EngineError.invalidInput(.tooLarge(limitBytes: maximumExpandedBytes))
                     }
                 }
+                var contents = Data()
                 while true {
                     try Task.checkCancellation()
                     let bytes = buffer.withUnsafeMutableBytes { archive_read_data(archive, $0.baseAddress, $0.count) }
@@ -166,9 +175,12 @@ enum AttributedDocument {
                         throw EngineError.invalidInput(.tooLarge(limitBytes: maximumExpandedBytes))
                     }
                     totalBytes += Int64(bytes)
+                    contents.append(buffer, count: bytes)
                 }
+                if kind == S_IFREG { parts[path.lowercased()] = contents }
             }
             guard entryCount > 0 else { throw EngineError.invalidInput(.emptyInput) }
+            return parts
         }
     }
 
@@ -188,7 +200,6 @@ enum AttributedDocument {
         let storage = NSTextStorage(attributedString: document)
         let layout = NSLayoutManager()
         storage.addLayoutManager(layout)
-        let contentBox = pageBox.insetBy(dx: pageMargin, dy: pageMargin)
         let totalGlyphs = layout.numberOfGlyphs
         var offset = 0
         var pages = 0
@@ -212,6 +223,19 @@ enum AttributedDocument {
             layout.drawBackground(forGlyphRange: visible, at: .zero)
             layout.drawGlyphs(forGlyphRange: visible, at: .zero)
             NSGraphicsContext.restoreGraphicsState()
+            // NSImage drawing shifts colours through Generic RGB.
+            let characters = layout.characterRange(forGlyphRange: visible, actualGlyphRange: nil)
+            storage.enumerateAttribute(.attachment, in: characters) { value, range, _ in
+                guard let attachment = value as? PictureAttachment else { return }
+                let glyph = layout.glyphIndexForCharacter(at: range.location)
+                let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                let baseline = layout.location(forGlyphAt: glyph)
+                context.saveGState()
+                context.translateBy(x: line.minX + baseline.x, y: line.minY + baseline.y)
+                context.scaleBy(x: 1, y: -1)
+                context.draw(attachment.picture, in: attachment.bounds)
+                context.restoreGState()
+            }
             context.restoreGState()
             context.endPDFPage()
             offset = NSMaxRange(visible)

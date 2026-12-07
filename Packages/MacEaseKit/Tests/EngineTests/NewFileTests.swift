@@ -104,7 +104,7 @@ import Testing
             let reopened = try NSAttributedString(
                 data: bytes, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil)
             #expect(reopened.string.isEmpty)
-            #expect(try AttributedDocument.convert(expected, toPDF: false).isEmpty)
+            #expect(try AttributedDocument.convert(expected, toPDF: false).bytes.isEmpty)
         case .wordDocument:
             #expect(!bytes.isEmpty)
             #expect(try ContentSniffer.matches(expected, kind: .document))
@@ -113,7 +113,8 @@ import Testing
                 data: bytes, options: [.documentType: NSAttributedString.DocumentType.officeOpenXML],
                 documentAttributes: nil)
             #expect(reopened.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            let converted = try String(decoding: AttributedDocument.convert(expected, toPDF: false), as: UTF8.self)
+            let converted = try String(
+                decoding: AttributedDocument.convert(expected, toPDF: false).bytes, as: UTF8.self)
             #expect(converted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
 

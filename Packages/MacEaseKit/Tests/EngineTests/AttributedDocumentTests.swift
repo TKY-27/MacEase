@@ -44,7 +44,7 @@ import Testing
                 documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
             let url = folder.appending(path: "long.rtf")
             try bytes.write(to: url)
-            let pdf = try AttributedDocument.convert(url, toPDF: true)
+            let pdf = try AttributedDocument.convert(url, toPDF: true).bytes
             let document = try #require(PDFDocument(data: pdf))
             #expect(document.pageCount > 1)
             let lastPage = try #require(document.page(at: document.pageCount - 1))
@@ -77,7 +77,7 @@ import Testing
                 documentAttributes: [.documentType: NSAttributedString.DocumentType.rtfd])
             let url = folder.appending(path: "image.rtfd")
             try wrapper.write(to: url, options: .atomic, originalContentsURL: nil)
-            let pdfBytes = try AttributedDocument.convert(url, toPDF: true)
+            let pdfBytes = try AttributedDocument.convert(url, toPDF: true).bytes
             let document = try #require(PDFDocument(data: pdfBytes))
             #expect(document.string?.contains("Attachment precedes this text") == true)
             let provider = try #require(CGDataProvider(data: pdfBytes as CFData))
@@ -205,9 +205,9 @@ import Testing
     }
 
     private func expectTextAndPDF(_ url: URL, contains phrase: String) throws {
-        let text = try AttributedDocument.convert(url, toPDF: false)
+        let text = try AttributedDocument.convert(url, toPDF: false).bytes
         #expect(String(data: text, encoding: .utf8)?.contains(phrase) == true)
-        let pdf = try AttributedDocument.convert(url, toPDF: true)
+        let pdf = try AttributedDocument.convert(url, toPDF: true).bytes
         let document = try #require(PDFDocument(data: pdf))
         #expect(document.pageCount > 0)
         #expect(document.string?.contains(phrase) == true)
