@@ -13,8 +13,14 @@ final class MediaToolProcess: Sendable {
         let tick: @Sendable () -> Void
     }
 
-    struct WatchdogReset: Sendable {
-        let matches: @Sendable (String) -> Bool
+    enum WatchdogReset: Sendable {
+        case output
+        case growingFiles(URL)
+        case line(@Sendable (String) -> Bool)
+
+        init(matches: @escaping @Sendable (String) -> Bool) { self = .line(matches) }
+
+        static var mediaTime: Self { .line(StagedMediaFallback.makeProgressWatchdogReset()) }
     }
 
     enum Failure: Error, Equatable, Sendable {
@@ -273,8 +279,34 @@ final class MediaToolProcess: Sendable {
             timer.schedule(
                 deadline: .now() + .milliseconds(intervalMilliseconds),
                 repeating: .milliseconds(intervalMilliseconds))
+            let previousSizes = Mutex([String: Int64]())
             timer.setEventHandler { [weak self] in
                 guard let self else { return }
+                if case .growingFiles(let directory) = watchdogReset {
+                    do {
+                        let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+                        var sizes: [String: Int64] = [:]
+                        for name in names {
+                            var metadata = stat()
+                            if lstat(directory.appending(path: name).path, &metadata) != 0 {
+                                if errno == ENOENT { continue }
+                                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                            }
+                            if metadata.st_mode & S_IFMT == S_IFREG { sizes[name] = metadata.st_size }
+                        }
+                        let advanced = previousSizes.withLock { previous in
+                            defer { previous = sizes }
+                            return sizes.contains { $0.value > previous[$0.key, default: 0] }
+                        }
+                        if advanced { self.state.withLock { $0.progressSince = .now } }
+                    } catch {
+                        self.state.withLock {
+                            $0.failure = error
+                            $0.stopTool()
+                        }
+                        return
+                    }
+                }
                 if let noProgressTimeout, let since = self.state.withLock({ $0.progressSince }),
                     ContinuousClock.now - since >= noProgressTimeout
                 {
@@ -299,6 +331,7 @@ final class MediaToolProcess: Sendable {
                 let received = Mutex(0)
                 channel.read(offset: 0, length: Self.readLength, queue: queue) { done, bytes, error in
                     if let bytes, !bytes.isEmpty {
+                        if case .output = watchdogReset { self.state.withLock { $0.progressSince = .now } }
                         received.withLock { $0 += bytes.count }
                         let chunk = Data(bytes)
                         if captures && captureOutput {
@@ -321,7 +354,7 @@ final class MediaToolProcess: Sendable {
                             while let newline = pending.firstIndex(of: 10) {
                                 if newline <= Self.lineLimit {
                                     let text = String(decoding: pending[..<newline], as: UTF8.self)
-                                    if captures, let watchdogReset, watchdogReset.matches(text) {
+                                    if captures, case .line(let matches) = watchdogReset, matches(text) {
                                         self.state.withLock { $0.progressSince = .now }
                                     }
                                     line(text)

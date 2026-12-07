@@ -8,6 +8,68 @@ import Testing
 @testable import Engine
 
 @Suite(TestTemporaryFolders()) struct MediaDownloadTests {
+    @Test(arguments: ["analysis", "transfer", "conversion", "verification"])
+    func stoppedDownloadStageTimesOut(stage: String) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let page = try #require(URL(string: "https://example.com/video"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let selection = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let remote = stage == "analysis" || stage == "transfer"
+        let child = remote ? fixture.tools.python : fixture.tools.ffmpeg
+        let existing = try String(contentsOf: child, encoding: .utf8)
+        let pattern =
+            switch stage {
+            case "analysis": "*--skip-download*"
+            case "transfer": "*--no-continue*"
+            case "conversion": "*converted.mp4*"
+            default: "*'-f null'*"
+            }
+        let stall = """
+            case "$*" in \(pattern))
+                echo started >> '\(fixture.root.path)/stalls'
+                echo MACEASE:fixture:5:10
+                echo out_time_us=1
+                sleep 65
+                exit 77;;
+            esac
+            """
+        try Data(existing.replacingOccurrences(of: "#!/bin/sh", with: "#!/bin/sh\n" + stall).utf8).write(to: child)
+        if stage == "analysis" {
+            let result = try await downloader.analyze(urls: [page])
+            #expect(result.failures.first?.message == MediaToolProcess.timedOutMessage)
+        } else {
+            let format: MediaDownloadFormat = stage == "conversion" ? .mp4 : .source
+            let count = stage == "transfer" ? 2 : 1
+            let request = MediaDownloadRequest(
+                destination: fixture.destination,
+                selections: Array(repeating: .init(source: selection, format: format), count: count))
+            let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+            let batch = try downloader.makeBatch(request)
+            async let outcome = engine.run(batch, settings: Settings()) { _ in }
+            if stage == "transfer" {
+                let marker = fixture.root.appending(path: "stalls")
+                let deadline = ContinuousClock.now + .seconds(15)
+                while (try? String(contentsOf: marker, encoding: .utf8)) != "started\nstarted\n" {
+                    try #require(ContinuousClock.now < deadline)
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                let queued = Batch(
+                    operation: .folderDownloadMedia,
+                    items: [WorkItem(inputs: [], lane: .download) { _ in .text("finished", .report) }])
+                let completed = await engine.run(queued, settings: Settings()) { _ in }
+                guard case .succeeded = completed.outcomes.first else {
+                    Issue.record("Queued download did not finish"); return
+                }
+            }
+            let outcomes = await outcome.outcomes
+            #expect(
+                outcomes
+                    == Array(repeating: .failed(.decodeFailed(MediaToolProcess.timedOutMessage)), count: count))
+            #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
+        }
+    }
+
     @Test func groupedMovesRollBackAtEveryMember() async throws {
         let seed: UInt64 = 2003
         var random = SeededRandom(seed: seed)

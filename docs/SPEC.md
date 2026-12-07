@@ -3546,6 +3546,8 @@ Audio Only’s Original Format preserves a lone audio stream in its existing fil
 
 All audio-only conversions map the first audio stream. Its codec determines copy, encoder and bitrate settings regardless of another track’s default flag.
 
+Stop analysis after 60 seconds without tool output and transfers after 60 seconds without growth of staged files. Conversion, repair and full decode allow 60 seconds without advancing FFmpeg media time. Silent packet probes allow 30 seconds without output. These reuse the local transcode and probe budgets; analysis and transfer allow two socket-timeout intervals. A timeout fails only the stalled item.
+
 ### 22.3 Measured progress and updates
 
 Activity auto-appears after two seconds without taking Finder focus. Closing it
@@ -4473,6 +4475,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Bound download stalls by stage and release the lane on timeout.
 
 - 2026-12-07: Audio conversion maps the track used for codec planning.
 

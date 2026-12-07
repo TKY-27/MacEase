@@ -99,7 +99,8 @@ struct GalleryDownloader: Sendable {
     static func routes(of pages: [String], tools: MediaDownloadTools, directory: URL) async throws -> [String] {
         let result = try await MediaToolProcess().run(
             executable: tools.python, arguments: ["-I", "-B", "-c", PublicNetwork.pythonGuard + routeScript] + pages,
-            directory: directory, tools: tools)
+            directory: directory, tools: tools, noProgressTimeout: StagedMediaFallback.probeNoProgressTimeout,
+            watchdogReset: .output)
         let routes = try JSONDecoder().decode([String].self, from: result.stdout)
         guard routes.count == pages.count else { throw EngineError.decodeFailed("Gallery route lookup failed") }
         return routes
@@ -173,7 +174,7 @@ struct GalleryDownloader: Sendable {
                 "--directory", output.path, "--filename", "image.{extension}", "-o", "skip=enumerate",
                 "--child-filter", "False",
                 "--", source.webpageURL.absoluteString,
-            ], directory: staging, captureOutput: false)
+            ], directory: staging, captureOutput: false, watchdogReset: .growingFiles(output))
         context.phase(.verifying)
         let images = try await Self.verifyImages(in: output, expectedCount: fresh.galleryCount ?? 0)
         let record = GalleryProvenance(
@@ -207,7 +208,10 @@ struct GalleryDownloader: Sendable {
         return files.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    private func invoke(_ arguments: [String], directory: URL, captureOutput: Bool = true) async throws
+    private func invoke(
+        _ arguments: [String], directory: URL, captureOutput: Bool = true,
+        watchdogReset: MediaToolProcess.WatchdogReset = .output
+    ) async throws
         -> MediaToolResult
     {
         let filter = "extension in (" + Self.imageExtensions.map { "'" + $0 + "'" }.joined(separator: ",") + ")"
@@ -221,7 +225,8 @@ struct GalleryDownloader: Sendable {
                 "--filter", filter, "--restrict-filenames", "windows", "-o", "downloader.ytdl.enabled=false",
                 "-o", "extractor.netrc=false", "-o", "extractor.proxy-env=false",
             ] + arguments,
-            directory: directory, tools: tools, captureOutput: captureOutput)
+            directory: directory, tools: tools, captureOutput: captureOutput,
+            noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout, watchdogReset: watchdogReset)
     }
 
     private struct Record: Decodable {
