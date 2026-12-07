@@ -303,6 +303,21 @@ import Testing
         #expect(after - before < Self.descriptorRuns / 10)
     }
 
+    @Test func lastErrorLineDecidesOverEarlierErrnoWarnings() {
+        let diagnostics = """
+            WARNING: optional cache: Permission denied
+            WARNING: [Errno 28] No space left on device: '/cache/entry'
+            ERROR: HTTP Error 429: Too Many Requests
+            """
+        #expect(
+            MediaToolProcess.classifyExitFailure(diagnostics: diagnostics, status: 1)
+                == .exited(status: 1, reason: MediaToolProcess.refusedMessage))
+        #expect(
+            MediaToolProcess.classifyExitFailure(
+                diagnostics: "WARNING: retrying\nERROR: [Errno 13] Permission denied: '/out/video.mp4'", status: 1)
+                == .permissionDenied("The destination or media tool is not accessible"))
+    }
+
     @Test func classificationReadsTheErrorAfterLongDiagnostics() async throws {
         let folder = try Self.makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

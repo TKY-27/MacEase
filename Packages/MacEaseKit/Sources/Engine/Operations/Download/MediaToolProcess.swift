@@ -358,18 +358,18 @@ final class MediaToolProcess: Sendable {
 
     // Match errno suffixes only; never filenames.
     static func classifyExitFailure(diagnostics: String, status: Int32) -> Failure {
-        let reasons = errorLineReasons(in: diagnostics)
+        let message = diagnostics.lowercased()
+        // Earlier warnings and later advice may mislead.
+        let lines = message.split(whereSeparator: \.isNewline)
+        let lastError = lines.last { $0.hasPrefix("error:") }
+        let reasons = errorLineReasons(in: lastError.map(String.init) ?? diagnostics)
         if reasons.contains(where: { isDiskFullReason($0) }) {
             return .diskFull("There is not enough disk space for this operation")
         }
         if reasons.contains(where: { isPermissionDeniedReason($0) }) {
             return .permissionDenied("The destination or media tool is not accessible")
         }
-        let message = diagnostics.lowercased()
-        // Earlier warnings and later advice may mislead.
-        let lines = message.split(whereSeparator: \.isNewline)
-        let terminal =
-            lines.last { $0.hasPrefix("error:") } ?? lines.last { !$0.allSatisfy(\.isWhitespace) } ?? ""
+        let terminal = lastError ?? lines.last { !$0.allSatisfy(\.isWhitespace) } ?? ""
         let reason: String
         if message.contains(PublicNetwork.refusal.lowercased()) {
             reason = privateAddressMessage
