@@ -1,6 +1,7 @@
 import Engine
 import Foundation
 import Testing
+import Vision
 
 struct MissingCapabilityOnDevice: Error, CustomStringConvertible {
     let capability: Capability
@@ -9,6 +10,18 @@ struct MissingCapabilityOnDevice: Error, CustomStringConvertible {
 }
 
 extension Trait where Self == ConditionTrait {
+    static var requiresTextRecognition: Self {
+        .requires(.textRecognition) {
+            try await TextRecognitionProbe.unavailableReason { image in
+                var request = RecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                request.automaticallyDetectsLanguage = true
+                let observations = try await request.perform(on: image)
+                return observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+            } == nil
+        }
+    }
+
     /// `make test-device` fails instead of skipping.
     static func requires(_ capability: Capability, probe: @escaping @Sendable () async throws -> Bool) -> Self {
         .enabled("Requires \(capability.rawValue)") {

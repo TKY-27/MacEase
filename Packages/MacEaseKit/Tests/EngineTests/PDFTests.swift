@@ -238,7 +238,7 @@ extension OutputModeTests {
         #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "large-pages").path))
     }
 
-    @Test(.requires(.textRecognition) { await TextRecognition.isAvailable })
+    @Test(.requiresTextRecognition)
     func toTextSeparatesPagesWithFormFeedsAndRecognizesScans() async throws {
         let url = try makePDF("mixed.pdf", pages: [.text("Alpha"), .scan("HELLO 42"), .text("Gamma")])
 
@@ -253,7 +253,7 @@ extension OutputModeTests {
         #expect(pages[1].contains("HELLO 42"))
     }
 
-    @Test(.requires(.textRecognition) { await TextRecognition.isAvailable })
+    @Test(.requiresTextRecognition)
     func toTextFailsWhenNoPageHasText() async throws {
         let url = try makePDF("blank.pdf", pages: [.text(""), .text("")])
 

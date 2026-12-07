@@ -55,7 +55,7 @@ import UniformTypeIdentifiers
     }
 
     @Test(
-        .requires(.textRecognition) { await TextRecognition.isAvailable },
+        .requiresTextRecognition,
         arguments: [
             TextEncodingTarget.utf8, .utf8BOM, .utf16, .shiftJIS,
         ])

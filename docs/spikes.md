@@ -1864,3 +1864,23 @@ curve and 106 of 240 of a jittery 120 Hz stroke. At the limit, one eraser drag
 event took a median 299 ms (debug build, main thread) when it scanned every
 point; with each stroke's view bounds computed once per drag (16 ms) it took a
 median 7 µs.
+
+## Finder Preview Live Text latency (2026-12-07)
+
+On macOS 27.2.1 (26B131), VisionKit's completion log for two failing
+app-hosted tests reported 19.761 s for a blank 256 × 256 image (0 characters)
+and 23.124 s for a 1600 × 400 invoice (23 characters). Both callbacks
+reported successful analysis. The viewer's 350 ms settle delay also counted
+toward the tests' 20 s deadline.
+
+A standalone `ImageAnalyzer` request with the same text-only configuration
+read “Invoice 2041 is overdue” in 112 ms. A blank image took 14 ms, and the
+repeated invoice took 48 ms. The successful standalone run also logged
+`checkRichAnalysisAvailability XPC failed`.
+
+During the isolated repetitions, the same standalone invoice probe returned
+zero characters in 16 ms. Replaying the failing test's PNG directly and
+through the viewer's ImageIO thumbnail options also returned zero characters.
+At the matching request times, `mediaanalysisd` logged a TextRecognition
+E5RT precompiled compute operation failure (code 13). VisionKit returned
+an analysis with no text and no error.

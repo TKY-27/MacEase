@@ -11,7 +11,7 @@ import Testing
 private typealias Fixture = ImageFixtures
 
 @Suite(.serialized) struct ImageExportTests {
-    @Test(.requires(.textRecognition) { await TextRecognition.isAvailable })
+    @Test(.requiresTextRecognition)
     func ocrCopiesSavesAndShowsText() async throws {
         let folder = try TestVolume.makeFolder()
         let input = try Fixture.write(
