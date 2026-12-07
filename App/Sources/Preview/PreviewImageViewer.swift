@@ -32,6 +32,7 @@ final class PreviewImageModel {
     private let source = PreviewImageSource()
     private var detailWork: Task<Void, Never>?
     private var windowVisible = true
+    private var autoplay = false
 
     var opened: PreviewImageOpened? {
         if case .ready(let opened) = phase { opened } else { nil }
@@ -53,15 +54,17 @@ final class PreviewImageModel {
     }
 
     func load(_ url: URL, reduceMotion: Bool) async {
+        autoplay = !reduceMotion
         do {
             let opened = try await source.open(url)
             try Task.checkCancellation()
             phase = .ready(opened)
-            if let timing = opened.animation {
+            if let timing = try await opened.animation?() {
+                try Task.checkCancellation()
                 let animator = PreviewImageAnimator(source: source, first: opened.first, timing: timing)
                 animator.setWindowVisible(windowVisible)
                 self.animator = animator
-                if !reduceMotion { animator.play() }
+                if autoplay { animator.play() }
             } else if PreviewLiveText.isWorthAnalyzing(pixelSize: opened.pixelSize, animated: false) {
                 liveText.analyze(opened.first)
             }
@@ -72,6 +75,11 @@ final class PreviewImageModel {
             Logger(category: "finder-preview").error(
                 "Preview image failed: \(error.localizedDescription, privacy: .private)")
         }
+    }
+
+    func suppressAutoplay() {
+        autoplay = false
+        animator?.pause()
     }
 
     func setWindowVisible(_ visible: Bool) {
@@ -150,7 +158,7 @@ struct PreviewImageViewer: View {
             if pending { model.liveText.cancel() }
         }
         .onChange(of: reduceMotion) { _, reduced in
-            if reduced { model.animator?.pause() }
+            if reduced { model.suppressAutoplay() }
         }
         .onDisappear { model.stop() }
     }
