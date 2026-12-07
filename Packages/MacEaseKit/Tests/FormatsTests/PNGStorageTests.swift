@@ -6,8 +6,9 @@ import Testing
 @Suite struct PNGStorageTests {
     @Test(arguments: [1, 17], [1, 70])
     func opaqueRowsKeepEncodedBytesAndSampleSelection(width: Int, height: Int) throws {
-        let rgba = (0..<(width * height)).flatMap { pixel -> [UInt8] in
-            [UInt8(pixel % 256), UInt8(pixel * 13 % 256), UInt8(pixel * 37 % 256), 255]
+        var rgba: [UInt8] = []
+        for pixel in 0..<(width * height) {
+            rgba += [UInt8(pixel % 256), UInt8(pixel * 13 % 256), UInt8(pixel * 37 % 256), 255]
         }
         let rgb = stride(from: 0, to: rgba.count, by: 4).flatMap { Array(rgba[$0..<($0 + 3)]) }
         let packed = PNGRaster(width: width, height: height, colorType: .rgb, bitDepth: 8, samples: rgb)
