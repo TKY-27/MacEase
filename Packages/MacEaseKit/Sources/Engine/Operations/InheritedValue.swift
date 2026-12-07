@@ -16,7 +16,7 @@ enum InheritedValue {
     case wholeList(ClosedRange<Int>)
     case choice(Set<String>)
 
-    static let longestText = 128
+    static let longestText = 64
     private static let longestList = 4
     private static let truth: InheritedValue = .choice(["True", "False"])
     private static let flashParts: [String: InheritedValue] = [
@@ -76,19 +76,30 @@ enum InheritedValue {
 
     // MARK: Parsers
 
-    /// Short plain text that names no file.
+    /// A camera or lens name, in NFC.
     private static func plain(_ text: String) -> String? {
-        let hidden: Set<Unicode.GeneralCategory> = [
-            .control, .format, .privateUse, .surrogate, .unassigned, .lineSeparator, .paragraphSeparator,
+        let name = text.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
+        let letters: Set<Unicode.GeneralCategory> = [
+            .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber,
         ]
-        let namesFile =
-            text.hasPrefix("/") || text.hasPrefix("~") || text.contains("://") || text.contains("\\")
-            || text.lowercased().hasPrefix("file:")
+        let punctuation = Set(" .,-_+()/#&'".unicodeScalars)
         // Scalars, since one character can hold thousands.
-        guard (1...longestText).contains(text.unicodeScalars.count), !namesFile,
-            !text.unicodeScalars.contains(where: { hidden.contains($0.properties.generalCategory) })
+        guard (1...longestText).contains(name.unicodeScalars.count),
+            name.unicodeScalars.allSatisfy({ scalar in
+                punctuation.contains(scalar)
+                    || letters.contains(scalar.properties.generalCategory)
+                        && !scalar.properties.isDefaultIgnorableCodePoint
+            }),
+            !name.split(separator: " ").contains(where: isPath)
         else { return nil }
-        return text
+        return name
+    }
+
+    /// Lens names hold one slash: `f/2.8`.
+    private static func isPath(_ word: Substring) -> Bool {
+        let slashes = word.unicodeScalars.filter { $0 == "/" }.count
+        return slashes > 1 || word.unicodeScalars.first == "/"
+            || slashes == 1 && word.contains(/\.[A-Za-z][A-Za-z0-9]{0,4}$/)
     }
 
     /// ISO 8601 at any precision, or EXIF.

@@ -10,8 +10,12 @@ import UniformTypeIdentifiers
 /// Masked outputs inherit only listed, bounded metadata.
 @Suite(.serialized) struct MaskedMetadataPropertyTests {
     private static let seed: UInt64 = 0x6D61_736B
-    /// Worst case: five 128-scalar texts plus numbers.
+    /// Worst-case XMP packet.
     private static let photoBound = 8_192
+    /// Listed values at their longest (ADR 0103).
+    private static let photoValueBound = 873
+    /// Make, model and lens texts together.
+    private static let shortTextBound = 256
     /// Date 35, place 47, short text 256.
     private static let videoBound = 338
     private static let otherSchemas: [(prefix: String, namespace: String)] = [
@@ -31,12 +35,37 @@ import UniformTypeIdentifiers
         .iTunesMetadataDescription, .iTunesMetadataCoverArt, .commonIdentifierTitle, .commonIdentifierDescription,
     ]
 
+    /// Texts a probe passed as names.
+    private static let notNames = [
+        "private/original.jpg", "  /Users/someone/Pictures/original.jpg  ", "mailto:someone@example.com",
+        "/\u{FE0F}Users/someone/original.jpg", "Users/\u{FE0F}someone", "a/b/c", "~/original", "e\u{301}\u{301}",
+        "Canon\u{115F}EOS", "Canon\u{200B}EOS", "data:image/jpeg;base64", "Canon\\EOS",
+        String(repeating: "A", count: 65),
+    ]
+
+    @Test func shortTextIsAName() {
+        for text in Self.notNames {
+            #expect(InheritedValue.text.text(text) == nil, "\(text.debugDescription) passed as a name")
+        }
+        let names = [
+            "Canon": "Canon", "  EOS 5D Mark IV ": "EOS 5D Mark IV", "EF24-105mm f/4L IS USM": "EF24-105mm f/4L IS USM",
+            "iPhone 15 Pro back triple camera 6.86mm f/1.78": "iPhone 15 Pro back triple camera 6.86mm f/1.78",
+            "Leica Q (Typ 116)": "Leica Q (Typ 116)", "ソニー α7 IV": "ソニー α7 IV", "Cafe\u{301}": "Caf\u{E9}",
+            "AF-S DX 18-55mm f/3.5-5.6G": "AF-S DX 18-55mm f/3.5-5.6G", "Smith & Co.": "Smith & Co.",
+        ]
+        for (text, name) in names {
+            // Scalars, since String equality ignores normalisation.
+            let kept = InheritedValue.text.text(text).map { Array($0.unicodeScalars) }
+            #expect(kept == Array(name.unicodeScalars), "\(text.debugDescription) is a name")
+        }
+    }
+
     // MARK: Photos
 
     @Test func inheritedPhotoMetadataIsListedValidAndBounded() throws {
         var random = SeededRandom(seed: Self.seed)
         var survivors = 0
-        for index in 0..<400 {
+        for index in 0..<800 {
             let source = Self.photoMetadata(using: &random)
             let kept = try #require(MaskedOutput.metadata(source))
             survivors += try Self.expectListed(kept, label: "seed \(Self.seed) case \(index)")
@@ -82,6 +111,8 @@ import UniformTypeIdentifiers
             tags.append(tag)
             return true
         }
+        var valueBytes = 0
+        var textBytes = 0
         for tag in tags where CGImageMetadataTagCopyPrefix(tag) as String? != "iio" {
             let namespace = CGImageMetadataTagCopyNamespace(tag) as String?
             let name = try #require(CGImageMetadataTagCopyName(tag) as String?)
@@ -96,11 +127,28 @@ import UniformTypeIdentifiers
             if case .text = field, let text = value as? String {
                 #expect(text.unicodeScalars.count <= InheritedValue.longestText, "\(label): \(name) is long")
                 #expect(!text.hasPrefix("/") && !text.contains("://"), "\(label): \(name) names a file")
+                textBytes += text.utf8.count
             }
+            valueBytes += Self.bytes(of: value)
         }
         let size = (CGImageMetadataCreateXMPData(metadata, nil) as Data?)?.count ?? 0
         #expect(size < photoBound, "\(label): \(size) bytes of XMP")
+        #expect(textBytes <= shortTextBound, "\(label): \(textBytes) bytes of short text")
+        #expect(valueBytes <= photoValueBound, "\(label): \(valueBytes) bytes of values")
         return tags.count
+    }
+
+    /// UTF-8 bytes of every nested text.
+    private static func bytes(of value: Any) -> Int {
+        if CFGetTypeID(value as CFTypeRef) == CGImageMetadataTagGetTypeID(), case let tag as CGImageMetadataTag = value
+        {
+            return CGImageMetadataTagCopyValue(tag).map(bytes) ?? 0
+        }
+        switch value {
+        case let values as [Any]: return values.map(bytes).reduce(0, +)
+        case let parts as [String: Any]: return parts.values.map(bytes).reduce(0, +)
+        default: return String(describing: value).utf8.count
+        }
     }
 
     /// Nested tags compared by their values.
@@ -158,22 +206,32 @@ import UniformTypeIdentifiers
 
     /// Both valid and invalid forms.
     private static func text(using random: inout SeededRandom) -> String {
+        // A quarter are names listed texts keep.
+        if Int.random(in: 0..<4, using: &random) == 0 {
+            let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -.")
+            return String(
+                (0..<Int.random(in: 1...64, using: &random)).map { _ in
+                    alphabet[Int.random(in: alphabet.indices, using: &random)]
+                })
+        }
         let blob = Data(
             (0..<Int.random(in: 8...3_000, using: &random)).map { _ in UInt8.random(in: 0...255, using: &random) })
-        let candidates = [
-            String(
-                (0..<Int.random(in: 1...24, using: &random)).map { _ in
-                    Character(UnicodeScalar(UInt8.random(in: 0x20...0x7E, using: &random)))
-                }),
-            blob.base64EncodedString(), String(blob.base64EncodedString().prefix(100)),
-            "e" + String(repeating: "\u{301}", count: Int.random(in: 1...400, using: &random)),
-            "/Users/someone/Pictures/original.jpg", "file:///Users/someone/Pictures/original.jpg",
-            "Canon\u{0}EOS", "\(Int.random(in: -10...100_000, using: &random))",
-            "\(Int.random(in: 0...500, using: &random))/\(Int.random(in: 0...500, using: &random))",
-            "2.8", "99999999999999999999", "2024-05-01T10:00:00.12+09:00", "2024:05:01 10:00:00",
-            "2024-13-45T99:00", "+09:00", "+25:00", "35,30.5N", "200,99X", "True", "N",
-            "+35.5000+139.7000+010.000/", "+95.0+139.7/", "Display P3", "Canon", "EOS 5D Mark IV",
-        ]
+        let candidates =
+            [
+                String(
+                    (0..<Int.random(in: 1...24, using: &random)).map { _ in
+                        Character(UnicodeScalar(UInt8.random(in: 0x20...0x7E, using: &random)))
+                    }),
+                blob.base64EncodedString(), String(blob.base64EncodedString().prefix(100)),
+                "e" + String(repeating: "\u{301}", count: Int.random(in: 1...400, using: &random)),
+                "/Users/someone/Pictures/original.jpg", "file:///Users/someone/Pictures/original.jpg",
+                "Canon\u{0}EOS", "\(Int.random(in: -10...100_000, using: &random))",
+                "\(Int.random(in: 0...500, using: &random))/\(Int.random(in: 0...500, using: &random))",
+                "2.8", "99999999999999999999", "2024-05-01T10:00:00.12+09:00", "2024:05:01 10:00:00",
+                "2024-13-45T99:00", "+09:00", "+25:00", "35,30.5N", "200,99X", "True", "N",
+                "+35.5000+139.7000+010.000/", "+95.0+139.7/", "Display P3", "Canon", "EOS 5D Mark IV",
+                String(repeating: "\u{1D400}", count: Int.random(in: 1...128, using: &random)),
+            ] + Self.notNames
         return candidates[Int.random(in: candidates.indices, using: &random)]
     }
 
@@ -183,7 +241,7 @@ import UniformTypeIdentifiers
         var random = SeededRandom(seed: Self.seed &+ 2)
         let listed = MaskedOutput.videoFields.flatMap(\.aliases)
         var survivors = 0
-        for index in 0..<400 {
+        for index in 0..<800 {
             // File, video and audio scopes.
             let scopes = (0..<3).map { _ in
                 (0..<Int.random(in: 0...12, using: &random)).map { _ -> AVMetadataItem in

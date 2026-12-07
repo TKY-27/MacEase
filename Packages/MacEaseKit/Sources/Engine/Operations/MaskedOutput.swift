@@ -139,10 +139,13 @@ enum MaskedOutput {
     private static func rebuilt(_ metadata: CGImageMetadata) -> (kept: CGImageMetadata, withheld: Bool) {
         let kept = CGImageMetadataCreateMutable()
         var withheld = false
+        var budget = textBudget
         CGImageMetadataEnumerateTagsUsingBlock(metadata, nil, nil) { _, tag in
             // ImageIO bookkeeping, not inherited content.
             guard CGImageMetadataTagCopyPrefix(tag) as String? != "iio" else { return true }
-            if let listed = listed(tag), CGImageMetadataSetTagWithPath(kept, nil, listed.path, listed.tag) {
+            if let listed = listed(tag, budget: &budget),
+                CGImageMetadataSetTagWithPath(kept, nil, listed.path, listed.tag)
+            {
                 return true
             }
             withheld = true
@@ -151,7 +154,9 @@ enum MaskedOutput {
         return (kept, withheld)
     }
 
-    private static func listed(_ tag: CGImageMetadataTag) -> (path: CFString, tag: CGImageMetadataTag)? {
+    private static func listed(_ tag: CGImageMetadataTag, budget: inout Int)
+        -> (path: CFString, tag: CGImageMetadataTag)?
+    {
         guard let namespace = CGImageMetadataTagCopyNamespace(tag) as String?,
             let name = CGImageMetadataTagCopyName(tag) as String?,
             let schema = photoSchemas.first(where: { $0.namespace == namespace }),
@@ -160,6 +165,10 @@ enum MaskedOutput {
             let copy = CGImageMetadataTagCreate(
                 schema.namespace as CFString, schema.prefix as CFString, name as CFString, type, rebuilt)
         else { return nil }
+        if case .text = field, let text = rebuilt as? String {
+            guard text.utf8.count <= budget else { return nil }
+            budget -= text.utf8.count
+        }
         return ("\(schema.prefix):\(name)" as CFString, copy)
     }
 
