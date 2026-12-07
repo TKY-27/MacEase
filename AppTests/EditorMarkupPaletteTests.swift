@@ -99,28 +99,29 @@ extension MediaEditorModelTests {
 
     func testCommittingEmptyInPlaceTextRemovesTheItem() async throws {
         let model = try await photoModel()
-        model.category = .markup
-        model.insert(.text)
-        let id = try XCTUnwrap(model.editingTextID)
-        let host = NSHostingView(rootView: EditorMarkupOverlay(model: model))
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        let (id, window, _) = try await editEmptiedText(model)
         defer { window.close() }
-        try await markupEventually { !self.textFields(in: host).isEmpty }
-        let field = try XCTUnwrap(textFields(in: host).first)
-        if field.currentEditor() == nil { XCTAssertTrue(window.makeFirstResponder(field)) }
-        try await markupEventually { field.currentEditor() != nil }
-        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
-        editor.selectAll(nil)
-        editor.delete(nil)
         XCTAssertTrue(window.makeFirstResponder(nil))
         try await markupEventually { model.editingTextID == nil }
         XCTAssertFalse(model.markupOverlays.contains { $0.id == id })
+    }
+
+    func testReturnOnEmptyInPlaceTextRemovesTheItem() async throws {
+        let model = try await photoModel()
+        let (id, window, editor) = try await editEmptiedText(model)
+        defer { window.close() }
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        try await markupEventually { model.editingTextID == nil }
+        XCTAssertFalse(model.markupOverlays.contains { $0.id == id })
+    }
+
+    func testCanvasEndingEditOfEmptyInPlaceTextRemovesTheItem() async throws {
+        let model = try await photoModel()
+        let (id, window, _) = try await editEmptiedText(model)
+        defer { window.close() }
+        // A canvas press ends editing this way.
+        model.editingTextID = nil
+        try await markupEventually { !model.markupOverlays.contains { $0.id == id } }
     }
 
     func testPaletteToolsHaveDistinctNamesAndKeys() {
@@ -152,6 +153,31 @@ extension MediaEditorModelTests {
 }
 
 extension MediaEditorModelTests {
+    /// Inserts text, awaits its focus, empties it.
+    fileprivate func editEmptiedText(
+        _ model: MediaEditorModel
+    ) async throws -> (UUID, NSWindow, NSTextView) {
+        model.category = .markup
+        model.insert(.text)
+        let id = try XCTUnwrap(model.editingTextID)
+        let host = NSHostingView(rootView: EditorMarkupOverlay(model: model))
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.makeKeyAndOrderFront(nil)
+        // Editing starts once SwiftUI reports focus.
+        try await markupEventually {
+            self.textFields(in: host).first?.currentEditor() != nil && model.activeInteraction != nil
+        }
+        let editor = try XCTUnwrap(textFields(in: host).first?.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        editor.delete(nil)
+        XCTAssertTrue(model.markupOverlays.contains { $0.id == id })
+        return (id, window, editor)
+    }
+
     fileprivate func markupEventually(_ condition: () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(30)
         while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }

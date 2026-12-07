@@ -5,6 +5,7 @@ import Foundation
 final class LameAudioSink: AudioSink {
     private static let encoderVersion = "LAME3.100"
     private let input: FileHandle
+    private let runner = MediaToolProcess()
     private let encoding: Task<MediaToolResult, Error>
     private let artworkURL: URL?
     private let outputURL: URL
@@ -63,12 +64,13 @@ final class LameAudioSink: AudioSink {
             if let artworkURL { try FileManager.default.removeItem(at: artworkURL) }
             throw EngineError.encodeFailed("MP3 input pipe could not be configured")
         }
-        let runner = MediaToolProcess()
+        let runner = runner
         let command = arguments
         encoding = Task.detached(priority: .utility) {
             try await runner.run(
                 executable: tools.ffmpeg, arguments: command, directory: url.deletingLastPathComponent(),
-                tools: tools, captureOutput: false, input: pipe.fileHandleForReading)
+                tools: tools, captureOutput: false, input: pipe.fileHandleForReading,
+                noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout)
         }
     }
 
@@ -88,15 +90,10 @@ final class LameAudioSink: AudioSink {
         guard !overflow else { throw EngineError.encodeFailed("MP3 frame count out of range") }
         try Task.checkCancellation()
         let bytes = interleaved.withUnsafeBytes { Data($0) }
-        let input = input
         let encoding = encoding
         try await withTaskCancellationHandler {
             do {
-                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                    DispatchQueue.global(qos: .utility).async {
-                        continuation.resume(with: Result { try input.write(contentsOf: bytes) })
-                    }
-                }
+                try await runner.write(bytes, to: input)
                 inputFrames = followingFrames
             } catch {
                 if Task.isCancelled { throw CancellationError() }

@@ -180,4 +180,42 @@ import Testing
         #expect(outputs == [output])
         #expect(warnings == [.archiveFolderAttributesNotRestored])
     }
+
+    @Test func runningExtractionsLeaveConcurrencyPoolFree() async throws {
+        let folder = try TestVolume.makeFolder()
+        let executable = folder.appending(path: "hatch-pause-fixture.sh")
+        try "#!/bin/sh\nread request\nread command\necho '{\"event\":\"paused\",\"output\":\"/\"}'\n".write(
+            to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        let store = HatchExtractionStore(supportDirectory: folder.appending(path: "support"), executableURL: executable)
+        // More extractions than cooperative threads.
+        let sessions = (0..<ProcessInfo.processInfo.activeProcessorCount + 2).map { _ in UUID() }
+        for id in sessions {
+            // Separate parents avoid coordination waits.
+            let parent = folder.appending(path: id.uuidString, directoryHint: .isDirectory)
+            let session = store.directory.appending(path: id.uuidString, directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
+            try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
+            let archive = parent.appending(path: "paused.zip")
+            try Data("protocol fixture".utf8).write(to: archive)
+            let manifest = try JSONSerialization.data(withJSONObject: [
+                "input": archive.path, "output": parent.path, "state": "paused",
+            ])
+            try manifest.write(to: session.appending(path: "manifest.json"))
+        }
+        let extractions = sessions.map { id in
+            Task { try await store.extract(input: nil, resuming: id) { _ in } }
+        }
+        // Overcommit queue unblocks a starved pool.
+        DispatchQueue(label: "HatchExtractionTests.unblock").asyncAfter(deadline: .now() + 5) {
+            for extraction in extractions { extraction.cancel() }
+        }
+        let start = ContinuousClock.now
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(ContinuousClock.now - start < .seconds(3))
+        for extraction in extractions { extraction.cancel() }
+        for extraction in extractions {
+            #expect(try await extraction.value.paused)
+        }
+    }
 }

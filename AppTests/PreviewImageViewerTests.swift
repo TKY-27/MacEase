@@ -374,14 +374,14 @@ final class PreviewImageViewerTests: XCTestCase {
     }
 
     func testLiveTextFindsTextAndCancelsDuringAnalysis() async throws {
-        try XCTSkipUnless(ImageAnalyzer.isSupported, "Live Text is not supported on this Mac")
+        try await requireLiveText()
         let url = directory.appending(path: "screenshot.png")
         try PreviewImageFixtures.write(
             [try PreviewImageFixtures.text("Invoice 2041 is overdue", width: 1_600, height: 400)], to: url, type: .png)
 
         let analysed = PreviewImageModel()
         await analysed.load(url, reduceMotion: false)
-        try await waitUntilObserved(timeout: .seconds(20)) { analysed.liveText.analysis != nil }
+        try await waitForLiveText(analysed)
         XCTAssertEqual(analysed.liveText.analysis?.hasResults(for: .text), true)
 
         let cancelled = PreviewImageModel()
@@ -393,14 +393,14 @@ final class PreviewImageViewerTests: XCTestCase {
     }
 
     func testLiveTextDoesNotKeepAnalysisOrMountOverlayWithoutText() async throws {
-        try XCTSkipUnless(ImageAnalyzer.isSupported, "Live Text is not supported on this Mac")
+        try await requireLiveText()
         let url = directory.appending(path: "blank.png")
         try PreviewImageFixtures.write(
             [try PreviewImageFixtures.solid(width: 256, height: 256, gray: 0.5)], to: url, type: .png)
 
         let model = PreviewImageModel()
         await model.load(url, reduceMotion: false)
-        try await waitUntilObserved(timeout: .seconds(20)) { model.liveText.phase == .finished }
+        try await waitForLiveText(model)
         XCTAssertNil(model.liveText.analysis)
     }
 
@@ -698,13 +698,13 @@ final class PreviewImageViewerTests: XCTestCase {
     }
 
     func testLiveTextSelectionKeepsTheArrowsAndOffersCopy() async throws {
-        try XCTSkipUnless(ImageAnalyzer.isSupported, "Live Text is not supported on this Mac")
+        try await requireLiveText()
         let url = directory.appending(path: "receipt.png")
         try PreviewImageFixtures.write(
             [try PreviewImageFixtures.text("Invoice 2041 is overdue", width: 1_600, height: 400)], to: url, type: .png)
         let model = PreviewImageModel()
         await model.load(url, reduceMotion: true)
-        try await waitUntilCondition(timeout: .seconds(20)) { model.liveText.analysis != nil }
+        try await waitForLiveText(model)
         let opened = try XCTUnwrap(model.opened)
         let window = NSWindow(
             contentRect: NSRect(x: -5_000, y: 0, width: 400, height: 300), styleMask: [.borderless],
@@ -719,7 +719,10 @@ final class PreviewImageViewerTests: XCTestCase {
         XCTAssertFalse(scroll.content.validateMenuItem(copy))
 
         let text = overlay.view.text
-        overlay.view.selectedRanges = [text.startIndex..<text.index(text.startIndex, offsetBy: 7)]
+        let selectionEnd = try XCTUnwrap(
+            text.index(text.startIndex, offsetBy: 7, limitedBy: text.endIndex),
+            "Expected seven selectable characters in the recognized invoice, got \(text.debugDescription)")
+        overlay.view.selectedRanges = [text.startIndex..<selectionEnd]
         XCTAssertTrue(overlay.view.hasActiveTextSelection)
         XCTAssertTrue(window.makeFirstResponder(scroll.content))
         XCTAssertTrue(scroll.content.validateMenuItem(copy))
@@ -732,6 +735,21 @@ final class PreviewImageViewerTests: XCTestCase {
             PreviewPanelShortcut.nextFile.isAvailable(
                 firstResponder: window.firstResponder, in: window, fullKeyboardAccess: false))
         model.stop()
+    }
+
+    private func requireLiveText() async throws {
+        try XCTSkipUnless(ImageAnalyzer.isSupported, "Live Text is not supported on this Mac")
+        let reason = try await TextRecognitionProbe.unavailableReason { image in
+            try await ImageAnalyzer().analyze(image, orientation: .up, configuration: .init(.text)).transcript
+        }
+        if let reason { throw XCTSkip("Live Text unavailable: \(reason)") }
+    }
+
+    private func waitForLiveText(_ model: PreviewImageModel) async throws {
+        // Cold recognition can exceed twenty seconds.
+        try await waitUntilObserved(timeout: .seconds(TextRecognitionProbe.timeout)) {
+            model.liveText.phase == .finished
+        }
     }
 
     private func waitUntilObserved(

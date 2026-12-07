@@ -657,7 +657,8 @@ struct MarkupTextField: View {
         }
         .onAppear {
             draft = text
-            focused = true
+            // SwiftUI drops focus requested before installation.
+            Task { focused = true }
         }
         .onChange(of: text) { _, text in if !focused { draft = text } }
         .onChange(of: focused) { _, focused in
