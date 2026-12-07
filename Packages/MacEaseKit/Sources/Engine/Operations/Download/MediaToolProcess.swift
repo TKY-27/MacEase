@@ -64,6 +64,8 @@ final class MediaToolProcess: Sendable {
         var overflowed = false
         var failure: (any Error)?
         var watchdog: (any DispatchSourceTimer)?
+        // Nil while waiting on the caller.
+        var progressSince: ContinuousClock.Instant?
         var channels: [DispatchIO] = []
     }
     private let state = Mutex(State())
@@ -124,6 +126,17 @@ final class MediaToolProcess: Sendable {
             }
         } onCancel: {
             self.cancel()
+        }
+    }
+
+    // Stalled input counts against the watchdog.
+    func write(_ bytes: Data, to input: FileHandle) async throws {
+        state.withLock { $0.progressSince = .now }
+        defer { state.withLock { $0.progressSince = nil } }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(with: Result { try input.write(contentsOf: bytes) })
+            }
         }
     }
 
@@ -226,6 +239,8 @@ final class MediaToolProcess: Sendable {
                 guard !$0.cancelled else { throw CancellationError() }
                 $0.child = child
                 try child.run()
+                // A fed child idles until a write.
+                if input == nil || $0.progressSince != nil { $0.progressSince = .now }
             }
         } catch {
             child.terminationHandler = nil
@@ -238,7 +253,6 @@ final class MediaToolProcess: Sendable {
             state.withLock { $0.failure = error }
             Self.stop(child)
         }
-        let lastActivity = Mutex(ContinuousClock.now)
         if noProgressTimeout != nil || monitor != nil {
             let interval = Self.timerInterval(timeout: noProgressTimeout, monitor: monitor?.interval)
             let intervalMilliseconds = max(
@@ -251,7 +265,9 @@ final class MediaToolProcess: Sendable {
                 repeating: .milliseconds(intervalMilliseconds))
             timer.setEventHandler { [weak self] in
                 guard let self else { return }
-                if let noProgressTimeout, ContinuousClock.now - lastActivity.withLock({ $0 }) >= noProgressTimeout {
+                if let noProgressTimeout, let since = self.state.withLock({ $0.progressSince }),
+                    ContinuousClock.now - since >= noProgressTimeout
+                {
                     self.timeout()
                     return
                 }
@@ -296,7 +312,7 @@ final class MediaToolProcess: Sendable {
                                 if newline <= Self.lineLimit {
                                     let text = String(decoding: pending[..<newline], as: UTF8.self)
                                     if captures, let watchdogReset, watchdogReset.matches(text) {
-                                        lastActivity.withLock { $0 = ContinuousClock.now }
+                                        self.state.withLock { $0.progressSince = .now }
                                     }
                                     line(text)
                                 }

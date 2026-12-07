@@ -15,6 +15,8 @@ struct MediaToolProcessTests {
     // Pipe buffer plus one read.
     private static let stalledMebibyteLimit = 4
     private static let descriptorRuns = 300
+    // Larger than any pipe buffer.
+    private static let unreadInputBytes = 4 * 1_024 * 1_024
 
     private static func tools(in folder: URL) throws -> MediaDownloadTools {
         for name in ["python3", "qjs", "ffmpeg", "ffprobe"] {
@@ -238,6 +240,42 @@ struct MediaToolProcessTests {
             return
         }
         #expect(throws: CancellationError.self) { try outcome.get() }
+    }
+
+    @Test func watchdogStopsChildThatStopsReadingInput() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        let input = Pipe()
+        try #require(fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1)
+        let runner = MediaToolProcess()
+        let children = Mutex<[Int32]>([])
+        defer { Self.killSurvivors(children) }
+        let run = Task {
+            try await runner.runTyped(
+                executable: Self.shell, arguments: ["-c", "echo $$; exec /bin/sleep 600"], directory: folder,
+                tools: tools, input: input.fileHandleForReading, noProgressTimeout: .milliseconds(300)
+            ) { line in
+                if let child = Int32(line) { children.withLock { $0.append(child) } }
+            }
+        }
+        try await Self.waitUntil { !children.withLock { $0.isEmpty } }
+        let child = try #require(children.withLock { $0.first })
+        // Idle between writes is not a stall.
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(Self.isAlive(child))
+        let write = Task { try await runner.write(Data(count: Self.unreadInputBytes), to: input.fileHandleForWriting) }
+        guard let written = try await Self.outcome(of: write) else {
+            Issue.record("The stalled write never returned")
+            return
+        }
+        #expect(throws: (any Error).self) { try written.get() }
+        guard let outcome = try await Self.outcome(of: run) else {
+            run.cancel()
+            Issue.record("The runner did not return")
+            return
+        }
+        #expect(throws: MediaToolProcess.Failure.timedOut) { try outcome.get() }
     }
 
     @Test func repeatedRunsLeaveNoDescriptorsOpen() async throws {
