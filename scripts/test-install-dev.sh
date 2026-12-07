@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fault injection for install-dev.sh in a disposable home and Applications.
+# Fault injection in a disposable home.
 # shellcheck disable=SC2016
 set -euo pipefail
 
@@ -25,7 +25,7 @@ done
 echo new >"$built/Contents/MacOS/MacEase Dev"
 echo old >"$pristine/Contents/MacOS/MacEase Dev"
 
-# Each stub logs its call and fails when FAULT names it.
+# Stubs log calls; FAULT fails one.
 stub() {
     printf '#!/bin/bash\necho "%s $*" >>"%s"\n%s\n' "$1" "$calls" "$2" >"$3"
     chmod +x "$3"
@@ -58,7 +58,7 @@ expect_success() {
     install ''
     diff -r "$built" "$app"
     [[ -z "$(find "$destination" -mindepth 1 -maxdepth 1 ! -name 'MacEase Dev.app')" ]]
-    # The old app stops only after every check.
+    # Stop comes after every check.
     verified=$(grep -n -m1 '^codesign --verify' "$calls" | cut -d: -f1)
     stopped=$(grep -n -m1 '^pkill' "$calls" | cut -d: -f1)
     (( stopped > verified ))

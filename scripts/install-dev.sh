@@ -49,6 +49,8 @@ fi
 security unlock-keychain -p "$(cat "$signing/password.txt")" "$keychain"
 
 sign_args=(--force --timestamp=none --sign "$identity" --keychain "$keychain")
+# A killed run leaves its staging behind.
+rm -rf "$destination"/.MacEase-Dev-install.*
 # Same volume makes the swap a rename.
 stage="$(mktemp -d "$destination/.MacEase-Dev-install.XXXXXXXX")"
 staged="$stage/MacEase Dev.app"
