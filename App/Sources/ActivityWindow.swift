@@ -186,7 +186,12 @@ struct ActivityProblem {
         self.isFailure = isFailure
     }
 
-    init(_ error: EngineError, file: String) {
+    init(_ error: EngineError, file: String, download: Bool = false) {
+        if download, case .decodeFailed = error {
+            message = UserMessages.describeDownloadFailure(error, title: file)
+            isFailure = true
+            return
+        }
         message = UserMessages.describeResult(error, file: file)
         isFailure = error != .cancelled
         technicalDetail = UserMessages.technicalDetail(error)
@@ -268,7 +273,7 @@ struct ActivityResult {
                 break
             case .failed(let error):
                 failed += 1
-                problems.append(ActivityProblem(error, file: file))
+                problems.append(ActivityProblem(error, file: file, download: outcome.operation == .folderDownloadMedia))
             }
         }
         if outcome.historyFailed {
@@ -292,7 +297,7 @@ struct ActivityResult {
         replacesOriginals = session?.replacesOriginals ?? false
         self.warnings = warnings
         self.skipped = skipped
-        details = BatchSummary(outcome).details
+        details = BatchSummary(outcome, fileNames: fileNames).details
         hasHistory = outcome.record != nil
     }
 
@@ -581,7 +586,8 @@ private struct ActivityRowView: View {
             notes(unique, count: unique.count)
         case .skipped(let reason): Text(UserMessages.describe(reason, file: file)).foregroundStyle(.secondary)
         case .failed(let error):
-            ActivityProblemView(problem: ActivityProblem(error, file: file))
+            ActivityProblemView(
+                problem: ActivityProblem(error, file: file, download: row.operation == .folderDownloadMedia))
         }
     }
 

@@ -152,6 +152,7 @@ struct GalleryDownloader: Sendable {
         case "ChallengeError": return MediaToolProcess.refusedMessage
         case "HttpError":
             switch message.prefixMatch(of: #/'(\d{3}) /#)?.1 {
+            case "401": return MediaToolProcess.loginMessage
             case "403", "429": return MediaToolProcess.refusedMessage
             case "404", "410": return missingGalleryMessage
             default: return MediaToolProcess.networkMessage

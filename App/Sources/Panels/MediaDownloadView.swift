@@ -597,7 +597,7 @@ struct MediaDownloadView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(Array(model.failures.enumerated()), id: \.offset) { _, failure in
                             Text(
-                                "\(failure.url.host() ?? "") — \(String(localized: String.LocalizationValue(failure.message)))"
+                                "\(failure.url.host() ?? "") — \(UserMessages.downloadReason(failure.message))"
                             )
                             .textSelection(.enabled)
                         }

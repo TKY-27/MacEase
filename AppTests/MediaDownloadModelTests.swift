@@ -186,6 +186,19 @@ final class MediaDownloadModelTests: XCTestCase {
         XCTAssertNotEqual(row, UserMessages.describeResult(.decodeFailed("x"), file: "Clip"))
     }
 
+    func testActivityNamesTheDownloadAndShowsThePanelReason() {
+        let error = EngineError.decodeFailed("The media was not found; it may have been removed")
+        let outcome = BatchOutcome(
+            batchID: UUID(), operation: .folderDownloadMedia, inputs: [[]],
+            outcomes: [.failed(error)], clipboardText: nil, reportText: nil, record: nil, historyFailed: false,
+            details: [ItemDetails()])
+        let activity = ActivityResult(outcome, fileNames: ["Concert"])
+        let expected = UserMessages.describeDownloadFailure(error, title: "Concert")
+        XCTAssertEqual(activity.problems.first?.message, expected)
+        XCTAssertTrue(activity.details.contains(expected))
+        XCTAssertTrue(BatchSummary(outcome, fileNames: ["Concert"]).body.contains(expected))
+    }
+
     private func fixtureFolder() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appending(path: "MacEaseDownloadModel-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

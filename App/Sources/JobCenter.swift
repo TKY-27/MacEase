@@ -557,7 +557,7 @@ final class JobCenter {
         if outcome.operation == .archiveHatchExtract { refreshExtractions() }
         completed.insert(
             CompletedBatch(
-                date: Date(), operation: outcome.operation, summary: BatchSummary(outcome),
+                date: Date(), operation: outcome.operation, summary: BatchSummary(outcome, fileNames: batch?.fileNames),
                 hasFailures: Self.hasFailures(outcome)),
             at: 0)
         completed = Array(completed.prefix(Self.recentCount))
@@ -578,7 +578,9 @@ final class JobCenter {
         let shownInActivity = batch.map { showsFinished?($0, outcome) ?? false } ?? false
         // Only the banner can open Privacy settings.
         let needsBanner = !shownInActivity || Self.deniedPermission(outcome)
-        if needsBanner, !asked || questions.count < outcome.outcomes.count { notifier.notify(outcome) }
+        if needsBanner, !asked || questions.count < outcome.outcomes.count {
+            notifier.notify(outcome, fileNames: batch?.fileNames)
+        }
         Task { await refreshRecent() }
     }
 

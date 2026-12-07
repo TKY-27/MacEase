@@ -89,6 +89,7 @@ final class MediaToolProcess: Sendable {
     static let privateAddressMessage =
         "This link leads to a private or local network address; only public websites are supported"
     static let loginMessage = "This media requires login; only public media is supported"
+    static let missingMediaMessage = "The media was not found; it may have been removed"
     static let refusedMessage = "The website refused the request or applied a rate limit"
     static let networkMessage = "The network transfer failed; retry when the connection is available"
     static let regionMessage =
@@ -403,6 +404,11 @@ final class MediaToolProcess: Sendable {
             return .permissionDenied("The destination or media tool is not accessible")
         }
         let terminal = lastError ?? lines.last { !$0.allSatisfy(\.isWhitespace) } ?? ""
+        let galleryStatus: Substring? =
+            if terminal.hasPrefix("[download][error] failed to download "), lines.count >= 2 {
+                lines[lines.count - 2].prefixMatch(of: #/\[downloader\.http\]\[warning\] '(\d{3}) /#)?.1
+            } else { nil }
+        let statusCode = terminal.firstMatch(of: #/\bhttp(?: error)?:? (\d{3})\b/#)?.1 ?? galleryStatus
         let reason: String
         if message.contains(PublicNetwork.refusal.lowercased()) {
             reason = privateAddressMessage
@@ -412,9 +418,15 @@ final class MediaToolProcess: Sendable {
             where: terminal.contains)
         {
             reason = regionMessage
-        } else if terminal.contains("sign in") || terminal.contains("login") || terminal.contains("private video") {
+        } else if terminal.contains("this video is drm protected") {
+            reason = "DRM-protected media is unsupported"
+        } else if statusCode == "401" || terminal.contains("sign in") || terminal.contains("login")
+            || terminal.contains("private video")
+        {
             reason = loginMessage
-        } else if terminal.contains(#/\bhttp(?: error)?:? (?:403|429)\b/#) {
+        } else if statusCode == "404" || statusCode == "410" {
+            reason = missingMediaMessage
+        } else if statusCode == "403" || statusCode == "429" {
             reason = refusedMessage
         } else if terminal.contains("unsupported url") {
             reason = "This website or URL is unsupported"

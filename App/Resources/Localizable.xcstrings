@@ -17021,6 +17021,26 @@
         }
       }
     },
+    "The media was not found; it may have been removed": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メディアが見つかりません。削除された可能性があります。"
+          }
+        }
+      }
+    },
+    "Media tool failed (exit %lld)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メディアツールが終了コード %lld で失敗しました。"
+          }
+        }
+      }
+    },
     "This media requires login; only public media is supported": {
       "localizations": {
         "ja": {

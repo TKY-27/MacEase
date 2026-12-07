@@ -32,8 +32,16 @@ enum UserMessages {
         guard case .decodeFailed(let reason) = error, !reason.isEmpty else {
             return describeResult(error, file: title)
         }
-        let localizedReason = String(localized: String.LocalizationValue(reason))
+        let localizedReason = downloadReason(reason)
+        if title.isEmpty { return localizedReason }
         return String(localized: "Couldn’t download “\(title)”: \(localizedReason)")
+    }
+
+    static func downloadReason(_ reason: String) -> String {
+        if let match = reason.wholeMatch(of: #/Media tool failed \(exit (-?\d+)\)/#), let status = Int(match.1) {
+            return String(localized: "Media tool failed (exit \(status))")
+        }
+        return String(localized: String.LocalizationValue(reason))
     }
 
     static func sizeChange(original: Int64, output: Int64) -> String {
@@ -755,7 +763,7 @@ struct BatchSummary {
     let body: String
     let details: String
 
-    init(_ outcome: BatchOutcome) {
+    init(_ outcome: BatchOutcome, fileNames: [String]? = nil) {
         var succeeded = 0
         var skipped = 0
         var failed = 0
@@ -763,7 +771,7 @@ struct BatchSummary {
         var noteCount = 0
         var reasons: [String] = []
         for (index, (result, inputs)) in zip(outcome.outcomes, outcome.inputs).enumerated() {
-            let file = inputs.first?.lastPathComponent ?? ""
+            let file = fileNames?[index] ?? inputs.first?.lastPathComponent ?? ""
             switch result {
             case .succeeded(_, let warnings):
                 succeeded += 1
@@ -785,6 +793,12 @@ struct BatchSummary {
                 reasons.append(message)
             case .failed(let error):
                 failed += 1
+                if outcome.operation == .folderDownloadMedia {
+                    let message = UserMessages.describeDownloadFailure(error, title: file)
+                    if firstReason == nil { firstReason = message }
+                    reasons.append(message)
+                    continue
+                }
                 let message = UserMessages.describeResult(error, file: file)
                 if firstReason == nil { firstReason = message }
                 // Malformed-input text already carries its detail.

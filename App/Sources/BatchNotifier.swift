@@ -97,8 +97,8 @@ final class BatchNotifier: NSObject {
         }
     }
 
-    func notify(_ outcome: BatchOutcome) {
-        let summary = BatchSummary(outcome)
+    func notify(_ outcome: BatchOutcome, fileNames: [String]? = nil) {
+        let summary = BatchSummary(outcome, fileNames: fileNames)
         let content = UNMutableNotificationContent()
         content.title = summary.title
         content.body = summary.body
