@@ -160,7 +160,11 @@ enum PhotoEditing {
     ) throws -> CIImage {
         let sourceImage = CIImage(cgImage: source)
         let canvasSize = sourceImage.extent.size
-        let redacted = try edit.overlays.redacting(sourceImage)
+        // Geometry resamples them exactly like painted pixels.
+        let redacted =
+            edit.overlays.contains { !$0.isAnnotation }
+            ? CIImage(cgImage: try ImagePixels.render(edit.overlays.redacting(sourceImage), like: source))
+            : sourceImage
         var image = edit.geometry.applying(to: redacted, includingCrop: includingCrop)
         for filter in automaticFilters {
             filter.setValue(image, forKey: kCIInputImageKey)

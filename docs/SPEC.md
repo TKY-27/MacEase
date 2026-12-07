@@ -1458,7 +1458,12 @@ flips, in normalized top-left coordinates (ADR 0070). Redactions are rendered
 into the source pixels before geometry and colour adjustments, so they stay on
 the covered content after a later crop or rotation; a rectangle drawn on a
 straightened image stores its bounding box, so it covers at least the dragged
-area. Redaction extents round outward to whole pixels. Mosaic divides the
+area. Redaction extents round outward to whole pixels. Geometry, scaling and
+later steps read only the redacted pixels, in previews and exports of photos
+and videos: no output pixel depends on a pixel under a solid redaction, and
+under mosaic or blur output depends on hidden pixels only through the block
+means or blurred values. A photo's result equals editing a copy with its
+redactions painted in (ADR 0101). Mosaic divides the
 region into blocks starting at its bottom-left corner and replaces each block
 with the mean of the pixels it covers; blocks at the region's edges and regions
 narrower than one block average only the pixels inside the region. Pixels
@@ -4174,6 +4179,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Redactions are rendered to pixels before any resampling, so hidden pixels no longer reach edges after rotation (ADR 0101).
 
 - 2026-12-07: Mosaic blocks are exact means of the pixels they cover.
 

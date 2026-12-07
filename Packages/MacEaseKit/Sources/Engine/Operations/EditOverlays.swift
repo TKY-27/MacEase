@@ -535,7 +535,8 @@ extension [EditOverlay] {
                 ]
             ).cropped(to: extent)
         }
-        return current
+        // Later resampling must not reach hidden pixels.
+        return current.insertingIntermediate(cache: false)
     }
 
     func annotating(

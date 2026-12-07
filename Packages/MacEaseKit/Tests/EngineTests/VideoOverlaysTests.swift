@@ -232,6 +232,74 @@ import Testing
         #expect(penRows.contains { $0[0] > 200 && $0[1] < 80 && $0[2] < 80 })
     }
 
+    @Test func generatedFrameRedactionsHideEverythingBeyondBlockMeans() throws {
+        let seed: UInt64 = 10005
+        var random = SeededRandom(seed: seed)
+        for index in 0..<16 {
+            let style: RedactionStyle = index.isMultiple(of: 2) ? .solid : .mosaic
+            let label: Comment = "seed \(seed) case \(index) \(style)"
+            let width = Int.random(in: 64...128, using: &random)
+            let height = Int.random(in: 64...128, using: &random)
+            let original = (0..<width * height).flatMap { _ in
+                [
+                    UInt8.random(in: 0...255, using: &random), UInt8.random(in: 0...255, using: &random),
+                    UInt8.random(in: 0...255, using: &random), 255,
+                ]
+            }
+            let left = Int.random(in: 0..<width - 1, using: &random)
+            let right = Int.random(in: left + 1...width, using: &random)
+            let top = Int.random(in: 0..<height - 1, using: &random)
+            let bottom = Int.random(in: top + 1...height, using: &random)
+            let rect = EditCrop(
+                x: (Double(left) + 0.25) / Double(width), y: (Double(top) + 0.25) / Double(height),
+                width: (Double(right - left) - 0.5) / Double(width),
+                height: (Double(bottom - top) - 0.5) / Double(height))
+            // Mosaic hides pixel order within each block.
+            let block = Double(min(width, height)) / 32
+            var groups: [[Int]: [Int]] = [:]
+            for row in top..<bottom {
+                for column in left..<right {
+                    let key =
+                        style == .solid
+                        ? [row, column]
+                        : [
+                            Int(floor((Double(column) + 0.5 - Double(left)) / block)),
+                            Int(floor((Double(height - 1 - row) + 0.5 - Double(height - bottom)) / block)),
+                        ]
+                    groups[key, default: []].append(row * width + column)
+                }
+            }
+            var altered = original
+            for pixels in groups.values {
+                let replacements =
+                    style == .solid
+                    ? pixels.map { _ in (0..<3).map { _ in UInt8.random(in: 0...255, using: &random) } }
+                    : pixels.shuffled(using: &random).map { Array(original[$0 * 4..<$0 * 4 + 3]) }
+                for (pixel, replacement) in zip(pixels, replacements) {
+                    altered.replaceSubrange(pixel * 4..<pixel * 4 + 3, with: replacement)
+                }
+            }
+            var geometry = EditGeometry()
+            geometry.quarterTurns = index % 4
+            geometry.flipHorizontal = Bool.random(using: &random)
+            geometry.flipVertical = Bool.random(using: &random)
+            geometry.straighten = Double.random(in: 1...18, using: &random) * (Bool.random(using: &random) ? 1 : -1)
+            geometry.crop = EditCrop(x: 0.1, y: 0.05, width: 0.85, height: 0.9)
+            var edit = FrameEdit()
+            edit.editorGeometry = geometry
+            edit.hasOverlays = true
+            let processor = try FrameProcessor(source: PixelSize(width: width, height: height), edit: edit)
+            let overlays = [EditOverlay(mark: .redaction(rect: rect, style: style))]
+            let outputs = try [original, altered].map { rgba in
+                try PixelBuffer(
+                    cgImage: CGImage.make(
+                        from: processor.process(frame(width: width, height: height, rgba: rgba), overlays: overlays))
+                ).rgba
+            }
+            #expect(outputs[0] == outputs[1], label)
+        }
+    }
+
     @Test func videoPreviewAndExportMatchWithTimedOverlays() async throws {
         let source = try await videoFixture(width: 640, height: 480, duration: Self.duration)
         var monochrome = MediaAdjustments()
@@ -537,6 +605,12 @@ import Testing
     }
 
     private func solidFrame(width: Int, height: Int, red: UInt8, green: UInt8, blue: UInt8) throws -> CVPixelBuffer {
+        try frame(
+            width: width, height: height,
+            rgba: Array(repeating: [red, green, blue, 255], count: width * height).flatMap(\.self))
+    }
+
+    private func frame(width: Int, height: Int, rgba: [UInt8]) throws -> CVPixelBuffer {
         var created: CVPixelBuffer?
         try #require(
             CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &created) == kCVReturnSuccess)
@@ -548,10 +622,11 @@ import Testing
         for y in 0..<height {
             for x in 0..<width {
                 let offset = y * rowBytes + x * 4
-                base[offset] = blue
-                base[offset + 1] = green
-                base[offset + 2] = red
-                base[offset + 3] = 255
+                let pixel = (y * width + x) * 4
+                base[offset] = rgba[pixel + 2]
+                base[offset + 1] = rgba[pixel + 1]
+                base[offset + 2] = rgba[pixel]
+                base[offset + 3] = rgba[pixel + 3]
             }
         }
         return buffer

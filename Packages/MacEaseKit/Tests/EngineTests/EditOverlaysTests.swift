@@ -557,6 +557,45 @@ import Testing
         }
     }
 
+    @Test func generatedRedactionsLeaveOnlyTheirProcessedPixelsToGeometry() throws {
+        let seed: UInt64 = 10004
+        var random = SeededRandom(seed: seed)
+        for index in 0..<18 {
+            let style = RedactionStyle.allCases[index % RedactionStyle.allCases.count]
+            let label: Comment = "seed \(seed) case \(index) \(style)"
+            let width = Int.random(in: 64...128, using: &random)
+            let height = Int.random(in: 64...128, using: &random)
+            let rgba = (0..<width * height).flatMap { _ in
+                [
+                    UInt8.random(in: 0...255, using: &random), UInt8.random(in: 0...255, using: &random),
+                    UInt8.random(in: 0...255, using: &random), 255,
+                ]
+            }
+            let source = try PixelBuffer(width: width, height: height, rgba: rgba).makeCGImage()
+            let x = Double.random(in: 0..<0.8, using: &random)
+            let y = Double.random(in: 0..<0.8, using: &random)
+            let rect = EditCrop(
+                x: x, y: y, width: Double.random(in: 0.05...(1 - x), using: &random),
+                height: Double.random(in: 0.05...(1 - y), using: &random))
+            let overlays = [EditOverlay(mark: .redaction(rect: rect, style: style))]
+            let processed = try ImagePixels.render(overlays.redacting(CIImage(cgImage: source)), like: source)
+            var edit = ImageEdit()
+            edit.geometry.quarterTurns = index % 4
+            edit.geometry.flipHorizontal = Bool.random(using: &random)
+            edit.geometry.flipVertical = Bool.random(using: &random)
+            edit.geometry.straighten =
+                Double.random(in: 1...18, using: &random) * (Bool.random(using: &random) ? 1 : -1)
+            edit.geometry.crop = EditCrop(x: 0.1, y: 0.05, width: 0.85, height: 0.9)
+            let expected = try PixelBuffer(
+                cgImage: ImagePixels.render(
+                    PhotoEditing.image(processed, edit: edit, automaticFilters: []), like: processed))
+            edit.overlays = overlays
+            let actual = try PixelBuffer(
+                cgImage: ImagePixels.render(PhotoEditing.image(source, edit: edit, automaticFilters: []), like: source))
+            #expect(actual.rgba == expected.rgba, label)
+        }
+    }
+
     @Test func fractionalRedactionsCoverEveryEdgeAndReplaceTranslucentPixels() throws {
         let source = try ImageFixtures.canvas(width: 100, height: 100) { context in
             context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.5))
