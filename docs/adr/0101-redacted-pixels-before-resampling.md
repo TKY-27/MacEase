@@ -44,10 +44,17 @@ GPU instead of making the byte copy.
 
 For saved files, no output pixel depends on a decoded source pixel under a
 solid redaction, and decoded pixels under mosaic or blur reach the output only
-through block means or blurred values. Photo pixels farther from a redaction
+through block means or blurred values. Without auto-enhance or a local
+adjustment, pixels of an SDR photo saved losslessly farther from a redaction
 than resampling reaches are byte-identical with and without it for RGB and
-grayscale sources at 8, 16 and 32 bits. Property tests check both across
-generated edits, depths, joined clip sizes and 4:2:0 and 4:2:2 frames.
+grayscale sources at 8, 16 and 32 bits. Auto-enhance analyses the masked
+photo, so adding a redaction can change its corrections and with them every
+pixel; highlights, shadows, noise reduction and sharpness read masked pixels
+within their radius; an HDR photo is tone-mapped by the masked pixels'
+headroom (ADR 0103); and lossy encoders may change any pixel. Property tests
+check both guarantees across generated edits, depths, joined clip sizes and
+4:2:0 and 4:2:2 frames. What a saved file inherits besides its pixels is
+decided by ADR 0103.
 
 The guarantee stops at decoding. Chroma upsampling ties decoded pixels up to
 one pixel past a 4:2:0 or 4:2:2 chroma sample to it, and in H.264 a change

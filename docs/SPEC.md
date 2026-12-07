@@ -334,7 +334,9 @@ is skipped as `changedSinceScan`.
    (`clonefile`, falling back to copy on non-APFS volumes) into the item's
    staging directory under its own name, move the clone to the Trash with
    `trashItem` and record the resulting URL, then
-   `FileManager.replaceItemAt(original, withItemAt: output)` (ADR 0007).
+   `FileManager.replaceItemAt(original, withItemAt: output)` (ADR 0007). Masked
+   output uses `.usingNewMetadataOnly`, so the original's extended attributes
+   stay with the original in the Trash (ADR 0103).
 2. If the output name differs (extension changes): move the output to its final
    name next to the original, then move the original to the Trash and record the
    resulting URL. A crash between the steps leaves both files, never neither.
@@ -431,7 +433,8 @@ rule, and the host tells the user the final name when it changed.
 **Preservation.** These rules apply to both output modes unless explicitly limited.
 
 - Creation date, modification date, Finder tags and Finder comment are copied
-  to the output.
+  to the output. Masked output keeps no Finder comment, and its inherited
+  metadata follows the masked output rules of section 8.1.2 (ADR 0103).
 - EXIF, XMP, IPTC and the ICC profile are copied when the output format can hold
   them. Unsupported metadata must never disappear silently. Replace refuses a
   target that cannot preserve it. Derived conversions report each unsupported
@@ -1470,10 +1473,16 @@ the canvas. Previews use the same stage. For saved files no output pixel
 depends on a decoded source pixel under a solid redaction, and decoded pixels
 under mosaic or blur reach the output only through the block means or blurred
 values (ADR 0101). A photo export copies every other source byte unchanged, so
-pixels farther from a redaction than resampling reaches are byte-identical with
-and without it for 8-bit, 16-bit and floating-point RGB and grayscale sources;
-CMYK, indexed and packed sources are first converted to RGB at their depth and
-get only the solid, mosaic and blur guarantee. While a redaction is dragged the
+without auto-enhance or a local adjustment, pixels of an SDR photo saved as PNG
+or TIFF farther from a redaction than resampling reaches are byte-identical
+with and without it for 8-bit, 16-bit and floating-point RGB and grayscale
+sources. Auto-enhance analyses the masked photo, so adding a redaction can
+change its corrections and every pixel with them; highlights, shadows, noise
+reduction and sharpness read masked pixels within their radius; an HDR photo
+is masked before it is tone-mapped by the masked pixels' own headroom; and
+lossy encoders (JPEG, HEIF, WebP, AVIF, JPEG XL, H.264, HEVC) may change any
+pixel. CMYK, indexed and packed sources are first converted to RGB at their
+depth and get only the solid, mosaic and blur guarantee. While a redaction is dragged the
 preview builds the same stage on the GPU instead. The guarantee is defined on
 decoded pixels, and decoding can tie pixels next to a redaction to covered
 content: chroma upsampling reaches up to one pixel past a 4:2:0 or 4:2:2 chroma
@@ -1481,7 +1490,33 @@ sample, and in H.264 or HEVC a change under a redaction changes decoded pixels
 across the frame, so a redaction must cover its content with a margin
 (docs/spikes.md). Reversed segments are exported from MacEase's HEVC
 intermediate, so for them the guarantee holds for the intermediate's decoded
-pixels. Mosaic divides the
+pixels. The editor's preview of an HDR photo is tone-mapped by the unmasked
+photo's headroom; it is never saved. Video HDR is tone-mapped by the decoder
+before masking, using the stream's HDR metadata.
+
+**Masked output.** A photo, video, joined video or frame still saved from an
+edit with any redaction is masked output, decided by one predicate (ADR 0103).
+Its inherited image metadata passes an allow-list: TIFF, EXIF with GPS,
+EXIF-EX, aux, Dublin Core, Photoshop and IPTC Core properties and the XMP basic
+dates, creator tool, rating and label. XMP thumbnails, other schemas, maker
+notes, gain maps and auxiliary images are not kept, and the output is
+encoded without an embedded thumbnail. A masked video keeps only text, number
+and date metadata items, without cover art, other binary items or the Live
+Photo content identifier; files with a second video or audio track are
+refused, and other streams are only ever left out. Masked outputs inherit
+creation and modification dates and Finder tags, not the Finder comment, and
+Replace commits them with new file metadata only, so no extended attribute,
+resource fork or custom icon of the original carries over. When a mask drops
+an XMP tag, a gain map or a video item, the item warns once: "Previews, cover
+art and other embedded data not kept: masks hide content." The guarantee does
+not cover the original, which Replace moves to the Trash until it is emptied;
+user-written captions and titles, which are kept; frames outside a redaction's
+time range; mosaic and blur, which keep block means and blurred values; or
+audio. The reversed-segment and fallback intermediates are unmasked copies in
+MacEase's staging, removed when the segment is unreversed, the editor or job
+ends, or at next launch. Canary tests plant random data in every channel a test
+can write and check that no saved byte, decodable image, attribute or leftover
+staging file holds it. Mosaic divides the
 region into blocks starting at its bottom-left corner and replaces each block
 with the mean of the pixels it covers; blocks at the region's edges and regions
 narrower than one block average only the pixels inside the region. Pixels
@@ -4285,6 +4320,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: An edit with a redaction saves masked output: allow-listed metadata only, no XMP thumbnails, maker notes, gain maps, cover art, binary video items, Live Photo pairing or Finder comment, and Replace without the original's extended attributes. HDR photos are tone-mapped by their masked pixels, and the byte-identity statement now names auto-enhance, local adjustments, HDR and lossy encoders (ADR 0103).
 
 - 2026-12-07: One stage builds the masked source at source resolution, solid regions first; every saved photo and video, analysis and preview reads only it, and photo exports keep other source bytes exact (ADR 0101).
 

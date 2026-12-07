@@ -93,6 +93,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Mosaic blocks are true averages of the pixels they cover.
 
+- Photos and videos saved with a redaction no longer keep the original in an
+  XMP thumbnail, maker notes, cover art, a Live Photo pairing or the Finder
+  comment, and Replace no longer carries the original's extended attributes.
+  A notice says when previews, cover art or other embedded data were left
+  out. HDR photos are tone-mapped from the masked pixels, so covered pixels no
+  longer change the rest of the SDR file.
+
 - PCM trims preserve exact sample boundaries when copying and decoding audio.
 
 - Reverse keeps every frame when a GOP starts between whole nanoseconds.
