@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Media Download shows the tool failure when every playlist entry is unavailable.
+
 - Redactions no longer let hidden pixels influence edges after rotation or straightening.
 
 - Pixels under a solid redaction no longer reach saved photos and videos

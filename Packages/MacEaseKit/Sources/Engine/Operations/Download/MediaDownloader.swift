@@ -147,7 +147,9 @@ public struct MediaDownloader: Sendable {
                 (decoded.playlistCount ?? entries.count) == entries.count
             else { throw failure.legacyEngineError }
         }
-        return try decoded.sources(fallback: page).map { source in
+        let sources = try decoded.sources(fallback: page)
+        if sources.isEmpty, let failure = result.failure { throw failure.legacyEngineError }
+        return sources.map { source in
             MediaSource(
                 id: source.id, webpageURL: source.webpageURL, title: source.title, duration: source.duration,
                 resolutions: source.resolutions, subtitles: source.subtitles, isPlaylistEntry: source.isPlaylistEntry,
