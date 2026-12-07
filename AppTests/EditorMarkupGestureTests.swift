@@ -5,41 +5,74 @@ import XCTest
 @testable import MacEase
 
 extension MediaEditorModelTests {
-    func testDragsWithAnInkToolNeverMoveARedactionEvenWhenTheBudgetIsSpent() async throws {
+    func testDrawingToolDragsNeverChangeMarksOrSelectionWhenTheBudgetIsSpent() async throws {
         let model = try await photoModel()
         model.category = .markup
         let rect = EditCrop(x: 0.4, y: 0.4, width: 0.2, height: 0.2)
-        _ = try XCTUnwrap(model.addOverlay(.redaction(rect: rect, style: .solid)))
+        let mask = try XCTUnwrap(model.addOverlay(.redaction(rect: rect, style: .solid)))
         let size = CGSize(width: 400, height: 300)
         let overlay = EditorMarkupOverlay(model: model)
-        let starts = [CGPoint(x: 200, y: 150), CGPoint(x: 160, y: 120), CGPoint(x: 300, y: 250)]
-        guard case .handle = overlay.target(at: starts[1], size: size) else {
-            return XCTFail("the second start is the mask's corner handle")
-        }
+        let body = CGPoint(x: 200, y: 150)
+        let corner = CGPoint(x: 160, y: 120)
+        let empty = CGPoint(x: 300, y: 60)
+        let cases = [(body, false), (body, true), (corner, true), (empty, false), (empty, true)]
+        spendStrokeBudget(model, leaving: 0)
 
-        for spent in [false, true] {
-            if spent { spendStrokeBudget(model, leaving: 0) }
-            for ruler in [false, true] {
-                if ruler != (model.ruler != nil) { model.toggleRuler() }
-                for tool in [MarkupTool.pen, .marker, .pencil, .eraser] {
+        for ruler in [false, true] {
+            if ruler != (model.ruler != nil) { model.toggleRuler() }
+            for tool in [MarkupTool.pen, .marker, .pencil, .eraser] {
+                for (start, selected) in cases {
                     model.markupTool = tool
-                    for start in starts {
-                        let before = model.values
-                        let started = overlay.begin(at: start, size: size)
-                        if let token = started.interaction { model.endInteraction(token) }
-                        let context = "\(tool), spent \(spent), ruler \(ruler), from \(start)"
-                        switch started {
-                        case .inking: XCTAssertNotEqual(tool, .eraser, context)
-                        case .erasing: XCTAssertEqual(tool, .eraser, context)
-                        default: XCTFail("an ink drag became \(started): \(context)")
+                    if selected { model.selectOverlay(mask) }
+                    let context = "\(tool), ruler \(ruler), from \(start), selected \(selected)"
+                    if start == corner {
+                        guard case .handle = overlay.target(at: start, size: size) else {
+                            return XCTFail("the corner is the selected mask's handle: \(context)")
                         }
-                        XCTAssertEqual(model.values, before, context)
                     }
+                    let before = model.values
+                    var drag = overlay.begin(at: start, size: size)
+                    var end = start
+                    for _ in 0..<10 {
+                        end = CGPoint(x: end.x - 6, y: end.y - 4)
+                        overlay.update(&drag, to: end, size: size)
+                    }
+                    XCTAssertNil(overlay.finish(drag, at: end, size: size), context)
+                    switch drag {
+                    case .inking: XCTAssertNotEqual(tool, .eraser, context)
+                    case .erasing: XCTAssertEqual(tool, .eraser, context)
+                    default: XCTFail("a drawing-tool drag became \(drag): \(context)")
+                    }
+                    XCTAssertEqual(model.values, before, context)
                 }
             }
         }
-        XCTAssertEqual(model.markupOverlays.first?.mark, .redaction(rect: rect, style: .solid))
+        XCTAssertEqual(model.markupOverlays.first { $0.id == mask }?.mark, .redaction(rect: rect, style: .solid))
         XCTAssertNotNil(model.inkUnavailableReason)
+    }
+
+    func testClickWithADrawingToolStillSelectsTheMarkUnderIt() async throws {
+        let model = try await photoModel()
+        model.category = .markup
+        let rect = EditCrop(x: 0.4, y: 0.4, width: 0.2, height: 0.2)
+        let mask = try XCTUnwrap(model.addOverlay(.redaction(rect: rect, style: .solid)))
+        let size = CGSize(width: 400, height: 300)
+        let overlay = EditorMarkupOverlay(model: model)
+        let body = CGPoint(x: 200, y: 150)
+
+        for spent in [false, true] {
+            if spent { spendStrokeBudget(model, leaving: 0) }
+            for tool in [MarkupTool.pen, .marker, .pencil, .eraser] {
+                model.markupTool = tool
+                let context = "\(tool), spent \(spent)"
+                let marks = model.markupOverlays.map(\.mark)
+                var drag = overlay.begin(at: body, size: size)
+                overlay.update(&drag, to: body, size: size)
+                XCTAssertNil(overlay.finish(drag, at: body, size: size), context)
+                XCTAssertEqual(model.values.selectedOverlayID, tool == .eraser ? nil : mask, context)
+                XCTAssertEqual(model.markupOverlays.map(\.mark), marks, context)
+            }
+        }
     }
 
     func testInvalidOverlayUpdateIsReportedAndArrowLimitsAreNot() async throws {

@@ -55,7 +55,8 @@ struct EditorMarkupOverlay: View {
         case resizing(UUID, EditCrop, Handle, CGPoint, EditorInteraction)
         case scalingText(UUID, EditMark, center: CGPoint, start: Double, EditorInteraction)
         case endpoint(UUID, EditMark, from: Bool, EditorInteraction)
-        case inking(LiveInk, under: UUID?)
+        /// `under`: click target until the pointer travels.
+        case inking(LiveInk, under: UUID?, start: CGPoint)
         case erasing(last: CGPoint, among: [UUID: CGRect], EditorInteraction)
         case ignored
 
@@ -112,7 +113,7 @@ struct EditorMarkupOverlay: View {
 
     private var liveInks: [LiveInk] {
         var inks = settlingInk.map { [$0] } ?? []
-        if case .inking(let live, _) = drag { inks.append(live) }
+        if case .inking(let live, _, _) = drag { inks.append(live) }
         return inks
     }
 
@@ -418,11 +419,13 @@ struct EditorMarkupOverlay: View {
     private func gesture(size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                if drag == nil { drag = begin(at: value.startLocation, size: size) }
-                update(to: value.location, size: size)
+                var current = drag ?? begin(at: value.startLocation, size: size)
+                update(&current, to: value.location, size: size)
+                drag = current
             }
             .onEnded { value in
-                finish(at: value.location, size: size)
+                if let settled = finish(drag, at: value.location, size: size) { settlingInk = settled }
+                drag = nil
             }
     }
 
@@ -435,7 +438,7 @@ struct EditorMarkupOverlay: View {
             let spent = model.remainingStrokePoints == 0
             return .inking(
                 LiveInk(points: spent ? [] : [clamped(point, size)], ink: ink, style: style, capped: spent),
-                under: under)
+                under: under, start: point)
         }
         if model.markupTool == .eraser {
             let token = model.beginInteraction()
@@ -482,7 +485,7 @@ struct EditorMarkupOverlay: View {
         return CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
     }
 
-    private func update(to point: CGPoint, size: CGSize) {
+    func update(_ drag: inout MarkupDrag, to point: CGPoint, size: CGSize) {
         switch drag {
         case .pending(let start):
             guard hypot(point.x - start.x, point.y - start.y) >= Self.createThreshold,
@@ -527,7 +530,9 @@ struct EditorMarkupOverlay: View {
             if let resized = mark.with(size: next) { model.updateOverlay(id, resized, in: token) }
         case .endpoint(let id, let mark, let from, let token):
             model.moveEndpoint(id, of: mark, from: from, to: normalized(point, size), in: token)
-        case .inking(var live, let under):
+        case .inking(var live, var under, let start):
+            if hypot(point.x - start.x, point.y - start.y) >= Self.createThreshold { under = nil }
+            defer { drag = .inking(live, under: under, start: start) }
             let current = clamped(point, size)
             guard !live.capped, let first = live.points.first, let last = live.points.last else { return }
             let points: [CGPoint]
@@ -539,23 +544,23 @@ struct EditorMarkupOverlay: View {
                 return
             }
             if model.canExtendInk(to: points, in: size) { live.points = points } else { live.capped = true }
-            drag = .inking(live, under: under)
         case .erasing(let last, let candidates, let token):
             hover = point
             model.eraseStrokes(along: [last, point], among: candidates, in: size, radius: Self.eraserRadius, in: token)
             drag = .erasing(last: point, among: candidates, token)
-        case .ignored, .none: break
+        case .ignored: break
         }
     }
 
-    private func finish(at point: CGPoint, size: CGSize) {
+    /// Returns ink to draw until rendered.
+    func finish(_ drag: MarkupDrag?, at point: CGPoint, size: CGSize) -> LiveInk? {
         switch drag {
-        case .inking(var live, let under):
-            if live.points.count < 2, let under {
+        case .inking(var live, let under, _):
+            if let under {
                 model.selectOverlay(under)
             } else if model.addStroke(viewPoints: live.points, in: size) != nil {
                 live.revision = model.revision
-                settlingInk = live
+                return live
             }
         case .pending:
             model.selectOverlay(nil)
@@ -570,7 +575,7 @@ struct EditorMarkupOverlay: View {
             model.endInteraction(token)
         case .ignored, .none: break
         }
-        drag = nil
+        return nil
     }
 
     private func accessibilityElement(_ overlay: EditOverlay, size: CGSize) -> some View {
