@@ -76,11 +76,10 @@ enum MaskedOutput {
         CGImageMetadataEnumerateTagsUsingBlock(metadata, nil, nil) { _, tag in
             // ImageIO bookkeeping, not inherited content.
             guard CGImageMetadataTagCopyPrefix(tag) as String? != "iio" else { return true }
-            if let listed = listed(tag) {
-                CGImageMetadataSetTagWithPath(kept, nil, listed.path, listed.tag)
-            } else {
-                withheld = true
+            if let listed = listed(tag), CGImageMetadataSetTagWithPath(kept, nil, listed.path, listed.tag) {
+                return true
             }
+            withheld = true
             return true
         }
         return (kept, withheld)
