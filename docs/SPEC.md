@@ -1262,7 +1262,8 @@ appears beside the control. Resizing the window keeps a chosen percentage, an
 image smaller than the viewer can still zoom out to 100%, and Crop always
 previews at Fit. The inspector groups adjustments into Light, Color and
 Detail, lists styles as selectable rows, and uses tiles for Rotate Left, Rotate Right, flips and
-aspect ratios. Video's inspector holds only selected-segment controls (Start,
+aspect ratios. Rotating and flipping act on the picture as shown, in any
+order: the crop, the straightening angle and markup stay on the same content. Video's inspector holds only selected-segment controls (Start,
 End and Length as m:ss.sss timecode, speed, volume, fade) and source notes.
 Speed is a 0.5×/1×/1.5×/2×/4× segmented preset plus one numeric custom field.
 **Apply Adjustments to All Segments** copies the selected segment's

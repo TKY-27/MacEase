@@ -147,8 +147,8 @@ enum EditorCommand: String, CaseIterable {
         case .video, .adjust, .styles, .crop, .markup: category.map { model.category = $0 }
         case .rotateLeft: model.rotate(clockwise: false)
         case .rotateRight: model.rotate(clockwise: true)
-        case .flipHorizontal: model.change { $0.photo.geometry.flipHorizontal.toggle() }
-        case .flipVertical: model.change { $0.photo.geometry.flipVertical.toggle() }
+        case .flipHorizontal: model.flip(horizontal: true)
+        case .flipVertical: model.flip(horizontal: false)
         case .autoEnhance: model.change { $0.photo.autoEnhance.toggle() }
         case .resetEdits: model.reset()
         }
@@ -224,15 +224,12 @@ extension MediaEditorModel {
     }
 
     func rotate(clockwise: Bool) {
-        change {
-            let crop = $0.photo.geometry.crop
-            $0.photo.geometry.quarterTurns = ($0.photo.geometry.quarterTurns + (clockwise ? 1 : 3)) % 4
-            $0.photo.geometry.crop =
-                clockwise
-                ? EditCrop(x: 1 - crop.y - crop.height, y: crop.x, width: crop.height, height: crop.width)
-                : EditCrop(x: crop.y, y: 1 - crop.x - crop.width, width: crop.height, height: crop.width)
-        }
+        change { $0.photo.geometry.rotate(clockwise: clockwise) }
         synchronizeCropAspect()
+    }
+
+    func flip(horizontal: Bool) {
+        change { $0.photo.geometry.flip(horizontal: horizontal) }
     }
 
     /// Photos' Z key toggles 100%.

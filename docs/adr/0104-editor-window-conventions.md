@@ -103,6 +103,12 @@ Japanese follows macOS wording: 保存, 保存しない, キャンセル.
 
 ### Small fixes
 
+- Rendering flips after rotating, so a quarter turn swaps the flip axes and a
+  flip mirrors the crop and negates straightening. Rotate Left or Right after
+  a single flip turned the picture the other way from its crop (Rotate Right
+  had this before this ADR). A seeded property test compares random sequences
+  with the same moves on a reference grid of cells.
+
 - Arrow keys move a selected Markup item by one output pixel (ten with
   Shift) instead of 1% and 10% of the image, and key repeats of a held arrow
   share one Undo step. Crop's own arrow keys are unchanged.

@@ -84,6 +84,30 @@ public struct EditGeometry: Codable, Hashable, Sendable {
         try crop.validate()
     }
 
+    /// Turns the displayed picture; the crop follows.
+    public mutating func rotate(clockwise: Bool) {
+        // Flips apply after the turn.
+        swap(&flipHorizontal, &flipVertical)
+        quarterTurns = (quarterTurns + (clockwise ? 1 : 3)) % 4
+        crop =
+            clockwise
+            ? EditCrop(x: max(0, 1 - crop.y - crop.height), y: crop.x, width: crop.height, height: crop.width)
+            : EditCrop(x: crop.y, y: max(0, 1 - crop.x - crop.width), width: crop.height, height: crop.width)
+    }
+
+    /// Mirrors the displayed picture; the crop follows.
+    public mutating func flip(horizontal: Bool) {
+        if horizontal {
+            flipHorizontal.toggle()
+            crop.x = max(0, 1 - crop.x - crop.width)
+        } else {
+            flipVertical.toggle()
+            crop.y = max(0, 1 - crop.y - crop.height)
+        }
+        // Straightening applies after the flip.
+        straighten = -straighten
+    }
+
     public func canvasSize(_ source: CGSize) -> CGSize {
         quarterTurns.isMultiple(of: 2) ? source : CGSize(width: source.height, height: source.width)
     }

@@ -578,14 +578,14 @@ struct MediaEditorView: View {
                     }
                     .help("Rotate Right (⌥⌘R)")
                     Button {
-                        model.change { $0.photo.geometry.flipHorizontal.toggle() }
+                        model.flip(horizontal: true)
                     } label: {
                         Label(
                             "Flip Horizontal",
                             systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right")
                     }
                     Button {
-                        model.change { $0.photo.geometry.flipVertical.toggle() }
+                        model.flip(horizontal: false)
                     } label: {
                         Label("Flip Vertical", systemImage: "arrow.up.and.down.righttriangle.up.righttriangle.down")
                     }
