@@ -471,20 +471,24 @@ extension MediaEditorModel {
         along path: [CGPoint], among candidates: [UUID: CGRect], in size: CGSize, radius: CGFloat,
         in interaction: EditorInteraction
     ) {
-        guard let end = path.last else { return }
-        var samples: [CGPoint] = [end]
-        for (start, stop) in zip(path, path.dropFirst()) {
-            let steps = Int((hypot(stop.x - start.x, stop.y - start.y) / max(1, radius / 2)).rounded(.up))
-            samples += (0..<steps).map { step in
-                let t = Double(step) / Double(steps)
-                return CGPoint(x: start.x + (stop.x - start.x) * t, y: start.y + (stop.y - start.y) * t)
-            }
+        guard let first = path.first else { return }
+        let swept = path.dropFirst().reduce(CGRect(origin: first, size: .zero)) {
+            $0.union(CGRect(origin: $1, size: .zero))
         }
-        let left = samples.map(\.x).min() ?? 0
-        let top = samples.map(\.y).min() ?? 0
-        let swept = CGRect(
-            x: left, y: top, width: (samples.map(\.x).max() ?? 0) - left, height: (samples.map(\.y).max() ?? 0) - top
-        ).insetBy(dx: -radius, dy: -radius)
+        .insetBy(dx: -radius, dy: -radius)
+        let sweeps = path.count == 1 ? [(first, first)] : Array(zip(path, path.dropFirst()))
+        // Crossing segments touch between their ends.
+        func gap(_ a: (CGPoint, CGPoint), _ b: (CGPoint, CGPoint)) -> CGFloat {
+            func turn(_ p: CGPoint, _ q: CGPoint, _ r: CGPoint) -> CGFloat {
+                (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+            }
+            if turn(a.0, a.1, b.0) * turn(a.0, a.1, b.1) < 0, turn(b.0, b.1, a.0) * turn(b.0, b.1, a.1) < 0 { return 0 }
+            return min(
+                EditorMarkupOverlay.distance(from: a.0, to: b.0, b.1),
+                EditorMarkupOverlay.distance(from: a.1, to: b.0, b.1),
+                EditorMarkupOverlay.distance(from: b.0, to: a.0, a.1),
+                EditorMarkupOverlay.distance(from: b.1, to: a.0, a.1))
+        }
         let shortSide = min(size.width, size.height)
         let erased = Set(
             markupOverlays.filter { overlay in
@@ -502,7 +506,7 @@ extension MediaEditorModel {
                         x: min(start.x, stop.x), y: min(start.y, stop.y), width: abs(stop.x - start.x),
                         height: abs(stop.y - start.y)
                     ).insetBy(dx: -reach, dy: -reach).intersects(swept)
-                        && samples.contains { EditorMarkupOverlay.distance(from: $0, to: start, stop) <= reach }
+                        && sweeps.contains { gap($0, (start, stop)) <= reach }
                 }
             }.map(\.id))
         guard !erased.isEmpty else { return }

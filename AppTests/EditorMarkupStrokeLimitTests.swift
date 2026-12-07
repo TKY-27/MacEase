@@ -185,4 +185,28 @@ extension MediaEditorModelTests {
         model.endInteraction(drag)
         XCTAssertEqual(Set(model.markupOverlays.map(\.id)), [otherClip, later])
     }
+
+    func testEraserHitsADotItsPathPassesWithinReachBetweenSamples() async throws {
+        let model = try await photoModel()
+        model.category = .markup
+        model.markupTool = .pen
+        let view = CGSize(width: 200, height: 150)
+        let dotAt = CGPoint(x: 53, y: 50)
+        let dot = try XCTUnwrap(model.addStroke(viewPoints: [dotAt], in: view))
+        guard case .stroke(let stroke) = model.markupOverlays.first(where: { $0.id == dot })?.mark else {
+            return XCTFail("no dot")
+        }
+        let radius = EditorMarkupOverlay.eraserRadius
+        let reach = radius + stroke.ink.width(stroke.size, shortSide: min(view.width, view.height)) / 2
+        let gap = reach - 0.2
+        XCTAssertGreaterThan(hypot(3, gap), reach, "the path's ends are out of reach")
+
+        model.markupTool = .eraser
+        let drag = model.beginInteraction()
+        model.eraseStrokes(
+            along: [CGPoint(x: 50, y: dotAt.y - gap), CGPoint(x: 56, y: dotAt.y - gap)],
+            among: model.erasableStrokes(in: view), in: view, radius: radius, in: drag)
+        model.endInteraction(drag)
+        XCTAssertTrue(model.markupOverlays.isEmpty, "a dot \(gap) pt from the path is within \(reach) pt")
+    }
 }
