@@ -1928,3 +1928,144 @@ through the viewer's ImageIO thumbnail options also returned zero characters.
 At the matching request times, `mediaanalysisd` logged a TextRecognition
 E5RT precompiled compute operation failure (code 13). VisionKit returned
 an analysis with no text and no error.
+
+## Photo export and the Metal shader cache (2026-12-07)
+
+Apple M5, macOS 27.2.1 (26B131), Swift 6.4.2. A standalone Swift probe
+replayed 200 seeded edits (10199), alternating 16-bit Display P3 PNG and
+32-bit float extended-linear sRGB TIFF input. Each pair had identical input
+pixels and edit parameters. The job probe used the normal save path. A
+second probe captured the materialized masked source, the final Core Image
+render, the encoded file and the native samples after ImageIO decoded it.
+It excluded row padding and interpreted 16-bit integer and half-float
+samples in their native byte order.
+
+For each cold run the process received a fresh Darwin cache directory via
+`DIRHELPER_USER_DIR_SUFFIX`. A second launch with the same application
+bundle identifier and cache independently confirmed the effect: 31 of 200
+overlapping pairs differed on the first launch (85 samples), zero on replay.
+Timing both copies to start together sometimes gave two equal cold outputs.
+Comparing the first output for each edit across launches caught differences
+that a within-pair check missed.
+
+To isolate Metal from other caches, four fresh directories received only
+selected files from the probe's own warm `com.apple.metal` cache. Against
+the warm reference, an empty directory differed in 61/200 images, copying
+only `libraries.*` differed in 61/200, copying only `functions.*` differed
+in 61/200, and copying both differed in 0/200. All runs used the same
+executable and inputs.
+
+**Exported pairs with different pixels / differing channel samples.** Each
+cell covers 200 pairs, half per input depth. The second Core Image process
+repeated a 512 × 512 export. CPU load used ten busy workers. GPU load used a
+Metal compute kernel independent of Core Image.
+
+| Additional load | Cold, serial | Cold, two jobs | Warm, serial | Warm, two jobs |
+| --- | ---: | ---: | ---: | ---: |
+| None | 56 / 135 | 36 / 75 | 0 / 0 | 0 / 0 |
+| Core Image in another process | 57 / 135 | 41 / 100 | 0 / 0 | 0 / 0 |
+| CPU only | 52 / 121 | 22 / 43 | 0 / 0 | 0 / 0 |
+| GPU only | 61 / 146 | 40 / 89 | 0 / 0 | 0 / 0 |
+
+The masked source matched the warm reference for all 400 outputs in each
+condition. The final Core Image render already contained the differences,
+and the encoded files and decoded samples differed. The default cold-to-warm
+comparison changed 94 integer channels in 31 images (maximum 13 units)
+and 52 half-float channels in 30 images (maximum two representable steps).
+The experiment localizes the change to the shader-cache state of the Metal
+render. It does not identify which internal shader instructions changed.
+
+**Renderer options.** Each entry is the number of different images out of
+200 when replaying the same edit corpus cold and warm, changing one option
+at a time. The count refers to native render samples before encoding.
+
+| Variation | Different images |
+| --- | --- |
+| Default, explicit Metal device, shared context | 61, 61, 60 |
+| Software-renderer option, cache intermediates, low priority | 61, 61, 61 |
+| Working format RGBAh, RGBAf | 61, 76 |
+| Working colour space set to source profile, disabled | 66, 63 |
+| Force output RGBA8, RGBA16, RGBAh, RGBAf | 2, 58, 48, 83 |
+| Read back with createCGImage, bitmap, IOSurface, 32-row bitmap tiles | 61, 61, 24, 61 |
+| Synchronous render task, prepareRender then render and wait | 61, 61 |
+| Remove overlays, omit both masked-output intermediates, add a final intermediate | 56, 61, 42 |
+| Generic float OpenGL renderer, accelerated OpenGL | 3, 0 |
+
+The Core Image graph trace still reported Metal with the software-renderer
+option. Explicit generic float OpenGL also differed within pairs, including
+one warm pair with 136 differing samples. Accelerated OpenGL matched itself
+on this corpus, but differed from warm Metal in 194 of 200 images. Of
+2,170,640 channels, 2,430 changed by more than 1/255 of white, with a maximum
+difference of 0.0234375. Large dimensions alone did not reproduce the issue:
+ten warmed 1024 × 768 pairs at each depth matched with both full and tiled
+readback. An adjusted 1536 × 1024 float fixture also matched across launches
+for both readbacks (6,291,456 samples per comparison).
+
+**Redaction controls.** For seed 10101, each input pair differed only within
+the covered source samples or in the order of samples within a mosaic block.
+All 40 materialized masked sources matched byte for byte. The independently
+rendered covered-content variants matched across all 40 cold/cold and all
+40 warm/warm pairs. Comparing across cache states gave ten integer and ten
+half-float differences. Rendering the *same* source twice reproduced all 20
+at the same positions and values. The video property also reproduced two
+changed bytes on a repeated identical 72 × 72 4:2:2 frame (10103, case 1).
+The photo property compares materialized masked sources byte for byte before
+any warm-up. Both photo and frame properties render each edit once before
+comparing the two outputs exactly.
+
+For seed 10102, the eight pairs per depth supplied 80,192 far channel
+samples each, outside the existing resampling margin. Across cache states,
+9 or 16 integer channels differed depending on which image was rendered
+cold. Two half-float channels differed in either direction. Every change
+was one native sample step. All 8-bit RGB, grayscale and alpha samples
+matched. This bound applies to these far-pixel fixtures.
+
+**Export cost.** Optimized standalone Swift, five renders including ImageIO
+TIFF encoding, 4000 × 3000 and 8000 × 6000 float sources. The measurements
+exclude input generation and file-system commit. Times are median
+milliseconds (minimum–maximum).
+
+| Renderer and edit | 12 MP | 48 MP |
+| --- | ---: | ---: |
+| Metal, basic edit | 144.8 (116.2–159.3) | 770.7 (543.0–841.9) |
+| Software option, still Metal, basic edit | 127.9 (119.1–169.1) | 512.4 (447.1–685.7) |
+| Generic float OpenGL, basic edit | 867.2 (780.2–1108.3) | 4024.0 (3897.3–5038.5) |
+| Accelerated OpenGL, basic edit | 146.7 (140.6–192.3) | 668.2 (525.9–922.0) |
+| Metal, colour effect, noise reduction and sharpening | 182.2 (177.7–223.7) | 952.8 (924.5–1140.9) |
+| Accelerated OpenGL, same adjusted edit | 227.7 (170.9–264.0) | 925.4 (737.0–1063.5) |
+
+The 25% higher 12 MP adjusted-export median and the colour differences rule
+out switching to accelerated OpenGL. ADR 0104 retains the existing renderer.
+
+**Interactive benchmark.** Five runs of `scripts/bench.sh editor.photo`
+before and after the test changes, median of the five reported medians in
+milliseconds (minimum–maximum). These runs exercise preview and mask drag.
+The implementation used by both series was identical.
+
+| Preview | Before | After |
+| --- | ---: | ---: |
+| 1 overlay | 1.06 (1.00–1.23) | 1.18 (0.94–1.51) |
+| 50 overlays | 17.66 (16.03–20.10) | 17.38 (16.41–18.17) |
+| 200 × 300 stroke points | 39.09 (36.01–42.01) | 39.93 (38.50–46.43) |
+| 25 × 4000 stroke points | 54.92 (51.92–70.40) | 57.19 (53.22–59.16) |
+| Mosaic drag | 15.64 (14.60–20.34) | 15.20 (14.72–17.35) |
+| Blur drag | 13.71 (12.57–18.18) | 13.47 (12.86–15.58) |
+| Solid drag | 11.77 (8.62–13.79) | 11.65 (11.25–13.88) |
+
+**Concurrent suite verification.** Two independent Swift Testing processes
+ran the same six suites simultaneously, each in a fresh cache directory,
+for 20 consecutive rounds. All 40 processes reported 69 tests passed with
+zero skips or issues (2,760 executions). Running the built test bundle
+directly allowed both processes to start without waiting for SwiftPM's
+package build lock. From the worktree root, each process ran the command
+below with a unique suffix in `DIRHELPER_USER_DIR_SUFFIX`.
+
+```sh
+export MACEASE_MEDIA_TOOLS="$PWD/Vendor/build/media-tools/bin"
+export DYLD_FRAMEWORK_PATH="$(xcode-select -p)/Platforms/MacOSX.platform/Developer/Library/Frameworks"
+export DYLD_LIBRARY_PATH="$(xcode-select -p)/Platforms/MacOSX.platform/Developer/usr/lib"
+toolchain=$(dirname "$(dirname "$(xcrun --find swift)")")
+bundle="$PWD/Packages/MacEaseKit/.build/debug/EngineTests.xctest/Contents/MacOS/EngineTests"
+suites='RedactionPropertyTests|EditOverlaysTests|EditStrokesTests|MediaEditorTests|MaskedOutputCanaryTests|MaskedMetadataPropertyTests'
+"$toolchain/libexec/swift/pm/swiftpm-testing-helper" --test-bundle-path "$bundle" --no-parallel --filter "$suites" "$bundle" --testing-library swift-testing
+```

@@ -1585,15 +1585,17 @@ clips, which are masked at each clip's own resolution before they are scaled to
 the canvas. Previews use the same stage. For saved files no output pixel
 depends on a decoded source pixel under a solid redaction, and decoded pixels
 under mosaic or blur reach the output only through the block means or blurred
-values (ADR 0101). A photo export copies every other source byte unchanged, so
-without auto-enhance or a local adjustment, pixels of an SDR photo saved as PNG
-or TIFF farther from a redaction than resampling reaches are byte-identical
-with and without it for 8-bit, 16-bit and floating-point RGB and grayscale
-sources with a system colour profile when the exports are rendered one at a
-time; a masked photo whose profile the system did not make is converted, as
-described under masked output. Two exports rendered
-concurrently can differ in the last unit of a few 16-bit or floating-point
-samples; the cause is not established and no shared state was found.
+values (ADR 0101). The photo mask stage copies source samples outside its
+regions exactly when it can retain the source layout and system colour
+profile. Geometry and colour processing then render that masked source. Even
+successive saves of the same SDR edit to lossless PNG or TIFF can differ as
+the Metal shader cache warms. In the far-pixel tests without auto-enhance or local adjustments,
+8-bit RGB and grayscale matched exactly. A few 16-bit integer and half-float
+RGB samples differed by one representable step. Other edits showed larger
+differences, so saved bytes have no general repeatability bound. Solid
+redactions still replace the covered source before any of these operations
+(ADR 0104). A masked photo whose profile the system did not make is converted
+as described under masked output.
 Auto-enhance analyses the masked photo, so adding a redaction can
 change its corrections and every pixel with them; highlights, shadows, noise
 reduction and sharpness read masked pixels within their radius; an HDR photo
@@ -4472,6 +4474,7 @@ Staging is removed on completion, cancellation and the next launch.
 - 2026-12-07: Editors bring MacEase's menu bar with Edit, View and Image commands that follow Photos for Mac (hold M, A/S/C, Z, Command-R and Option-Command-R, Command-E, arrows between photos), and Rotate Left joins Rotate Right (ADR 0104).
 - 2026-12-07: The editor inspector is the system inspector column with a toolbar toggle and Option-Command-I, remembered per window; photo Markup hides it with an animated canvas, and Compare with Original uses a half-filled circle (ADR 0104).
 - 2026-12-07: The editor shows the edited dot, asks Save, Don't Save or Cancel before closing or quitting with unsaved edits, and Escape cancels only the innermost tool state, never closing the window (ADR 0104).
+- 2026-12-07: Correct the photo export repeatability claim after measuring cold and warm Metal shader caches. Masked source pixels retain their exact privacy guarantee (ADR 0104).
 - 2026-12-07: A masked save checks that its staging directory is owner-only, with no group, other or ACL access, before writing into it, and fails the item otherwise; on volumes that do not record permissions this isolation depends on how the volume is mounted (ADR 0103).
 - 2026-12-07: Masked edited content takes only the original's permission bits, never setuid, setgid or sticky; Undo restores those as far as the system allows (ADR 0103).
 - 2026-12-07: The Trash copy made by a same-name Replace takes the original's group, mode and whole ACL, inherited entries included, before the original is touched, so Undo restores its access (ADR 0103).

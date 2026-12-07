@@ -101,6 +101,13 @@ import UniformTypeIdentifiers
             labels.append(label)
             previews.append((edit, urls, label))
         }
+        for (edit, urls, label) in previews {
+            let left = try await ImageDocument.load(urls[0]).masked(by: edit.overlays)
+            let right = try await ImageDocument.load(urls[1]).masked(by: edit.overlays)
+            #expect(try Self.pixels(left.first) == Self.pixels(right.first), "masked source \(label)")
+        }
+        // Compare saves with equally warm shaders.
+        _ = try await Self.export(stride(from: 0, to: photos.count, by: 2).map { photos[$0] })
         let outputs = try await Self.export(photos)
         for (pair, label) in zip(stride(from: 0, to: outputs.count, by: 2), labels) {
             #expect(try Self.pixels(outputs[pair]) == Self.pixels(outputs[pair + 1]), "export \(label)")
@@ -118,7 +125,7 @@ import UniformTypeIdentifiers
     }
 
     @Test(arguments: Depth.allCases)
-    func masksLeavePixelsAwayFromThemByteIdentical(depth: Depth) async throws {
+    func masksPreserveDistantSamplesAtExportPrecision(depth: Depth) async throws {
         let seed: UInt64 = 10_102
         var random = SeededRandom(seed: seed)
         let folder = try AudioSignals.temporaryFolder()
@@ -155,6 +162,15 @@ import UniformTypeIdentifiers
         for (pair, item) in zip(stride(from: 0, to: outputs.count, by: 2), cases) {
             let images = try [outputs[pair], outputs[pair + 1]].map { try ImageFixtures.image($0) }
             try #require(images[0].width == images[1].width && images[0].height == images[1].height)
+            let highPrecision = depth == .sixteen || depth == .float
+            if highPrecision {
+                for image in images {
+                    try #require(image.bitsPerComponent == 16 && image.bitsPerPixel == 64)
+                    try #require(image.bitmapInfo.contains(.floatComponents) == (depth == .float))
+                    try #require([CGImageAlphaInfo.last, .premultipliedLast].contains(image.alphaInfo))
+                }
+            }
+            try #require(images[0].bitmapInfo == images[1].bitmapInfo)
             let bytes = try images.map { try #require($0.dataProvider?.data as Data?) }
             let pixelBytes = images[0].bitsPerPixel / 8
             var compared = 0
@@ -170,11 +186,62 @@ import UniformTypeIdentifiers
                         return bytes[image][start..<start + pixelBytes]
                     }
                     compared += 1
-                    if ranges[0] != ranges[1] { differing += 1 }
+                    if ranges[0] != ranges[1],
+                        !highPrecision
+                            || !Self.neighboringRGB(
+                                ranges[0], ranges[1], floats: depth == .float,
+                                littleEndian: images[0].bitmapInfo.contains(.byteOrder16Little))
+                    {
+                        differing += 1
+                    }
                 }
             }
             #expect(compared > 0, "\(item.label)")
             #expect(differing == 0, "\(item.label): \(differing) of \(compared) far pixels differ")
+        }
+    }
+
+    @Test func distantSampleComparisonRejectsTwoStepsAndAnyAlphaChange() {
+        for floats in [false, true] {
+            for littleEndian in [false, true] {
+                func pixel(_ red: UInt16, alpha: UInt16 = 0x3c00) -> Data {
+                    [red, 0, 0, alpha].map { littleEndian ? $0.littleEndian : $0.bigEndian }
+                        .withUnsafeBytes { Data($0) }
+                }
+                let sample: UInt16 = floats ? Float16(-1).bitPattern : 0x00ff
+                let original = pixel(sample)
+                #expect(Self.neighboringRGB(original, pixel(sample + 1), floats: floats, littleEndian: littleEndian))
+                #expect(!Self.neighboringRGB(original, pixel(sample + 2), floats: floats, littleEndian: littleEndian))
+                #expect(
+                    !Self.neighboringRGB(
+                        original, pixel(sample, alpha: 0x3c01), floats: floats, littleEndian: littleEndian))
+            }
+        }
+    }
+
+    private static func neighboringRGB(_ lhs: Data, _ rhs: Data, floats: Bool, littleEndian: Bool) -> Bool {
+        lhs.withUnsafeBytes { (left: UnsafeRawBufferPointer) in
+            rhs.withUnsafeBytes { (right: UnsafeRawBufferPointer) in
+                for channel in 0..<4 {
+                    let offset = channel * MemoryLayout<UInt16>.size
+                    let a = left.loadUnaligned(fromByteOffset: offset, as: UInt16.self)
+                    let b = right.loadUnaligned(fromByteOffset: offset, as: UInt16.self)
+                    if a == b { continue }
+                    guard channel < 3 else { return false }
+                    let x = littleEndian ? UInt16(littleEndian: a) : UInt16(bigEndian: a)
+                    let y = littleEndian ? UInt16(littleEndian: b) : UInt16(bigEndian: b)
+                    if floats {
+                        let first = Float16(bitPattern: x)
+                        let second = Float16(bitPattern: y)
+                        guard first.isFinite, second.isFinite,
+                            first == second || first.nextUp == second || first.nextDown == second
+                        else { return false }
+                    } else if abs(Int(x) - Int(y)) > 1 {
+                        return false
+                    }
+                }
+                return true
+            }
         }
     }
 
@@ -230,6 +297,7 @@ import UniformTypeIdentifiers
             (kCVPixelFormatType_32BGRA, "BGRA"), (kCVPixelFormatType_422YpCbCr8, "4:2:2"),
             (kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, "4:2:0"),
         ]
+        var comparisons: [(FrameProcessor, [CVPixelBuffer], [EditOverlay], Comment)] = []
         for index in 0..<24 {
             let (format, formatName) = formats[index % formats.count]
             let joined = index % 6 >= 3
@@ -259,15 +327,19 @@ import UniformTypeIdentifiers
                 "seed \(seed) case \(index) \(formatName) \(width)x\(height) on \(canvas.width)x\(canvas.height) \(regions.map(\.style))"
             let processor = try FrameProcessor(source: PixelSize(width: width, height: height), edit: frameEdit)
             var samples = Self.noise(width * height, using: &random)
-            var outputs: [[UInt8]] = []
+            var frames: [CVPixelBuffer] = []
             for _ in 0..<2 {
-                let frame = try Self.frame(format: format, width: width, height: height, samples: samples)
-                outputs.append(
-                    try PixelBuffer(
-                        cgImage: CGImage.make(from: processor.process(frame, overlays: imageEdit.overlays))
-                    ).rgba)
+                frames.append(try Self.frame(format: format, width: width, height: height, samples: samples))
                 samples = Self.reshuffled(
                     samples, format: format, width: width, height: height, covered: covered, using: &random)
+            }
+            // Compare frames with equally warm shaders.
+            _ = try CGImage.make(from: processor.process(frames[0], overlays: imageEdit.overlays))
+            comparisons.append((processor, frames, imageEdit.overlays, label))
+        }
+        for (processor, frames, overlays, label) in comparisons {
+            let outputs = try frames.map { frame in
+                try PixelBuffer(cgImage: CGImage.make(from: processor.process(frame, overlays: overlays))).rgba
             }
             #expect(outputs[0] == outputs[1], label)
         }
@@ -656,8 +728,7 @@ import UniformTypeIdentifiers
     static func export(_ photos: [PhotoEditInput]) async throws -> [URL] {
         var settings = Settings()
         settings.outputMode = .newFile
-        // Concurrent renders drifted by one unit.
-        let engine = try ImageFixtures.engine(concurrency: 1)
+        let engine = try ImageFixtures.engine()
         let result = await engine.run(MediaEditing.photos(photos, settings: settings), settings: settings) { _ in }
         return try result.outcomes.map { outcome in
             guard case .succeeded(let outputs, _) = outcome, let url = outputs.first else {
