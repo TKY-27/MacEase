@@ -3538,6 +3538,8 @@ subtitle outputs before a coordinated no-overwrite commit. Collision numbering,
 crash cleanup, cancellation and durable history apply. Newly downloaded files
 must never replace existing user files, regardless of the transform output mode.
 
+Before local conversion, strictly decode the staged source with the same packet checks and narrowly verified H.264 tail repair used for the final file. Verify the converted file independently before publication.
+
 ### 22.3 Measured progress and updates
 
 Activity auto-appears after two seconds without taking Finder focus. Closing it
@@ -4465,6 +4467,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Download conversions enforce strict source and output verification.
 
 - 2026-12-07: Editor windows close through one check (idle, asking or saving; pending async edits wait up to two seconds): a close during a save is refused, never queued, and the sheet's Save closes only on success. Quit is answered at once and shows one AppKit-worded alert (Review Changes…, Cancel, Discard Changes, without Discard while a save runs); joined videos and prefilled ranges need saving until written; a running save can be cancelled from its progress (ADR 0104).
 - 2026-12-07: MacEase stays a regular app until the last editor window has finished closing and checks each activation-policy switch (ADR 0104).

@@ -112,6 +112,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Download conversions verify the staged source before encoding so damaged packets cannot disappear from an otherwise readable output.
+
 - Audio, fallback media and ZIP previews release their temporary files when the preview ends, including overlapping playback requests.
 
 - AVI duration falls back to its main header when an OpenDML frame count is truncated.

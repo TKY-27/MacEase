@@ -390,10 +390,12 @@ public struct MediaDownloader: Sendable {
         async throws -> URL
     {
         let output = directory.appending(path: "converted." + selection.format.rawValue)
-        let probe = try await Self.probe(input, tools: tools)
+        let probe = try await Self.verifiedProbe(input, tools: tools, duration: selection.source.duration) { _ in }
         let video = probe.streams.first { $0.codecType == "video" }?.codecName
         let audio = probe.streams.first { $0.codecType == "audio" }?.codecName
-        var arguments = ["-nostdin", "-v", "error", "-n"] + MediaInputPolicy.input(input)
+        var arguments =
+            ["-nostdin", "-v", "error", "-n", "-xerror", "-err_detect", "explode"]
+            + MediaInputPolicy.input(input)
         switch selection.format {
         case .mp4:
             arguments += [
@@ -453,6 +455,12 @@ public struct MediaDownloader: Sendable {
         _ output: URL, tools: MediaDownloadTools, duration: Double? = nil,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws {
+        _ = try await verifiedProbe(output, tools: tools, duration: duration, progress: progress)
+    }
+
+    private static func verifiedProbe(
+        _ output: URL, tools: MediaDownloadTools, duration: Double?, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> Probe {
         let probe = try await probe(output, tools: tools)
         let streams = probe.streams.filter { ["video", "audio"].contains($0.codecType) }
         guard !streams.isEmpty, streams.allSatisfy({ (Int($0.packets ?? "") ?? 0) > 0 }) else {
@@ -472,6 +480,7 @@ public struct MediaDownloader: Sendable {
                     })
             else { throw failure }
         }
+        return probe
     }
 
     private static func decode(
