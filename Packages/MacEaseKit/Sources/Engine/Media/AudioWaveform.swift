@@ -261,6 +261,10 @@ public actor AudioPreviewSource {
         self.compactPlayback = compactPlayback
     }
 
+    deinit {
+        if let directory { staging.remove(directory) }
+    }
+
     private var stagedFileName: String {
         guard compactPlayback else { return "preview.wav" }
         return input.channels <= Self.maximumAACChannels ? "preview.m4a" : "preview.caf"
@@ -297,6 +301,10 @@ public actor AudioPreviewSource {
             try stamp.validate(input.url)
             try Task.checkCancellation()
             guard !closed else { throw CancellationError() }
+            if let directory {
+                staging.remove(folder)
+                return directory.appending(path: stagedFileName)
+            }
             directory = folder
             return output
         } catch {

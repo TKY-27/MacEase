@@ -94,6 +94,10 @@ public final class ArchiveBrowserSession: Sendable {
         self.prefersJapanese = prefersJapanese
     }
 
+    deinit {
+        if let root = state.withLock({ $0.stagingRoot }) { staging.remove(root) }
+    }
+
     public func entries() async throws -> [ArchiveEntry] {
         try checkOpen()
         try checkRegularSource()

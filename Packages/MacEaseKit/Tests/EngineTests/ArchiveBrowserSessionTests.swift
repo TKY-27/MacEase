@@ -63,6 +63,23 @@ import Testing
         await #expect(throws: ArchiveBrowserError.closed) { try await session.entries() }
     }
 
+    @Test func droppingAPreviewSessionRemovesItsStagingAfterARefusal() async throws {
+        let (_, source, engine) = try fixture()
+        let output: URL
+        do {
+            let session = ArchiveBrowserSession(source: source, staging: engine.staging)
+            let entries = try await session.entries().filter { !$0.isDirectory }
+            let first = try #require(entries.first)
+            let second = try #require(entries.dropFirst().first)
+            output = try await session.preview(entryID: first.id, password: nil)
+            await #expect(throws: ArchiveBrowserError.previewInUse) {
+                try await session.preview(entryID: second.id, password: nil)
+            }
+            #expect(FileManager.default.fileExists(atPath: output.path))
+        }
+        #expect(!FileManager.default.fileExists(atPath: output.deletingLastPathComponent().path))
+    }
+
     @Test func folderBatchCommitsBeneathChosenParentAndCanUndo() async throws {
         let (root, source, engine) = try fixture()
         let destination = root.appending(path: "exports", directoryHint: .isDirectory)
