@@ -92,9 +92,10 @@ struct MediaToolProcessTests {
         let folder = try Self.makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let tools = try Self.tools(in: folder)
-        let script = "trap '' TERM; \(Self.fill) >&2; echo started; \(Self.fill); exec /bin/sleep 600"
-        let started = Mutex(0)
+        let script = "trap '' TERM; \(Self.fill) >&2; echo started $$; \(Self.fill); exec /bin/sleep 600"
+        let children = Mutex<[Int32]>([])
         let cancelled = Mutex(0)
+        defer { Self.killSurvivors(children) }
         let runs = Task {
             await withTaskGroup(of: Void.self) { group in
                 for _ in 0..<Self.childCount {
@@ -103,7 +104,8 @@ struct MediaToolProcessTests {
                             _ = try await MediaToolProcess().run(
                                 executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools
                             ) { line in
-                                if line == "started" { started.withLock { $0 += 1 } }
+                                guard line.hasPrefix("started "), let child = Int32(line.dropFirst(8)) else { return }
+                                children.withLock { $0.append(child) }
                             }
                         } catch is CancellationError {
                             cancelled.withLock { $0 += 1 }
@@ -114,11 +116,12 @@ struct MediaToolProcessTests {
                 }
             }
         }
-        try await Self.waitUntil { started.withLock { $0 } == Self.childCount }
-        #expect(started.withLock { $0 } == Self.childCount)
+        try await Self.waitUntil { children.withLock { $0.count } == Self.childCount }
+        #expect(children.withLock { $0.count } == Self.childCount)
         runs.cancel()
         try await Self.waitUntil { cancelled.withLock { $0 } == Self.childCount }
         #expect(cancelled.withLock { $0 } == Self.childCount)
+        #expect(children.withLock { $0 }.filter(Self.isAlive).isEmpty)
     }
 
     @Test func stalledLineCallbackHoldsBackOutputAndKeepsCap() async throws {
