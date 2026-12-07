@@ -66,7 +66,19 @@ hdiutil create -volname "$app_name" -srcfolder "$staging" -fs HFS+ -format UDRW 
 volume="$(hdiutil attach -nobrowse -noautoopen "$writable" | awk -F '\t' 'END { print $NF }')"
 trap 'hdiutil detach "$volume" -quiet' EXIT
 swift "$root/scripts/make-dmg-window.swift" layout "$volume"
-hdiutil detach "$volume" -quiet
+sync
+# Indexing can hold a fresh volume briefly.
+detached=false
+for _ in 1 2 3 4 5 6; do
+    if hdiutil detach "$volume" -quiet; then
+        detached=true
+        break
+    fi
+    sleep 5
+done
+if [[ "$detached" != true ]]; then
+    hdiutil detach "$volume" -force
+fi
 trap - EXIT
 # LZMA: about 26% smaller than UDZO.
 hdiutil convert "$writable" -format ULMO -ov -o "$dist/$dmg_name"
