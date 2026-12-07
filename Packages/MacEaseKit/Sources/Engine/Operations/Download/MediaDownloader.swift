@@ -355,6 +355,7 @@ public struct MediaDownloader: Sendable {
         // Generic results are often signed direct links.
         let isPage = fetched.extractorKey.map { $0 != "Generic" } ?? false
         for file in staged { try FileOrigin.record(verified.webpageURL, isPage: isPage, onStagedFile: file.url) }
+        try await staged[0].verifyDownload(in: destination, progress: { context.progress($0) })
         return .created(in: destination, outputs: staged)
     }
 
@@ -395,12 +396,12 @@ public struct MediaDownloader: Sendable {
     private func convert(_ input: URL, selection: MediaDownloadSelection, directory: URL, context: ItemContext)
         async throws -> URL
     {
-        let checksOmissions = selection.format == .mp4 || selection.format == .webm
-        let stamp = checksOmissions ? try FileStamp(of: input, includingIdentity: true) : nil
-        let probe = try await Self.verifiedProbe(input, tools: tools, duration: selection.source.duration) { _ in }
+        let (probe, stamp) = try await Self.verifiedProbe(input, tools: tools, duration: selection.source.duration) {
+            _ in
+        }
         let video = probe.streams.first { $0.codecType == "video" }?.codecName
         let audio = probe.streams.first { $0.codecType == "audio" }?.codecName
-        if let stamp {
+        if selection.format == .mp4 || selection.format == .webm {
             var omitted: [UnpreservedStream] = []
             if probe.streams.count(where: { $0.codecType == "video" }) > 1 { omitted.append(.video) }
             if probe.streams.count(where: { $0.codecType == "audio" }) > 1 { omitted.append(.audio) }
@@ -492,16 +493,21 @@ public struct MediaDownloader: Sendable {
         return output
     }
 
-    static func verify(
+    @discardableResult static func verify(
         _ output: URL, tools: MediaDownloadTools, duration: Double? = nil,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
-    ) async throws {
-        _ = try await verifiedProbe(output, tools: tools, duration: duration, progress: progress)
+    ) async throws -> FileStamp {
+        try await verifiedProbe(output, tools: tools, duration: duration, progress: progress).stamp
     }
 
     private static func verifiedProbe(
         _ output: URL, tools: MediaDownloadTools, duration: Double?, progress: @escaping @Sendable (Double) -> Void
-    ) async throws -> Probe {
+    ) async throws -> (probe: Probe, stamp: FileStamp) {
+        var stamp = try FileStamp(of: output, includingIdentity: true)
+        let attributes = try output.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard attributes.isRegularFile == true, attributes.isSymbolicLink == false else {
+            throw EngineError.decodeFailed("Download output is unsafe or incomplete")
+        }
         let probe = try await probe(output, tools: tools)
         let streams = probe.streams.filter { ["video", "audio"].contains($0.codecType) }
         guard !streams.isEmpty, streams.allSatisfy({ (Int($0.packets ?? "") ?? 0) > 0 }) else {
@@ -517,11 +523,13 @@ public struct MediaDownloader: Sendable {
                 try await DownloadedMediaRepair.removeEmptyH264Tail(
                     output, videoIndex: index, tools: tools,
                     verify: {
+                        stamp = try FileStamp(of: $0, includingIdentity: true)
                         try await decode($0, tools: tools, duration: duration, progress: progress)
                     })
             else { throw failure }
         }
-        return probe
+        guard stamp.matchesIdentity(output.path) else { throw FileCommitter.Failure.changedSinceScan }
+        return (probe, stamp)
     }
 
     private static func decode(

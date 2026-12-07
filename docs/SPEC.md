@@ -3556,6 +3556,8 @@ Before downloading MP4 or WebM, explain that only the first video and audio trac
 
 Analysis emits only the page fields, rendition fields and caption extensions used for selection. yt-dlp output templates project the page and format records. Each submitted root has one 512-slot budget shared across all nested lists, including unavailable entries. The 32 MiB subprocess limit remains in force.
 
+Strict download verification and repair run in the download lane before the shared history commit gate. Capture the destination directory identity before verification. Carry it and the verified staging file’s identity, size and modification stamp into coordinated publication and check them again immediately before its exclusive move. Section 3.5 otherwise applies unchanged.
+
 ### 22.3 Measured progress and updates
 
 Activity auto-appears after two seconds without taking Finder focus. Closing it
@@ -4483,6 +4485,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Keep full download verification outside the shared save gate and refuse changed staged files at publication.
 
 - 2026-12-07: Compact download analysis metadata and count nested entries against one per-root budget.
 

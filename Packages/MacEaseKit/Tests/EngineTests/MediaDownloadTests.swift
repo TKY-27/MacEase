@@ -85,6 +85,82 @@ import Testing
         #expect(result.failures.first?.message == "Playlist exceeds 512 entries")
     }
 
+    @Test(arguments: [false, true])
+    func unrelatedSaveCompletesDuringDownloadVerification(replaceDestination: Bool) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let entered = fixture.root.appending(path: "entered")
+        let finished = fixture.root.appending(path: "finished")
+        let script = """
+            #!/bin/sh
+            touch '\(entered.path)'
+            for attempt in 1 2 3 4 5; do
+                [ -f '\(finished.path)' ] && exit 0
+                sleep 1
+            done
+            exit 90
+            """
+        try Data(script.utf8).write(to: fixture.tools.ffmpeg)
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let request = MediaDownloadRequest(destination: fixture.destination, selections: [.init(source: source)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 2)
+        let batch = try downloader.makeBatch(request)
+        async let media = engine.run(batch, settings: Settings()) { _ in }
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !FileManager.default.fileExists(atPath: entered.path) {
+            try #require(ContinuousClock.now < deadline)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        if replaceDestination {
+            try FileManager.default.moveItem(at: fixture.destination, to: fixture.root.appending(path: "moved"))
+            try FileManager.default.createDirectory(at: fixture.destination, withIntermediateDirectories: false)
+        }
+        let sibling = Batch(
+            operation: .folderDownloadMedia,
+            items: [
+                WorkItem(inputs: []) { _ in
+                    let source = fixture.root.appending(path: "small.txt")
+                    try Data("ok".utf8).write(to: source)
+                    return .created(
+                        in: fixture.root, outputs: [.init(url: source, name: "finished", check: .text(.utf8))])
+                }
+            ])
+        let small = await engine.run(sibling, settings: Settings()) { _ in }
+        #expect(small.outcomes.first == .succeeded(outputs: [finished], warnings: []))
+        let outcome = await media
+        if replaceDestination {
+            #expect(outcome.outcomes == [.skipped(.changedSinceScan)])
+            #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
+            return
+        }
+        guard case .succeeded = outcome.outcomes.first else {
+            Issue.record("Verification blocked the sibling save: \(outcome.outcomes)")
+            return
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func refusesChangedDownloadAtPublication(replace: Bool) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let source = fixture.root.appending(path: "verified.mp4")
+        try Data("first".utf8).write(to: source)
+        let output = StagedFile(url: source, name: "movie.mp4", check: .downloadedMedia(fixture.tools, duration: nil))
+        await #expect(throws: FileCommitter.Failure.changedSinceScan) {
+            _ = try await FileCommitter().create([output], in: fixture.destination) { phase in
+                if phase == .saving {
+                    #expect(throws: Never.self) {
+                        try Data((replace ? "other" : "changed").utf8).write(
+                            to: source, options: replace ? .atomic : [])
+                    }
+                }
+            }
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
+    }
+
     @Test func groupedMovesRollBackAtEveryMember() async throws {
         let seed: UInt64 = 2003
         var random = SeededRandom(seed: seed)
