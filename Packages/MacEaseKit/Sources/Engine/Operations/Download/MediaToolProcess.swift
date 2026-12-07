@@ -375,7 +375,10 @@ final class MediaToolProcess: Sendable {
             reason = refusedMessage
         } else if terminal.contains("unsupported url") {
             reason = "This website or URL is unsupported"
-        } else if terminal.contains(#/fragment \d+ not found/#) {
+        } else if terminal.contains(#/fragment \d+ not found/#)
+            // Failed fragment workers close the output early.
+            || (terminal == "error: write to closed file" && message.contains("giving up after"))
+        {
             reason = missingFragmentMessage
         } else if terminal.contains("timed out") || terminal.contains("unable to download") {
             reason = networkMessage
