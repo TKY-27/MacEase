@@ -85,7 +85,7 @@ struct MediaEditorView: View {
                     }
                 }
                 .inspector(
-                    isPresented: Binding(get: { showsInspector }, set: { model.inspectorShown = $0 })
+                    isPresented: inspectorBinding
                 ) {
                     inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 380)
                 }
@@ -100,6 +100,11 @@ struct MediaEditorView: View {
     }
 
     private var showsInspector: Bool { model.inspectorShown && model.inspectorAvailable }
+
+    /// Markup's absent inspector isn't a choice.
+    private var inspectorBinding: Binding<Bool> {
+        Binding(get: { showsInspector }, set: { if model.inspectorAvailable { model.inspectorShown = $0 } })
+    }
 
     private var showsMarkupPalette: Bool { model.category == .markup && !model.original && model.ready }
 
@@ -165,7 +170,7 @@ struct MediaEditorView: View {
             .disabled(!model.canSave)
         }
         ToolbarItem(placement: .primaryAction) {
-            Toggle(isOn: Binding(get: { showsInspector }, set: { model.inspectorShown = $0 })) {
+            Toggle(isOn: inspectorBinding) {
                 Label("Inspector", systemImage: "sidebar.trailing")
             }
             .toggleStyle(.button)

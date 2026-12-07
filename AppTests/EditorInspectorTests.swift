@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 
 @testable import MacEase
@@ -35,5 +36,25 @@ extension MediaEditorModelTests {
         XCTAssertEqual(japanese("Show Inspector (⌥⌘I)"), "インスペクタを表示（⌥⌘I）")
         XCTAssertEqual(japanese("Hide Inspector (⌥⌘I)"), "インスペクタを非表示（⌥⌘I）")
         XCTAssertEqual(japanese("Compare with Original"), "元の画像と比較")
+    }
+}
+
+extension MediaEditorModelTests {
+    func testLeavingPhotoMarkupBringsTheInspectorBack() async throws {
+        let model = try await photoModel()
+        model.category = .adjust
+        let view = NSHostingView(
+            rootView: MediaEditorView(
+                model: model, close: {}, save: { _, _ in Task { nil } }, runFrame: { _, _ in Task { nil } },
+                progress: { _ in nil }))
+        let window = hostedWindow(view, frame: CGRect(x: 0, y: 0, width: 1100, height: 700))
+        window.orderFront(nil)
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        model.category = .markup
+        try await Task.sleep(for: .milliseconds(600))
+        model.category = .adjust
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(model.inspectorShown, "Markup has no inspector; that is not the user hiding it")
     }
 }
