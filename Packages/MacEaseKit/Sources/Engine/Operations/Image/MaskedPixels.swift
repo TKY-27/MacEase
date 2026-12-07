@@ -70,8 +70,8 @@ private struct PixelLayout {
         else { return nil }
         let colors = space.numberOfComponents
         let alpha = colors
-        let info = image.bitmapInfo
-        floats = info.contains(.floatComponents)
+        let bitmap = image.bitmapInfo
+        floats = bitmap.contains(.floatComponents)
         componentBytes = image.bitsPerComponent / 8
         guard image.bitsPerComponent.isMultiple(of: 8), floats ? componentBytes >= 2 : componentBytes <= 2 else {
             return nil
@@ -87,7 +87,7 @@ private struct PixelLayout {
         }
         pixelBytes = logical.count * componentBytes
         guard image.bitsPerPixel == pixelBytes * 8 else { return nil }
-        let byteOrder = info.intersection(.byteOrderMask)
+        let byteOrder = bitmap.intersection(.byteOrderMask)
         switch (componentBytes, byteOrder) {
         case (_, []), (_, .byteOrderDefault):
             littleEndian = false

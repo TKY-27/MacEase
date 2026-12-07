@@ -346,10 +346,10 @@ struct EditorMarkupOverlay: View {
             switch selected.mark {
             case .redaction, .shape, .stroke:
                 guard let rect = selected.mark.boxRect else { break }
-                for handle in Handle.all {
-                    guard let location = handleLocation(handle, selected.mark, size) else { continue }
+                for position in Handle.all {
+                    guard let location = handleLocation(position, selected.mark, size) else { continue }
                     if hypot(location.x - point.x, location.y - point.y) <= Self.handleHitRadius {
-                        return .handle(selected.id, rect, handle, location)
+                        return .handle(selected.id, rect, position, location)
                     }
                 }
             case .line(let from, let to, _, _, _):
@@ -360,8 +360,8 @@ struct EditorMarkupOverlay: View {
                     }
                 }
             case .text(_, let at, _, _):
-                for handle in Handle.corners {
-                    guard let location = handleLocation(handle, selected.mark, size) else { continue }
+                for corner in Handle.corners {
+                    guard let location = handleLocation(corner, selected.mark, size) else { continue }
                     if hypot(location.x - point.x, location.y - point.y) <= Self.handleHitRadius {
                         return .textHandle(selected.id, selected.mark, center: viewPoint(at, size))
                     }

@@ -277,11 +277,11 @@ final class MediaToolProcess: Sendable {
             timer.resume()
         }
         for (pipe, captures) in [(standardOutput, true), (standardError, false)] {
-            let handle = pipe.fileHandleForReading
+            let reader = pipe.fileHandleForReading
             let pending = Mutex(Data())
-            let channel = DispatchIO(type: .stream, fileDescriptor: handle.fileDescriptor, queue: queue) { _ in
-                // The handle owns the descriptor.
-                withExtendedLifetime(handle) {}
+            let channel = DispatchIO(type: .stream, fileDescriptor: reader.fileDescriptor, queue: queue) { _ in
+                // The file handle owns the descriptor.
+                withExtendedLifetime(reader) {}
             }
             channel.setLimit(lowWater: 1)
             // Bounded reads keep pipe back-pressure.
