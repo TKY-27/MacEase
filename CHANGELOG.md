@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Folder Access keeps saved folders independently removable when their stored identifiers collide.
+
 - Organize Files preserves category and instruction edits made while a new folder is saved or its suggestions are generated.
 
 - Masked exports discard impossible calendar dates and photo coordinates outside the correct axis range.
