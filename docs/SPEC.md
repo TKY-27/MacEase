@@ -1280,8 +1280,10 @@ The editor stays open and disabled while its batch runs, showing JobCenter
 progress in the foot. Success closes it. Failure keeps it open with the first
 item's one-line reason and Save enabled for a retry; cancellation keeps it
 open silently. Closing the editor never cancels the save.
-While the session differs from what is on disk, the close button shows the
-standard edited dot. Every edit kind counts, including Copy Edits; Undo back
+While saving would write something other than what is on disk, the close
+button shows the standard edited dot; values that cannot change the output,
+such as a style intensity without a style or both flips with a half turn, do
+not count, and Save with nothing to write closes without creating a job. Every edit kind counts, including Copy Edits; Undo back
 to the opened or last saved state and Reset All Edits do not, and a prefilled
 range or a set of joined videos opens unchanged. Closing the window, Cancel,
 Command-W and Quit then ask with a sheet, "Do you want to save your edits to

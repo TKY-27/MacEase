@@ -353,7 +353,30 @@ final class MediaEditorModel {
     var inspectorAvailable: Bool { isVideo || category != .markup }
     var hasUnsavedEdits: Bool {
         guard ready else { return false }
-        return isVideo ? values.video != savedValues.video : values.photoEdits != savedValues.photoEdits
+        return isVideo
+            ? Self.written(values.video) != Self.written(savedValues.video)
+            : Self.written(values.photoEdits) != Self.written(savedValues.photoEdits)
+    }
+
+    /// What saving writes, minus invisible settings.
+    private static func written(_ edits: [URL: ImageEdit]) -> [URL: ImageEdit] {
+        edits.mapValues { edit in
+            var edit = edit
+            edit.geometry = edit.geometry.normalized
+            edit.adjustments = edit.adjustments.normalized
+            return edit
+        }.filter { !$0.value.isIdentity }
+    }
+
+    private static func written(_ edit: VideoEdit) -> VideoEdit {
+        var edit = edit
+        edit.geometry = edit.geometry.normalized
+        edit.segments = edit.segments?.map { segment in
+            var segment = segment
+            segment.adjustments = segment.adjustments.normalized
+            return segment
+        }
+        return edit
     }
     var canRedo: Bool { !redoValues.isEmpty }
     var changesColor: Bool { isVideo ? values.video.changesColor : values.photo.changesColor }
@@ -439,9 +462,9 @@ final class MediaEditorModel {
             renderedRevision == revision,
             (try? values.photo.validate()) != nil
         else { return false }
-        if !isVideo { return values.photoEdits.values.contains { !$0.isIdentity } }
+        if !isVideo { return !Self.written(values.photoEdits).isEmpty }
         guard timeline != nil, !values.segments.isEmpty else { return false }
-        return values.sources.count > 1 || values.video != baseline.video
+        return values.sources.count > 1 || Self.written(values.video) != Self.written(baseline.video)
     }
 
     func load() {
@@ -1339,6 +1362,8 @@ final class MediaEditorModel {
         await endTimelineTrim()
         await previewTask?.value
         guard canSave else {
+            // Nothing to write.
+            guard hasUnsavedEdits else { return true }
             saveFailure = saveUnavailableReason
             return false
         }

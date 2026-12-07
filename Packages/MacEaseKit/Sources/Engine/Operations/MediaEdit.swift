@@ -77,6 +77,16 @@ public struct EditGeometry: Codable, Hashable, Sendable {
 
     public var isIdentity: Bool { self == Self() }
 
+    /// Both flips are a half turn.
+    public var normalized: EditGeometry {
+        guard flipHorizontal, flipVertical else { return self }
+        var geometry = self
+        geometry.flipHorizontal = false
+        geometry.flipVertical = false
+        geometry.quarterTurns = (quarterTurns + 2) % 4
+        return geometry
+    }
+
     public func validate() throws {
         guard (0...3).contains(quarterTurns), straighten.isFinite, (-45...45).contains(straighten) else {
             throw EngineError.invalidInput(.invalidNumericParameter)
@@ -207,6 +217,15 @@ public struct MediaAdjustments: Codable, Hashable, Sendable {
     }
 
     public var isIdentity: Bool { values.values.allSatisfy { $0 == 0 } && (style == .original || styleIntensity == 0) }
+
+    /// Intensity without a style renders nothing.
+    public var normalized: MediaAdjustments {
+        guard style == .original || styleIntensity == 0 else { return self }
+        var adjustments = self
+        adjustments.style = .original
+        adjustments.styleIntensity = 1
+        return adjustments
+    }
 
     public func validate() throws {
         guard styleIntensity.isFinite, (0...1).contains(styleIntensity) else {

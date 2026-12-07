@@ -148,6 +148,44 @@ extension MediaEditorModelTests {
         XCTAssertEqual(model.saveFailure, String(localized: "Enter a valid number first."))
     }
 
+    func testNeutralStyleIntensityAndHalfTurnFlipsAreNotUnsavedAndCloseAtOnce() async throws {
+        let model = try await photoModel()
+        model.adjustmentBinding(\.style).wrappedValue = .vivid
+        model.adjustmentBinding(\.styleIntensity).wrappedValue = 0.4
+        model.adjustmentBinding(\.style).wrappedValue = .original
+        XCTAssertFalse(model.hasUnsavedEdits, "intensity without a style writes nothing")
+        XCTAssertFalse(model.canSave)
+        let unused = HeldSave()
+        let savedNothing = await model.saveEdits(replacingOriginal: false, run: unused.run(model))
+        XCTAssertTrue(savedNothing, "Save with nothing to write lets the window close")
+        XCTAssertEqual(unused.runs, 0)
+        XCTAssertNil(model.saveFailure)
+        model.flip(horizontal: true)
+        model.flip(horizontal: false)
+        model.rotate(clockwise: true)
+        model.rotate(clockwise: true)
+        XCTAssertFalse(model.hasUnsavedEdits, "both flips and a half turn give the original picture")
+        XCTAssertFalse(model.canSave)
+        let held = HeldSave()
+        let host = FeatureWindowHost()
+        var cleanups = 0
+        let window = host.show(
+            title: "photo.png", minimumSize: NSSize(width: 400, height: 300),
+            session: model.editingSession(fileName: "photo.png", run: held.run(model)), onClose: { cleanups += 1 }
+        ) { _ in Color.clear.frame(width: 400, height: 300) }
+        addTeardownBlock { await host.closeAll() }
+        window.performClose(nil)
+        try await closeFlowEventually { cleanups == 1 }
+        XCTAssertEqual(held.runs, 0, "nothing to write creates no job")
+
+        let video = try await videoModel()
+        video.adjustmentBinding(\.style).wrappedValue = .warm
+        video.adjustmentBinding(\.styleIntensity).wrappedValue = 0.3
+        video.adjustmentBinding(\.style).wrappedValue = .original
+        XCTAssertFalse(video.hasUnsavedEdits)
+        XCTAssertFalse(video.canSave)
+    }
+
     private func closeFlowSheet(of window: NSWindow) async throws -> NSWindow {
         try await closeFlowEventually { window.attachedSheet != nil }
         return try XCTUnwrap(window.attachedSheet)

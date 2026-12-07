@@ -19,7 +19,10 @@ the window's edited state.
 - The model compares the session with a snapshot of what is on disk: the
   values when the editor became ready (so a prefilled compression-retry range
   or a set of joined videos opens unchanged), replaced after a fully successful
-  save and pruned of photos a partial save wrote. Every edit kind counts,
+  save and pruned of photos a partial save wrote. Both sides are compared as
+  they would be written: identity photo edits drop out, a style intensity
+  without a style and both flips with a half turn normalise away, and Save
+  with nothing to write closes without a job. Every edit kind counts,
   including Copy Edits; Undo back to the snapshot and Reset All Edits do not.
 - The window's `isDocumentEdited` follows this state, giving the standard dot
   in the close button.
