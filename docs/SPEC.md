@@ -3542,7 +3542,7 @@ Local conversion strictly decodes every source audio and video track in the same
 
 Images refuses Picarto channel galleries. MyPortfolio needs one project path and WallpaperCave needs an individual wallpaper ID before enumeration.
 
-Audio Only’s Original Format preserves a lone audio stream in its existing file or copies the first audio stream into a compatible audio container. It never invokes a lossy fallback encoder.
+Audio Only’s Original Format saves lone Opus as Ogg Opus with the .opus extension, packet-copying from WebM or another container when necessary. A lone AAC or ALAC track in an MP4-family container gets .m4a. Other lone audio files keep their downloaded container and extension. For mixed inputs, copy the first audio stream into a compatible container without re-encoding.
 
 All audio-only conversions map the first audio stream. Its codec determines copy, encoder and bitrate settings regardless of another track’s default flag.
 

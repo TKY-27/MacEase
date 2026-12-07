@@ -40,6 +40,26 @@ import Testing
         }
     }
 
+    @Test(arguments: ["webm", "ogg"])
+    func originalOpusUsesOggWithConventionalExtension(container: String) async throws {
+        let tools = try MediaDownloadPolicyTests.pinnedTools()
+        let folder = try TestVolume.makeFolder()
+        let source = folder.appending(path: "source." + container)
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: ["-v", "error", "-f", "lavfi", "-i", "sine=d=1", "-c:a", "libopus", source.path],
+            directory: folder, tools: tools)
+        let (outcome, _) = try await download(source, as: .audio, tools: tools)
+        guard case .succeeded(let outputs, _) = outcome.outcomes.first, let output = outputs.first else {
+            Issue.record("Original Opus failed: \(outcome.outcomes)")
+            return
+        }
+        #expect(output.pathExtension == "opus")
+        #expect(try Data(contentsOf: output).starts(with: Data("OggS".utf8)))
+        let expected = try await audioHash(source, tools: tools)
+        #expect(try await audioHash(output, tools: tools) == expected)
+    }
+
     @Test(arguments: ["pcm_s24le", "ac3", "adpcm_ima_qt"])
     func originalAudioCopiesPacketPayloads(codec: String) async throws {
         let tools = try MediaDownloadPolicyTests.pinnedTools()

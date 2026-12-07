@@ -410,6 +410,7 @@ import Testing
         ("https://artist.myportfolio.com/project", true),
         ("https://wallpapercave.com/", false),
         ("https://wallpapercave.com/w/wp12345", true),
+        ("https://wallpapercave.com/w/uwp12345", false),
         ("https://www.flickr.com/photos/someone/12345678901/", true),
         ("https://www.flickr.com/photos/someone/albums/72157600000000000", true),
         ("https://www.flickr.com/photos/someone/", false),

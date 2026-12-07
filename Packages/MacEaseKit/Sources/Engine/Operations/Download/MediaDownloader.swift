@@ -444,7 +444,22 @@ public struct MediaDownloader: Sendable {
         let stamp = try FileStamp(of: input, includingIdentity: true)
         if selection.format == .audio {
             let header = try await Self.probe(input, tools: tools, countPackets: false)
-            if header.streams.count == 1, header.streams.first?.codecType == "audio" { return input }
+            if header.streams.count == 1, let stream = header.streams.first, stream.codecType == "audio" {
+                let container = header.format?["format_name"]?.split(separator: ",").first
+                let suffix: String?
+                switch (stream.codecName, container) {
+                case ("opus", "ogg"): suffix = "opus"
+                case ("opus", _): suffix = nil
+                case ("aac", "mov"), ("alac", "mov"): suffix = "m4a"
+                default: return input
+                }
+                if let suffix {
+                    if input.pathExtension == suffix { return input }
+                    let renamed = input.deletingPathExtension().appendingPathExtension(suffix)
+                    try FileManager.default.moveItem(at: input, to: renamed)
+                    return renamed
+                }
+            }
         }
         let probe = try await Self.probe(input, tools: tools)
         let video = probe.streams.first { $0.codecType == "video" }?.codecName
