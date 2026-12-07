@@ -6,7 +6,7 @@ public struct SizedFile: Codable, Hashable, Sendable {
 }
 
 enum FolderWalk {
-    private static let keys: [URLResourceKey] = [
+    static let keys: [URLResourceKey] = [
         .isRegularFileKey, .isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .fileSizeKey,
     ]
     static let folderKeys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey]
@@ -25,31 +25,37 @@ enum FolderWalk {
     ) throws -> [SizedFile] {
         var files: [SizedFile] = []
         var seen = Set<String>()
-        for folder in folders {
-            if exclusions.excludesFolderOrAncestor(folder) { continue }
-            var walkError: (any Error)?
-            let enumerator = FileManager.default.enumerator(
-                at: folder, includingPropertiesForKeys: keys, options: options.union(.producesRelativePathURLs)
-            ) { _, error in
-                walkError = error
-                return false
-            }
-            while let relative = enumerator?.nextObject() as? URL {
-                try Task.checkCancellation()
-                let values = try relative.resourceValues(forKeys: Set(keys))
-                let isFolder = values.isDirectory == true && values.isPackage != true && values.isSymbolicLink != true
-                if exclusions.excludes(relative, isFolder: isFolder) {
-                    enumerator?.skipDescendants()
-                    continue
-                }
-                let url = folder.appending(path: relative.relativePath)
-                guard values.isRegularFile == true, seen.insert(url.path).inserted else { continue }
+        for folder in folders where !exclusions.excludesFolderOrAncestor(folder) {
+            try enumerate(folder, excluding: exclusions, options: options, keys: keys) { url, values, _, excluded, _ in
+                guard !excluded, values.isRegularFile == true, seen.insert(url.path).inserted else { return }
                 guard let size = values.fileSize else { throw EngineError.decodeFailed("file size") }
                 files.append(SizedFile(url: url, bytes: Int64(size)))
             }
-            if let walkError { throw walkError }
         }
         return files
+    }
+
+    static func enumerate(
+        _ folder: URL, excluding exclusions: FolderFilter, options: FileManager.DirectoryEnumerationOptions,
+        keys: [URLResourceKey], visit: (URL, URLResourceValues, Bool, Bool, Int) throws -> Void
+    ) throws {
+        let keySet = Set(keys)
+        var walkError: (any Error)?
+        let enumerator = FileManager.default.enumerator(
+            at: folder, includingPropertiesForKeys: keys, options: options.union(.producesRelativePathURLs)
+        ) { _, error in
+            walkError = error
+            return false
+        }
+        while let relative = enumerator?.nextObject() as? URL {
+            try Task.checkCancellation()
+            let values = try relative.resourceValues(forKeys: keySet)
+            let isFolder = values.isDirectory == true && values.isPackage != true && values.isSymbolicLink != true
+            let excluded = exclusions.excludes(relative, isFolder: isFolder)
+            if excluded { enumerator?.skipDescendants() }
+            try visit(folder.appending(path: relative.relativePath), values, isFolder, excluded, enumerator?.level ?? 0)
+        }
+        if let walkError { throw walkError }
     }
 }
 
@@ -81,6 +87,15 @@ public enum DuplicateScanner {
         if settings.duplicatesIgnoreHidden { options.insert(.skipsHiddenFiles) }
         let files = try FolderWalk.regularFiles(
             in: folders, excluding: FolderFilter(settings: settings, scope: scope), options: options)
+        return try groups(files: files, settings: settings, progress: progress)
+    }
+
+    static func groups(files: [SizedFile], settings: FolderSettings, progress: (Double) -> Void) throws
+        -> [DuplicateGroup]
+    {
+        guard settings.duplicateMinimumBytes >= 0 else {
+            throw EngineError.invalidInput(.malformed("duplicate minimum bytes"))
+        }
         let filtered = files.filter {
             $0.bytes >= settings.duplicateMinimumBytes && (!settings.duplicatesIgnoreEmpty || $0.bytes > 0)
         }
@@ -109,15 +124,23 @@ public enum DuplicateScanner {
             }, by: { $0.1 }
         ).values.map { $0.map(\.0) }.filter { $0.count > 1 }
         let total = Double(max(1, candidates.joined().reduce(Int64(0)) { $0 + $1.bytes }))
-        var hashed: Int64 = 0
+        var processedBytes: Int64 = 0
         var groups: [DuplicateGroup] = []
         for sameSize in candidates {
             var byDigest: [String: [URL]] = [:]
-            for file in sameSize {
+            let bySample = try Dictionary(grouping: sameSize, by: sample)
+            // Short reads leave the group ambiguous.
+            let survivors =
+                bySample.keys.contains(nil) ? sameSize : bySample.values.filter { $0.count > 1 }.flatMap { $0 }
+            if survivors.count < sameSize.count {
+                processedBytes += Int64(sameSize.count - survivors.count) * sameSize[0].bytes
+                progress(Double(processedBytes) / total)
+            }
+            for file in survivors {
                 let digest = try Checksum.digest(of: file.url, algorithm: .sha256) { fraction in
-                    progress((Double(hashed) + fraction * Double(file.bytes)) / total)
+                    progress((Double(processedBytes) + fraction * Double(file.bytes)) / total)
                 }
-                hashed += file.bytes
+                processedBytes += file.bytes
                 byDigest[digest, default: []].append(file.url)
             }
             for sameDigest in byDigest.values where sameDigest.count > 1 {
@@ -127,6 +150,27 @@ public enum DuplicateScanner {
             }
         }
         return groups.sorted { ($0.reclaimableBytes, $1.files[0].path) > ($1.reclaimableBytes, $0.files[0].path) }
+    }
+
+    private static let sampleWidth = 64
+
+    private static func sample(_ file: SizedFile) throws -> Int? {
+        try Task.checkCancellation()
+        guard file.bytes > 0 else { return nil }
+        let reader = try FileHandle(forReadingFrom: file.url)
+        defer { try? reader.close() }
+        let width = Int64(sampleWidth)
+        let offsets: [Int64] = file.bytes <= 3 * width ? [0] : [0, (file.bytes - width) / 2, file.bytes - width]
+        let length = offsets.count == 1 ? Int(file.bytes) : sampleWidth
+        var fingerprint = Hasher()
+        for offset in offsets {
+            if offset > 0 { try reader.seek(toOffset: UInt64(offset)) }
+            guard let bytes = try reader.read(upToCount: length), bytes.count == length else {
+                return nil
+            }
+            fingerprint.combine(bytes)
+        }
+        return fingerprint.finalize()
     }
 
     private struct CandidateKey: Hashable {
@@ -157,7 +201,7 @@ public enum DuplicateScanner {
 }
 
 public enum EmptyFolderScanner {
-    private static let finderMetadataName = ".DS_Store"
+    static let finderMetadataName = ".DS_Store"
 
     /// Outermost empty folders, sorted by path.
     public static func folders(in roots: [URL], settings: FolderSettings, progress: (Double) -> Void) throws -> [URL] {

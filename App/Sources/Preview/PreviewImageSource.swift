@@ -28,7 +28,7 @@ struct PreviewImageOpened: Sendable {
     let pixelSize: CGSize
     let hasAlpha: Bool
     let metadata: PreviewImageInfo
-    let animation: PreviewImageTiming?
+    let animation: (@Sendable () async throws -> PreviewImageTiming)?
     let offersFullResolution: Bool
 
     var decodedScale: Double { Double(first.width) / pixelSize.width }
@@ -84,16 +84,12 @@ actor PreviewImageSource {
         let container = CGImageSourceCopyProperties(openedSource, nil) as? [CFString: Any] ?? [:]
         let frameCount = CGImageSourceGetCount(openedSource)
         try Task.checkCancellation()
-        let animation: PreviewImageTiming? =
-            if frameCount > 1,
-                Self.declaresAnimation(source: openedSource, container: container, frameProperties: properties),
-                frameCount <= maximumFrameCount
-            {
-                try timing(container, frameCount: frameCount)
-            } else {
-                nil
-            }
-        if animation != nil {
+        let animation: (@Sendable () async throws -> PreviewImageTiming)?
+        if frameCount > 1, frameCount <= maximumFrameCount,
+            Self.declaresAnimation(source: openedSource, container: container, frameProperties: properties)
+        {
+            let plays = Self.plays(container)
+            animation = { try await self.timing(plays: plays, frameCount: frameCount) }
             if let firstBytes = Self.byteCount(first.bytesPerRow, first.height),
                 let estimatedBytes = Self.byteCount(firstBytes, frameCount)
             {
@@ -103,6 +99,7 @@ actor PreviewImageSource {
             }
             store(first, at: 0)
         } else {
+            animation = nil
             // Still images release source until zoomed.
             source = nil
         }
@@ -170,7 +167,7 @@ actor PreviewImageSource {
         return pixels
     }
 
-    private func timing(_ container: [CFString: Any], frameCount: Int) throws -> PreviewImageTiming {
+    private func timing(plays: Int?, frameCount: Int) throws -> PreviewImageTiming {
         guard let source, frameCount > 1, frameCount <= maximumFrameCount else {
             throw CocoaError(.fileReadCorruptFile)
         }
@@ -182,7 +179,7 @@ actor PreviewImageSource {
             delays.append(Self.delay(properties))
         }
         try Task.checkCancellation()
-        return PreviewImageTiming(delays: delays, plays: Self.plays(container))
+        return PreviewImageTiming(delays: delays, plays: plays)
     }
 
     private static var formats: [(dictionary: CFString, loopCount: CFString, unclamped: CFString, clamped: CFString)] {
