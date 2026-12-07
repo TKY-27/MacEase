@@ -88,6 +88,22 @@ func benchmarkEditorPhoto() async throws {
         let percentile95 = measured[Int(Double(iterations - 1) * percentile)]
         print("\(label) median_ms=\(median) p95_ms=\(percentile95)")
     }
+    // Dragging a mask re-renders it every frame.
+    for style in RedactionStyle.allCases {
+        var measured: [Double] = []
+        for iteration in 0..<(warmupIterations + iterations) {
+            var edit = ImageEdit()
+            let rect = EditCrop(x: 0.1 + Double(iteration) / 1_000, y: 0.2, width: 0.4, height: 0.4)
+            edit.overlays = [EditOverlay(mark: .redaction(rect: rect, style: style))]
+            let start = ContinuousClock.now
+            _ = try await source.render(edit, maximumDimension: previewDimension)
+            if iteration >= warmupIterations { measured.append((ContinuousClock.now - start) / .seconds(1) * 1_000) }
+        }
+        measured.sort()
+        let median = measured[iterations / 2]
+        let percentile95 = measured[Int(Double(iterations - 1) * percentile)]
+        print("photo_mask_drag=\(style) median_ms=\(median) p95_ms=\(percentile95)")
+    }
     try FileManager.default.removeItem(at: folder)
 }
 
