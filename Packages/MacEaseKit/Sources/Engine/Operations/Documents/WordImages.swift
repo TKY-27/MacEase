@@ -23,7 +23,15 @@ enum WordImages {
         /// UTF-16, matching NSString offsets.
         let offset: Int
         let relationship: String
+        let geometry: Geometry
+    }
+
+    fileprivate struct Geometry: Hashable {
+        static let uncropped = CGRect(x: 0, y: 0, width: 1, height: 1)
+
         let size: CGSize?
+        /// Visible fraction of the oriented source.
+        var crop = uncropped
     }
 
     fileprivate struct Relationship {
@@ -34,8 +42,7 @@ enum WordImages {
 
     private struct PictureKey: Hashable {
         let path: String
-        let width: CGFloat?
-        let height: CGFloat?
+        let geometry: Geometry
     }
 
     /// Returns the count of pictures not kept.
@@ -75,10 +82,10 @@ enum WordImages {
                 omitted += 1
                 continue
             }
-            let key = PictureKey(path: path, width: picture.size?.width, height: picture.size?.height)
+            let key = PictureKey(path: path, geometry: picture.geometry)
             if decoded[key] == nil {
                 decoded[key] = try parts[path].flatMap {
-                    try attachment($0, size: picture.size, fitting: area, bound: pages, retaining: &budget)
+                    try attachment($0, geometry: picture.geometry, fitting: area, bound: pages, retaining: &budget)
                 }
             }
             guard let attachment = decoded[key] ?? nil, pages.admit(attachment.bounds.size) else {
@@ -183,7 +190,7 @@ enum WordImages {
     }
 
     private static func attachment(
-        _ bytes: Data, size: CGSize?, fitting area: CGSize, bound pages: PageBound,
+        _ bytes: Data, geometry: Geometry, fitting area: CGSize, bound pages: PageBound,
         retaining budget: inout FrameMemoryBudget
     ) throws -> NSTextAttachment? {
         guard let source = CGImageSourceCreateWithData(bytes as CFData, nil), CGImageSourceGetCount(source) > 0,
@@ -199,31 +206,47 @@ enum WordImages {
             // Counted in the not-kept warning.
             return nil
         }
+        let orientation =
+            (properties[kCGImagePropertyOrientation] as? UInt32).flatMap(CGImagePropertyOrientation.init(rawValue:))
+            ?? .up
+        let oriented =
+            orientation.swapsAxes
+            ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+        let crop = geometry.crop
+        let visible = CGSize(width: oriented.width * crop.width, height: oriented.height * crop.height)
         let natural =
-            size
+            geometry.size
             ?? CGSize(
-                width: CGFloat(width) * pointsPerInch / defaultPixelsPerInch,
-                height: CGFloat(height) * pointsPerInch / defaultPixelsPerInch)
-        guard natural.width > 0, natural.height > 0 else { return nil }
+                width: visible.width * pointsPerInch / defaultPixelsPerInch,
+                height: visible.height * pointsPerInch / defaultPixelsPerInch)
+        guard visible.width >= 1, visible.height >= 1, natural.width > 0, natural.height > 0 else { return nil }
         let scale = min(1, area.width / natural.width, area.height / natural.height)
         let shown = CGSize(width: natural.width * scale, height: natural.height * scale)
         var trial = pages
         guard trial.admit(shown) else { return nil }
-        let longestPixels = Int((max(shown.width, shown.height) * pixelsPerPoint).rounded(.up))
         // ImageIO never enlarges; charge before decoding.
-        let reduction = min(1, CGFloat(longestPixels) / CGFloat(max(width, height)))
+        let reduction = min(
+            1, max(shown.width * pixelsPerPoint / visible.width, shown.height * pixelsPerPoint / visible.height))
         guard
             (try? budget.reserve(
-                width: Int((CGFloat(width) * reduction).rounded(.up)),
-                height: Int((CGFloat(height) * reduction).rounded(.up)))) != nil
+                width: Int((visible.width * reduction).rounded(.up)),
+                height: Int((visible.height * reduction).rounded(.up)))) != nil
         else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: max(1, longestPixels),
+            kCGImageSourceThumbnailMaxPixelSize: max(
+                1, Int((max(oriented.width, oriented.height) * reduction).rounded(.up))),
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        let region = CGRect(
+            x: crop.minX * CGFloat(thumbnail.width), y: crop.minY * CGFloat(thumbnail.height),
+            width: crop.width * CGFloat(thumbnail.width), height: crop.height * CGFloat(thumbnail.height)
+        ).integral
+        guard let image = thumbnail.cropping(to: region) else { return nil }
         // Quartz embeds JPEG data without recompressing.
         let lossy = properties[kCGImagePropertyHasAlpha] as? Bool != true && lossyTypes.contains(type)
         let encoded = NSMutableData()
@@ -289,6 +312,8 @@ private final class PartReader: NSObject, XMLParserDelegate {
         "http://purl.oclc.org/ooxml/wordprocessingml/main",
     ]
     private static let vmlNamespace = "urn:schemas-microsoft-com:vml"
+    private static let pictureNamespace = "http://schemas.openxmlformats.org/drawingml/2006/picture"
+    private static let cropUnits: CGFloat = 100_000
     private static let compatibilityNamespace = "http://schemas.openxmlformats.org/markup-compatibility/2006"
     private static let emusPerPoint: CGFloat = 12_700
     private static let pointsPerUnit: [String: CGFloat] = [
@@ -307,6 +332,10 @@ private final class PartReader: NSObject, XMLParserDelegate {
     private var collectsText = false
     private var current = ""
     private var pendingSize: CGSize?
+    private var pictureDepth = 0
+    /// Recorded once the whole picture is read.
+    private var pendingBlip: String?
+    private var pendingCrop = WordImages.Geometry.uncropped
 
     func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) {
         declaresEntities = true
@@ -345,8 +374,17 @@ private final class PartReader: NSObject, XMLParserDelegate {
             pendingSize = CGSize(width: CGFloat(width) / Self.emusPerPoint, height: CGFloat(height) / Self.emusPerPoint)
         case "shape" where vml, "rect" where vml:
             pendingSize = Self.attribute("style", in: attributes).flatMap(Self.vmlSize)
+        case "pic" where namespaceURI == Self.pictureNamespace: pictureDepth += 1
+        case "srcRect" where pictureDepth > 0:
+            let edge = { (name: String) in
+                min(max(Self.attribute(name, in: attributes).flatMap(Double.init) ?? 0, 0), Self.cropUnits)
+                    / Self.cropUnits
+            }
+            pendingCrop = CGRect(
+                x: edge("l"), y: edge("t"), width: 1 - edge("l") - edge("r"), height: 1 - edge("t") - edge("b"))
         case "blip":
-            record(Self.attribute("embed", in: attributes) ?? Self.attribute("link", in: attributes))
+            let relationship = Self.attribute("embed", in: attributes) ?? Self.attribute("link", in: attributes)
+            if pictureDepth > 0 { pendingBlip = relationship ?? "" } else { record(relationship) }
         case "imagedata" where vml: record(Self.attribute("id", in: attributes))
         default: break
         }
@@ -355,6 +393,13 @@ private final class PartReader: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
         if namespaceURI == Self.compatibilityNamespace, elementName == "Fallback" {
             fallbackDepth -= 1
+            return
+        }
+        if fallbackDepth == 0, namespaceURI == Self.pictureNamespace, elementName == "pic", pictureDepth > 0 {
+            pictureDepth -= 1
+            if pictureDepth == 0, let pendingBlip { record(pendingBlip) }
+            pendingBlip = nil
+            pendingCrop = WordImages.Geometry.uncropped
             return
         }
         guard fallbackDepth == 0, namespaceURI.map(Self.wordNamespaces.contains) ?? false else { return }
@@ -379,7 +424,7 @@ private final class PartReader: NSObject, XMLParserDelegate {
         pictures.append(
             WordImages.Picture(
                 paragraph: paragraphs.count, offset: paragraphDepth > 0 ? current.utf16.count : 0,
-                relationship: relationship ?? "", size: pendingSize))
+                relationship: relationship ?? "", geometry: WordImages.Geometry(size: pendingSize, crop: pendingCrop)))
         pendingSize = nil
     }
 

@@ -40,14 +40,16 @@ struct WordPackage {
         #"<w:r><w:t xml:space="preserve">\#(words)</w:t></w:r>"#
     }
 
-    static func drawing(_ id: String, width: Double, height: Double, anchored: Bool = false) -> String {
+    static func drawing(
+        _ id: String, width: Double, height: Double, anchored: Bool = false, crop: String = ""
+    ) -> String {
         let extent =
             #"<wp:extent cx="\#(Int(width * Double(emusPerPoint)))" cy="\#(Int(height * Double(emusPerPoint)))"/>"#
         let graphic = """
             <wp:docPr id="1" name="Picture"/><a:graphic><a:graphicData \
             uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr>\
             <pic:cNvPr id="0" name="p"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="\(id)"/>\
-            <a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:prstGeom prst="rect"/></pic:spPr>\
+            \(crop)<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:prstGeom prst="rect"/></pic:spPr>\
             </pic:pic></a:graphicData></a:graphic>
             """
         guard anchored else { return "<w:r><w:drawing><wp:inline>\(extent)\(graphic)</wp:inline></w:drawing></w:r>" }
@@ -140,6 +142,36 @@ struct WordPackage {
             try #require(written == contents.count)
         }
         try #require(archive_write_close(writer) == ARCHIVE_OK)
+    }
+
+    static let quadrantColors: [[UInt8]] = [[230, 20, 20], [20, 200, 20], [20, 40, 230], [240, 220, 0]]
+
+    /// Red, green, blue and yellow, reading order.
+    static func quadrants(width: Int, height: Int) throws -> Data {
+        let context = try #require(
+            CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let halves = (width: width / 2, height: height / 2)
+        for (index, color) in quadrantColors.enumerated() {
+            context.setFillColor(
+                CGColor(
+                    srgbRed: CGFloat(color[0]) / 255, green: CGFloat(color[1]) / 255, blue: CGFloat(color[2]) / 255,
+                    alpha: 1))
+            // Quartz rows run bottom to top.
+            context.fill(
+                CGRect(
+                    x: index % 2 * halves.width, y: index < 2 ? halves.height : 0, width: halves.width,
+                    height: halves.height))
+        }
+        let image = try #require(context.makeImage())
+        let encoded = NSMutableData()
+        let destination = try #require(
+            CGImageDestinationCreateWithData(encoded, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        try #require(CGImageDestinationFinalize(destination))
+        return encoded as Data
     }
 
     /// Black top-left quadrant reveals orientation.
@@ -577,6 +609,46 @@ struct RenderedPage: CustomStringConvertible {
             let (paged, overflow) = try AttributedDocument.convert(pages, toPDF: true)
             #expect(overflow == references - 512)
             #expect(try quartz(paged).numberOfPages == 256)
+        }
+    }
+
+    @Test func croppedPicturesShowOnlyTheirVisibleRegion() throws {
+        try withFolder { folder in
+            var package = WordPackage()
+            package.pictures = [.init(id: "rId1", target: "media/quadrants.png")]
+            package.media["media/quadrants.png"] = try WordPackage.quadrants(width: 200, height: 200)
+            package.body = [
+                WordPackage.paragraph(
+                    WordPackage.drawing("rId1", width: 60, height: 120, crop: #"<a:srcRect l="50000"/>"#)),
+                WordPackage.paragraph(WordPackage.text("Band")),
+                WordPackage.paragraph(
+                    WordPackage.drawing("rId1", width: 120, height: 90, crop: #"<a:srcRect t="25000"/>"#)),
+            ]
+            let url = folder.appending(path: "cropped.docx")
+            try package.write(to: url)
+            let (pdf, omitted) = try AttributedDocument.convert(url, toPDF: true)
+            #expect(omitted == 0)
+            let document = try #require(PDFDocument(data: pdf))
+            let page = try RenderedPage(try #require(quartz(pdf).page(at: 1)))
+            let split = try wordBounds("Band", in: document).minY
+            let colors = WordPackage.quadrantColors
+            let halves = page.bounds(of: colors, tolerance: 3, rows: 0..<split)
+            #expect(halves[0] == nil && halves[2] == nil, "left half cropped away: \(halves)")
+            let green = try #require(halves[1])
+            let yellow = try #require(halves[3])
+            for bounds in [green, yellow] {
+                #expect(abs(bounds.width - 60) <= 1 && abs(bounds.height - 60) <= 1, "\(bounds)")
+            }
+            #expect(abs(yellow.minY - green.maxY) <= 1)
+
+            let band = page.bounds(of: colors, tolerance: 3, rows: split..<CGFloat.infinity)
+            let quarters = try band.map { try #require($0) }
+            // Red and green fill a third.
+            for (index, bounds) in quarters.enumerated() {
+                let height: CGFloat = index < 2 ? 30 : 60
+                #expect(abs(bounds.width - 60) <= 1 && abs(bounds.height - height) <= 1, "\(index) \(bounds)")
+            }
+            #expect(quarters[0].minX < quarters[1].minX && quarters[0].maxY < quarters[2].maxY)
         }
     }
 

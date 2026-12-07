@@ -2389,7 +2389,11 @@ paragraph by text; when the offset or paragraph cannot be verified, the
 picture goes to the end of the nearest matched paragraph. Floating pictures
 are placed inline at their anchor. The picture is shown at its `wp:extent`
 size (VML: its CSS width and height; otherwise 96 pixels per inch), scaled
-down to fit 504 × 684 pt, and downsampled to two pixels per point. Opaque
+down to fit 504 × 684 pt, and downsampled to two pixels per point. A
+DrawingML crop (`a:srcRect` `l`, `t`, `r`, `b`, in thousandths of a percent;
+negative values, which pad, count as zero) is cut from the source, after its
+EXIF orientation, before downsampling, and only the visible region is kept
+and fills the picture's box. Opaque
 JPEG and HEIC become JPEG; other formats become PNG. ImageIO decodes PNG,
 JPEG, GIF, TIFF, BMP and HEIC; only the first frame is kept. Pictures are
 not kept when their relationship is missing, external or not an image
