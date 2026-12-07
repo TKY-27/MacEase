@@ -6,7 +6,7 @@ public struct SizedFile: Codable, Hashable, Sendable {
 }
 
 enum FolderWalk {
-    private static let keys: [URLResourceKey] = [
+    static let keys: [URLResourceKey] = [
         .isRegularFileKey, .isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .fileSizeKey,
     ]
     static let folderKeys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey]
@@ -25,31 +25,37 @@ enum FolderWalk {
     ) throws -> [SizedFile] {
         var files: [SizedFile] = []
         var seen = Set<String>()
-        for folder in folders {
-            if exclusions.excludesFolderOrAncestor(folder) { continue }
-            var walkError: (any Error)?
-            let enumerator = FileManager.default.enumerator(
-                at: folder, includingPropertiesForKeys: keys, options: options.union(.producesRelativePathURLs)
-            ) { _, error in
-                walkError = error
-                return false
-            }
-            while let relative = enumerator?.nextObject() as? URL {
-                try Task.checkCancellation()
-                let values = try relative.resourceValues(forKeys: Set(keys))
-                let isFolder = values.isDirectory == true && values.isPackage != true && values.isSymbolicLink != true
-                if exclusions.excludes(relative, isFolder: isFolder) {
-                    enumerator?.skipDescendants()
-                    continue
-                }
-                let url = folder.appending(path: relative.relativePath)
-                guard values.isRegularFile == true, seen.insert(url.path).inserted else { continue }
+        for folder in folders where !exclusions.excludesFolderOrAncestor(folder) {
+            try enumerate(folder, excluding: exclusions, options: options, keys: keys) { url, values, _, excluded, _ in
+                guard !excluded, values.isRegularFile == true, seen.insert(url.path).inserted else { return }
                 guard let size = values.fileSize else { throw EngineError.decodeFailed("file size") }
                 files.append(SizedFile(url: url, bytes: Int64(size)))
             }
-            if let walkError { throw walkError }
         }
         return files
+    }
+
+    static func enumerate(
+        _ folder: URL, excluding exclusions: FolderFilter, options: FileManager.DirectoryEnumerationOptions,
+        keys: [URLResourceKey], visit: (URL, URLResourceValues, Bool, Bool, Int) throws -> Void
+    ) throws {
+        let keySet = Set(keys)
+        var walkError: (any Error)?
+        let enumerator = FileManager.default.enumerator(
+            at: folder, includingPropertiesForKeys: keys, options: options.union(.producesRelativePathURLs)
+        ) { _, error in
+            walkError = error
+            return false
+        }
+        while let relative = enumerator?.nextObject() as? URL {
+            try Task.checkCancellation()
+            let values = try relative.resourceValues(forKeys: keySet)
+            let isFolder = values.isDirectory == true && values.isPackage != true && values.isSymbolicLink != true
+            let excluded = exclusions.excludes(relative, isFolder: isFolder)
+            if excluded { enumerator?.skipDescendants() }
+            try visit(folder.appending(path: relative.relativePath), values, isFolder, excluded, enumerator?.level ?? 0)
+        }
+        if let walkError { throw walkError }
     }
 }
 
@@ -81,6 +87,15 @@ public enum DuplicateScanner {
         if settings.duplicatesIgnoreHidden { options.insert(.skipsHiddenFiles) }
         let files = try FolderWalk.regularFiles(
             in: folders, excluding: FolderFilter(settings: settings, scope: scope), options: options)
+        return try groups(files: files, settings: settings, progress: progress)
+    }
+
+    static func groups(files: [SizedFile], settings: FolderSettings, progress: (Double) -> Void) throws
+        -> [DuplicateGroup]
+    {
+        guard settings.duplicateMinimumBytes >= 0 else {
+            throw EngineError.invalidInput(.malformed("duplicate minimum bytes"))
+        }
         let filtered = files.filter {
             $0.bytes >= settings.duplicateMinimumBytes && (!settings.duplicatesIgnoreEmpty || $0.bytes > 0)
         }
@@ -187,7 +202,7 @@ public enum DuplicateScanner {
 }
 
 public enum EmptyFolderScanner {
-    private static let finderMetadataName = ".DS_Store"
+    static let finderMetadataName = ".DS_Store"
 
     /// Outermost empty folders, sorted by path.
     public static func folders(in roots: [URL], settings: FolderSettings, progress: (Double) -> Void) throws -> [URL] {

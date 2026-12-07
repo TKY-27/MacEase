@@ -28,3 +28,26 @@ func benchmarkDuplicateSamples() throws {
         }
     }
 }
+
+func benchmarkFolderAnalysis() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: root) }
+    for index in 0..<100 {
+        let subtree = root.appending(path: "group-\(index)")
+        try FileManager.default.createDirectory(
+            at: subtree.appending(path: "empty/leaf"), withIntermediateDirectories: true)
+        for child in 0..<10 {
+            try Data("\(index)-\(child)".utf8).write(to: subtree.appending(path: "file-\(child).txt"))
+        }
+    }
+    for _ in 0..<5 {
+        let start = ContinuousClock.now
+        let report = try FolderAnalysis.scan(root, settings: FolderSettings()) { _ in }
+        let seconds = (ContinuousClock.now - start) / .seconds(1)
+        guard report.fileCount == 1_000, report.emptyFolders.count == 100, report.duplicateGroups.isEmpty else {
+            throw BenchError(description: "Unexpected folder analysis")
+        }
+        print("folder.analysis files=1000 seconds=\(seconds)")
+    }
+}
