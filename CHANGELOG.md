@@ -140,6 +140,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   RTMP-only video downloads that audio, SAMPLE-AES HLS is refused with a
   reason instead of failing mid-transfer, and region restrictions keep their
   reason when yt-dlp adds advice after the error.
+- Cancelling a download, or one that stalls, also stops helper processes the
+  media tool left running after it exited.
 - Ogg files with damaged bytes between pages can yield audio after the gap.
 
 - Reject malformed Base64 padding without creating a decoded file.

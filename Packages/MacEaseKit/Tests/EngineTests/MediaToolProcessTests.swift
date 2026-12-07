@@ -55,6 +55,14 @@ import Testing
         kill(identifier, 0) == 0
     }
 
+    /// The tool's descendants die with it.
+    private static func expectStopped(_ identifiers: borrowing Mutex<[Int32]>) async throws {
+        let recorded = identifiers.withLock { $0 }
+        #expect(!recorded.isEmpty)
+        try await waitUntil(within: .seconds(5)) { !recorded.contains(where: isAlive) }
+        #expect(!recorded.contains(where: isAlive), "\(recorded) outlived the run")
+    }
+
     private static func killSurvivors(_ identifiers: borrowing Mutex<[Int32]>) {
         for identifier in identifiers.withLock({ $0 }) where isAlive(identifier) {
             kill(identifier, SIGKILL)
@@ -214,6 +222,7 @@ import Testing
             return
         }
         #expect(throws: MediaToolProcess.Failure.timedOut) { try outcome.get() }
+        try await Self.expectStopped(processes)
     }
 
     @Test func cancellationAfterChildExitStopsWaitingForGrandchild() async throws {
@@ -240,6 +249,7 @@ import Testing
             return
         }
         #expect(throws: CancellationError.self) { try outcome.get() }
+        try await Self.expectStopped(processes)
     }
 
     @Test func watchdogStopsChildThatStopsReadingInput() async throws {
@@ -291,5 +301,20 @@ import Testing
         let after = try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count
         // Slack for suites running in parallel.
         #expect(after - before < Self.descriptorRuns / 10)
+    }
+
+    @Test func classificationReadsTheErrorAfterLongDiagnostics() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        // Warnings alone exceed 64 KiB.
+        let script = """
+            i=0; while [ $i -lt 2000 ]; do echo "WARNING: fragment $i retried after a slow response" >&2; \
+            i=$((i+1)); done; echo 'ERROR: HTTP Error 429: Too Many Requests' >&2; exit 1
+            """
+        await #expect(throws: MediaToolProcess.Failure.exited(status: 1, reason: MediaToolProcess.refusedMessage)) {
+            try await MediaToolProcess().runTyped(
+                executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools)
+        }
     }
 }

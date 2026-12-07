@@ -59,6 +59,8 @@ final class MediaToolProcess: Sendable {
 
     private struct State {
         var child: Process?
+        /// Its ID stays reserved while members live.
+        var group: pid_t?
         var cancelled = false
         var timedOut = false
         var overflowed = false
@@ -153,6 +155,9 @@ final class MediaToolProcess: Sendable {
             $0[keyPath: reason] = true
             if let child = $0.child, child.isRunning {
                 Self.stop(child)
+            } else if let group = $0.group {
+                // Descendants outlive the leader holding the pipes.
+                kill(-group, SIGKILL)
             }
             // Grandchildren may still hold the pipes.
             for channel in $0.channels { channel.close(flags: .stop) }
@@ -210,7 +215,10 @@ final class MediaToolProcess: Sendable {
                 return $0
             }
             guard remaining == 0 else { return }
-            self.state.withLock { $0.watchdog?.cancel() }
+            self.state.withLock {
+                $0.watchdog?.cancel()
+                $0.group = nil
+            }
             completion(
                 Result {
                     if self.state.withLock({ $0.timedOut }) { throw Failure.timedOut }
@@ -239,6 +247,8 @@ final class MediaToolProcess: Sendable {
                 guard !$0.cancelled else { throw CancellationError() }
                 $0.child = child
                 try child.run()
+                let identifier = child.processIdentifier
+                if getpgid(identifier) == identifier { $0.group = identifier }
                 // A fed child idles until a write.
                 if input == nil || $0.progressSince != nil { $0.progressSince = .now }
             }
