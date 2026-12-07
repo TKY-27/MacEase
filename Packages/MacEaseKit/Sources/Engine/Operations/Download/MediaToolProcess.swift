@@ -61,6 +61,12 @@ final class MediaToolProcess: Sendable {
         var child: Process?
         var cancelled = false
         var timedOut = false
+        var overflowed = false
+        var failure: (any Error)?
+        var watchdog: (any DispatchSourceTimer)?
+        // Nil while waiting on the caller.
+        var progressSince: ContinuousClock.Instant?
+        var channels: [DispatchIO] = []
     }
     private let state = Mutex(State())
     static let timedOutMessage = "Media tool timed out without progress"
@@ -76,6 +82,7 @@ final class MediaToolProcess: Sendable {
         "This media is only offered in a streaming format MacEase does not download, such as RTMP"
     private static let captureLimit = 32 * 1_024 * 1_024
     private static let lineLimit = 65_536
+    private static let readLength = 65_536
     private static let minimumMonitorInterval = Duration.milliseconds(50)
     private static let timeoutCheckDivisor: Int64 = 4
 
@@ -106,16 +113,15 @@ final class MediaToolProcess: Sendable {
     ) async throws -> MediaToolResult {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                DispatchQueue.global(qos: .utility).async {
-                    continuation.resume(
-                        with: Result {
-                            try self.execute(
-                                executable: executable, arguments: arguments, directory: directory, tools: tools,
-                                captureOutput: captureOutput, input: input,
-                                includeTLSCertificate: includeTLSCertificate, noProgressTimeout: noProgressTimeout,
-                                watchdogReset: watchdogReset, monitor: monitor, keepsFailedOutput: keepsFailedOutput,
-                                line: line)
-                        })
+                do {
+                    try start(
+                        executable: executable, arguments: arguments, directory: directory, tools: tools,
+                        captureOutput: captureOutput, input: input, includeTLSCertificate: includeTLSCertificate,
+                        noProgressTimeout: noProgressTimeout, watchdogReset: watchdogReset, monitor: monitor,
+                        keepsFailedOutput: keepsFailedOutput, line: line
+                    ) { continuation.resume(with: $0) }
+                } catch {
+                    continuation.resume(throwing: error)
                 }
             }
         } onCancel: {
@@ -123,21 +129,33 @@ final class MediaToolProcess: Sendable {
         }
     }
 
-    func cancel() {
-        state.withLock {
-            $0.cancelled = true
-            if let child = $0.child, child.isRunning {
-                Self.stop(child)
+    // Stalled input counts against the watchdog.
+    func write(_ bytes: Data, to input: FileHandle) async throws {
+        state.withLock { $0.progressSince = .now }
+        defer { state.withLock { $0.progressSince = nil } }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(with: Result { try input.write(contentsOf: bytes) })
             }
         }
     }
 
+    func cancel() {
+        halt(\.cancelled)
+    }
+
     private func timeout() {
+        halt(\.timedOut)
+    }
+
+    private func halt(_ reason: WritableKeyPath<State, Bool>) {
         state.withLock {
-            $0.timedOut = true
+            $0[keyPath: reason] = true
             if let child = $0.child, child.isRunning {
                 Self.stop(child)
             }
+            // Grandchildren may still hold the pipes.
+            for channel in $0.channels { channel.close(flags: .stop) }
         }
     }
 
@@ -156,12 +174,13 @@ final class MediaToolProcess: Sendable {
         return max(minimumMonitorInterval, chosen)
     }
 
-    private func execute(
+    private func start(
         executable: URL, arguments: [String], directory: URL, tools: MediaDownloadTools,
         captureOutput: Bool, input: FileHandle?, includeTLSCertificate: Bool,
         noProgressTimeout: Duration?, watchdogReset: WatchdogReset?, monitor: Monitor?, keepsFailedOutput: Bool,
-        line: @escaping @Sendable (String) -> Void
-    ) throws -> MediaToolResult {
+        line: @escaping @Sendable (String) -> Void,
+        completion: @escaping @Sendable (Result<MediaToolResult, any Error>) -> Void
+    ) throws {
         let child = Process()
         child.executableURL = executable
         child.arguments = arguments
@@ -179,97 +198,152 @@ final class MediaToolProcess: Sendable {
         let standardError = Pipe()
         child.standardOutput = standardOutput
         child.standardError = standardError
-        defer { try? input?.close() }
-        try state.withLock {
-            guard !$0.cancelled else { throw CancellationError() }
-            $0.child = child
-            try child.run()
+        // Overcommit queue survives a saturated pool.
+        let queue = DispatchQueue(label: "MediaToolProcess", qos: .utility)
+        let capture = Mutex(Data())
+        let diagnostics = Mutex(Data())
+        // Two end-of-file events and termination.
+        let pendingEvents = Mutex(3)
+        let finish: @Sendable () -> Void = {
+            let remaining = pendingEvents.withLock {
+                $0 -= 1
+                return $0
+            }
+            guard remaining == 0 else { return }
+            self.state.withLock { $0.watchdog?.cancel() }
+            completion(
+                Result {
+                    if self.state.withLock({ $0.timedOut }) { throw Failure.timedOut }
+                    if self.state.withLock({ $0.cancelled }) { throw CancellationError() }
+                    if let failure = self.state.withLock({ $0.failure }) { throw failure }
+                    guard !self.state.withLock({ $0.overflowed }) else { throw Failure.outputLimitExceeded }
+                    guard child.terminationReason == .exit else {
+                        throw Failure.signalled(child.terminationStatus)
+                    }
+                    guard child.terminationStatus == 0 else {
+                        let diagnosticsText = String(decoding: diagnostics.withLock { $0 }, as: UTF8.self)
+                        let failure = Self.classifyExitFailure(
+                            diagnostics: diagnosticsText, status: child.terminationStatus)
+                        guard keepsFailedOutput else { throw failure }
+                        return MediaToolResult(stdout: capture.withLock { $0 }, failure: failure)
+                    }
+                    return MediaToolResult(stdout: capture.withLock { $0 })
+                })
         }
-        try input?.close()
-        let lastActivity = Mutex(ContinuousClock.now)
-        var monitorTimer: DispatchSourceTimer?
+        child.terminationHandler = { _ in
+            queue.async { finish() }
+        }
+        defer { try? input?.close() }
+        do {
+            try state.withLock {
+                guard !$0.cancelled else { throw CancellationError() }
+                $0.child = child
+                try child.run()
+                // A fed child idles until a write.
+                if input == nil || $0.progressSince != nil { $0.progressSince = .now }
+            }
+        } catch {
+            child.terminationHandler = nil
+            throw error
+        }
+        do {
+            try input?.close()
+        } catch {
+            // Report after the running child is reaped.
+            state.withLock { $0.failure = error }
+            Self.stop(child)
+        }
         if noProgressTimeout != nil || monitor != nil {
             let interval = Self.timerInterval(timeout: noProgressTimeout, monitor: monitor?.interval)
             let intervalMilliseconds = max(
                 1, Int(interval.components.seconds * 1_000 + interval.components.attoseconds / 1_000_000_000_000_000))
-            let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+            // Separate queue survives slow line callbacks.
+            let timer = DispatchSource.makeTimerSource(
+                queue: DispatchQueue(label: "MediaToolProcess.watchdog", qos: .utility))
             timer.schedule(
                 deadline: .now() + .milliseconds(intervalMilliseconds),
                 repeating: .milliseconds(intervalMilliseconds))
             timer.setEventHandler { [weak self] in
                 guard let self else { return }
-                if let noProgressTimeout, ContinuousClock.now - lastActivity.withLock({ $0 }) >= noProgressTimeout {
+                if let noProgressTimeout, let since = self.state.withLock({ $0.progressSince }),
+                    ContinuousClock.now - since >= noProgressTimeout
+                {
                     self.timeout()
                     return
                 }
                 monitor?.tick()
             }
+            state.withLock { $0.watchdog = timer }
             timer.resume()
-            monitorTimer = timer
         }
-        defer { monitorTimer?.cancel() }
-        let capture = Mutex(Data())
-        let overflow = Mutex(false)
-        let diagnostics = Mutex(Data())
-        let readers = DispatchGroup()
         for (pipe, captures) in [(standardOutput, true), (standardError, false)] {
-            readers.enter()
-            DispatchQueue.global(qos: .utility).async {
-                defer { readers.leave() }
-                var pending = Data()
-                while true {
-                    let chunk = pipe.fileHandleForReading.availableData
-                    if chunk.isEmpty { break }
-                    if captures && captureOutput {
-                        capture.withLock {
-                            if $0.count + chunk.count <= Self.captureLimit {
+            let handle = pipe.fileHandleForReading
+            let pending = Mutex(Data())
+            let channel = DispatchIO(type: .stream, fileDescriptor: handle.fileDescriptor, queue: queue) { _ in
+                // The handle owns the descriptor.
+                withExtendedLifetime(handle) {}
+            }
+            channel.setLimit(lowWater: 1)
+            // Bounded reads keep pipe back-pressure.
+            @Sendable func readNext() {
+                let received = Mutex(0)
+                channel.read(offset: 0, length: Self.readLength, queue: queue) { done, bytes, error in
+                    if let bytes, !bytes.isEmpty {
+                        received.withLock { $0 += bytes.count }
+                        let chunk = Data(bytes)
+                        if captures && captureOutput {
+                            let fits = capture.withLock {
+                                guard $0.count + chunk.count <= Self.captureLimit else { return false }
                                 $0.append(chunk)
-                            } else {
-                                overflow.withLock { $0 = true }
-                                Self.stop(child)
+                                return true
+                            }
+                            if !fits { self.halt(\.overflowed) }
+                        }
+                        if !captures {
+                            // The terminal cause comes last.
+                            diagnostics.withLock {
+                                $0.append(chunk)
+                                if $0.count > Self.lineLimit { $0.removeFirst($0.count - Self.lineLimit) }
                             }
                         }
-                    }
-                    if !captures {
-                        // The terminal cause comes last.
-                        diagnostics.withLock {
-                            $0.append(chunk)
-                            if $0.count > Self.lineLimit { $0.removeFirst($0.count - Self.lineLimit) }
-                        }
-                    }
-                    do {
-                        pending.append(chunk)
-                        while let newline = pending.firstIndex(of: 10) {
-                            if newline <= Self.lineLimit {
-                                let text = String(decoding: pending[..<newline], as: UTF8.self)
-                                if captures, let watchdogReset, watchdogReset.matches(text) {
-                                    lastActivity.withLock { $0 = ContinuousClock.now }
+                        pending.withLock { pending in
+                            pending.append(chunk)
+                            while let newline = pending.firstIndex(of: 10) {
+                                if newline <= Self.lineLimit {
+                                    let text = String(decoding: pending[..<newline], as: UTF8.self)
+                                    if captures, let watchdogReset, watchdogReset.matches(text) {
+                                        self.state.withLock { $0.progressSince = .now }
+                                    }
+                                    line(text)
                                 }
-                                line(text)
+                                pending.removeSubrange(...newline)
                             }
-                            pending.removeSubrange(...newline)
+                            if pending.count > Self.lineLimit { pending.removeAll(keepingCapacity: true) }
                         }
-                        if pending.count > Self.lineLimit { pending.removeAll(keepingCapacity: true) }
                     }
+                    guard done else { return }
+                    // Only an empty read is end-of-file.
+                    if error == 0, received.withLock({ $0 }) > 0 {
+                        readNext()
+                        return
+                    }
+                    channel.close()
+                    // Halting cancels reads on purpose.
+                    if error != 0, error != ECANCELED {
+                        self.state.withLock {
+                            $0.failure = $0.failure ?? NSError(domain: NSPOSIXErrorDomain, code: Int(error))
+                        }
+                    }
+                    finish()
                 }
             }
+            let halted = state.withLock {
+                $0.channels.append(channel)
+                return $0.cancelled || $0.timedOut || $0.overflowed
+            }
+            if halted { channel.close(flags: .stop) }
+            readNext()
         }
-        child.waitUntilExit()
-        monitorTimer?.cancel()
-        readers.wait()
-        if state.withLock({ $0.timedOut }) { throw Failure.timedOut }
-        if state.withLock({ $0.cancelled }) { throw CancellationError() }
-        guard !overflow.withLock({ $0 }) else { throw Failure.outputLimitExceeded }
-        guard child.terminationReason == .exit else {
-            throw Failure.signalled(child.terminationStatus)
-        }
-        guard child.terminationStatus == 0 else {
-            let diagnosticsText = String(decoding: diagnostics.withLock { $0 }, as: UTF8.self)
-            let failure = Self.classifyExitFailure(diagnostics: diagnosticsText, status: child.terminationStatus)
-            guard keepsFailedOutput else { throw failure }
-            return MediaToolResult(stdout: capture.withLock { $0 }, failure: failure)
-        }
-        return MediaToolResult(stdout: capture.withLock { $0 })
     }
 
     // Match errno suffixes only; never filenames.
@@ -301,7 +375,10 @@ final class MediaToolProcess: Sendable {
             reason = refusedMessage
         } else if terminal.contains("unsupported url") {
             reason = "This website or URL is unsupported"
-        } else if terminal.contains(#/fragment \d+ not found/#) {
+        } else if terminal.contains(#/fragment \d+ not found/#)
+            // Failed fragment workers close the output early.
+            || (terminal == "error: write to closed file" && message.contains("giving up after"))
+        {
             reason = missingFragmentMessage
         } else if terminal.contains("timed out") || terminal.contains("unable to download") {
             reason = networkMessage

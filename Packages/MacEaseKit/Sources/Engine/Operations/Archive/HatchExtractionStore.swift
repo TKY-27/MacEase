@@ -76,17 +76,24 @@ public final class HatchExtractionStore: Sendable {
         let execution = HatchExecution()
         do {
             return try await withTaskCancellationHandler {
-                try await Task.detached {
-                    try Self.coordinate(input: input ?? self.input(for: sessionID)) {
-                        if id == nil {
-                            guard let input, let inspectedStamp, inspectedStamp.matches(input.path) else {
-                                throw FileCommitter.Failure.changedSinceScan
-                            }
-                        }
-                        return try execution.run(
-                            executable: executableURL, request: requestBytes, sessionID: sessionID, progress: progress)
+                try await withCheckedThrowingContinuation { continuation in
+                    // Blocking extraction stays off the pool.
+                    DispatchQueue(label: "HatchExtraction").async {
+                        continuation.resume(
+                            with: Result {
+                                try Self.coordinate(input: input ?? self.input(for: sessionID)) {
+                                    if id == nil {
+                                        guard let input, let inspectedStamp, inspectedStamp.matches(input.path) else {
+                                            throw FileCommitter.Failure.changedSinceScan
+                                        }
+                                    }
+                                    return try execution.run(
+                                        executable: executableURL, request: requestBytes, sessionID: sessionID,
+                                        progress: progress)
+                                }
+                            })
                     }
-                }.value
+                }
             } onCancel: {
                 execution.pause()
             }

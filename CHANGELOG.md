@@ -84,6 +84,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Many downloads, conversions, audio jobs and archive extractions running at
+  once no longer freeze MacEase; cancelling them stops their helper tools
+  promptly, even when a helper left another program running.
+- MP3 export fails with a timeout instead of waiting forever when the encoder
+  stops accepting audio.
+- A stream download with a missing part always says so, instead of sometimes
+  reporting only that the media tool failed.
 - Best-quality video compares muxed and separate renditions, so a 1080p file
   with sound is no longer passed over for 360p video plus audio.
 - Media analysis keeps clear renditions when others may be DRM-protected,

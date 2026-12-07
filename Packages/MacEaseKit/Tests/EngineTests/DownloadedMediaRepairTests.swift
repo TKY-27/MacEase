@@ -59,6 +59,55 @@ import Testing
     @Test func missingHLSFragmentCannotCommitAnIncompleteDownload() async throws {
         let tools = try tools()
         let folder = try TestVolume.makeFolder()
+        let (missing, fragment) = try await Self.streamMissingSecondFragment(in: folder, tools: tools)
+        let loopback = try MediaDownloadPolicyTests.loopbackTools(tools, in: folder)
+        try await Self.serving(folder, tools: tools) { port in
+            try await verifyIncompleteDownload(port: port, folder: folder, tools: loopback) {
+                try fragment.write(to: missing)
+            }
+        }
+    }
+
+    /// A giving-up worker closes yt-dlp's shared output.
+    @Test func missingFragmentKeepsItsReasonWhenAWorkerClosesTheOutput() async throws {
+        let tools = try tools()
+        let folder = try TestVolume.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        _ = try await Self.streamMissingSecondFragment(in: folder, tools: tools)
+        // Fragment 1 waits until the output closes.
+        let script = """
+            import sys, time, yt_dlp
+            from yt_dlp.downloader.fragment import FragmentFD
+            download = FragmentFD._download_fragment
+            def held(self, ctx, *args, **kwargs):
+                result = download(self, ctx, *args, **kwargs)
+                deadline = time.monotonic() + 30
+                while ctx['fragment_index'] == 1 and not ctx['dest_stream'].closed and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                return result
+            FragmentFD._download_fragment = held
+            yt_dlp.main(sys.argv[1:])
+            """
+        let output = folder.appending(path: "output", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: false)
+        try await Self.serving(folder, tools: tools) { port in
+            await #expect(throws: EngineError.decodeFailed(MediaToolProcess.missingFragmentMessage)) {
+                _ = try await MediaToolProcess().run(
+                    executable: tools.python,
+                    arguments: [
+                        "-I", "-B", "-c", script, "--ignore-config", "--no-continue",
+                        "--abort-on-unavailable-fragments", "--concurrent-fragments", "4", "--quiet",
+                        "--output", output.appending(path: "download.%(ext)s").path,
+                        "--", "http://127.0.0.1:\(port)/playlist.m3u8",
+                    ], directory: output, tools: tools, captureOutput: false)
+            }
+        }
+    }
+
+    /// HLS stream missing its second fragment.
+    private static func streamMissingSecondFragment(
+        in folder: URL, tools: MediaDownloadTools
+    ) async throws -> (missing: URL, fragment: Data) {
         _ = try await MediaToolProcess().run(
             executable: tools.ffmpeg,
             arguments: [
@@ -69,12 +118,7 @@ import Testing
         let missing = folder.appending(path: "playlist1.ts")
         let fragment = try Data(contentsOf: missing)
         try FileManager.default.removeItem(at: missing)
-        let loopback = try MediaDownloadPolicyTests.loopbackTools(tools, in: folder)
-        try await Self.serving(folder, tools: tools) { port in
-            try await verifyIncompleteDownload(port: port, folder: folder, tools: loopback) {
-                try fragment.write(to: missing)
-            }
-        }
+        return (missing, fragment)
     }
 
     /// AES-128 HLS stays on the guarded downloader.
