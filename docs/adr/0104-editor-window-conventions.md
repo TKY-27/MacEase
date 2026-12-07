@@ -14,40 +14,63 @@ the window's edited state.
 
 ## Decision
 
-### Unsaved edits
+### Unsaved edits, closing and quitting
 
-- The model compares the session with a snapshot of what is on disk: the
-  values when the editor became ready (so a prefilled compression-retry range
-  or a set of joined videos opens unchanged), replaced after a fully successful
-  save and pruned of photos a partial save wrote. Both sides are compared as
-  they would be written: identity photo edits drop out, a style intensity
-  without a style and both flips with a half turn normalise away, and Save
-  with nothing to write closes without a job. Every edit kind counts,
-  including Copy Edits; Undo back to the snapshot and Reset All Edits do not.
-- The window's `isDocumentEdited` follows this state, giving the standard dot
-  in the close button.
-- Closing the window, Cancel, Command-W and Quit ask with the standard sheet:
-  Save, Cancel and Don't Save (Command-D). Save is the same new-file save as
-  Return; a failed save keeps the window open, and Cancel during Quit cancels
-  quitting. An unedited session closes at once. Closing never cancels a save
-  (section 8.1.1), so a close or quit made during a save waits for it, then
-  closes on success and keeps the window, its edits and the error otherwise.
-- The sheet's Save is the toolbar's Save (`saveEdits`): it ends field
-  editing, waits for pending boundary snaps, trims and the preview, applies
-  the same validity rules and, when Save is not available, keeps the window
-  open and shows the reason where save problems appear.
-- Each editor window has one close state on the main actor: idle, asking,
-  saving or closing. A second request joins the running one. The decision is
-  taken again from the window's state after every answer or save. Quit asks
-  the edited windows one at a time and re-checks all of them each round, then
-  closes them in the same main-actor turn as the last check, so an edit made
-  while another window asks is asked about as well.
-- Escape never closes the editor. It cancels the innermost thing only: the
-  in-place text edit, an active crop or Markup pointer drag (restoring the
-  values and the whole Undo and Redo history from before the drag and
-  ignoring the rest of it), the selected
-  Markup item, the ruler, then a non-Select tool; after that it does nothing.
-  Popovers keep their own Escape. Other feature panels keep Escape as Cancel.
+Two earlier designs chained close requests: a close or quit made during a save
+was held and replayed, and Quit asked each edited window in turn. Review found
+interleavings that lost work in both (Don't Save for one window then Cancel for
+the next left the first closed; a frame snap still in flight read as unedited;
+a late Markup range end was dropped by the save lock; a joined video whose save
+failed closed; `.terminateLater` waited forever on a save that never ended).
+This design replaces the chain with one that holds no deferred work.
+
+- One function, the editor's `closeReadiness`, answers whether a window may
+  close now: `saving` while a save runs or settles input before its job;
+  `pending` while edits are still arriving (trim, Markup range and split frame
+  snaps, music loading, adding videos, reversing); `needsSaving` when what
+  saving would write differs from the last save, when the output must be
+  written though nothing was edited (joined videos, a prefilled range, until a
+  save writes them), or when a typed number or in-place text is invalid;
+  otherwise `closable`. Both sides of the comparison are taken as they would be
+  written, so identity photo edits, a style intensity without a style and both
+  flips with a half turn do not count. Auto Enhance is an edit the moment it is
+  switched on; its analysis only previews it, so nothing waits for it.
+- Typed values and in-place text already reach the model on every keystroke.
+  Before asking, the host accepts an input method's composition and reads the
+  invalid fields; it never ends editing, because ending editing resets an
+  invalid field and clears its flag.
+- The host keeps one state per editor window on the main actor: idle, asking
+  or saving. Closing (close button, Command-W, Cancel) while saving refuses and
+  brings the window forward with its progress; while pending it waits, polling
+  every 20 ms for at most two seconds, then decides again and treats edits that
+  have still not landed as needing saving; a window needing saving gets the
+  standard sheet. The sheet's answer is handled in the turn that ends the
+  sheet: Save runs the toolbar's `saveEdits` (which settles input, snaps and
+  music first) and closes only when it reports success and the window is then
+  closable; failure or cancellation returns to idle with the reason shown.
+  Don't Save closes at once, Cancel returns to idle, and another close request
+  while asking only brings the sheet forward. Nothing is queued or replayed.
+- Quit (menu, Command-Q, Dock, logout) is decided synchronously in
+  `applicationShouldTerminate`. With no editor asking, saving, pending or
+  needing saving it proceeds to the existing history flush. Otherwise it
+  returns `.terminateCancel` at once and, on the next turn, shows one
+  app-modal alert; a quit request while that alert is up is refused without a
+  second one. Review Changes… brings each such editor forward to be closed
+  through the sheet; Discard Changes closes every editor and calls
+  `terminate` in the same main-actor turn; Cancel does nothing. While any
+  editor is saving, Discard Changes is not offered and the text says a save is
+  in progress, so a save is never abandoned by quitting.
+- The saving state shows a Cancel Saving button (`xmark.circle.fill`) beside
+  the progress, in the inspector foot or the viewer's status area. It cancels
+  the batch through `JobCenter.cancel`; the save then reports cancellation and
+  the editor returns to idle with its edits. The editor disables its workspace
+  while saving, so the button re-enables itself through the environment.
+- The window's `isDocumentEdited` is true whenever `closeReadiness` is not
+  `closable`, giving the standard dot in the close button.
+- A pure reducer was considered for testing and rejected: it would have added
+  a state machine and an effect interpreter without deleting more than it
+  added. The real host is tested instead, with fake editors driven by a seeded
+  property test.
 
 The sheet uses AppKit's document wording, read from
 `/System/Library/Frameworks/AppKit.framework/Resources/Document.loctable` on
@@ -56,6 +79,27 @@ document “%@”?" / 「書類“%@”に加えた変更を保存しますか?�
 lost if you don’t save them." / 「保存しないと、変更内容は失われます。」. Buttons
 follow the same table: 保存, 保存しない, キャンセル. A session of several files uses
 the window title as the name.
+
+The quit alert uses NSDocumentController's strings from the same table, read
+the same day: "You have %1$@ %2$@ documents with unsaved changes. Do you want
+to review these changes before quitting?" / 「変更内容を保存していない%1$@個の%2$@書類が
+あります。終了する前にこれらの変更内容を確認しますか?」 with the count and "MacEase",
+"If you don’t review your documents, all your changes will be lost." /
+「書類を確認しないと、すべての変更内容が失われます。」, "Review Changes…" / 変更内容を確認…
+and "Discard Changes" / 変更内容を破棄. AppKit's button is "Discard Changes", not
+"Discard Changes and Quit", so the alert follows it. The table has no singular
+form; the English one-editor variant says "document" and is MacEase's own, as
+is the saving text "A save is in progress. Quit again when it finishes." /
+「保存中です。完了してから、もう一度終了してください。」.
+
+### Escape
+
+- Escape never closes the editor. It cancels the innermost thing only: the
+  in-place text edit, an active crop or Markup pointer drag (restoring the
+  values and the whole Undo and Redo history from before the drag and
+  ignoring the rest of it), the selected
+  Markup item, the ruler, then a non-Select tool; after that it does nothing.
+  Popovers keep their own Escape. Other feature panels keep Escape as Cancel.
 
 ### Inspector
 
@@ -149,9 +193,19 @@ the window title as the name.
 ## Consequences
 
 - `FeatureWindowHost` takes an optional editing session. Only the editor
-  passes one; its decision is a pure function covered by tests.
+  passes one: its file name, `closeReadiness`, the toolbar save and its menu
+  responder.
+- The reviewer's five interleavings are tests through real hosted windows. A
+  seeded property test drives one to three windows with fake editors through
+  random edits, frame snaps, saves that succeed, fail or are cancelled, close
+  and quit requests and every sheet and alert answer, and checks that no
+  window closes while it needs saving, is pending or is saving unless the user
+  answered Don't Save or Discard after its last edit, that Quit is never
+  allowed over such a window, and that the user can always quit in the end.
 - The sheet's buttons, the edited dot and Escape are tested in the app test
-  host with a real window. Quitting from the menu bar was not automated.
+  host with a real window. The quit alert's `runModal` and quitting from the
+  menu bar, Dock or logout were not automated; the alert's content and every
+  answer are tested directly.
 - Menu enabling, titles, checkmarks and the responder chain are tested
   directly; opening the real menu bar and choosing items with the pointer was
   not automated. The Dock icon appears while an editor is open.

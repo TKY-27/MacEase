@@ -1288,29 +1288,59 @@ invalid edits disable Save.
 
 Clicking Save or pressing Return always saves a new file and preserves the original.
 The editor stays open and disabled while its batch runs, showing JobCenter
-progress in the foot. Success closes it. Failure keeps it open with the first
-item's one-line reason and Save enabled for a retry; cancellation keeps it
-open silently. Closing the editor never cancels the save.
-While saving would write something other than what is on disk, the close
-button shows the standard edited dot; values that cannot change the output,
-such as a style intensity without a style or both flips with a half turn, do
-not count, and Save with nothing to write closes without creating a job. Every edit kind counts, including Copy Edits; Undo back
-to the opened or last saved state and Reset All Edits do not, and a prefilled
-range or a set of joined videos opens unchanged. Closing the window, Cancel,
-Command-W and Quit then ask with the standard document sheet, "Do you want to
-save the changes made to the document “name”?" and "Your changes will be lost
-if you don’t save them." (Japanese 「書類“name”に加えた変更を保存しますか?」 and
-「保存しないと、変更内容は失われます。」, AppKit's own strings; several files use
-the window title as the name), offering Save (the same new-file save as Return), Don't Save
-(Command-D) and Cancel; a failed save keeps the window open and Cancel stops
-quitting. The sheet's Save is exactly the toolbar Save: it first finishes
-typed values, in-place text and pending trim snaps, and when Save is not
-available the window stays open and shows why. Unedited sessions close at once. A close or quit during a save
-waits for it: success closes, and failure or cancellation keeps the editor
-open with its reason and stops quitting. Quit asks each edited window in turn
-and checks every window again before closing any, so a window edited while
-another asks is asked too; no window closes with edits it was not asked
-about. Escape never closes the editor: it ends in-place text editing, cancels
+progress and a Cancel Saving button (an x in a circle) in the foot, or in the
+viewer's status area while the inspector is hidden. Success closes it. Failure
+keeps it open with the first item's one-line reason and Save enabled for a
+retry; cancelling through that button or Activity keeps it open silently with
+every edit. Closing the editor never cancels the save.
+Each editor window is idle, asking or saving, and one check decides whether
+it may close: a running save (including the settling before its job starts)
+refuses; edits still arriving (trim, Markup range and split frame snaps, music
+loading, adding videos, reversing) are pending; otherwise the window needs
+saving when what saving would write differs from the last save, when its
+output must be written although nothing was edited (a joined set of videos
+or a prefilled range, until a save writes it), or when a typed number or
+in-place text is invalid. Values that cannot change the output, such as a style
+intensity without a style or both flips with a half turn, do not count, and
+Save with nothing to write closes without creating a job. Every edit kind
+counts, including Copy Edits and Auto Enhance (its analysis only previews the
+correction already recorded); Undo back to the last saved state and Reset All
+Edits do not. The close button shows the standard edited dot whenever the
+window could not close at once. Input-method text being composed is accepted
+before the check, and the check reads invalid fields before anything can
+move focus and clear them.
+Closing the window, Cancel and Command-W while saving refuse and bring the
+window forward with its progress. While pending they wait up to two seconds
+for the edits to land, then decide again, treating edits still not landed as
+needing saving. A window that needs saving shows the standard document sheet,
+"Do you want to save the changes made to the document “name”?" and "Your
+changes will be lost if you don’t save them." (Japanese
+「書類“name”に加えた変更を保存しますか?」 and 「保存しないと、変更内容は失われます。」,
+AppKit's own strings; several files use the window title as the name),
+offering Save, Don't Save (Command-D) and Cancel. Its Save is exactly the
+toolbar Save: it settles typed values, in-place text, trim and Markup range
+snaps and music loading first, and the window closes only when that save
+reports success and nothing is left to save; failure, cancellation or an
+unavailable Save keeps it open and idle with the reason shown. Don't Save closes
+at once, Cancel returns to idle, and another close request while the sheet is
+up only brings it forward. Nothing is queued: a refused close is not retried
+later.
+Quit (menu, Command-Q, Dock, logout) is answered at once. With no editor
+asking, saving, pending or needing saving it goes ahead; otherwise MacEase
+refuses termination and then shows one app-modal alert in AppKit's quit
+wording: "You have N MacEase documents with unsaved changes. Do you want to
+review these changes before quitting?" (「変更内容を保存していないN個のMacEase書類があります。
+終了する前にこれらの変更内容を確認しますか?」), "If you don’t review your documents,
+all your changes will be lost." (「書類を確認しないと、すべての変更内容が失われます。」),
+with Review Changes… (変更内容を確認…, default), Cancel and the destructive
+Discard Changes (変更内容を破棄). Review Changes brings each such editor
+forward for the user to close one by one and quit again; Discard Changes
+closes every editor and terminates in the same main-actor turn. While any
+editor is saving, Discard Changes is not offered and the text reads "A save
+is in progress. Quit again when it finishes." (「保存中です。完了してから、もう一度終了してください。」);
+a quit request made while the alert is up is refused without a second alert.
+No window closes with edits the user did not answer for.
+Escape never closes the editor: it ends in-place text editing, cancels
 an active crop or Markup drag and restores the values and the Undo and Redo
 history from before it,
 deselects the Markup item, hides the ruler, returns to Select, and otherwise
@@ -4434,8 +4464,9 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Editor windows close through one check (idle, asking or saving; pending async edits wait up to two seconds): a close during a save is refused, never queued, and the sheet's Save closes only on success. Quit is answered at once and shows one AppKit-worded alert (Review Changes…, Cancel, Discard Changes, without Discard while a save runs); joined videos and prefilled ranges need saving until written; a running save can be cancelled from its progress (ADR 0104).
 - 2026-12-07: MacEase stays a regular app until the last editor window has finished closing and checks each activation-policy switch (ADR 0104).
-- 2026-12-07: The editor's close and quit flow holds a request made during a save until it settles, asks again for windows edited while another asks, and makes the sheet's Save the toolbar Save; unsaved edits compare what saving would write; rotation swaps flip axes and flips mirror the crop and straightening; Compare ends on focus loss and Escape keeps Redo; Edit and Image list video Split, Freeze Frame, Save Frame and Markup Tools; the close sheet uses AppKit's document wording; save progress and problems use the status area (ADR 0104).
+- 2026-12-07: The editor's close sheet's Save is the toolbar Save; unsaved edits compare what saving would write; rotation swaps flip axes and flips mirror the crop and straightening; Compare ends on focus loss and Escape keeps Redo; Edit and Image list video Split, Freeze Frame, Save Frame and Markup Tools; the close sheet uses AppKit's document wording; save progress and problems use the status area (ADR 0104).
 
 - 2026-12-07: Markup arrow nudges move one image point (ten with Shift) and a held key is one Undo step; palette tools get hover and press feedback and a chevron on the selected tool with options; crop handles use resize pointers and show thirds only while dragging; the drawing limit and new-file notices move to the status area under the viewer as information (ADR 0104).
 - 2026-12-07: Editors bring MacEase's menu bar with Edit, View and Image commands that follow Photos for Mac (hold M, A/S/C, Z, Command-R and Option-Command-R, Command-E, arrows between photos), and Rotate Left joins Rotate Right (ADR 0104).

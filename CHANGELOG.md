@@ -37,9 +37,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The photo and video editor no longer loses edits silently. Its close button
-  shows a dot while edits are unsaved, and closing, Cancel, Command-W or
-  quitting asks Save, Don't Save or Cancel. Escape backs out of the current
-  text edit, drag, selection, ruler or tool and never closes the window.
+  shows a dot while edits are unsaved, and closing, Cancel or Command-W asks
+  Save, Don't Save or Cancel; the window closes after Save only once the save
+  succeeds. Quitting with unsaved edits shows one alert with Review Changes…,
+  Cancel and Discard Changes. A save in progress can be cancelled from its
+  progress and is never discarded by closing or quitting. Joined videos and
+  prefilled ranges are asked about too. Escape backs out of the current text
+  edit, drag, selection, ruler or tool and never closes the window.
 - The editor's inspector can be hidden with the toolbar's Inspector button or
   Option-Command-I and resized by dragging its edge. Entering and leaving photo
   Markup slides it away instead of snapping the image, and Compare with
