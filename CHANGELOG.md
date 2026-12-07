@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Masked exports discard impossible calendar dates and photo coordinates outside the correct axis range.
+
 - Join Images stops if a measured input is replaced before it is drawn.
 
 - Masking a large photo now reports the memory limit before allocating its working buffers.

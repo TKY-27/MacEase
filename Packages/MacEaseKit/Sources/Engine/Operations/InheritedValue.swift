@@ -9,7 +9,7 @@ enum InheritedValue {
     case digits
     case ratio
     case signedRatio
-    case coordinate
+    case latitude, longitude
     case location
     case flash
     case whole(ClosedRange<Int>)
@@ -32,7 +32,8 @@ enum InheritedValue {
         case .digits: text.wholeMatch(of: /\d{1,9}/).flatMap { Self.digits($0.output) }
         case .ratio: Self.ratio(text, signed: false)
         case .signedRatio: Self.ratio(text, signed: true)
-        case .coordinate: Self.coordinate(text)
+        case .latitude: Self.coordinate(text, directions: "NS", limit: 90)
+        case .longitude: Self.coordinate(text, directions: "EW", limit: 180)
         case .location: Self.location(text)
         case .whole(let range):
             text.wholeMatch(of: /\d{1,9}/).flatMap { Int($0.output) }.flatMap { range.contains($0) ? String($0) : nil }
@@ -102,12 +103,21 @@ enum InheritedValue {
             || slashes == 1 && word.contains(/\.[A-Za-z][A-Za-z0-9]{0,4}$/)
     }
 
+    private static func days(in month: Int, year: Int) -> Int {
+        switch month {
+        case 2: year.isMultiple(of: 400) || (year.isMultiple(of: 4) && !year.isMultiple(of: 100)) ? 29 : 28
+        case 4, 6, 9, 11: 30
+        default: 31
+        }
+    }
+
     /// ISO 8601 at any precision, or EXIF.
     private static func date(_ text: String) -> String? {
         if let exif = text.wholeMatch(of: /(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/) {
             let parts = [exif.1, exif.2, exif.3, exif.4, exif.5, exif.6].compactMap { Int($0) }
-            let ranges = [1...9999, 1...12, 1...31, 0...23, 0...59, 0...60]
+            let ranges = [1...9999, 1...12, 1...31, 0...23, 0...59, 0...59]
             guard parts.count == ranges.count, zip(parts, ranges).allSatisfy({ $1.contains($0) }) else { return nil }
+            guard parts[2] <= days(in: parts[1], year: parts[0]) else { return nil }
             let padded = zip(parts, [4, 2, 2, 2, 2, 2]).map { Self.padded($0, width: $1) }
             return padded[0...2].joined(separator: ":") + " " + padded[3...5].joined(separator: ":")
         }
@@ -119,8 +129,9 @@ enum InheritedValue {
         guard let match = text.wholeMatch(of: pattern), let year = Int(match.1), year > 0 else { return nil }
         var result = padded(year, width: 4)
         let parts: [(Substring?, ClosedRange<Int>, String)] = [
-            (match.2, 1...12, "-"), (match.3, 1...31, "-"), (match.4, 0...23, "T"), (match.5, 0...59, ":"),
-            (match.6, 0...60, ":"),
+            (match.2, 1...12, "-"), (match.3, 1...days(in: match.2.flatMap { Int($0) } ?? 1, year: year), "-"),
+            (match.4, 0...23, "T"), (match.5, 0...59, ":"),
+            (match.6, 0...59, ":"),
         ]
         for (part, range, separator) in parts {
             guard let part else { break }
@@ -161,10 +172,14 @@ enum InheritedValue {
     }
 
     /// XMP GPS form: degrees, minutes, reference.
-    private static func coordinate(_ text: String) -> String? {
+    private static func coordinate(_ text: String, directions: String, limit: Int) -> String? {
         guard let match = text.wholeMatch(of: /(\d{1,3}),(\d{1,2})(?:,(\d{1,2})|\.(\d{1,10}))?([NSEW])/),
-            let degrees = Int(match.1), (0...180).contains(degrees), let minutes = Int(match.2), minutes < 60
+            directions.contains(match.5), let degrees = Int(match.1), degrees <= limit,
+            let minutes = Int(match.2), minutes < 60
         else { return nil }
+        if degrees == limit {
+            guard minutes == 0, [match.3, match.4].compactMap({ $0 }).allSatisfy({ Int($0) == 0 }) else { return nil }
+        }
         var result = "\(degrees),\(minutes)"
         if let seconds = match.3 {
             guard let value = Int(seconds), value < 60 else { return nil }
