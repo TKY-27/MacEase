@@ -804,7 +804,7 @@ public struct MediaDownloader: Sendable {
             else {
                 throw EngineError.decodeFailed("Live, upcoming and DRM-protected media are unsupported")
             }
-            if sectionStart != nil || sectionEnd != nil {
+            if (sectionStart ?? 0) > 0 || sectionEnd != nil {
                 throw EngineError.decodeFailed(
                     "This clip selects part of a longer video; downloading a time range is unsupported")
             }

@@ -107,6 +107,19 @@ import Testing
         }
     }
 
+    @Test(arguments: [("0", false, true), ("0", true, false), ("2", false, false)])
+    func sectionBoundsDistinguishFullEpisodes(start: String, hasEnd: Bool, full: Bool) async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let end = hasEnd ? #","section_end":20"# : ""
+        let json = #"{"id":"episode","title":"Episode","section_start":\#(start)\#(end)}"#
+        try Data(json.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let page = try #require(URL(string: "https://example.com/video"))
+        let analysis = try await MediaDownloader(tools: fixture.tools).analyze(urls: [page])
+        #expect(analysis.sources.count == (full ? 1 : 0))
+        #expect(analysis.failures.count == (full ? 0 : 1))
+    }
+
     @Test func nestedPlaylistSharesOneEntryBudget() async throws {
         let fixture = try DownloadFixture()
         defer { fixture.remove() }
