@@ -76,7 +76,7 @@ rm -rf "$app"
 ditto "$pristine" "$app"
 original=$(stat -f '%i' "$app")
 for fault in copy interrupt resources extension entitlements deep swap; do
-    # An immutable bundle makes the real replacement fail.
+    # Immutable bundles refuse the replacement.
     if [[ $fault == swap ]]; then chflags uchg "$app"; fi
     expect_failure "$fault"
     if [[ $fault == swap ]]; then
