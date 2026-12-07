@@ -1477,7 +1477,9 @@ values (ADR 0101). A photo export copies every other source byte unchanged, so
 without auto-enhance or a local adjustment, pixels of an SDR photo saved as PNG
 or TIFF farther from a redaction than resampling reaches are byte-identical
 with and without it for 8-bit, 16-bit and floating-point RGB and grayscale
-sources when the exports are rendered one at a time. Two exports rendered
+sources with a system colour profile when the exports are rendered one at a
+time; a masked photo whose profile the system did not make is converted, as
+described under masked output. Two exports rendered
 concurrently can differ in the last unit of a few 16-bit or floating-point
 samples; the cause is not established and no shared state was found.
 Auto-enhance analyses the masked photo, so adding a redaction can
@@ -1503,21 +1505,30 @@ edit with any redaction is masked output, decided by one predicate (ADR 0103).
 Its inherited metadata is a closed list of named fields, each parsed and
 written again from its parsed value: capture and modification dates, time
 zones and subseconds; orientation as applied, pixel dimensions and resolution;
-colour space and the colour profile's name; camera make and model, lens make
-and model; exposure time, f-number, ISO, focal length, flash, metering, white
-balance, exposure bias and program; and GPS position, altitude, time and
-error, which unmasked editor saves also keep. A masked video keeps one
-creation date, make, model and ISO 6709 location item per identifier, at file
-and track level. Text fields hold at most 128 Unicode scalars of plain text
-and never a path or URL; dates, numbers and places must parse. Everything else
+colour space and the name of the colour profile MacEase embeds; camera make
+and model, lens make and model; exposure time, f-number, ISO, focal length,
+flash, metering, white balance, exposure bias and program; and GPS position,
+altitude, time and error, which unmasked editor saves also keep. A colour
+profile the system did not make is never written: the pixels are converted to
+the narrowest of sRGB, Display P3 and Adobe RGB that holds the source's
+primaries, or Display P3 when none does, and that system profile is embedded.
+A masked video keeps at most one creation date, make, model and ISO 6709
+location across the file, its tracks and their common, `mdta` and `udta`
+identifiers, and a three-letter language code per track but no extended
+language tag. Make, model and lens names are trimmed and normalised to NFC,
+hold at most 64 Unicode scalars of letters and digits of any script, spaces
+and `. , - _ + ( ) / # & '`, contain no word with two slashes, a leading slash
+or a file extension after a slash, and together take at most 256 UTF-8 bytes;
+dates, numbers and places must parse. All text a masked photo inherits is at
+most 873 bytes and all a masked video inherits at most 338. Everything else
 is dropped: every free-text field (comments, user comment, descriptions,
 captions, titles, keywords, IPTC), unknown keys in any namespace, structured
 and binary values, document history, ancestry and identifiers, file names,
 paths, URLs, maker notes, XMP thumbnails and extended XMP, PNG text and other
 ancillary chunks, HEIF item properties, gain maps and auxiliary images, cover
 art, QuickTime user data other than the listed items, iTunes and unknown
-`mdta` items, the Live Photo content identifier, and Matroska tags and
-attachments. The output is encoded without an embedded thumbnail; files with
+`mdta` items, extended language tags, the Live Photo content identifier, and
+Matroska tags and attachments. The output is encoded without an embedded thumbnail; files with
 a second video or audio track are refused, and other streams are only ever
 left out. Masked outputs inherit the creation and modification dates of the
 file but not its Finder tags or Finder comment, which can hold any text, and
@@ -4341,6 +4352,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Masked photos embed a system colour profile instead of one the system did not make, converting their pixels; masked videos drop extended language tags and inherit each listed field once across scopes and aliases; make, model and lens names must look like names and share 256 bytes, bounding inherited text at 873 bytes for photos and 338 for videos (ADR 0103).
 - 2026-12-07: Masked output inherits a closed list of named, validated and re-serialised metadata fields; captions, titles, every other free-text, unknown or binary field and Finder tags are dropped, superseding the earlier choice to keep captions and titles. The byte-identity statement holds for exports rendered one at a time (ADR 0103).
 
 - 2026-12-07: An edit with a redaction saves masked output: allow-listed metadata only, no XMP thumbnails, maker notes, gain maps, cover art, binary video items, Live Photo pairing or Finder comment, and Replace without the original's extended attributes. HDR photos are tone-mapped by their masked pixels, and the byte-identity statement now names auto-enhance, local adjustments, HDR and lossy encoders (ADR 0103).

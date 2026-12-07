@@ -261,7 +261,8 @@ when you crop or rotate later; mosaic and blur can sometimes be partly reversed,
 solid cannot. A file saved with a redaction keeps only dates and time zones,
 pixel size and resolution, colour space, camera and lens, exposure settings and
 location from the original (for videos: creation date, make, model and
-location). Captions, titles, keywords, comments, Finder tags and comment,
+location), and a custom colour profile is replaced by sRGB, Display P3 or
+Adobe RGB. Captions, titles, keywords, comments, Finder tags and comment,
 embedded previews, cover art, gain maps and all other inherited data are left
 out. Audio is not covered by masks. With
 Replace Original, the original stays in the Trash until you empty it. Lossy

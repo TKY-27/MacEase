@@ -101,7 +101,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer carries the original's extended attributes. A notice says when
   descriptive metadata, previews, cover art or other embedded data were left
   out. HDR photos are tone-mapped from the masked pixels, so covered pixels no
-  longer change the rest of the SDR file.
+  longer change the rest of the SDR file. A custom colour profile is replaced
+  by sRGB, Display P3 or Adobe RGB, videos keep only a three-letter track
+  language and each camera field once, and camera and lens names must look
+  like names, so a saved file inherits at most a few hundred bytes of text.
 
 - PCM trims preserve exact sample boundaries when copying and decoding audio.
 

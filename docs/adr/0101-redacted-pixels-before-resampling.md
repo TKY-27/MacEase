@@ -45,9 +45,12 @@ GPU instead of making the byte copy.
 For saved files, no output pixel depends on a decoded source pixel under a
 solid redaction, and decoded pixels under mosaic or blur reach the output only
 through block means or blurred values. Without auto-enhance or a local
-adjustment, pixels of an SDR photo saved losslessly farther from a redaction
-than resampling reaches are byte-identical with and without it for RGB and
-grayscale sources at 8, 16 and 32 bits. Auto-enhance analyses the masked
+adjustment, pixels of an SDR photo saved as PNG or TIFF farther from a
+redaction than resampling reaches are byte-identical with and without it for
+8-bit, 16-bit and floating-point RGB and grayscale sources with a system
+colour profile when the exports are rendered one at a time; a masked photo
+whose profile the system did not make is converted to a system profile
+(ADR 0103). Auto-enhance analyses the masked
 photo, so adding a redaction can change its corrections and with them every
 pixel; highlights, shadows, noise reduction and sharpness read masked pixels
 within their radius; an HDR photo is tone-mapped by the masked pixels'
