@@ -62,6 +62,7 @@ final class MediaToolProcess: Sendable {
         var cancelled = false
         var timedOut = false
         var failure: (any Error)?
+        var watchdog: (any DispatchSourceTimer)?
     }
     private let state = Mutex(State())
     static let timedOutMessage = "Media tool timed out without progress"
@@ -183,28 +184,6 @@ final class MediaToolProcess: Sendable {
         child.standardError = standardError
         // Overcommit queue survives a saturated pool.
         let queue = DispatchQueue(label: "MediaToolProcess", qos: .utility)
-        let lastActivity = Mutex(ContinuousClock.now)
-        var monitorTimer: DispatchSourceTimer?
-        if noProgressTimeout != nil || monitor != nil {
-            let interval = Self.timerInterval(timeout: noProgressTimeout, monitor: monitor?.interval)
-            let intervalMilliseconds = max(
-                1, Int(interval.components.seconds * 1_000 + interval.components.attoseconds / 1_000_000_000_000_000))
-            let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(
-                deadline: .now() + .milliseconds(intervalMilliseconds),
-                repeating: .milliseconds(intervalMilliseconds))
-            timer.setEventHandler { [weak self] in
-                guard let self else { return }
-                if let noProgressTimeout, ContinuousClock.now - lastActivity.withLock({ $0 }) >= noProgressTimeout {
-                    self.timeout()
-                    return
-                }
-                monitor?.tick()
-            }
-            timer.resume()
-            monitorTimer = timer
-        }
-        let timer = monitorTimer
         let capture = Mutex(Data())
         let overflow = Mutex(false)
         let diagnostics = Mutex(Data())
@@ -216,6 +195,7 @@ final class MediaToolProcess: Sendable {
                 return $0
             }
             guard remaining == 0 else { return }
+            self.state.withLock { $0.watchdog?.cancel() }
             completion(
                 Result {
                     if self.state.withLock({ $0.timedOut }) { throw Failure.timedOut }
@@ -236,10 +216,7 @@ final class MediaToolProcess: Sendable {
                 })
         }
         child.terminationHandler = { _ in
-            queue.async {
-                timer?.cancel()
-                finish()
-            }
+            queue.async { finish() }
         }
         defer { try? input?.close() }
         do {
@@ -250,7 +227,6 @@ final class MediaToolProcess: Sendable {
             }
         } catch {
             child.terminationHandler = nil
-            timer?.cancel()
             throw error
         }
         do {
@@ -259,6 +235,28 @@ final class MediaToolProcess: Sendable {
             // Report after the running child is reaped.
             state.withLock { $0.failure = error }
             Self.stop(child)
+        }
+        let lastActivity = Mutex(ContinuousClock.now)
+        if noProgressTimeout != nil || monitor != nil {
+            let interval = Self.timerInterval(timeout: noProgressTimeout, monitor: monitor?.interval)
+            let intervalMilliseconds = max(
+                1, Int(interval.components.seconds * 1_000 + interval.components.attoseconds / 1_000_000_000_000_000))
+            // Separate queue survives slow line callbacks.
+            let timer = DispatchSource.makeTimerSource(
+                queue: DispatchQueue(label: "MediaToolProcess.watchdog", qos: .utility))
+            timer.schedule(
+                deadline: .now() + .milliseconds(intervalMilliseconds),
+                repeating: .milliseconds(intervalMilliseconds))
+            timer.setEventHandler { [weak self] in
+                guard let self else { return }
+                if let noProgressTimeout, ContinuousClock.now - lastActivity.withLock({ $0 }) >= noProgressTimeout {
+                    self.timeout()
+                    return
+                }
+                monitor?.tick()
+            }
+            state.withLock { $0.watchdog = timer }
+            timer.resume()
         }
         for (pipe, captures) in [(standardOutput, true), (standardError, false)] {
             let handle = pipe.fileHandleForReading

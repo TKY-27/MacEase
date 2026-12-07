@@ -156,6 +156,39 @@ struct MediaToolProcessTests {
         #expect(throws: MediaToolProcess.Failure.outputLimitExceeded) { try outcome.get() }
     }
 
+    @Test func watchdogKeepsRunningWhileLineCallbackBlocks() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        let children = Mutex<[Int32]>([])
+        let ticks = Mutex(0)
+        let ticksDuringStall = Mutex<Int?>(nil)
+        defer { Self.killSurvivors(children) }
+        let run = Task {
+            try await MediaToolProcess().runTyped(
+                executable: Self.shell, arguments: ["-c", "echo $$; exec /bin/sleep 600"], directory: folder,
+                tools: tools,
+                monitor: MediaToolProcess.Monitor(interval: .milliseconds(50)) { ticks.withLock { $0 += 1 } }
+            ) { line in
+                guard let child = Int32(line) else { return }
+                children.withLock { $0.append(child) }
+                let before = ticks.withLock { $0 }
+                Thread.sleep(forTimeInterval: 1)
+                ticksDuringStall.withLock { $0 = ticks.withLock { $0 } - before }
+            }
+        }
+        try await Self.waitUntil { ticksDuringStall.withLock { $0 } != nil }
+        run.cancel()
+        let stalled = try #require(ticksDuringStall.withLock { $0 })
+        // Twenty expected; scheduling noise allowed.
+        #expect(stalled >= 5)
+        guard let outcome = try await Self.outcome(of: run) else {
+            Issue.record("The runner did not return")
+            return
+        }
+        #expect(throws: CancellationError.self) { try outcome.get() }
+    }
+
     @Test func repeatedRunsLeaveNoDescriptorsOpen() async throws {
         let folder = try Self.makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
