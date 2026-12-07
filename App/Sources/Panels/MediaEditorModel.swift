@@ -195,10 +195,15 @@ final class MediaEditorModel {
     var importing = false
     var loadingPhoto = false
     private var baseline = EditorValues()
+    /// Values matching what is on disk.
+    private var savedValues = EditorValues()
     private var undoValues: [EditorValues] = []
     private var redoValues: [EditorValues] = []
     private(set) var activeInteraction: EditorInteraction?
     private var recordedInteraction: EditorInteraction?
+    /// The pointer drag Escape can cancel.
+    private(set) var pointerDrag: EditorInteraction?
+    private var cancelledDrag: EditorInteraction?
     private(set) var closed = false
     private var timeObserver: Any?
     private var playbackEndObserver: (any NSObjectProtocol)?
@@ -339,6 +344,10 @@ final class MediaEditorModel {
         return videoDetails[values.sources[index].url]?.frameDuration ?? frameDuration
     }
     var canUndo: Bool { !undoValues.isEmpty }
+    var hasUnsavedEdits: Bool {
+        guard ready else { return false }
+        return isVideo ? values.video != savedValues.video : values.photoEdits != savedValues.photoEdits
+    }
     var canRedo: Bool { !redoValues.isEmpty }
     var changesColor: Bool { isVideo ? values.video.changesColor : values.photo.changesColor }
     var adjustments: MediaAdjustments { isVideo ? values.videoAdjustments : values.photo.adjustments }
@@ -477,6 +486,7 @@ final class MediaEditorModel {
                     values.segments[0].start = min(range.lowerBound, duration)
                     values.segments[0].end = min(range.upperBound, duration)
                 }
+                savedValues = values
                 ready = true
                 refresh()
             } catch is CancellationError { return } catch { report(error) }
@@ -523,7 +533,7 @@ final class MediaEditorModel {
     var editingLocked: Bool { closed || savingBatchID != nil || reverseProgress != nil }
 
     func change(in interaction: EditorInteraction? = nil, _ mutation: (inout EditorValues) -> Void) {
-        guard !editingLocked else { return }
+        guard !editingLocked, interaction == nil || interaction != cancelledDrag else { return }
         let previous = values
         var edited = previous
         mutation(&edited)
@@ -789,11 +799,31 @@ final class MediaEditorModel {
         return token
     }
 
+    func beginPointerDrag() -> EditorInteraction {
+        let token = beginInteraction()
+        pointerDrag = token
+        return token
+    }
+
+    /// Restores the values from before the drag.
+    @discardableResult
+    func cancelPointerDrag() -> Bool {
+        guard !editingLocked, let token = pointerDrag, isActiveInteraction(token) else { return false }
+        if recordedInteraction == token, let previous = undoValues.popLast() { values = previous }
+        pointerDrag = nil
+        cancelledDrag = token
+        activeInteraction = nil
+        recordedInteraction = nil
+        refresh()
+        return true
+    }
+
     func isActiveInteraction(_ token: EditorInteraction?) -> Bool {
         token != nil && activeInteraction == token
     }
 
     func endInteraction(_ token: EditorInteraction) {
+        if pointerDrag == token { pointerDrag = nil }
         guard !editingLocked, activeInteraction == token else { return }
         activeInteraction = nil
         if !hasPendingBoundaryInput { recordedInteraction = nil }
@@ -1331,7 +1361,9 @@ final class MediaEditorModel {
                 case .failed(let error): return UserMessages.describeResult(error, file: file)
                 }
             }.first
-        return saveFailure == nil
+        guard saveFailure == nil else { return false }
+        savedValues = values
+        return true
     }
 
     private func finishSavedPhotos(_ outcome: BatchOutcome) {
@@ -1353,6 +1385,7 @@ final class MediaEditorModel {
         }
         values = removingSavedPhotos(values)
         baseline = removingSavedPhotos(baseline)
+        savedValues = removingSavedPhotos(savedValues)
         undoValues = undoValues.map(removingSavedPhotos)
         redoValues = redoValues.map(removingSavedPhotos)
         selectedPhotos.subtract(saved)

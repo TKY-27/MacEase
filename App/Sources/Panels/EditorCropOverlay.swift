@@ -144,7 +144,7 @@ struct EditorCropOverlay: View {
         DragGesture(minimumDistance: 0).onChanged { gesture in
             if dragStart == nil {
                 dragStart = model.values.photo.geometry.crop
-                dragInteraction = model.beginInteraction()
+                dragInteraction = model.beginPointerDrag()
             }
             guard let start = dragStart else { return }
             let dx = gesture.translation.width / size.width

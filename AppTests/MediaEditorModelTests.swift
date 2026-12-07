@@ -1276,17 +1276,14 @@ final class MediaEditorModelTests: XCTestCase {
         model.analyzeSilence()
         try await eventually { model.silenceTask == nil }
         var saved = false
-        var closed = false
         let shortcut = EditorKeyboardShortcuts.ShortcutView()
         shortcut.model = model
         shortcut.save = { saved = true }
-        shortcut.close = { closed = true }
         let window = hostedWindow(shortcut, frame: CGRect(x: 0, y: 0, width: 200, height: 80))
         defer { shortcut.stopMonitoring(); window.close() }
         model.showsSilencePreview = true
         try sendEditorKey("\u{1b}", window: window)
         XCTAssertFalse(model.showsSilencePreview)
-        XCTAssertFalse(closed)
         model.showsSilencePreview = true
         try sendEditorKey("\r", window: window)
         XCTAssertEqual(model.values.segments.count, 3)

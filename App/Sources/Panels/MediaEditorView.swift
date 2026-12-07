@@ -45,7 +45,7 @@ struct MediaEditorView: View {
         .background(
             EditorKeyboardShortcuts(
                 model: model, save: { save(replacingOriginal: false) },
-                saveFrame: { Task { await model.saveFrame(run: runFrame) } }, close: close
+                saveFrame: { Task { await model.saveFrame(run: runFrame) } }
             ).frame(width: 0, height: 0)
         )
         .onChange(of: model.category) { _, _ in

@@ -240,6 +240,9 @@ Light, Color and Detail in the inspector. When no segment is selected, the
 inspector says to select one in the timeline. Save or Return always creates a
 new file. The editor stays open with compact progress while saving, closes on
 success, and stays open with the failure reason so you can adjust and retry.
+The close button shows a dot while you have unsaved edits, and closing,
+Cancel, Command-W or quitting then asks whether to save them. Escape only
+backs out of the current tool, drag or selection; it never closes the editor.
 Its dropdown offers
 **Replace Original**, with a Trash/Undo hint, independently of the global
 output setting. Replacement is disabled when a new file is required, with a

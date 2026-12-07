@@ -958,7 +958,8 @@ section 8.1.2), and repeated explanatory labels are excluded, consistent with th
 [Apple menu guidance](https://developer.apple.com/design/human-interface-guidelines/menus).
 
 Input panels center on the active screen, accept Return for the action and Esc
-for Cancel, and focus the first field. They validate inline and disable invalid
+for Cancel, and focus the first field. The photo and video editor keeps Esc
+for its tools and asks before closing with unsaved edits (section 8.1.1). They validate inline and disable invalid
 actions. Forms are about 420 pt wide, media panels 600 pt, with content-driven
 heights that support larger text. Keyboard controls provide alternatives
 to dragging. Reduce Motion, Reduce Transparency, and Increase Contrast use
@@ -1270,6 +1271,18 @@ The editor stays open and disabled while its batch runs, showing JobCenter
 progress in the foot. Success closes it. Failure keeps it open with the first
 item's one-line reason and Save enabled for a retry; cancellation keeps it
 open silently. Closing the editor never cancels the save.
+While the session differs from what is on disk, the close button shows the
+standard edited dot. Every edit kind counts, including Copy Edits; Undo back
+to the opened or last saved state and Reset All Edits do not, and a prefilled
+range or a set of joined videos opens unchanged. Closing the window, Cancel,
+Command-W and Quit then ask with a sheet, "Do you want to save your edits to
+“name”?", offering Save (the same new-file save as Return), Don't Save
+(Command-D) and Cancel; a failed save keeps the window open and Cancel stops
+quitting. Unedited sessions close at once, and a running save closes without
+asking. Escape never closes the editor: it ends in-place text editing, cancels
+an active crop or Markup drag and restores the values from before it,
+deselects the Markup item, hides the ruler, returns to Select, and otherwise
+does nothing (ADR 0104).
 After partial photo success, saved photos leave the session; retry saves only
 the remaining photos, including after cancellation. Undo/Redo retains only the
 remaining photos' edits. Saving pauses active playback. Keyboard shortcuts also
@@ -4352,6 +4365,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: The editor shows the edited dot, asks Save, Don't Save or Cancel before closing or quitting with unsaved edits, and Escape cancels only the innermost tool state, never closing the window (ADR 0104).
 - 2026-12-07: Masked photos embed a system colour profile instead of one the system did not make, converting their pixels; masked videos drop extended language tags and inherit each listed field once across scopes and aliases; make, model and lens names must look like names and share 256 bytes, bounding inherited text at 873 bytes for photos and 338 for videos (ADR 0103).
 - 2026-12-07: Masked output inherits a closed list of named, validated and re-serialised metadata fields; captions, titles, every other free-text, unknown or binary field and Finder tags are dropped, superseding the earlier choice to keep captions and titles. The byte-identity statement holds for exports rendered one at a time (ADR 0103).
 

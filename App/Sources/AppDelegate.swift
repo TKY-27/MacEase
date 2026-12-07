@@ -232,6 +232,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !terminationPending else { return .terminateLater }
         terminationPending = true
         Task {
+            guard await panels?.confirmClosingEditedWindows() ?? true else {
+                terminationPending = false
+                sender.reply(toApplicationShouldTerminate: false)
+                return
+            }
             do {
                 organization?.stop()
                 await panels?.closeFeatureWindows()

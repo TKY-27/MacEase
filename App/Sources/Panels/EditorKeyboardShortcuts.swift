@@ -6,17 +6,12 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
     let audio: AudioTrimModel?
     var save: (() -> Void)?
     var saveFrame: (() -> Void)?
-    var close: (() -> Void)?
 
-    init(
-        model: MediaEditorModel, save: @escaping () -> Void, saveFrame: @escaping () -> Void,
-        close: @escaping () -> Void
-    ) {
+    init(model: MediaEditorModel, save: @escaping () -> Void, saveFrame: @escaping () -> Void) {
         self.model = model
         audio = nil
         self.save = save
         self.saveFrame = saveFrame
-        self.close = close
     }
     init(audio: AudioTrimModel) { model = nil; self.audio = audio }
 
@@ -26,7 +21,6 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
         view.audio = audio
         view.save = save
         view.saveFrame = saveFrame
-        view.close = close
         return view
     }
 
@@ -35,7 +29,6 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
         view.audio = audio
         view.save = save
         view.saveFrame = saveFrame
-        view.close = close
     }
     static func dismantleNSView(_ view: ShortcutView, coordinator: ()) { view.stopMonitoring() }
 
@@ -44,7 +37,6 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
         var audio: AudioTrimModel?
         var save: (() -> Void)?
         var saveFrame: (() -> Void)?
-        var close: (() -> Void)?
         private var monitor: Any?
         private enum ArrowKey {
             static let left: UInt16 = 123
@@ -109,18 +101,19 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
             return plainShortcut(event, character: character, model: model)
         }
 
+        /// Innermost first; never closes the window.
         private func handleEscape(model: MediaEditorModel) {
             if model.showsSilencePreview {
                 model.cancelSilenceAnalysis()
                 model.showsSilencePreview = false
+            } else if model.cancelPointerDrag() {
+                return
             } else if !model.editingLocked, model.category == .markup, model.values.selectedOverlayID != nil {
                 model.selectOverlay(nil)
             } else if !model.editingLocked, model.category == .markup, model.ruler != nil {
                 model.ruler = nil
             } else if !model.editingLocked, model.category == .markup, model.markupTool != .select {
                 model.markupTool = .select
-            } else {
-                close?()
             }
         }
 

@@ -2,13 +2,33 @@ import AppKit
 import SwiftUI
 
 private final class FeatureWindow: NSWindow {
-    override func cancelOperation(_ sender: Any?) { performClose(sender) }
+    /// Editors keep Escape for their tools.
+    var closesOnEscape = true
+    override func cancelOperation(_ sender: Any?) { if closesOnEscape { performClose(sender) } }
 }
 
 @MainActor
 final class FeatureWindowHost: NSObject, NSWindowDelegate {
+    /// A window whose edits closing could lose.
+    struct EditingSession {
+        /// Nil for a session of several files.
+        let fileName: String?
+        let hasUnsavedEdits: @MainActor () -> Bool
+        let isSaving: @MainActor () -> Bool
+        /// `true` once everything was saved.
+        let save: @MainActor () async -> Bool
+    }
+
+    enum CloseDecision: Equatable { case close, confirm }
+
+    /// A running save already keeps the edits.
+    static func closeDecision(hasUnsavedEdits: Bool, isSaving: Bool) -> CloseDecision {
+        hasUnsavedEdits && !isSaving ? .confirm : .close
+    }
+
     private struct OwnedWindow {
         let window: NSWindow
+        let session: EditingSession?
         let cleanup: @MainActor () async -> Void
     }
 
@@ -18,7 +38,7 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
     @discardableResult
     func show<Content: View>(
         title: String, minimumSize: NSSize = NSSize(width: 850, height: 560),
-        initialSize: NSSize? = nil,
+        initialSize: NSSize? = nil, session: EditingSession? = nil,
         onClose: @escaping @MainActor () async -> Void,
         content: (_ close: @escaping () -> Void) -> Content
     ) -> NSWindow {
@@ -27,6 +47,7 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
         window.title = title
+        window.closesOnEscape = session == nil
         window.toolbarStyle = .unified
         window.contentMinSize = minimumSize
         window.isReleasedWhenClosed = false
@@ -42,7 +63,8 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
         let requested = initialSize ?? minimumSize
         window.setContentSize(
             NSSize(width: min(requested.width, available.width), height: min(requested.height, available.height - 40)))
-        windows[ObjectIdentifier(window)] = OwnedWindow(window: window, cleanup: onClose)
+        windows[ObjectIdentifier(window)] = OwnedWindow(window: window, session: session, cleanup: onClose)
+        if let session { trackEdits(window, session) }
         if let screen {
             let frame = screen.visibleFrame
             window.setFrameOrigin(
@@ -56,13 +78,78 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        beginClose(sender)
+        guard let session = windows[ObjectIdentifier(sender)]?.session,
+            Self.closeDecision(hasUnsavedEdits: session.hasUnsavedEdits(), isSaving: session.isSaving()) == .confirm
+        else {
+            beginClose(sender)
+            return false
+        }
+        guard sender.attachedSheet == nil else { return false }
+        Task { if await confirmClose(sender, session) { beginClose(sender) } }
         return false
+    }
+
+    /// Asks about each edited window; `false` cancels.
+    func confirmClosingEditedWindows() async -> Bool {
+        for owned in Array(windows.values) {
+            guard let session = owned.session,
+                Self.closeDecision(hasUnsavedEdits: session.hasUnsavedEdits(), isSaving: session.isSaving())
+                    == .confirm
+            else { continue }
+            guard owned.window.attachedSheet == nil else {
+                owned.window.makeKeyAndOrderFront(nil)
+                return false
+            }
+            owned.window.makeKeyAndOrderFront(nil)
+            guard await confirmClose(owned.window, session) else { return false }
+            beginClose(owned.window)
+        }
+        return true
     }
 
     func closeAll() async {
         for owned in Array(windows.values) { beginClose(owned.window) }
         for task in Array(closing.values) { await task.value }
+    }
+
+    /// `true` when the window may close.
+    private func confirmClose(_ window: NSWindow, _ session: EditingSession) async -> Bool {
+        let alert = NSAlert()
+        alert.messageText =
+            if let name = session.fileName {
+                String(
+                    localized: "Do you want to save your edits to “\(name)”?",
+                    comment: "Asks before closing an edited file")
+            } else {
+                String(localized: "Do you want to save your edits?", comment: "Asks before closing edited files")
+            }
+        alert.informativeText = String(
+            localized: "Your edits will be lost if you don’t save them.", comment: "Explains closing without saving")
+        alert.addButton(withTitle: String(localized: "Save", comment: "Saves edits before closing"))
+        let cancel = alert.addButton(withTitle: String(localized: "Cancel", comment: "Keeps the editor open"))
+        cancel.keyEquivalent = "\u{1b}"
+        let discard = alert.addButton(
+            withTitle: String(localized: "Don’t Save", comment: "Closes the editor without saving"))
+        discard.keyEquivalent = "d"
+        discard.keyEquivalentModifierMask = .command
+        switch await alert.beginSheetModal(for: window) {
+        case .alertFirstButtonReturn: return await session.save()
+        case .alertThirdButtonReturn: return true
+        default: return false
+        }
+    }
+
+    /// Mirrors unsaved edits in the close button.
+    private func trackEdits(_ window: NSWindow, _ session: EditingSession) {
+        guard windows[ObjectIdentifier(window)] != nil else { return }
+        window.isDocumentEdited = withObservationTracking {
+            session.hasUnsavedEdits()
+        } onChange: { [weak self, weak window] in
+            Task { @MainActor in
+                guard let window else { return }
+                self?.trackEdits(window, session)
+            }
+        }
     }
 
     private func beginClose(_ window: NSWindow) {

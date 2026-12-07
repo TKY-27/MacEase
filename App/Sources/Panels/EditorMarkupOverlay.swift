@@ -55,16 +55,17 @@ struct EditorMarkupOverlay: View {
         case resizing(UUID, EditCrop, Handle, CGPoint, EditorInteraction)
         case scalingText(UUID, EditMark, center: CGPoint, start: Double, EditorInteraction)
         case endpoint(UUID, EditMark, from: Bool, EditorInteraction)
-        case inking(LiveInk, under: UUID?)
+        case inking(LiveInk, under: UUID?, EditorInteraction)
         case erasing(last: CGPoint, among: [UUID: CGRect], EditorInteraction)
         case ignored
 
         var interaction: EditorInteraction? {
             switch self {
             case .creating(_, _, let token), .moving(_, _, _, _, _, let token), .resizing(_, _, _, _, let token),
-                .scalingText(_, _, _, _, let token), .endpoint(_, _, _, let token), .erasing(_, _, let token):
+                .scalingText(_, _, _, _, let token), .endpoint(_, _, _, let token), .erasing(_, _, let token),
+                .inking(_, _, let token):
                 token
-            case .pending, .inking, .ignored: nil
+            case .pending, .ignored: nil
             }
         }
     }
@@ -112,7 +113,7 @@ struct EditorMarkupOverlay: View {
 
     private var liveInks: [LiveInk] {
         var inks = settlingInk.map { [$0] } ?? []
-        if case .inking(let live, _) = drag { inks.append(live) }
+        if case .inking(let live, _, let token) = drag, model.isActiveInteraction(token) { inks.append(live) }
         return inks
     }
 
@@ -432,29 +433,31 @@ struct EditorMarkupOverlay: View {
         if let ink = model.markupTool.ink, let style = model.inkStyles[ink], model.remainingStrokePoints > 0 {
             let under: UUID? =
                 if case .body(let id, _) = target(at: point, size: size) { id } else { nil }
-            return .inking(LiveInk(points: [clamped(point, size)], ink: ink, style: style), under: under)
+            return .inking(
+                LiveInk(points: [clamped(point, size)], ink: ink, style: style), under: under,
+                model.beginPointerDrag())
         }
         if model.markupTool == .eraser {
-            let token = model.beginInteraction()
+            let token = model.beginPointerDrag()
             let candidates = model.erasableStrokes(in: size)
             model.eraseStrokes(along: [point], among: candidates, in: size, radius: Self.eraserRadius, in: token)
             return .erasing(last: point, among: candidates, token)
         }
         switch target(at: point, size: size) {
         case .handle(let id, let rect, let handle, let location):
-            let token = model.beginInteraction()
+            let token = model.beginPointerDrag()
             return .resizing(id, rect, handle, normalized(location, size), token)
         case .textHandle(let id, let mark, let center):
-            let token = model.beginInteraction()
+            let token = model.beginPointerDrag()
             return .scalingText(
                 id, mark, center: center, start: max(1, hypot(point.x - center.x, point.y - center.y)), token)
         case .endpoint(let id, let mark, let from):
-            let token = model.beginInteraction()
+            let token = model.beginPointerDrag()
             return .endpoint(id, mark, from: from, token)
         case .body(let id, let mark):
             let wasSelected = model.values.selectedOverlayID == id
             if !wasSelected { model.selectOverlay(id) }
-            let token = model.beginInteraction()
+            let token = model.beginPointerDrag()
             return .moving(
                 id, mark, model.canvasPoint(normalized(point, size), clamped: false), start: point,
                 wasSelected: wasSelected, token)
@@ -485,7 +488,7 @@ struct EditorMarkupOverlay: View {
             guard hypot(point.x - start.x, point.y - start.y) >= Self.createThreshold,
                 let mark = model.newRedaction(outputRect: outputRect(from: start, to: point, size: size))
             else { return }
-            let token = model.beginInteraction()
+            let token = model.beginPointerDrag()
             if let id = model.addOverlay(mark, in: token) {
                 drag = .creating(id, start, token)
             } else {
@@ -524,9 +527,11 @@ struct EditorMarkupOverlay: View {
             if let resized = mark.with(size: next) { model.updateOverlay(id, resized, in: token) }
         case .endpoint(let id, let mark, let from, let token):
             model.moveEndpoint(id, of: mark, from: from, to: normalized(point, size), in: token)
-        case .inking(var live, let under):
+        case .inking(var live, let under, let token):
             let current = clamped(point, size)
-            guard !live.capped, let first = live.points.first, let last = live.points.last else { return }
+            guard model.isActiveInteraction(token), !live.capped, let first = live.points.first,
+                let last = live.points.last
+            else { return }
             let points: [CGPoint]
             if NSEvent.modifierFlags.contains(.shift) {
                 points = [first, current]
@@ -536,7 +541,7 @@ struct EditorMarkupOverlay: View {
                 return
             }
             if model.canExtendInk(to: points, in: size) { live.points = points } else { live.capped = true }
-            drag = .inking(live, under: under)
+            drag = .inking(live, under: under, token)
         case .erasing(let last, let candidates, let token):
             hover = point
             model.eraseStrokes(along: [last, point], among: candidates, in: size, radius: Self.eraserRadius, in: token)
@@ -547,7 +552,9 @@ struct EditorMarkupOverlay: View {
 
     private func finish(at point: CGPoint, size: CGSize) {
         switch drag {
-        case .inking(var live, let under):
+        case .inking(var live, let under, let token):
+            guard model.isActiveInteraction(token) else { break }
+            model.endInteraction(token)
             if live.points.count < 2, let under {
                 model.selectOverlay(under)
             } else if model.addStroke(viewPoints: live.points, in: size) != nil {
@@ -644,6 +651,7 @@ struct MarkupTextField: View {
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
             .focused($focused)
             .onSubmit { focused = false }
+            .onExitCommand { focused = false }
             if model.invalidFields.contains(MediaEditorModel.overlayTextField),
                 !draft.trimmingCharacters(in: .whitespaces).isEmpty
             {

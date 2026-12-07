@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The photo and video editor no longer loses edits silently. Its close button
+  shows a dot while edits are unsaved, and closing, Cancel, Command-W or
+  quitting asks Save, Don't Save or Cancel. Escape backs out of the current
+  text edit, drag, selection, ruler or tool and never closes the window.
+
 - Photo and video **Markup** tools move into a floating palette under the
   image, with any colour from the system colour well, five sizes, ellipses,
   plain lines and text edited in place. Photo Markup gives the image the full

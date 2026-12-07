@@ -23592,6 +23592,46 @@
           }
         }
       }
+    },
+    "Do you want to save your edits to “%@”?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”に加えた編集内容を保存しますか?"
+          }
+        }
+      }
+    },
+    "Do you want to save your edits?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集内容を保存しますか?"
+          }
+        }
+      }
+    },
+    "Your edits will be lost if you don’t save them.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存しないと、編集内容は失われます。"
+          }
+        }
+      }
+    },
+    "Don’t Save": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存しない"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
