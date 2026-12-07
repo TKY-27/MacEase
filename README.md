@@ -308,6 +308,7 @@ nearby pixels, so cover it with a margin. Markup on HDR media saves a new SDR fi
 For several photos, use the file list to switch sources. **Copy Edits to Selected**
 or **Copy Edits to All Photos** copies the current photo's edits, then change each independently. Auto Enhance analyzes every
 photo separately. Each source retains its own preservation policy.
+Even a lossless PNG or TIFF can have slightly different pixel values when you save the same edit twice. Solid redactions replace the covered pixels before rendering.
 Photo adjustments use an interactive preview followed by a refined render.
 The video player surface stays in place while frames are prepared. Histograms,
 keyframe-mode controls and slider tick rows are absent.
