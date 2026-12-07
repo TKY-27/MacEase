@@ -518,6 +518,11 @@ ordinary Derived behavior. See section 8.5 and ADRs 0040 and 0083.
   coordinated write and naming lock as their mutations, and returned with the
   commit results. Later edits must not become the undo baseline. A stamp failure
   still records the committed output with an unavailable stamp.
+- Known limit: a crash after a Replace is published and before its record is
+  written leaves the original in the Trash without an Undo entry. No data is
+  lost. Two fixes were rejected in review because each could misdirect Undo.
+- Known limit: two MacEase instances sharing one support folder can truncate
+  each other's history appends. Finder requests reach the running instance.
 - Folder stamps contain a bounded summary, never a persisted descendant list:
   descendant count, total size, latest modification date, and an
   enumeration-order-independent hash of relative paths, types, sizes,
@@ -4486,6 +4491,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-08: Record two history limits: a crash between a published Replace and its record loses the Undo entry but no data, and two instances sharing a support folder can truncate history appends. Write-ahead recovery was tried twice and rejected in review.
 - 2026-12-07: Fuse download source verification with conversion, preserve conventional original audio extensions, accept full zero-start episodes and retain downloads for grouped omission decisions.
 
 - 2026-12-07: Exclude system sleep and local packet scans from download inactivity budgets. Count staged rewrites and transfer messages (ADR 0105).
