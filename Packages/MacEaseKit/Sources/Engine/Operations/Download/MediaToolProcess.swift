@@ -4,6 +4,7 @@ import Synchronization
 
 struct MediaToolResult: Sendable {
     let stdout: Data
+    var failure: MediaToolProcess.Failure?
 }
 
 final class MediaToolProcess: Sendable {
@@ -63,6 +64,16 @@ final class MediaToolProcess: Sendable {
     }
     private let state = Mutex(State())
     static let timedOutMessage = "Media tool timed out without progress"
+    static let privateAddressMessage =
+        "This link leads to a private or local network address; only public websites are supported"
+    static let loginMessage = "This media requires login; only public media is supported"
+    static let refusedMessage = "The website refused the request or applied a rate limit"
+    static let networkMessage = "The network transfer failed; retry when the connection is available"
+    static let regionMessage =
+        "This media is not available in your region; MacEase does not disguise your location"
+    static let missingFragmentMessage = "Part of the stream could not be downloaded; retry later"
+    static let streamOnlyMessage =
+        "This media is only offered in a streaming format MacEase does not download, such as RTMP"
     private static let captureLimit = 32 * 1_024 * 1_024
     private static let lineLimit = 65_536
     private static let minimumMonitorInterval = Duration.milliseconds(50)
@@ -72,14 +83,15 @@ final class MediaToolProcess: Sendable {
         executable: URL, arguments: [String], directory: URL, tools: MediaDownloadTools,
         captureOutput: Bool = true, input: FileHandle? = nil, includeTLSCertificate: Bool = true,
         noProgressTimeout: Duration? = nil, watchdogReset: WatchdogReset? = nil,
-        monitor: Monitor? = nil,
+        monitor: Monitor? = nil, keepsFailedOutput: Bool = false,
         line: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> MediaToolResult {
         do {
             return try await runTyped(
                 executable: executable, arguments: arguments, directory: directory, tools: tools,
                 captureOutput: captureOutput, input: input, includeTLSCertificate: includeTLSCertificate,
-                noProgressTimeout: noProgressTimeout, watchdogReset: watchdogReset, monitor: monitor, line: line)
+                noProgressTimeout: noProgressTimeout, watchdogReset: watchdogReset, monitor: monitor,
+                keepsFailedOutput: keepsFailedOutput, line: line)
         } catch let failure as Failure {
             throw failure.legacyEngineError
         }
@@ -89,7 +101,7 @@ final class MediaToolProcess: Sendable {
         executable: URL, arguments: [String], directory: URL, tools: MediaDownloadTools,
         captureOutput: Bool = true, input: FileHandle? = nil, includeTLSCertificate: Bool = true,
         noProgressTimeout: Duration? = nil, watchdogReset: WatchdogReset? = nil,
-        monitor: Monitor? = nil,
+        monitor: Monitor? = nil, keepsFailedOutput: Bool = false,
         line: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> MediaToolResult {
         try await withTaskCancellationHandler {
@@ -101,7 +113,8 @@ final class MediaToolProcess: Sendable {
                                 executable: executable, arguments: arguments, directory: directory, tools: tools,
                                 captureOutput: captureOutput, input: input,
                                 includeTLSCertificate: includeTLSCertificate, noProgressTimeout: noProgressTimeout,
-                                watchdogReset: watchdogReset, monitor: monitor, line: line)
+                                watchdogReset: watchdogReset, monitor: monitor, keepsFailedOutput: keepsFailedOutput,
+                                line: line)
                         })
                 }
             }
@@ -146,7 +159,7 @@ final class MediaToolProcess: Sendable {
     private func execute(
         executable: URL, arguments: [String], directory: URL, tools: MediaDownloadTools,
         captureOutput: Bool, input: FileHandle?, includeTLSCertificate: Bool,
-        noProgressTimeout: Duration?, watchdogReset: WatchdogReset?, monitor: Monitor?,
+        noProgressTimeout: Duration?, watchdogReset: WatchdogReset?, monitor: Monitor?, keepsFailedOutput: Bool,
         line: @escaping @Sendable (String) -> Void
     ) throws -> MediaToolResult {
         let child = Process()
@@ -218,7 +231,11 @@ final class MediaToolProcess: Sendable {
                         }
                     }
                     if !captures {
-                        diagnostics.withLock { $0.append(chunk.prefix(max(0, Self.lineLimit - $0.count))) }
+                        // The terminal cause comes last.
+                        diagnostics.withLock {
+                            $0.append(chunk)
+                            if $0.count > Self.lineLimit { $0.removeFirst($0.count - Self.lineLimit) }
+                        }
                     }
                     do {
                         pending.append(chunk)
@@ -248,7 +265,9 @@ final class MediaToolProcess: Sendable {
         }
         guard child.terminationStatus == 0 else {
             let diagnosticsText = String(decoding: diagnostics.withLock { $0 }, as: UTF8.self)
-            throw Self.classifyExitFailure(diagnostics: diagnosticsText, status: child.terminationStatus)
+            let failure = Self.classifyExitFailure(diagnostics: diagnosticsText, status: child.terminationStatus)
+            guard keepsFailedOutput else { throw failure }
+            return MediaToolResult(stdout: capture.withLock { $0 }, failure: failure)
         }
         return MediaToolResult(stdout: capture.withLock { $0 })
     }
@@ -263,16 +282,30 @@ final class MediaToolProcess: Sendable {
             return .permissionDenied("The destination or media tool is not accessible")
         }
         let message = diagnostics.lowercased()
+        // Earlier warnings and later advice may mislead.
+        let lines = message.split(whereSeparator: \.isNewline)
+        let terminal =
+            lines.last { $0.hasPrefix("error:") } ?? lines.last { !$0.allSatisfy(\.isWhitespace) } ?? ""
         let reason: String
-        if message.contains("sign in") || message.contains("login") || message.contains("private video") {
-            reason = "This media requires login; only public media is supported"
-        } else if message.contains("403") || message.contains("429") {
-            reason = "The website refused the request or applied a rate limit"
-        } else if message.contains("unsupported url") {
+        if message.contains(PublicNetwork.refusal.lowercased()) {
+            reason = privateAddressMessage
+        } else if message.contains("will be delegated to ffmpeg") {
+            reason = streamOnlyMessage
+        } else if ["geo restrict", "geo-restrict", "from your location", "available in your country"].contains(
+            where: terminal.contains)
+        {
+            reason = regionMessage
+        } else if terminal.contains("sign in") || terminal.contains("login") || terminal.contains("private video") {
+            reason = loginMessage
+        } else if terminal.contains(#/\bhttp(?: error)?:? (?:403|429)\b/#) {
+            reason = refusedMessage
+        } else if terminal.contains("unsupported url") {
             reason = "This website or URL is unsupported"
-        } else if message.contains("timed out") || message.contains("unable to download") {
-            reason = "The network transfer failed; retry when the connection is available"
-        } else if message.contains("requested format") {
+        } else if terminal.contains(#/fragment \d+ not found/#) {
+            reason = missingFragmentMessage
+        } else if terminal.contains("timed out") || terminal.contains("unable to download") {
+            reason = networkMessage
+        } else if terminal.contains("requested format") {
             reason = "The selected format or resolution is unavailable"
         } else {
             reason = "Media tool failed (exit \(status))"

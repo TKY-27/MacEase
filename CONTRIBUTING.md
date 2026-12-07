@@ -111,6 +111,9 @@ contributors too.
 - Tests that need hardware encoders, Apple Intelligence or downloadable OS
   assets must probe the capability and skip only when it is missing.
 - Never weaken or delete a test to make it pass.
+- When the pinned gallery-dl changes, `galleryAllowTableMatchesThePinnedRegistry`
+  fails until you review `GalleryDownloader.allowedRoutes` against the new
+  registry, then update the test's `reviewedRoutes` digest.
 
 ## Pull requests
 

@@ -174,6 +174,8 @@ final class SettingsStore {
         defaults.set(hidden.sorted(), forKey: Key.hiddenEntries)
         defaults.removeObject(forKey: Key.legacyHiddenOperations)
         defaults.removeObject(forKey: "menu.sourceInspectorV3Migrated")
+        // Finder width debts from development builds.
+        defaults.removeObject(forKey: "finderPreview.reservations")
         if defaults.object(forKey: Key.menuArrangement) != nil {
             menuArrangement = Self.decodeMenuArrangement(from: defaults)
         } else {

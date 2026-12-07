@@ -50,7 +50,7 @@ final class MediaDownloadModelTests: XCTestCase {
         try await eventually { model.downloads.first?.outcome != nil }
         XCTAssertEqual(
             model.status(of: try XCTUnwrap(model.downloads.first), progress: nil),
-            .failed(UserMessages.describeResult(.decodeFailed("fixture"), file: "Fixture")))
+            .failed(UserMessages.describeDownloadFailure(.decodeFailed("fixture"), title: "Fixture")))
         model.retry(download.id, start)
         XCTAssertEqual(requests.count, 2)
         XCTAssertEqual(requests.last?.selections, requests.first?.selections)
@@ -140,6 +140,50 @@ final class MediaDownloadModelTests: XCTestCase {
         XCTAssertEqual(model.status(of: model.downloads[0], progress: nil), .done([retried]))
         XCTAssertEqual(model.status(of: model.downloads[1], progress: nil), .done([output]))
         XCTAssertEqual(model.status(of: model.downloads[2], progress: nil), .cancelled)
+    }
+
+    func testSelectionsBeyondTheLimitCannotStartADownload() async throws {
+        let root = try fixtureFolder()
+        let bin = root.appending(path: "bin", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: false)
+        let listing = """
+            #!/bin/sh
+            for argument; do page="$argument"; done
+            printf '{"entries":['
+            i=0
+            while [ $i -lt 300 ]; do
+              [ $i -gt 0 ] && printf ','
+              printf '{"id":"e%s","title":"E","webpage_url":"%s/%s"}' $i "$page" $i
+              i=$((i + 1))
+            done
+            printf ']}'
+            """
+        for (name, script) in [
+            ("python3", listing), ("qjs", "#!/bin/sh\nexit 0\n"), ("ffmpeg", "#!/bin/sh\nexit 0\n"),
+            ("ffprobe", "#!/bin/sh\nexit 0\n"),
+        ] {
+            try Data(script.utf8).write(to: bin.appending(path: name))
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: bin.appending(path: name).path)
+        }
+        let model = MediaDownloadModel(destination: root, tools: try MediaDownloadTools(directory: bin))
+        addTeardownBlock { await model.close() }
+        model.urls = "https://example.com/a\nhttps://example.com/b"
+        model.submitURLs { _ in (UUID(), Task { nil }) }
+        try await eventually { model.sources.count == 600 }
+        model.selectedIDs = Set(model.sources.map(\.id))
+        XCTAssertTrue(model.exceedsSelectionLimit)
+        XCTAssertFalse(model.canDownload)
+        model.selectedIDs = Set(model.sources.prefix(MediaDownloader.selectionLimit).map(\.id))
+        XCTAssertTrue(model.canDownload)
+    }
+
+    func testDownloadRowsExplainTheDownloadReason() {
+        let row = UserMessages.describeDownloadFailure(
+            .decodeFailed("The website refused the request or applied a rate limit"), title: "Clip")
+        XCTAssertTrue(row.contains("Clip"))
+        XCTAssertFalse(row.contains("decoding failed"))
+        XCTAssertNotEqual(row, UserMessages.describeResult(.decodeFailed("x"), file: "Clip"))
     }
 
     private func fixtureFolder() throws -> URL {

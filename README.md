@@ -99,15 +99,18 @@ restart MacEase, and retry. This does not require Full Disk Access.
 
 Turn on **Finder Preview** from the MacEase menu in Finder, the menu bar menu
 or **Settings > Finder Windows**. A light panel then docks beside the front
-Finder window whenever one is visible, follows the selection, and comes back
-after Finder or MacEase relaunches. The close button or Command-W turns it off
-again. Closing a Finder window keeps the setting on. MacEase narrows a wide
-Finder window to make room for the preview. A narrow window gains a pane
-beside it. Drag the divider to give either side more space. Turning the preview
-off, switching windows or quitting MacEase returns the space unless you resized
-Finder yourself. Full-screen Finder uses an overlay. With
-several files selected, the arrows in its top bar or Command-Option-Left and
-Command-Option-Right step through them.
+Finder window whenever one is visible, follows the selection, reloads a
+selected file that changes while Finder is in front, and comes back after
+Finder or MacEase relaunches. The close button or Command-W turns it off
+again. Closing a Finder window keeps the setting on. MacEase never moves or
+resizes Finder windows. When the screen has room, the panel sits beside the
+Finder window, first on the right unless only the left has room. It then stays
+on its current side while that side has room, even if the other side frees up.
+When neither side has room, including in full screen, the panel lies over the
+right edge of the Finder window until a side has room again. Drag the panel's
+edge away from Finder to change its width.
+With several files selected, the arrows in its top bar or Command-Option-Left
+and Command-Option-Right step through them.
 
 The panel shows the file itself. Text and code have line numbers, syntax
 highlighting for 47 languages and an encoding menu (including UTF-16, UTF-32,
@@ -147,7 +150,7 @@ folder: their HTML renders sealed from the text alone, Markdown shows no images,
 and media is not converted. A file whose name doesn't match its content gets a
 warning, and binary content with a text name isn't shown.
 
-Finder Preview needs **Accessibility** to follow and resize Finder windows
+Finder Preview needs **Accessibility** to follow Finder windows
 and **Automation** for Finder to follow the selection. macOS asks for them only
 when you turn the preview on; **Settings > Finder Windows** shows both and
 links to System Settings. Each file type can be switched back to the macOS
@@ -495,7 +498,8 @@ that a link exists until you click it. Results show each video's thumbnail.
 Playlist entries start unselected; choose the entries you want before downloading.
 
 Best-quality video in its original format is the default. The Format menu groups
-choices into **No Re-encoding** (Original Format, MKV) and **Converts If Needed**
+choices into **No Re-encoding** (Original Format, and MKV, which keeps every
+video, audio and subtitle track) and **Converts If Needed**
 (MP4, WebM, M4A, MP3, WAV, FLAC). M4A and MP3 add a **Quality** choice of
 Standard, 128, 256 or 320 kbps, applied when the audio is converted. Available resolutions come from actual video streams and show pixel dimensions, including portrait video. With multiple selections, only common resolutions are listed; when none are shared, the window explains that each item downloads at its best. A source offering one resolution cannot supply other native resolutions.
 Compatible streams are copied; a format with incompatible codecs requires
@@ -511,7 +515,17 @@ uncommitted partial files after failure or cancellation. Missing media fragments
 Supported public sites are those handled by the bundled yt-dlp, including YouTube
 and TikTok; provider changes can break support. Cookies, sign-in, DRM removal and
 recording ongoing live streams are not supported. Published live archives can be
-downloaded as ordinary videos.
+downloaded as ordinary videos. Sites decide availability: sign-in, age or
+subscription walls, DRM, regional restrictions, refusals and rate limits end a
+download with that reason, and MacEase never fakes a location. Downloads reach
+only public internet addresses, connect directly rather than through a system
+proxy, and cannot fetch from a local network or intranet. Known limitation: on a
+network that allows web access only through a proxy, downloads fail. Encrypted
+(AES-128) HLS streams download normally; sources offered only over RTMP or
+similar streaming protocols are refused when analyzed, with that reason.
+**Images** accepts a single post, album, image or gallery folder from a
+reviewed list of gallery-dl routes; profiles, profile media tabs, searches and
+feeds are refused before any page is fetched.
 
 Local file processing stays on your Mac. Download analysis and retrieval contact
 the requested sites and their media hosts; update checks contact GitHub. Update
@@ -523,7 +537,9 @@ In **Images** mode, gallery-dl accepts direct public post or album URLs containi
 1–512 images. Recursive profile, collection and child-gallery crawling is not
 supported. Images are verified before a new folder is published, with a
 `MacEase Source.json` record of the page URL, retrieval time and filenames.
-Video/audio downloads record the page URL in the file's WhereFroms attribute.
+Video/audio downloads record the page URL in the file's WhereFroms attribute;
+links to direct files or pages no site extractor recognised are recorded
+without their query or fragment.
 Recorded links are editable metadata, not proof of authorship or authenticity; MacEase
 does not automatically research the web.
 
@@ -801,7 +817,7 @@ Open **Settings** from the menu bar icon. Changes apply immediately.
 | **Finder extension** | Needed for the direct right-click menu. Selected files can also be processed through Finder Services. |
 | **Apple Intelligence** | Enabled with its on-device model available, only for Apple Intelligence rename and organization features. Local upscaling and audio enhancement do not require it. |
 | **Speech and Translation assets** | Supported, installed Speech language assets for transcription and Translation models for translated subtitles. MacEase reports missing assets. |
-| **Accessibility** | Only for Finder Preview and the storage bar, to follow Finder windows and resize them for the preview. Asked when you turn Finder Preview on |
+| **Accessibility** | Only for Finder Preview and the storage bar, to follow Finder windows. Asked when you turn Finder Preview on |
 | **Automation (Finder)** | Only for Finder Preview and the storage bar, to read the Finder selection. Asked after you turn Finder Preview on or choose Try Again |
 
 Processing runs on your Mac. Automatic update checks contact GitHub once a day

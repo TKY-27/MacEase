@@ -56,14 +56,16 @@ private struct PreviewShortcutReceiver: NSViewRepresentable {
     func updateNSView(_ view: ReceiverView, context: Context) {
         view.shortcut = shortcut
         view.action = action
+        view.enabled = context.environment.isEnabled
     }
 
     final class ReceiverView: NSView {
         var shortcut = PreviewPanelShortcut.playPause
         var action: (() -> Bool)?
+        var enabled = true
 
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
-            guard event.type == .keyDown, shortcut.matches(event),
+            guard enabled, event.type == .keyDown, shortcut.matches(event),
                 shortcut.isAvailable(
                     firstResponder: window?.firstResponder, in: window,
                     fullKeyboardAccess: NSApp.isFullKeyboardAccessEnabled),

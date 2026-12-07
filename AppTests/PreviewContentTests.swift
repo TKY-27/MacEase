@@ -35,6 +35,27 @@ final class PreviewContentTests: XCTestCase {
         XCTAssertThrowsError(try PreviewKind.inspect(directory.appendingPathComponent("missing.txt")))
     }
 
+    func testAliasesAndSymbolicLinksUseTheSystemPreview() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+        let target = directory.appendingPathComponent("target.txt")
+        try Data("hello".utf8).write(to: target)
+        let alias = directory.appendingPathComponent("alias.txt")
+        try URL.writeBookmarkData(target.bookmarkData(options: .suitableForBookmarkFile), to: alias)
+        let link = directory.appendingPathComponent("link.txt")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        let broken = directory.appendingPathComponent("broken.txt")
+        try FileManager.default.createSymbolicLink(
+            at: broken, withDestinationURL: directory.appendingPathComponent("missing.txt"))
+        for url in [alias, link, broken] {
+            let (kind, detected) = try PreviewKind.inspectContent(url)
+            XCTAssertEqual(kind, .quickLook, url.lastPathComponent)
+            XCTAssertNil(detected, url.lastPathComponent)
+        }
+        XCTAssertEqual(try PreviewKind.inspect(target), .text)
+    }
+
     func testReadLimitKeepsFourMiBButExcerptsLargerFiles() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)

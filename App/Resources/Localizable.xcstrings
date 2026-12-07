@@ -23332,6 +23332,256 @@
           }
         }
       }
+    },
+    "Download did not produce one media file": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードで1つのメディアファイルが得られませんでした。"
+          }
+        }
+      }
+    },
+    "Select at most 512 items to download": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードできるのは一度に512件までです。選択を減らしてください。"
+          }
+        }
+      }
+    },
+    "The destination or media tool is not accessible": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存先またはメディアツールにアクセスできません。"
+          }
+        }
+      }
+    },
+    "Couldn’t download “%@”: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」をダウンロードできませんでした：%@"
+          }
+        }
+      }
+    },
+    "The gallery changed. Analyze it again before downloading": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーの内容が変わりました。ダウンロードする前にもう一度解析してください。"
+          }
+        }
+      }
+    },
+    "The gallery contains an unsupported image": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーに未対応の画像が含まれています。"
+          }
+        }
+      }
+    },
+    "The gallery download is incomplete": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーのダウンロードが完了していません。"
+          }
+        }
+      }
+    },
+    "The gallery produced an unexpected file": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーから想定外のファイルが作成されました。"
+          }
+        }
+      }
+    },
+    "Use a direct post or album URL containing up to 512 images": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像が512枚以下の投稿またはアルバムを直接指すURLを入力してください。"
+          }
+        }
+      }
+    },
+    "Subtitle encoding or timing is invalid": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕の文字コードまたはタイミングが正しくありません。"
+          }
+        }
+      }
+    },
+    "Download output is unsafe or incomplete": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロード結果が安全でないか不完全です。"
+          }
+        }
+      }
+    },
+    "Downloaded media has no valid packets": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードしたメディアに有効なデータがありません。"
+          }
+        }
+      }
+    },
+    "This link leads to a private or local network address; only public websites are supported": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このリンクはプライベートまたはローカルネットワークのアドレスを指しています。公開されたWebサイトのみ対応しています。"
+          }
+        }
+      }
+    },
+    "The selected subtitles are no longer available": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択した字幕は現在利用できません。"
+          }
+        }
+      }
+    },
+    "Media repair changed valid packets or presentation timing": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修復で有効なデータや表示タイミングが変わるため、修復を中止しました。"
+          }
+        }
+      }
+    },
+    "Media tool timed out without progress": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メディアツールの処理が進まないまま時間切れになりました。"
+          }
+        }
+      }
+    },
+    "There is not enough disk space for this operation": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この処理に必要なディスク容量が足りません。"
+          }
+        }
+      }
+    },
+    "Choose a gallery containing 1 to 512 images": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像が1〜512枚のギャラリーを選んでください。"
+          }
+        }
+      }
+    },
+    "Requested subtitle was not downloaded": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求した字幕をダウンロードできませんでした。"
+          }
+        }
+      }
+    },
+    "This media is only offered in a streaming format MacEase does not download, such as RTMP": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このメディアは、RTMP など MacEase がダウンロードしないストリーミング形式でのみ提供されています。"
+          }
+        }
+      }
+    },
+    "This media is not available in your region; MacEase does not disguise your location": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このメディアはお住まいの地域では利用できません。MacEase は接続元の地域を偽装しません。"
+          }
+        }
+      }
+    },
+    "The gallery was not found; it may have been removed or made private": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーが見つかりません。削除されたか非公開になった可能性があります。"
+          }
+        }
+      }
+    },
+    "The gallery could not be read from this website": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このウェブサイトからギャラリーを読み取れませんでした。"
+          }
+        }
+      }
+    },
+    "MKV cannot hold one of this media’s subtitle tracks; choose Original Format": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このメディアの字幕トラックの一部は MKV に格納できません。元の形式を選んでください。"
+          }
+        }
+      }
+    },
+    "Part of the stream could not be downloaded; retry later": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ストリームの一部をダウンロードできませんでした。しばらくしてから再試行してください。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

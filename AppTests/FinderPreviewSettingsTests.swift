@@ -107,6 +107,14 @@ final class FinderPreviewSettingsTests: XCTestCase {
         XCTAssertEqual(defaults.data(forKey: "finderPreview.settings.unreadable"), corrupt)
     }
 
+    @MainActor
+    func testLaunchDiscardsUnreleasedFinderWidthRecords() throws {
+        let defaults = try makeIsolatedDefaults()
+        defaults.set(Data("[]".utf8), forKey: "finderPreview.reservations")
+        _ = SettingsStore(defaults: defaults)
+        XCTAssertNil(defaults.object(forKey: "finderPreview.reservations"))
+    }
+
     func testDisabledKindsResolveToQuickLookIncludingSVGAndFonts() throws {
         let cases: [(UTType?, String, PreviewKind, FinderPreviewFileType)] = [
             (.plainText, "txt", .text, .text),

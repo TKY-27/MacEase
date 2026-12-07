@@ -4,8 +4,23 @@ import Foundation
 enum FileOrigin {
     private static let originAttribute = "com.apple.metadata:kMDItemWhereFroms"
 
-    static func record(_ address: URL, onStagedFile output: URL) throws {
-        let source = try MediaDownloader.validateURL(address.absoluteString)
+    /// Direct links often carry expiring signatures.
+    private static let directFileExtensions: Set = [
+        "aac", "avif", "bmp", "flac", "gif", "heic", "jpeg", "jpg", "m3u8", "m4a", "m4v", "mkv", "mov", "mp3", "mp4",
+        "mpd", "ogg", "opus", "png", "tif", "tiff", "ts", "wav", "webm", "webp",
+    ]
+
+    /// Only recognised pages keep query and fragment.
+    static func durable(_ page: URL, isPage: Bool) throws -> URL {
+        if isPage, !directFileExtensions.contains(page.pathExtension.lowercased()) { return page }
+        var components = URLComponents(url: page, resolvingAgainstBaseURL: false)
+        components?.query = nil
+        components?.fragment = nil
+        return try MediaDownloader.validateURL(components?.string ?? "")
+    }
+
+    static func record(_ address: URL, isPage: Bool, onStagedFile output: URL) throws {
+        let source = try MediaDownloader.validateURL(try durable(address, isPage: isPage).absoluteString)
         let encoded = try PropertyListSerialization.data(
             fromPropertyList: [source.absoluteString], format: .binary, options: 0)
         let status = encoded.withUnsafeBytes {

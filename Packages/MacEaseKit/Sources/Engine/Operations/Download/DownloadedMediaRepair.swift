@@ -88,8 +88,9 @@ enum DownloadedMediaRepair {
         _ = try await MediaToolProcess().run(
             executable: tools.ffmpeg,
             arguments: [
-                "-nostdin", "-v", "error", "-n", "-i", output.path, "-map", "0", "-map_metadata", "0", "-map_chapters",
-                "0",
+                "-nostdin", "-v", "error", "-n",
+            ] + MediaInputPolicy.input(output) + [
+                "-map", "0", "-map_metadata", "0", "-map_chapters", "0",
                 "-c", "copy", "-bsf:v:0", "filter_units=remove_types=0", repaired.path,
             ], directory: output.deletingLastPathComponent(), tools: tools, captureOutput: false)
         let replacement = try await packets(in: repaired, tools: tools)
@@ -109,8 +110,8 @@ enum DownloadedMediaRepair {
             executable: tools.ffprobe,
             arguments: [
                 "-v", "error", "-show_packets", "-show_data_hash", "sha256", "-show_entries",
-                "packet=stream_index,pts_time,dts_time,duration_time,size,pos,data_hash", "-of", "json", output.path,
-            ], directory: output.deletingLastPathComponent(), tools: tools)
+                "packet=stream_index,pts_time,dts_time,duration_time,size,pos,data_hash", "-of", "json",
+            ] + MediaInputPolicy.input(output), directory: output.deletingLastPathComponent(), tools: tools)
         return try JSONDecoder().decode(PacketListing.self, from: result.stdout).packets
     }
 }

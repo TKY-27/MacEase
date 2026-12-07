@@ -54,9 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resolve the selected page once, and segmented streams fetch up to four fragments at a time.
 - TOML import accepts TOML 1.1 syntax, including multiline inline tables and
   times with omitted seconds.
-- Finder Preview reserves room beside the file list. Drag the divider to
-  adjust the split. The preview and storage bar follow Finder at display
-  refresh during motion.
+- Finder Preview never moves or resizes Finder windows. It sits beside the
+  Finder window when the screen has room and otherwise lies over the window's
+  right edge. Drag its outer edge to change its width. The preview and storage
+  bar follow Finder at display refresh during motion.
 - Skip unused modification-date reads during duplicate scans.
 - Reuse encoding detection in Finder text previews.
 - Use less memory to compute line numbers in large Finder text previews.
@@ -98,6 +99,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Invalid UTF-16 files no longer appear as MP3 audio.
 
+- Best-quality video compares muxed and separate renditions, so a 1080p file
+  with sound is no longer passed over for 360p video plus audio.
+- Media analysis keeps clear renditions when others may be DRM-protected,
+  skips ineligible playlist entries instead of failing the list, offers only
+  subtitle languages that can be saved, and accepts uppercase site addresses.
+- Retry and transfer resolve from the link you entered, MKV keeps every track,
+  and failed download rows state the download's actual reason.
+- Encrypted (AES-128) HLS streams download again. Sources offered only over
+  RTMP or similar streaming protocols are refused when analyzed, with a reason.
+- Best video ranks by height ahead of site hints, including portrait video.
+- A page marked possibly DRM-protected downloads from its clear renditions
+  instead of failing after analysis offered it.
+- A playlist with an unavailable item keeps its other items, and a shared
+  post reached through a short link keeps its position.
+- Images accepts Mastodon posts and gallery folders, and region-restricted
+  media and failed galleries state their own reason.
+- More than 512 selected items disable Download with a reason instead of failing.
+- Images accepts direct image links, a source offering fetchable audio beside
+  RTMP-only video downloads that audio, SAMPLE-AES HLS is refused with a
+  reason instead of failing mid-transfer, and region restrictions keep their
+  reason when yt-dlp adds advice after the error.
 - Ogg files with damaged bytes between pages can yield audio after the gap.
 
 - Reject malformed Base64 padding without creating a decoded file.
@@ -105,6 +127,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reject empty Opus packets in audio files.
 - Reject Ogg pages that complete audio packets without a valid granule position.
 - Stop folder compression if an input file changes while being archived.
+- Finder Preview no longer opens off screen beside a Finder window that spans
+  two displays, or extends below the screen beside a Finder window that does.
+- Finder Preview reloads a selected file that was saved or replaced at the same
+  path, at most once a second for a file that keeps changing, and recovers
+  from a read error once the file becomes readable.
+- Turning Finder Preview off and on in quick succession no longer leaves the
+  current file loading forever.
+- Finder Preview no longer stays blank when you switch Finder windows and then
+  another app while Finder is still answering the previous read.
+- Command-W closes Finder Preview while Caps Lock is on.
+- Finder Preview shows aliases and symbolic links with the macOS preview
+  instead of their raw bytes or a read error.
+- Finder Preview no longer lets you play, convert or browse the previous file
+  while the next one is loading.
+- One Finder item without a local file URL no longer stops Finder Preview and
+  the storage bar from showing the rest of the selection.
+- Turning Finder Preview off while its Automation request is waiting no longer
+  lets the storage bar ask for Automation consent.
 
 ### Build
 
@@ -121,6 +161,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Media downloads connect only to public internet addresses, without system
+  proxies, never fake a location, and open downloaded media only as
+  self-contained files. Images admits only reviewed gallery routes, refusing
+  profiles, profile media tabs, searches and feeds before fetching them.
+  Thumbnails use the same public-address check on every connection, and
+  recorded source links drop expiring signatures, including on links without
+  a file extension.
 - Update the isolated media runtime to FFmpeg 9.0.3, OpenSSL 3.5.10 and
   dav1d 1.5.5 for upstream security and reliability fixes.
 

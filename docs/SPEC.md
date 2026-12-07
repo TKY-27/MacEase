@@ -3213,7 +3213,21 @@ Version 2.2.0, build 8, retains MIT for MacEase source, Apple Silicon and macOS
 Intel support, older macOS, browser cookies, login integration, DRM removal,
 and recording currently live streams are outside this release. Public live
 archives use the ordinary download path. Website changes can prevent extraction;
-never promise every site works.
+never promise every site works. Sites decide availability: login, age and
+subscription walls, DRM, regional restrictions, removal, 403 refusals, 429 rate
+limits, expiring CDN tokens and redesigns that break the pinned extractors until
+the next release end a download with that reason. MacEase does not retry around
+them, fake an origin, or reach LAN, intranet or proxy-only sources. Known
+limitation: helpers connect directly and ignore system proxies, so a network
+that allows web access only through a proxy cannot download.
+
+Failure reasons are distinct, in English and Japanese: login required, region
+restriction, refusal or rate limit, network failure, unsupported site or URL,
+unavailable format, private or local address, a streaming format MacEase does
+not download, DRM protection, a stream part that could not be downloaded, a
+gallery that is not found or cannot be read,
+and a URL that is not a single gallery. Any other tool failure reports its exit
+status.
 
 ### 22.1 Finder and download window
 
@@ -3224,7 +3238,8 @@ run request and host validation remain mandatory; the extension performs no
 network work. Finder Services provides the same operation where applicable.
 
 A native window starts with one URL field accepting newline-separated HTTP(S)
-URLs; Return or Analyze (⌘R, shown in its tooltip) obtains titles, durations,
+URLs (scheme and host are lowercased; other bytes are kept; malformed percent
+escapes are refused); Return or Analyze (⌘R, shown in its tooltip) obtains titles, durations,
 dimensions and formats. While results are listed, Return in the field downloads
 the selection; editing the URLs clears the results, so Return analyzes again.
 The idle state shows one line and, when applicable, Paste Link from Clipboard. Results
@@ -3245,28 +3260,48 @@ Independent invocations retain their own destination and draft. Native controls,
 lightweight tables and standard title bars follow Finder and Safari conventions.
 
 Default to best available video in its source format, without unnecessary
-re-encoding. Also offer MP4, MKV, WebM, original audio, M4A, MP3, WAV and FLAC.
-The Format menu groups No Re-encoding (Original Format, MKV) and Converts If
+re-encoding. Muxed and video-only renditions compete on height before
+separate audio is added (`bv*+ba/b`); video selections sort by height first,
+ahead of site preference and quality hints (`--format-sort height
+--format-sort-force`), so portrait video ranks by its long side. A requested
+height keeps that height, silent only when no audio can join it. Also offer MP4, MKV, WebM, original audio, M4A, MP3, WAV and FLAC.
+The Format menu groups No Re-encoding (Original Format, MKV, which keeps every
+video, audio and subtitle track, converting each MP4 timed-text track to SRT and
+refusing before conversion when a track has no Matroska form, such as TTML) and Converts If
 Needed (the rest). M4A and MP3 offer Quality: Standard (192 kbps AAC or VBR
 MP3), 128, 256 or 320 kbps, applied only when the audio is converted. When
 selected items share no resolution, a caption says each downloads at its best.
-Resolutions come from available source formats. Disclose required re-encoding;
+Resolutions come from available source formats whose DRM status is clear;
+renditions marked protected or possibly protected are never offered or chosen.
+Without a format list the page is its own rendition. A page marked protected
+(as extracted, before yt-dlp copies the chosen format's mark onto it), or with
+no clear rendition, is refused at analysis; transfer applies the same
+rule, so a page marked possibly protected downloads from its clear renditions. Disclose required re-encoding;
 never silently change requested quality or format. Subtitles default off; select
-language, authored or automatic captions, and SRT or VTT sidecars.
+language, authored or automatic captions, and SRT or VTT sidecars. Only
+languages with a WebVTT or SRT track are offered.
 
 Dropping browser links onto the window appends HTTP(S) URLs and analyzes them.
 On opening with an empty URL field, the window asks the system whether the
 clipboard probably holds a web URL without reading it; only then does it offer
 **Paste Link from Clipboard**, which reads the clipboard when clicked. After an
 analysis, rows show the source's thumbnail: HTTPS-only URLs without credentials,
-fetched with an ephemeral session (no cookies), at most 4 MB each, four at a
-time and 64 per analysis, decoded to 320 pixels. Failed thumbnails keep the
-placeholder.
+fetched by the bundled Python through the same socket guard as the download
+helpers (no cookies, no proxies, HTTPS redirects only), at most 4 MB and 30
+seconds each, four at a time and 64 per analysis, decoded to 320 pixels.
+Failed thumbnails keep the placeholder. The guard checks the address each
+connection actually uses, on the first request and every redirect (ADR 0096).
 
 Queue at most two downloads concurrently. Native HLS/DASH transfers may fetch up to
 four fragments concurrently per download. Cancel stops child processes and
 removes uncommitted staging. Retry only failed selections, never successful or
-explicitly cancelled ones; resolve fresh media URLs from the original page.
+explicitly cancelled ones; resolve fresh media URLs from the original page: the submitted URL for
+standalone and shared-page selections, the entry's own page for other playlist
+entries. Entries keep yt-dlp's own playlist position. An entry is on a shared
+page when its page is the playlist's, the submitted URL, or another listed
+entry's, counting entries analysis skips. When yt-dlp exits with an error but
+prints a complete playlist, analysis lists the available entries and leaves out
+the unavailable ones; any other failed analysis reports its reason.
 Completed downloads support Show in Finder and Undo through normal history.
 
 ### 22.2 Runtime and file safety
@@ -3302,7 +3337,19 @@ instructions, sign nested executable code, and update tools with app releases.
 No runtime self-update, arbitrary user arguments, plugins or user configuration.
 
 Use executable URLs and argument arrays, never a shell. Validate untrusted URL,
-metadata and output-name boundaries. Keep resolved URLs and download requests
+metadata and output-name boundaries. Never fake a geographic origin
+(`--xff never`); a regional refusal is final. Downloads reach only globally
+reachable addresses: the helpers refuse any socket connection to a loopback,
+private, link-local, shared, multicast or other special-purpose address,
+whatever the URL, redirect or DNS answer, and connect without system proxies.
+LAN and intranet sources are unsupported (ADR 0096). FFmpeg and FFprobe open downloaded
+media, including inside yt-dlp's merges and fixups, only as self-contained
+local files with a fixed demuxer list, and never fetch from the network;
+yt-dlp uses its native downloaders, including for AES-128 HLS, and analysis
+refuses sources offered only over protocols those cannot fetch (RTMP and
+similar, and HLS whose manifest uses an encryption method other than AES-128,
+such as SAMPLE-AES) with a specific reason; yt-dlp's FFmpeg downloader refuses
+every transfer it is handed (ADR 0097). Keep resolved URLs and download requests
 session-only and omit credentials or query strings from logs. Downloads are
 explicit network requests, not telemetry.
 
@@ -3449,9 +3496,19 @@ commit path. Public URLs only; no login or DRM circumvention.
 
 Image acquisition accepts direct posts/albums with 1–512 images. Analyze with
 `--dump-json`; reject errors, child-gallery/recursive records and excess images.
-Profile and collection crawling is unsupported. Validate decoded images before
-publishing a new folder. Its `MacEase Source.json` records source page URL,
-retrieval time, tool and filenames. Video/audio outputs store the page URL in
+Profile and collection crawling is unsupported: before any page is fetched,
+the pinned gallery-dl names the URL's extractor offline from its own registry
+(the extractor class's module and subcategory, never a host-derived instance
+name, so direct image links pass), and only routes in a reviewed allow table
+of single posts, albums, images and gallery folders pass; every other route,
+including profile media tabs, is refused (ADR 0100). A Flickr album route needs
+an album ID. A test fails when the pinned registry's routes change, until the
+table is reviewed. Gallery-dl error records keep their own reason. Validate
+decoded images before publishing a new folder. Its `MacEase Source.json`
+records source page URL, retrieval time, tool and filenames. Recorded links
+keep query and fragment only for pages a site-specific extractor recognised;
+direct files and yt-dlp's generic results are recorded without them.
+Video/audio outputs store the page URL in
 `com.apple.metadata:kMDItemWhereFroms`.
 
 Recorded links are editable metadata and do not establish authorship or authenticity.
@@ -3555,7 +3612,7 @@ after confirming they have no active work.
 Finder Preview is a host-owned panel, not a Finder Quick Look extension. Its
 presence follows one saved setting, `finderPreview.enabled` (off by default and
 after Reset All Settings), rather than an open or closed panel (ADR 0072).
-While the setting is on, the panel docks beside the front Finder window whenever
+While the setting is on, the panel docks to the front Finder window whenever
 one is visible. It hides when there is no Finder window, when the window is
 minimized, hidden or on another Space, and when Finder quits, and it returns by
 itself for a new window, a Finder relaunch, a MacEase relaunch or a login.
@@ -3573,10 +3630,13 @@ The docked panel is borderless and nonactivating, can become key but not main,
 uses normal window level, joins the active Space and full-screen spaces as an
 auxiliary window, and becomes key only when a control needs keyboard input, so
 clicking a button or the player leaves Finder's keyboard focus alone. Clicking
-or selecting in text or a rendered page makes the panel key. It sits flush
-against the Finder window with the same top and height. Its content is clipped
-to Finder's 16-point continuous corner radius on the outer corners only, keeps
-the system window shadow, and draws a one-pixel separator on the joined edge.
+or selecting in text or a rendered page makes the panel key, so a panel lying
+over Finder never takes Finder's keyboard focus when the selection changes.
+Beside Finder it sits flush against the window, clips its content to Finder's
+16-point continuous corner radius on the outer corners only and draws a
+one-pixel separator on the joined edge; over Finder it rounds all four corners.
+The separator and the resize edge follow Finder's physical side, so
+right-to-left layouts do not mirror them. It keeps the system window shadow.
 On attachment, Accessibility identifies the focused Finder window. Its PID,
 normal window layer and bounds identify the corresponding CGWindowID. MacEase
 keeps that ID until the target changes. Both panels take their frames from
@@ -3585,45 +3645,68 @@ or resize notification starts a display link on its screen. Sampling continues
 through the drag and for 200 ms after the last motion. AX focus, destruction
 and minimization notifications, workspace events and a half-second visibility
 check cover the window lifecycle. Ordering happens on attachment, reappearance
-or when focus puts Finder in front of a panel. Frame changes have no animation.
+or when focus puts Finder in front of a panel. While Finder is frontmost, each
+selection poll also checks that a pane lying over Finder is above Finder's
+window and orders it directly above that window only when it is not, without
+making it key. Frame changes have no animation.
 
-Outside native full screen, MacEase uses Accessibility to narrow Finder and put
-the pane flush against its right edge, inside the window's original footprint.
-The file list keeps at least 600 points for the sidebar and files. If the
-original window is too narrow, the pair grows onto the visible screen, on the
-side requiring the least movement of Finder. An already smaller Finder window
-can keep its width. Screen limits can reduce the displayed pane width. After a
-drag or tile leaves the pane off screen, it switches sides if there is room or
-fits the split to the available space. The display with the largest window
-intersection supplies the visible frame. Global top-left coordinates use the
-primary screen's top for conversion to AppKit.
+MacEase never moves or resizes Finder windows: Accessibility only reads them,
+nothing sets an Accessibility attribute or performs an action on a Finder
+element, and no script sets a Finder window's bounds, position or size
+(ADR 0095). One pure function places the pane from Finder's frame, the
+visible frame of the display with the largest window intersection, the
+preferred width and the side the pane is on. When that side has room on the
+visible frame, the pane sits flush beside Finder there; otherwise it moves to
+the other side if that has room. A new pane, and one coming back from overlap,
+tries the right side first; coming back from overlap needs 8 points of room
+beyond the visible frame's edge. In choosing the display, the current one
+counts as 8 points larger on every side, so a slow drag across either
+threshold changes placement once. With no room on either side, native full
+screen included, the pane lies over Finder's right edge, clamped inside the
+visible frame. Its height is Finder's height cut to the visible frame, and a window
+with no vertical overlap with that frame hides the pane. Global top-left
+coordinates use the primary screen's top for conversion to AppKit.
 
-Dragging the joined edge trades width between Finder and the preview while
-keeping the outside edges fixed. Preferred pane width defaults to 360 points,
-with a usual minimum of 280 and a cap of half the usable screen width. Only a
-user adjustment saves the preference. When the preview turns off, switches
-windows or MacEase quits normally, it returns the space it took, preserving
-later moves and respecting independent Finder resizes. In native full screen
-the pane overlays the trailing edge and its divider changes only the overlay.
+Preferred pane width defaults to 360 points, with a usual minimum of 280 and a
+cap of half the visible frame's width. Dragging the edge away from Finder
+changes it: the outer edge beside Finder, the leading edge over Finder. A pane
+beside Finder stops at the screen edge, so a drag never changes sides;
+narrowing a pane over Finder until a side has room puts it beside Finder. Only
+a user adjustment saves the preference. Turning the preview off, switching
+windows and quitting leave Finder exactly as it is. Launch removes the
+`finderPreview.reservations` key that development builds used, without
+reading it.
 
 A single compiled NSAppleScript runs on a serial background queue with at most
 one request in flight. The script reads the front-window ID and the selection
 URL descriptors, validates local file URLs, and detects a front-window change
-during the script; it also returns the front window's folder and view mode
-inside `try` blocks for the storage bar (section 25.2). MacEase asks macOS for
+during the script. Items without a local file URL, including items whose URL
+Finder fails to return, are skipped but still counted; a non-empty selection
+with no usable item is unavailable. The script
+also returns the front window's folder and view mode inside `try` blocks for
+the storage bar (section 25.2). MacEase asks macOS for
 Finder Automation consent only after a user action: turning the preview on, or
 Try Again. At launch, an undetermined consent shows the Automation notice
-instead of a prompt, and a request that may ask is never dropped behind silent
-polls (ADR 0068 describes the consent call). The two-second timeout applies only
+instead of a prompt (ADR 0068 describes the consent call). While one request is
+in flight, only the newest later request waits; it runs next, may ask for
+consent if any request it replaced could, and still checks that its window is
+current. Turning the preview off withdraws that permission from a waiting
+request, so a storage-bar read never asks. The two-second timeout applies only
 to selection reads. Polling runs every 250 ms only while the panel is docked and
 Finder is frontmost; turning on, window changes and focus changes request an
 immediate read. Window IDs and a selection generation reject stale results.
 Timeouts, an unavailable Finder and window-ID races are retried quietly on the
 next poll while the current preview stays visible; after three consecutive
 failures (0.75 seconds) the panel shows the problem and backs off for two
-seconds. Denied Automation shows its notice at once and stops polling until Try
-Again. Changing the file types or trusted folders in Settings re-evaluates the
-current selection at once; appearance settings apply without reloading.
+seconds. When a read returns the same selection, MacEase compares the selected
+file's identifier, size, modification date, readability and download status
+off the main thread, no sooner than a second after the last inspection, and
+inspects it again if any changed, so a save at the same path or a read failure
+that has since cleared updates while Finder is in front, and a file that keeps
+changing reloads at most once a second. Denied Automation shows its notice at
+once and stops polling until Try Again. Changing the file types or trusted
+folders in Settings re-evaluates the current selection at once; appearance
+settings apply without reloading.
 
 The Accessibility prompt appears only when the user turns the preview on; it is
 never shown at launch. Until Accessibility is granted, a centered titled,
@@ -3646,24 +3729,28 @@ then collapse labels to icons before anything truncates. One-line notes, such as
 a name mismatch or a restriction, sit under the bar with their full text as a
 tooltip. Images, video, PDF and Quick Look fill the panel edge to edge. The
 panel waits only for the file kind, not for metadata, decoding or folder walks.
-While the next file is inspected, the previous preview stays visible; after
-200 ms it dims to 40% with a small spinner tied to the current selection, without
-a cross-fade. When the previewed file changes, VoiceOver announces "name, kind"
-using the file system's kind, queued after current speech. With a multiple
-selection, Command-Option-Left and Command-Option-Right step through it, and
-Space plays or pauses media and animations. These panel shortcuts give way to
-the first responder: they do nothing while focus is in text, a field editor,
-web content or any responder holding a copyable selection, including Live
-Text, PDF and web selections, and under Full Keyboard Access Space stays with
-the focused control. Tooltips name the shortcuts.
+While the next file is inspected, the previous preview stays visible but stops
+taking clicks, control actions and Space at once, and its media loading,
+playback or conversion stops; after 200 ms it dims to 40% with a small spinner
+tied to the current selection, without a cross-fade. The stepper and close
+button stay available. When the previewed file changes, VoiceOver announces
+"name, kind" using the file system's kind, queued after current speech. With a
+multiple selection, Command-Option-Left and Command-Option-Right step through
+it, and Space plays or pauses media and animations. These panel shortcuts give
+way to the first responder: they do nothing while focus is in text, a field
+editor, web content or any responder holding a copyable selection, including
+Live Text, PDF and web selections, and under Full Keyboard Access Space stays
+with the focused control. Tooltips name the shortcuts.
 
 **Viewer selection.** A folder or package always uses QLPreviewView, even when
-named like a file. Regular files resolve by UTType conformance and extension:
-PDF; HTML (`html`, `htm`, `xhtml`); property lists; JSON; Markdown (`md`,
-`markdown`, `mdx`); SVG; fonts (`ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2`);
-images; audio; video, including MKV, WebM, AVI, WMV, ASF, FLV, Ogg video, MPEG,
-VOB, M2TS, 3GP and RealMedia; archives (`zip`, `tar`, `tgz`, `tbz`, `tbz2`, `txz`, `gz`, `bz2`, `xz`);
-and text, covering source code, plain text, CSV and TSV, XML and a list of
+named like a file, and so do Finder aliases and symbolic links, including broken
+ones, so their names never route link bytes to a specialized viewer. Regular
+files resolve by UTType conformance and extension: PDF; HTML (`html`, `htm`,
+`xhtml`); property lists; JSON; Markdown (`md`, `markdown`, `mdx`); SVG; fonts
+(`ttf`, `otf`, `ttc`, `otc`, `woff`, `woff2`); images; audio; video, including
+MKV, WebM, AVI, WMV, ASF, FLV, Ogg video, MPEG, VOB, M2TS, 3GP and RealMedia;
+archives (`zip`, `tar`, `tgz`, `tbz`, `tbz2`, `txz`, `gz`, `bz2`, `xz`); and
+text, covering source code, plain text, CSV and TSV, XML and a list of
 configuration, script and source extensions. Files without a telling extension
 open as text by exact name, case-insensitively: `Makefile`, `GNUmakefile`,
 `CMakeLists.txt`, `Dockerfile`, `Containerfile`, `Gemfile`, `Rakefile`,
@@ -4054,9 +4141,9 @@ still need calibration against a live Finder window. Its outer bottom corners us
 Finder's 16-point continuous radius. In icon view, and whenever the view mode is
 unknown, the strip leaves the trailing 149 points uncovered with a square
 trailing corner so that Finder's icon-size slider stays visible and usable;
-list, column and gallery views extend to the trailing edge. A full-screen overlay
-preview trims the strip to the uncovered side with a square cut corner; right
-and left docking leave it whole. A strip narrower than 160 points is not shown.
+list, column and gallery views extend to the trailing edge. A preview lying over
+Finder, in native full screen or on a crowded screen, trims the strip to the
+uncovered side with a square cut corner; a preview beside Finder leaves it whole. A strip narrower than 160 points is not shown.
 
 From left to right it shows the volume name (middle-truncated at 180 points), a
 72 × 6-point capsule whose used part is the system accent colour over a
@@ -4207,6 +4294,115 @@ Staging is removed on completion, cancellation and the next launch.
 
 - 2026-12-07: Require consistent frame headers to identify untagged MP3 (ADR 0100).
 
+- 2026-12-07: Failure reasons come from the tool's last `ERROR:` line, so
+  advice yt-dlp prints after a region restriction no longer hides it.
+- 2026-12-07: A failed analysis run is kept only as a playlist whose entry
+  slots match its declared count; anything else fails with the tool's reason.
+- 2026-12-07: Without a requested resolution, a video format with only
+  fetchable audio downloads that audio instead of selecting nothing.
+- 2026-12-07: SAMPLE-AES and other HLS only FFmpeg could read are refused at
+  analysis when the manifest shows it, and FFmpeg never receives a transfer.
+- 2026-12-07: Analysis reads a page's DRM mark from before format selection, so
+  a protected page with clear formats is refused at analysis, as at transfer.
+- 2026-12-07: Gallery routes come from the extractor class, so direct image
+  links pass; every registry example is classified by the route test.
+- 2026-12-07: MKV converts each MP4 timed-text track to SRT individually and
+  refuses, before converting, media with a subtitle track Matroska cannot hold.
+
+- 2026-12-07: Images admits only a reviewed allow table of gallery-dl routes,
+  named from the pinned registry; profile media tabs are refused, Mastodon
+  posts and gallery folders pass (ADR 0100).
+- 2026-12-07: Distinct download failure reasons for region restriction,
+  streaming-only formats, and gallery error records (ADR 0100).
+- 2026-12-07: Downloads connect directly and ignore system proxies; stated as a
+  known limitation.
+- 2026-12-07: Recorded source links drop query and fragment unless a
+  site-specific extractor recognised the page.
+- 2026-12-07: Analysis keeps a complete playlist printed by a failed run and
+  uses yt-dlp's own entry positions for shared pages.
+- 2026-12-07: AES-128 HLS downloads natively; sources offered only over
+  protocols that need FFmpeg or an external program are refused at analysis
+  (ADR 0097).
+- 2026-12-07: One DRM rule for analysis and transfer: a page marked possibly
+  protected downloads from its clear renditions.
+- 2026-12-07: Best video sorts by height ahead of site preference hints.
+- 2026-12-07: Thumbnails are fetched under the same connect-time address guard
+  as the download helpers (ADR 0096).
+- 2026-12-07: Both address guards follow the IANA special-purpose registries
+  from one table (ADR 0096).
+
+- 2026-12-07: URL intake lowercases scheme and host, keeps path, query and
+  fragment bytes, and rejects malformed percent escapes.
+- 2026-12-07: Provenance records a direct media or image link without its
+  query or fragment, which often carry expiring signatures; pages keep theirs.
+- 2026-12-07: Download failure rows state the download reason in English and
+  Japanese, classified from the terminal diagnostic line rather than any warning.
+- 2026-12-07: MKV without re-encoding keeps every video, audio and subtitle
+  track; MP4 timed text becomes SRT because Matroska cannot carry it.
+- 2026-12-07: Offer a subtitle language only when it has a WebVTT or SRT
+  track, so every offered choice can produce its sidecar.
+- 2026-12-07: Probe playlists for a 513th entry so an unreported total cannot
+  truncate silently; more than 512 selected items disable Download with a reason.
+- 2026-12-07: A live, upcoming, protected or incomplete playlist entry is
+  skipped instead of hiding its eligible siblings.
+- 2026-12-07: Standalone and shared-page selections resolve again from the
+  URL the user submitted, kept for the session, instead of the canonical page.
+- 2026-12-07: A transfer receipt must report its own page and ID before
+  commit (ADR 0092); a missing or null page no longer inherits the request's.
+- 2026-12-07: Analysis keeps clear renditions when others are marked
+  possibly DRM-protected; transfers never choose the uncertain ones.
+- 2026-12-07: Images refuses profile, search, feed and album-index routes
+  before fetching any page, using the pinned extractor's route name.
+- 2026-12-07: Downloaded media opens only as self-contained local files in
+  every FFmpeg and FFprobe run, including yt-dlp's own (ADR 0097).
+- 2026-12-07: Download helpers and thumbnails connect only to public
+  addresses, checked per connection, and ignore system proxies (ADR 0096).
+- 2026-12-07: Best video compares muxed and video-only renditions, so a
+  1080p muxed file wins over 360p video plus separate audio.
+- 2026-12-07: yt-dlp never fakes a geographic origin header.
+- 2026-12-07: Finder Preview keeps its separator and resize grip on Finder's
+  physical side in right-to-left layouts.
+- 2026-12-07: A Finder Preview pane lying over Finder that ends up behind
+  Finder's window is ordered above it again on the next selection poll
+  (ADR 0095).
+- 2026-12-07: Finder Preview leaves overlap, or moves to another display, only
+  8 points past the threshold, so a slow drag changes its placement once
+  (ADR 0095).
+- 2026-12-07: Finder Preview never moves or resizes Finder windows. The pane
+  sits beside Finder when the visible frame has room and otherwise lies over
+  Finder's right edge; its outer edge sets the width. Finder width records,
+  their restore and the full-screen watch are removed, and turning the preview
+  off withdraws a waiting consent request (ADR 0095).
+- 2026-12-07: Superseded the same day by the decision that Finder Preview
+  never moves or resizes Finder windows (ADR 0095). Previously: Finder Preview
+  saves each Finder reservation before writing, settles it on the frame Finder
+  reports, deletes it only after a confirmed restore, limits a restore to the
+  current display, ties records to Finder's launch, drops records for closed
+  windows and waits for full screen to end after tracking stops. The pane
+  stays within the visible frame's height.
+- 2026-12-07: Finder Preview keeps only the newest queued selection read and
+  carries a waiting consent request into it, records a Finder item whose URL
+  fails as missing, keeps Space and the first media load away from the
+  outgoing viewer and reloads a changing file at most once a second.
+- 2026-12-07: Finder Preview skips selected items that have no local file URL
+  instead of failing the whole selection, and still counts them.
+- 2026-12-07: The outgoing Finder Preview stops taking actions and stops its
+  media as soon as the selection changes.
+- 2026-12-07: Finder Preview shows aliases and symbolic links with the system
+  preview.
+- 2026-12-07: Finder Preview runs the newest selection read requested while
+  another is in flight instead of dropping it.
+- 2026-12-07: Finder Preview reloads the selected file when it changes at the
+  same path and retries a failed read once the file changes or becomes
+  readable.
+- 2026-12-07: The first Finder Preview placement keeps the pane on the chosen
+  display when the Finder window spans two displays.
+- 2026-12-07: Superseded the same day by the decision that Finder Preview
+  never moves or resizes Finder windows (ADR 0095). Previously: Finder Preview
+  returns only the width it took, keeps that debt through moves and height
+  changes, records only accepted writes and keeps an unreturned reservation
+  across Accessibility loss, full screen and an unexpected exit instead of
+  narrowing Finder again.
 - 2026-12-07: Join gain-map photos using their SDR bases, accept generic HEIF photos, use PNG above the JPEG edge limit and name refused inputs (ADR 0099).
 
 - 2026-12-07: Add Join Images under More with vertical, horizontal and grid layouts (ADR 0099).
