@@ -157,4 +157,14 @@ import Testing
         #expect(entries.filter { $0.op == .textLines && MenuLayout.isApplicable($0, selection: selection) }.count == 4)
         #expect(entries.filter { $0.op == .anyBase64 && MenuLayout.isApplicable($0, selection: selection) }.count == 2)
     }
+
+    @Test func photoEditingAcceptsBatchesWhilePageEditingRemainsSingleDocument() {
+        let photos = MenuEntry(op: .imageEdit, preset: nil, path: ["Edit"])
+        let pages = MenuEntry(op: .pdfEditPages, preset: nil, path: ["Pages"])
+        let selection = { (names: [String]) in names.map { URL(fileURLWithPath: "/missing/\($0)", isDirectory: false) }
+        }
+        #expect(MenuLayout.isApplicable(photos, selection: selection(["one.jpg", "two.png"])))
+        #expect(MenuLayout.isApplicable(pages, selection: selection(["one.pdf"])))
+        #expect(!MenuLayout.isApplicable(pages, selection: selection(["one.pdf", "two.pdf"])))
+    }
 }
