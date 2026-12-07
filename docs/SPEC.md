@@ -4292,7 +4292,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 - 2026-12-07: Mosaic blocks are exact means of the pixels they cover.
 
-- 2026-12-07: Require consistent frame headers to identify untagged MP3 (ADR 0100).
+- 2026-12-07: Require consistent frame headers to identify untagged MP3 (ADR 0102).
 
 - 2026-12-07: Failure reasons come from the tool's last `ERROR:` line, so
   advice yt-dlp prints after a region restriction no longer hides it.
