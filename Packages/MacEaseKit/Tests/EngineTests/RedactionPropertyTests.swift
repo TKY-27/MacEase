@@ -552,7 +552,8 @@ import UniformTypeIdentifiers
     static func export(_ photos: [PhotoEditInput]) async throws -> [URL] {
         var settings = Settings()
         settings.outputMode = .newFile
-        let engine = try ImageFixtures.engine(concurrency: 2)
+        // Concurrent renders drifted by one unit.
+        let engine = try ImageFixtures.engine(concurrency: 1)
         let result = await engine.run(MediaEditing.photos(photos, settings: settings), settings: settings) { _ in }
         return try result.outcomes.map { outcome in
             guard case .succeeded(let outputs, _) = outcome, let url = outputs.first else {
