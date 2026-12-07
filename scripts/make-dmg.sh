@@ -35,7 +35,7 @@ scripts/build-upscaler.sh
 scripts/generate-notices.sh
 xcodegen generate
 rm -rf "$archive"
-xcodebuild -project "$app_name.xcodeproj" -scheme "$app_name" -destination 'generic/platform=macOS' \
+xcodebuild -project "$app_name.xcodeproj" -scheme "$app_name" -destination 'generic/platform=macOS' ARCHS=arm64 \
     -derivedDataPath build/DerivedData -archivePath "$archive" -quiet archive
 
 app="$archive/Products/Applications/$app_name.app"
