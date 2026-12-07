@@ -1600,7 +1600,9 @@ Video Markup keeps an inspector with the item list and the Visible Range.
 Shift-click or Command-click adds or removes an item from the selection, and
 Select All selects every item shown at the viewed frame; dragging any selected
 item moves the selection as one, stopping the whole group at the image edge.
-Handles and in-place text need exactly one selected item. Cut, Copy, Paste,
+Handles and in-place text need exactly one selected item; while several are
+selected, every selected item stays marked, boxes, text and drawings by their
+outline and lines and arrows by hollow rings at their ends. Cut, Copy, Paste,
 Duplicate and Delete work on the selection from the Edit menu and the viewer's
 context menu, which also lists the Arrange items. Copy writes only the items'
 own geometry, style and text in normalized source-canvas coordinates under

@@ -44,6 +44,11 @@ editing improvements this ADR records, after those ADR 0104 shipped.
   one Undo step. Shift- and Command-click toggle an item, Select All takes the
   items shown at the viewed frame, and a selected group moves as one, stopping
   at the image edge together. A marquee was not added.
+- Boxes, text and drawings show their outline when selected, but a line or
+  arrow had only its two handles, so in a group it showed nothing. While
+  several items are selected, each selected line or arrow shows hollow rings
+  at its ends, the handles' size and halo but unfilled, because they cannot
+  be dragged; one selected line keeps its filled handles.
 - Cut, Copy and Paste answer the standard `cut:`, `copy:`, `paste:` and
   `selectAll:` actions from the editor's responder, so text fields keep their
   own. Duplicate is an `EditorCommand` (Command-D) listed after Paste.

@@ -1,5 +1,6 @@
 import AppKit
 import Engine
+import SwiftUI
 import XCTest
 
 @testable import MacEase
@@ -271,6 +272,49 @@ extension MediaEditorModelTests {
         let toggle = overlay.begin(at: CGPoint(x: 100, y: 60), size: size, modifiers: .command)
         XCTAssertNil(overlay.finish(toggle, at: CGPoint(x: 100, y: 60), size: size))
         XCTAssertEqual(model.values.selectedOverlayIDs, [b], "Command-click removes")
+    }
+
+    func testEverySelectedLineShowsItsEndsWhileSeveralItemsAreSelected() async throws {
+        let model = try await markupPhoto()
+        let line = try XCTUnwrap(
+            model.addOverlay(
+                .line(
+                    from: EditPoint(x: 0.25, y: 0.5), to: EditPoint(x: 0.75, y: 0.5), arrowhead: true, color: .red,
+                    size: .medium)))
+        let box = try XCTUnwrap(
+            model.addOverlay(
+                .shape(.rectangle, rect: EditCrop(x: 0.1, y: 0.1, width: 0.2, height: 0.2), color: .red, size: .small)))
+        let size = CGSize(width: 400, height: 300)
+        let host = NSHostingView(rootView: EditorMarkupOverlay(model: model))
+        let window = hostedWindow(host, frame: CGRect(origin: .zero, size: size))
+        window.level = .belowDesktop
+        window.orderFrontRegardless()
+        defer { window.close() }
+
+        /// Anything drawn near a view point.
+        func marked(_ point: CGPoint) throws -> Bool {
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let scale = Double(bitmap.pixelsWide) / size.width
+            let radius = 8.0
+            for y in stride(from: point.y - radius, through: point.y + radius, by: 1) {
+                for x in stride(from: point.x - radius, through: point.x + radius, by: 1) {
+                    let alpha = bitmap.colorAt(x: Int(x * scale), y: Int(y * scale))?.alphaComponent ?? 0
+                    if alpha > 0.5 { return true }
+                }
+            }
+            return false
+        }
+        let ends = [CGPoint(x: 100, y: 150), CGPoint(x: 300, y: 150)]
+
+        model.selectOverlay(line)
+        XCTAssertTrue(try ends.allSatisfy(marked), "one selected line shows its handles")
+        model.toggleOverlaySelection(box)
+        XCTAssertEqual(model.values.selectedOverlayIDs, [line, box])
+        XCTAssertTrue(try ends.allSatisfy(marked), "a selected line in a group still shows its ends")
+        model.selectOverlay(box)
+        XCTAssertFalse(try ends.contains(where: marked), "an unselected line shows nothing")
     }
 
     func testShiftDrawsSquaresKeepsProportionsAndSnapsLinesTo45Degrees() async throws {

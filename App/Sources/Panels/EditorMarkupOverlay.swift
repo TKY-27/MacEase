@@ -329,6 +329,17 @@ struct EditorMarkupOverlay: View {
                 path, with: .color(.white.opacity(selected ? 1 : 0.75)),
                 style: StrokeStyle(lineWidth: selected ? 1.5 : 1, dash: dash))
         }
+        // Hollow rings: a group's ends aren't handles.
+        if selected, model.values.selectedOverlayIDs.count > 1, case .line(let from, let to, _, _, _) = overlay.mark {
+            for point in [viewPoint(from, size), viewPoint(to, size)] {
+                let ring = Path(
+                    ellipseIn: CGRect(
+                        x: point.x - Self.handleRadius, y: point.y - Self.handleRadius, width: Self.handleRadius * 2,
+                        height: Self.handleRadius * 2))
+                context.stroke(ring, with: .color(.black.opacity(0.55)), lineWidth: 3)
+                context.stroke(ring, with: .color(.white), lineWidth: 1.5)
+            }
+        }
         guard model.values.selectedOverlayID == overlay.id, model.editingTextID != overlay.id else { return }
         let points: [CGPoint]
         switch overlay.mark {
