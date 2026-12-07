@@ -98,7 +98,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and location from the original. Captions, titles, comments, unknown or
   binary metadata, paths, maker notes, XMP thumbnails, cover art, a Live Photo
   pairing, Finder tags and the Finder comment are left out, and Replace no
-  longer carries the original's extended attributes. A notice says when
+  longer carries the original's extended attributes but keeps its permissions. A notice says when
   descriptive metadata, previews, cover art or other embedded data were left
   out. HDR photos are tone-mapped from the masked pixels, so covered pixels no
   longer change the rest of the SDR file. A custom colour profile is replaced

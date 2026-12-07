@@ -34,6 +34,23 @@ private func read(_ url: URL) throws -> String {
     try String(contentsOf: url, encoding: .utf8)
 }
 
+private func setACL(_ text: String, on url: URL) throws {
+    guard let acl = acl_from_text(text) else { throw POSIXError(.init(rawValue: errno) ?? .EINVAL) }
+    defer { acl_free(UnsafeMutableRawPointer(acl)) }
+    guard acl_set_file(url.path, ACL_TYPE_EXTENDED, acl) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+}
+
+private func aclText(of url: URL) throws -> String? {
+    guard let acl = acl_get_file(url.path, ACL_TYPE_EXTENDED) else {
+        if errno == ENOENT { return nil }
+        throw POSIXError(.init(rawValue: errno) ?? .EIO)
+    }
+    defer { acl_free(UnsafeMutableRawPointer(acl)) }
+    guard let text = acl_to_text(acl, nil) else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+    defer { acl_free(text) }
+    return String(cString: text)
+}
+
 private func replacing(_ original: URL, name: String, text: String) -> WorkItem {
     WorkItem(inputs: [original]) { context in
         let staged = try context.stagingURL(for: original, name: name)
@@ -348,6 +365,78 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         #expect(try await engine.history.undo(record.id) == [.restored])
         #expect(try read(original) == "old")
         #expect(!FileManager.default.fileExists(atPath: trashed))
+    }
+
+    @Test(arguments: [0o600, 0o640] as [mode_t])
+    func maskedReplaceKeepsTheOriginalsPermissionsAndACL(mode: mode_t) async throws {
+        let folder = try TestVolume.makeFolder()
+        let original = folder.appending(path: "private.txt")
+        try write("old", to: original)
+        let canary = "com.example.canary"
+        let status = setxattr(original.path, canary, "secret", 6, 0, 0)
+        guard status == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        try setACL("!#acl 1\ngroup:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:deny:writeextattr", on: original)
+        guard chmod(original.path, mode) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        let before = try FileManager.default.attributesOfItem(atPath: original.path)
+        let originalACL = try aclText(of: original)
+        let engine = try ImageFixtures.engine()
+        let workItem = WorkItem(inputs: [original]) { context in
+            let staged = try context.stagingURL(for: original, name: "private.txt")
+            try write("masked", to: staged)
+            return .replace(
+                original: original,
+                output: StagedFile(url: staged, name: "private.txt", check: .text(.utf8), hidesSourceContent: true))
+        }
+
+        let outcome = await engine.run(Batch(operation: .textLineEndings, items: [workItem]), settings: Settings()) {
+            _ in
+        }
+
+        #expect(outcome.outcomes == [.succeeded(outputs: [original], warnings: [])])
+        #expect(try read(original) == "masked")
+        let after = try FileManager.default.attributesOfItem(atPath: original.path)
+        #expect(after[.posixPermissions] as? Int == Int(mode))
+        #expect(after[.ownerAccountID] as? Int == before[.ownerAccountID] as? Int)
+        #expect(after[.groupOwnerAccountID] as? Int == before[.groupOwnerAccountID] as? Int)
+        #expect(try aclText(of: original) == originalACL)
+        #expect(getxattr(original.path, canary, nil, 0, 0, 0) < 0)
+
+        #expect(try await engine.undo(outcome.batchID) == [.restored])
+        #expect(try read(original) == "old")
+        let restored = try FileManager.default.attributesOfItem(atPath: original.path)
+        #expect(restored[.posixPermissions] as? Int == Int(mode))
+        #expect(try aclText(of: original) == originalACL)
+        #expect(getxattr(original.path, canary, nil, 0, 0, 0) == 6)
+    }
+
+    @Test func maskedNewFileGetsTheSamePermissionsAsAnUnmaskedOne() async throws {
+        let folder = try TestTemporaryFolders.makeFolder()
+        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
+        let source = folder.appending(path: "source.txt")
+        try write("source", to: source)
+        guard chmod(source.path, 0o600) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        let engine = try ImageFixtures.engine()
+        func derived(_ name: String, masked: Bool) -> WorkItem {
+            WorkItem(inputs: [source]) { context in
+                let staged = try context.stagingURL(for: source, name: name)
+                try write("derived", to: staged)
+                return .derived(
+                    nextTo: source,
+                    outputs: [StagedFile(url: staged, name: name, check: .text(.utf8), hidesSourceContent: masked)])
+            }
+        }
+
+        _ = await engine.run(
+            Batch(
+                operation: .textConvert,
+                items: [derived("plain.txt", masked: false), derived("masked.txt", masked: true)]),
+            settings: Settings()
+        ) { _ in }
+
+        let plain = try FileManager.default.attributesOfItem(atPath: folder.appending(path: "plain.txt").path)
+        let masked = try FileManager.default.attributesOfItem(atPath: folder.appending(path: "masked.txt").path)
+        #expect(plain[.posixPermissions] != nil)
+        #expect(masked[.posixPermissions] as? Int == plain[.posixPermissions] as? Int)
     }
 
     @Test func caseOnlyReplacementCanBeUndone() async throws {

@@ -62,6 +62,7 @@ struct FileCommitter: Sendable {
                         try Task.checkCancellation()
                         try attributes.apply(to: output.url)
                         if keepsName || changesCase {
+                            if output.hidesSourceContent { try Self.copyAccess(from: target, to: output.url) }
                             let kept = try replaceKeepingName(
                                 original: target, output: output, cloneDirectory: cloneDirectory)
                             if changesCase {
@@ -435,6 +436,27 @@ struct FileCommitter: Sendable {
         }
     }
 
+    /// Masked swaps would drop the original's access.
+    private static func copyAccess(from original: URL, to staged: URL) throws {
+        let metadata = try entryMetadata(of: original)
+        if try entryMetadata(of: staged).st_gid != metadata.st_gid {
+            guard chown(staged.path, uid_t.max, metadata.st_gid) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        }
+        guard chmod(staged.path, metadata.st_mode & 0o7777) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        guard let acl = acl_get_file(original.path, ACL_TYPE_EXTENDED) else {
+            guard errno == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            return
+        }
+        defer { acl_free(UnsafeMutableRawPointer(acl)) }
+        guard acl_set_file(staged.path, ACL_TYPE_EXTENDED, acl) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
     private static func entryMetadata(of url: URL) throws -> stat {
         var metadata = stat()
         guard lstat(url.path, &metadata) == 0 else {
@@ -805,7 +827,7 @@ struct FileCommitter: Sendable {
     }
 
     private func cloneOrCopy(_ source: URL, to destination: URL) throws {
-        if clonefile(source.path, destination.path, 0) == 0 { return }
+        if clonefile(source.path, destination.path, UInt32(CLONE_ACL)) == 0 { return }
         guard errno == ENOTSUP || errno == EXDEV else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }

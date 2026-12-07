@@ -265,7 +265,8 @@ location), and a custom colour profile is replaced by sRGB, Display P3 or
 Adobe RGB. Captions, titles, keywords, comments, Finder tags and comment,
 embedded previews, cover art, gain maps and all other inherited data are left
 out. Audio is not covered by masks. With
-Replace Original, the original stays in the Trash until you empty it. Lossy
+Replace Original, the file keeps the original's permissions, and the original
+stays in the Trash until you empty it. Lossy
 sources such as compressed video can carry traces of covered content into
 nearby pixels, so cover it with a margin. Markup on HDR media saves a new SDR file.
 For several photos, use the file list to switch sources. **Copy Edits to Selected**
