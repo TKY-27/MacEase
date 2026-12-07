@@ -255,7 +255,8 @@ its edge; the eraser removes whole drawings shown at the current frame and
 leaves redactions alone. Select a redaction and click Redact to switch it
 between mosaic, blur and solid. Text is edited where it sits. Redactions stay on the covered content
 when you crop or rotate later; mosaic and blur can sometimes be partly reversed,
-solid cannot. Markup on HDR media saves a new SDR file.
+solid cannot. Compressed video can carry traces of covered content into nearby
+pixels, so cover it with a margin. Markup on HDR media saves a new SDR file.
 For several photos, use the file list to switch sources. **Copy Edits to Selected**
 or **Copy Edits to All Photos** copies the current photo's edits, then change each independently. Auto Enhance analyzes every
 photo separately. Each source retains its own preservation policy.

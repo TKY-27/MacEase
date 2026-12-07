@@ -1458,16 +1458,35 @@ flips, in normalized top-left coordinates (ADR 0070). Redactions are rendered
 into the source pixels before geometry and colour adjustments, so they stay on
 the covered content after a later crop or rotation; a rectangle drawn on a
 straightened image stores its bounding box, so it covers at least the dragged
-area. Redaction extents round outward to whole pixels. Geometry, scaling and
-later steps read only the redacted pixels, in previews and exports of photos
-and videos: no output pixel depends on a pixel under a solid redaction, and
-under mosaic or blur output depends on hidden pixels only through the block
-means or blurred values. A photo's result equals editing a copy with its
-redactions painted in (ADR 0101). Mosaic divides the
+area. Redaction extents round outward to whole source pixels. One stage turns
+the decoded source pixels and their redactions into the masked source, at the
+source's own resolution: solid regions become black first, then every mosaic
+and blur region reads that image, whatever order the redactions were made in,
+and the result is fixed before anything reads it. Every saved photo and video
+takes its pixels only from that stage: geometry, scaling, colour adjustments,
+styles, auto-enhance analysis, shapes, text and ink, frame stills, and joined
+clips, which are masked at each clip's own resolution before they are scaled to
+the canvas. Previews use the same stage. For saved files no output pixel
+depends on a decoded source pixel under a solid redaction, and decoded pixels
+under mosaic or blur reach the output only through the block means or blurred
+values (ADR 0101). A photo export copies every other source byte unchanged, so
+pixels farther from a redaction than resampling reaches are byte-identical with
+and without it for 8-bit, 16-bit and floating-point RGB and grayscale sources;
+CMYK, indexed and packed sources are first converted to RGB at their depth and
+get only the solid, mosaic and blur guarantee. While a redaction is dragged the
+preview builds the same stage on the GPU instead. The guarantee is defined on
+decoded pixels, and decoding can tie pixels next to a redaction to covered
+content: chroma upsampling reaches up to one pixel past a 4:2:0 or 4:2:2 chroma
+sample, and in H.264 or HEVC a change under a redaction changes decoded pixels
+across the frame, so a redaction must cover its content with a margin
+(docs/spikes.md). Reversed segments are exported from MacEase's HEVC
+intermediate, so for them the guarantee holds for the intermediate's decoded
+pixels. Mosaic divides the
 region into blocks starting at its bottom-left corner and replaces each block
 with the mean of the pixels it covers; blocks at the region's edges and regions
 narrower than one block average only the pixels inside the region. Pixels
-outside the region stay unchanged at every preview scale.
+outside the region stay unchanged at every preview scale. A joined clip of
+another size uses the canvas grid scaled to its own pixels.
 Shapes, lines and text are drawn after geometry and colour on the output, upright
 and never mirrored, text outlined in black or white by contrast. Strokes are
 drawn at the same stage but follow rotation, flips and straightening like
@@ -4179,6 +4198,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: One stage builds the masked source at source resolution, solid regions first; every saved photo and video, analysis and preview reads only it, and photo exports keep other source bytes exact (ADR 0101).
 
 - 2026-12-07: Redactions are rendered to pixels before any resampling, so hidden pixels no longer reach edges after rotation (ADR 0101).
 

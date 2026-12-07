@@ -11,16 +11,51 @@ separately from its mask. Pixels next to a redaction then mixed in hidden
 pixels: two photos differing only inside a solid redaction gave different
 edges after a 14° straighten.
 
+Fixing that one path left four more, each shown by a probe: joined video clips
+were scaled to the canvas before their redactions, auto-enhance analysed the
+unredacted photo, a mosaic or blur created before an overlapping solid
+redaction read the solid region's hidden pixels, and the video preview masked
+at a different stage from export. Rendering the redacted photo "like the
+source" also re-encoded every other pixel: a black mask over a black area of a
+16-bit Display P3 photo changed 42,913 bytes elsewhere, because Core Image
+resamples a re-rendered bitmap differently from the original.
+
 ## Decision
 
-Redaction output becomes a Core Image intermediate before anything resamples
-it, in photo previews, photo exports, video exports and the video preview.
-Photo rendering also draws the redacted source into a bitmap in the source's
-format, so the result equals editing a copy with the redaction painted in.
+One stage turns decoded source pixels and their redactions into the masked
+source, at the source's own resolution. It replaces solid regions with black
+first; every mosaic and blur region then reads that fixed image, whatever the
+creation order. Redactions drawn on a canvas map back to each source's pixels
+through the right-angle transform that placed it there, rounding outward, with
+the mosaic grid's anchor and block size mapped the same way. Its output is a
+Core Image intermediate, so nothing later is fused into it.
+
+Every path that produces a saved file, or statistics for one, reads only that
+stage: photo export and Copy Edits, auto-enhance analysis, video export of
+single and joined clips, frame stills, and the photo and video previews. A
+photo export writes the stage's covered pixels into a byte copy of the source
+in the source's own layout, so every other byte is unchanged and the rest of
+the pipeline sees the same bitmap as without redactions. Layouts Core Image
+cannot write (CMYK, indexed, packed) are first converted to RGB at their own
+depth. While a redaction is dragged, the preview keeps the same stage on the
+GPU instead of making the byte copy.
 
 ## Consequences
 
-No output pixel depends on a pixel under a solid redaction. Under mosaic or
-blur, output depends on hidden pixels only through the block means or blurred
-values. Moving a redaction over a 12-megapixel photo costs 3 to 5 ms more per
-preview render; other edits reuse the cached redacted preview source.
+For saved files, no output pixel depends on a decoded source pixel under a
+solid redaction, and decoded pixels under mosaic or blur reach the output only
+through block means or blurred values. Photo pixels farther from a redaction
+than resampling reaches are byte-identical with and without it for RGB and
+grayscale sources at 8, 16 and 32 bits. Property tests check both across
+generated edits, depths, joined clip sizes and 4:2:0 and 4:2:2 frames.
+
+The guarantee stops at decoding. Chroma upsampling ties decoded pixels up to
+one pixel past a 4:2:0 or 4:2:2 chroma sample to it, and in H.264 a change
+under a redaction changed decoded pixels across a whole 64 × 64 frame, so a
+redaction must cover its content with a margin. Reversed segments are exported
+from MacEase's HEVC intermediate, so for them it holds for the intermediate's
+decoded pixels. Growing redactions to the chroma grid was rejected: it helps
+only uncompressed subsampled sources.
+
+A photo export with redactions copies the decoded source once more. Dragging a
+redaction over a 12-megapixel photo renders in 8 to 12 ms, as before.

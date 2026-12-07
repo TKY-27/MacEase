@@ -85,6 +85,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Redactions no longer let hidden pixels influence edges after rotation or straightening.
 
+- Pixels under a solid redaction no longer reach saved photos and videos
+  through an overlapping mosaic or blur, auto-enhance or a joined clip of
+  another size; the video preview redacts like the export, and a redaction no
+  longer alters the rest of a 16-bit or floating-point photo.
+
 - Mosaic blocks are true averages of the pixels they cover.
 
 - PCM trims preserve exact sample boundaries when copying and decoding audio.
