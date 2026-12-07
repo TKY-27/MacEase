@@ -3,18 +3,22 @@
 # survive rebuilds; ad hoc signatures change with every build.
 set -euo pipefail
 
+[[ $# -le 1 ]] || { echo "usage: $0 [APPLICATIONS_DIRECTORY]" >&2; exit 1; }
 root="$(cd "$(dirname "$0")/.." && pwd)"
 signing="$HOME/Library/Application Support/MacEase Dev Signing"
 identity="MacEase Dev Local"
 keychain="$signing/dev.keychain-db"
 built="$root/build/DerivedData/Build/Products/Debug/MacEase Dev.app"
-installed="/Applications/MacEase Dev.app"
+destination="${1:-/Applications}"
+installed="$destination/MacEase Dev.app"
+cleanup() { rm -rf "${work:-}" "${stage:-}"; }
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 
 if [[ ! -f "$keychain" ]]; then
     umask 077
     mkdir -p "$signing"
     work="$(mktemp -d)"
-    trap 'rm -rf "$work"' EXIT
     cat >"$work/openssl.cnf" <<EOF
 [req]
 distinguished_name = subject
@@ -45,17 +49,38 @@ fi
 security unlock-keychain -p "$(cat "$signing/password.txt")" "$keychain"
 
 sign_args=(--force --timestamp=none --sign "$identity" --keychain "$keychain")
-pkill -x "MacEase Dev" || true
-rm -rf "$installed"
-ditto "$built" "$installed"
-"$root/scripts/sign-bundled-code.sh" "$installed/Contents/Resources" "${sign_args[@]}" >/dev/null
+# Same volume makes the swap a rename.
+stage="$(mktemp -d "$destination/.MacEase-Dev-install.XXXXXXXX")"
+staged="$stage/MacEase Dev.app"
+ditto "$built" "$staged"
+"$root/scripts/sign-bundled-code.sh" "$staged/Contents/Resources" "${sign_args[@]}" >/dev/null
 # Preserve Xcode's expanded entitlements.
-for extension in "$installed/Contents/PlugIns"/*.appex; do
+for extension in "$staged/Contents/PlugIns"/*.appex; do
     codesign "${sign_args[@]}" --options runtime --preserve-metadata=entitlements "$extension"
 done
-codesign "${sign_args[@]}" --options runtime --preserve-metadata=entitlements "$installed"
-python3 "$root/scripts/verify-signing.py" "$installed" --configuration Debug >/dev/null
-codesign --verify --deep --strict "$installed"
+codesign "${sign_args[@]}" --options runtime --preserve-metadata=entitlements "$staged"
+python3 "$root/scripts/verify-signing.py" "$staged" --configuration Debug >/dev/null
+codesign --verify --deep --strict "$staged"
+
+if [[ -e "$installed" || -L "$installed" ]]; then
+    # A failed replacement keeps the original.
+    osascript -l JavaScript - "$installed" "$staged" <<'JXA'
+ObjC.import('Foundation')
+function run(paths) {
+    const installed = $.NSURL.fileURLWithPath(paths[0])
+    const staged = $.NSURL.fileURLWithPath(paths[1])
+    // Reading a Ref() error crashes osascript.
+    const failure = $()
+    const replaced = $.NSFileManager.defaultManager.replaceItemAtURLWithItemAtURLBackupItemNameOptionsResultingItemURLError(
+        installed, staged, $(), $.NSFileManagerItemReplacementUsingNewMetadataOnly, $(), failure)
+    if (!replaced) throw Error(ObjC.unwrap(failure.localizedDescription))
+}
+JXA
+else
+    mv -n "$staged" "$destination/"
+    [[ ! -e "$staged" ]] || { echo "error: $installed already exists" >&2; exit 1; }
+fi
+pkill -x "MacEase Dev" || true
 # Finder must load the installed copy.
 for extension in "$built/Contents/PlugIns"/*.appex; do
     # The build copy may not be registered.
