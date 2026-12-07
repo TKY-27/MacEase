@@ -101,9 +101,13 @@ Japanese follows macOS wording: 保存, 保存しない, キャンセル.
   selected Markup item and step frames in video, and Crop keeps them; only
   otherwise do they step photos. Preview's Command-0 is Actual Size, but the
   editor kept Command-0 for Zoom to Fit (SPEC 8.1.1) and gives Actual Size Z.
-- Single-key items are disabled while a text field has focus, and the monitor
-  ignores plain keys while a text field, the palette or another control has
-  focus.
+- Video Split (Command-B) and Freeze Frame (Option-F) sit in Edit, as in Final
+  Cut Pro; Save Frame (Shift-Command-S) and a Markup Tools submenu (the
+  palette's tool letters, Ruler R and Text T) sit in Image. They are rows of
+  the same `EditorCommand` table, so the monitor and the menu run one path.
+- Plain-key items and the monitor share `focusOwnsPlainKeys`: a text view,
+  any focused control or the palette keeps plain and Shift keys. The menu
+  finds the editor window through its own responder chain.
 
 ### Small fixes
 

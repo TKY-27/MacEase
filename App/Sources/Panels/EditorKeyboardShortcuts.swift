@@ -118,20 +118,10 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 handleEscape(model: model)
                 return true
             }
-            // Plain keys stay with a focused control.
-            if modifiers.subtracting(.shift).isEmpty,
-                model.markupPaletteFocused || window?.firstResponder is NSControl
-            {
-                return false
-            }
+            if modifiers.subtracting(.shift).isEmpty, model.focusOwnsPlainKeys(window?.firstResponder) { return false }
             guard model.ready, !model.editingLocked else { return false }
             if model.category == .markup, markupShortcut(event, modifiers: modifiers, model: model) {
                 return true
-            }
-            if modifiers == .command, character == "b", model.isVideo { model.split(); return true }
-            if modifiers == .option, character == "f", model.isVideo { model.insertFreezeFrame(); return true }
-            if modifiers == [.command, .shift], character == "s", model.canSaveFrame {
-                saveFrame?(); return true
             }
             if modifiers.isEmpty, character == "\r" {
                 if model.showsSilencePreview {
@@ -155,7 +145,7 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
             if let command = EditorCommand.matching(character, modifiers: modifiers, in: model),
                 command.isEnabled(model)
             {
-                command.perform(model)
+                command.perform(model) { saveFrame?() }
                 return true
             }
             guard modifiers.isEmpty else { return false }

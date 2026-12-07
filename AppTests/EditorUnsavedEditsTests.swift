@@ -105,7 +105,7 @@ extension MediaEditorModelTests {
         let session = FeatureWindowHost.EditingSession(
             fileName: model.url.lastPathComponent, hasUnsavedEdits: { model.hasUnsavedEdits },
             isSaving: { model.savingBatchID != nil }, finishSaving: {},
-            save: { saves += 1 }, commands: EditorCommandResponder(model: model))
+            save: { saves += 1 }, commands: EditorCommandResponder(model: model) {})
         let window = host.show(
             title: model.url.lastPathComponent, minimumSize: NSSize(width: 400, height: 300), session: session,
             onClose: { cleanups += 1 }
@@ -157,7 +157,7 @@ extension MediaEditorModelTests {
         var cleanups = 0
         let session = FeatureWindowHost.EditingSession(
             fileName: nil, hasUnsavedEdits: { model.hasUnsavedEdits }, isSaving: { false }, finishSaving: {}, save: {},
-            commands: EditorCommandResponder(model: model))
+            commands: EditorCommandResponder(model: model) {})
         let window = host.show(
             title: "Edit", minimumSize: NSSize(width: 400, height: 300), session: session,
             onClose: { cleanups += 1 }

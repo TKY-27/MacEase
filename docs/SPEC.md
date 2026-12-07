@@ -1304,7 +1304,8 @@ does nothing (ADR 0104).
 
 While an editor is open, MacEase shows its menu bar. Edit holds Undo, Redo,
 Cut, Copy, Paste, Delete (the selected Markup item or video segment) and
-Select All; text fields keep their own editing. View holds Show/Hide Inspector
+Select All, then video Split (Command-B) and Freeze Frame (Option-F); text
+fields keep their own editing. View holds Show/Hide Inspector
 (Option-Command-I), Zoom In (Command-plus), Zoom Out (Command-minus), Actual
 Size (Z, which returns to the previous level when pressed again, as in Photos),
 Zoom to Fit (Command-0), Compare with Original (hold M; it also ends when the
@@ -1314,10 +1315,13 @@ Previous/Next Photo
 Crop is not open). Image holds the tools, with A, S and C for Adjust, Styles
 and Crop (C keeps selecting the segment in video), Rotate Left (Command-R),
 Rotate Right (Option-Command-R), Flip Horizontal, Flip Vertical, Auto Enhance
-(Command-E, photos) and Reset All Edits. Items enable, check and retitle with
-the editor, and the keys follow Photos for Mac. Single-key commands never fire
-while a text field, the palette or another control has focus, and none uses a
-Markup tool letter (V, P, H, N, E, X, R, T).
+(Command-E, photos), Reset All Edits, video Save Frame (Shift-Command-S) and a
+Markup Tools submenu with Select (V), Pen (P), Marker (H), Pencil (N), Eraser
+(E), Redact (X), Ruler (R) and Text (T), enabled in Markup. Items enable,
+check and retitle with the editor, and the keys follow Photos for Mac.
+Single-key commands never fire while a text field, the palette or another
+control has focus; the menus and the keys share that rule. Outside Markup
+Tools no single-key command uses a Markup tool letter.
 After partial photo success, saved photos leave the session; retry saves only
 the remaining photos, including after cancellation. Undo/Redo retains only the
 remaining photos' edits. Saving pauses active playback. Keyboard shortcuts also

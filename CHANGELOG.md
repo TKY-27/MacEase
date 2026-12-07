@@ -45,7 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Markup slides it away instead of snapping the image, and Compare with
   Original has its own symbol.
 - While an editor is open, MacEase shows a menu bar with Edit, View and Image
-  menus that list every editor command and shortcut, and Edit ▸ Undo works.
+  menus that list the main editor commands and shortcuts, including video
+  Split, Freeze Frame and Save Frame and a Markup Tools submenu, and Edit ▸
+  Undo works.
   Shortcuts follow Photos: hold M to compare, A, S and C for Adjust, Styles
   and Crop, Z for 100%, Command-R and Option-Command-R to rotate, Command-E to
   auto-enhance and the arrow keys between photos. Rotate Left joins Rotate

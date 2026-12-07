@@ -252,7 +252,9 @@ Use Compare with Original, per-adjustment reset and session Undo/Redo. The
 toolbar's Inspector button (Option-Command-I) hides the inspector for more
 room; the editor remembers this until you close it.
 While an editor is open, MacEase shows a menu bar and a Dock icon. The Edit,
-View and Image menus list every command with its shortcut, following Photos:
+View and Image menus list the main editor commands with their shortcuts,
+including video Split, Freeze Frame and Save Frame and a Markup Tools submenu,
+following Photos:
 hold **M** to compare with the original, **A**, **S** and **C** switch to
 Adjust, Styles and Crop, **Z** toggles 100%, **Command-R** and
 **Option-Command-R** rotate left and right, **Command-E** auto-enhances and the

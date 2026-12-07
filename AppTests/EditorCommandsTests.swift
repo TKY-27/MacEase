@@ -16,9 +16,13 @@ extension MediaEditorModelTests {
             }
             XCTAssertEqual(Set(keys).count, keys.count, "two commands share a shortcut")
             let plain = Set(
-                EditorCommand.allCases.filter { $0.modifiers.isEmpty }.map { $0.keyEquivalent(in: model) })
+                EditorCommand.allCases.filter { $0.modifiers.isEmpty && $0.menu != .markup }.map {
+                    $0.keyEquivalent(in: model)
+                })
             let markupKeys = Set(MarkupTool.allCases.map { String($0.key) } + ["r", "t"])
             XCTAssertTrue(plain.isDisjoint(with: markupKeys), "a plain key would steal a Markup tool")
+            let markupCommandKeys = EditorCommand.allCases.filter { $0.menu == .markup }.map(\.keyEquivalent)
+            XCTAssertEqual(Set(markupCommandKeys), markupKeys, "Markup Tools lists every tool key")
             if model.isVideo {
                 XCTAssertTrue(plain.isDisjoint(with: ["i", "o", "c", " ", "j", "k", "l"]), "video keys stay")
             }
@@ -142,10 +146,11 @@ extension MediaEditorModelTests {
         XCTAssertEqual(
             titles.firstIndex(of: String(localized: "View")).map { $0 + 1 },
             titles.firstIndex(of: String(localized: "Image")))
-        let listed = (view.items + image.items).compactMap {
-            $0.identifier.flatMap { EditorCommand(rawValue: $0.rawValue) }
-        }
+        func items(_ menu: NSMenu) -> [NSMenuItem] { menu.items + menu.items.compactMap(\.submenu).flatMap(items) }
+        let listed = items(menu).compactMap { $0.identifier.flatMap { EditorCommand(rawValue: $0.rawValue) } }
+        XCTAssertEqual(listed.count, EditorCommand.allCases.count, "each command is listed once")
         XCTAssertEqual(Set(listed), Set(EditorCommand.allCases))
+        XCTAssertFalse(view.items.isEmpty)
         let rotate = try XCTUnwrap(image.items.first { $0.identifier?.rawValue == EditorCommand.rotateLeft.rawValue })
         XCTAssertEqual(rotate.keyEquivalent, "r")
         XCTAssertEqual(rotate.keyEquivalentModifierMask, .command)
@@ -155,7 +160,7 @@ extension MediaEditorModelTests {
 
     func testMenuItemsEnableAndRetitleWithTheEditor() async throws {
         let model = try await photoModel()
-        let commands = EditorCommandResponder(model: model)
+        let commands = EditorCommandResponder(model: model) {}
         let menu = MainMenu.make(openSettings: {}, openActivity: {})
         func item(_ command: EditorCommand) throws -> NSMenuItem {
             try XCTUnwrap(
@@ -194,7 +199,7 @@ extension MediaEditorModelTests {
     func testEditorWindowPutsItsCommandsInTheResponderChain() async throws {
         let model = try await photoModel()
         let host = FeatureWindowHost()
-        let commands = EditorCommandResponder(model: model)
+        let commands = EditorCommandResponder(model: model) {}
         let session = FeatureWindowHost.EditingSession(
             fileName: nil, hasUnsavedEdits: { model.hasUnsavedEdits }, isSaving: { false }, finishSaving: {}, save: {},
             commands: commands)
@@ -255,6 +260,55 @@ extension MediaEditorModelTests {
         XCTAssertEqual(model.adjustments[.exposure], 0.5)
     }
 
+    func testMenuBarListsVideoAndMarkupCommandsWithTheirKeys() throws {
+        let menu = MainMenu.make(openSettings: {}, openActivity: {})
+        let items = menu.items.compactMap(\.submenu).flatMap { menu in
+            menu.items + menu.items.compactMap(\.submenu).flatMap(\.items)
+        }
+        func listed(_ key: String, _ modifiers: NSEvent.ModifierFlags) -> Bool {
+            items.contains {
+                $0.keyEquivalent == key && $0.keyEquivalentModifierMask == modifiers && $0.identifier != nil
+            }
+        }
+        XCTAssertTrue(listed("b", .command), "Split")
+        XCTAssertTrue(listed("f", .option), "Freeze Frame")
+        XCTAssertTrue(listed("S", .command) || listed("s", [.shift, .command]), "Save Frame")
+        for tool in MarkupTool.allCases { XCTAssertTrue(listed(String(tool.key), []), "\(tool)") }
+        XCTAssertTrue(listed("r", []), "Ruler")
+        XCTAssertTrue(listed("t", []), "Text")
+    }
+
+    func testMenuValidationAndKeysShareTheTypingRule() async throws {
+        let model = try await photoModel()
+        let host = FeatureWindowHost()
+        let commands = EditorCommandResponder(model: model) {}
+        let session = FeatureWindowHost.EditingSession(
+            fileName: nil, hasUnsavedEdits: { false }, isSaving: { false }, finishSaving: {}, save: {},
+            commands: commands)
+        let shortcut = EditorKeyboardShortcuts.ShortcutView()
+        shortcut.model = model
+        let window = host.show(
+            title: "Edit", minimumSize: NSSize(width: 400, height: 300), session: session, onClose: {}
+        ) { _ in Color.clear.frame(width: 400, height: 300) }
+        addTeardownBlock { await host.closeAll() }
+        defer { shortcut.stopMonitoring() }
+        let control = FocusableControl(frame: CGRect(x: 0, y: 0, width: 80, height: 20))
+        window.contentView?.addSubview(shortcut)
+        window.contentView?.addSubview(control)
+        XCTAssertTrue(window.makeFirstResponder(control))
+        let menu = MainMenu.make(openSettings: {}, openActivity: {})
+        let adjust = try XCTUnwrap(
+            menu.items.compactMap(\.submenu).flatMap(\.items).first {
+                $0.identifier?.rawValue == EditorCommand.adjust.rawValue
+            })
+        model.category = .crop
+        XCTAssertFalse(commands.validateMenuItem(adjust), "a focused control keeps its plain keys")
+        try sendEditorKey("a", window: window)
+        XCTAssertEqual(model.category, .crop)
+        window.makeFirstResponder(nil)
+        XCTAssertTrue(commands.validateMenuItem(adjust))
+    }
+
     func testEditorMenusUseMacOSJapanese() {
         XCTAssertEqual(japanese("Image"), "イメージ")
         XCTAssertEqual(japanese("Show Inspector"), "インスペクタを表示")
@@ -262,4 +316,9 @@ extension MediaEditorModelTests {
         XCTAssertEqual(japanese("Rotate Left"), "左に90度回転")
         XCTAssertEqual(japanese("Show Original (hold M)"), "元の画像を表示（Mキーを長押し）")
     }
+}
+
+/// Takes focus like a keyboard-focused slider.
+private final class FocusableControl: NSControl {
+    override var acceptsFirstResponder: Bool { true }
 }

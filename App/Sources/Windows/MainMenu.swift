@@ -34,9 +34,16 @@ enum MainMenu {
                     menuItem(
                         String(localized: "Select All", comment: "Edit menu item"), #selector(NSText.selectAll(_:)),
                         "a"),
-                ]))
+                    .separator(),
+                ] + editorItems(.edit)))
         main.addItem(submenu(String(localized: "View", comment: "Main menu title"), editorItems(.view)))
-        main.addItem(submenu(String(localized: "Image", comment: "Main menu title"), editorItems(.image)))
+        main.addItem(
+            submenu(
+                String(localized: "Image", comment: "Main menu title"),
+                editorItems(.image) + [
+                    .separator(),
+                    submenu(String(localized: "Markup Tools", comment: "Image submenu"), editorItems(.markup)),
+                ]))
         main.addItem(
             submenu(
                 String(localized: "Window", comment: "Main menu title"),

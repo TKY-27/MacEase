@@ -6,22 +6,41 @@ import Engine
 enum EditorCommand: String, CaseIterable {
     case toggleInspector, zoomIn, zoomOut, actualSize, zoomToFit, compare, previousPhoto, nextPhoto
     case video, adjust, styles, crop, markup
-    case rotateLeft, rotateRight, flipHorizontal, flipVertical, autoEnhance, resetEdits
+    case rotateLeft, rotateRight, flipHorizontal, flipVertical, autoEnhance, resetEdits, saveFrame
+    case split, freezeFrame
+    case selectTool, penTool, markerTool, pencilTool, eraserTool, redactTool, ruler, text
 
-    enum Menu { case view, image }
+    /// Markup is a submenu of Image.
+    enum Menu { case edit, view, image, markup }
 
     var menu: Menu {
         switch self {
         case .toggleInspector, .zoomIn, .zoomOut, .actualSize, .zoomToFit, .compare, .previousPhoto, .nextPhoto:
             .view
         case .video, .adjust, .styles, .crop, .markup, .rotateLeft, .rotateRight, .flipHorizontal, .flipVertical,
-            .autoEnhance, .resetEdits:
+            .autoEnhance, .resetEdits, .saveFrame:
             .image
+        case .split, .freezeFrame: .edit
+        case .selectTool, .penTool, .markerTool, .pencilTool, .eraserTool, .redactTool, .ruler, .text: .markup
         }
     }
 
     /// Separators follow these items.
-    var endsGroup: Bool { [.toggleInspector, .zoomToFit, .compare, .markup, .flipVertical].contains(self) }
+    var endsGroup: Bool {
+        [.toggleInspector, .zoomToFit, .compare, .markup, .flipVertical, .resetEdits, .redactTool].contains(self)
+    }
+
+    var markupTool: MarkupTool? {
+        switch self {
+        case .selectTool: .select
+        case .penTool: .pen
+        case .markerTool: .marker
+        case .pencilTool: .pencil
+        case .eraserTool: .eraser
+        case .redactTool: .redact
+        default: nil
+        }
+    }
 
     var title: String {
         switch self {
@@ -40,6 +59,12 @@ enum EditorCommand: String, CaseIterable {
         case .flipVertical: String(localized: "Flip Vertical")
         case .autoEnhance: String(localized: "Auto Enhance")
         case .resetEdits: String(localized: "Reset All Edits")
+        case .saveFrame: String(localized: "Save Frame")
+        case .split: String(localized: "Split")
+        case .freezeFrame: String(localized: "Freeze Frame")
+        case .selectTool, .penTool, .markerTool, .pencilTool, .eraserTool, .redactTool: markupTool?.title ?? ""
+        case .ruler: String(localized: "Ruler")
+        case .text: String(localized: "Text")
         }
     }
 
@@ -59,6 +84,13 @@ enum EditorCommand: String, CaseIterable {
         case .crop: "c"
         case .rotateLeft, .rotateRight: "r"
         case .autoEnhance: "e"
+        case .saveFrame: "s"
+        case .split: "b"
+        case .freezeFrame: "f"
+        case .selectTool, .penTool, .markerTool, .pencilTool, .eraserTool, .redactTool:
+            markupTool.map { String($0.key) } ?? ""
+        case .ruler: "r"
+        case .text: "t"
         case .video, .markup, .flipHorizontal, .flipVertical, .resetEdits: ""
         }
     }
@@ -70,7 +102,9 @@ enum EditorCommand: String, CaseIterable {
     var modifiers: NSEvent.ModifierFlags {
         switch self {
         case .toggleInspector, .rotateRight: [.option, .command]
-        case .zoomIn, .zoomOut, .zoomToFit, .rotateLeft, .autoEnhance: .command
+        case .zoomIn, .zoomOut, .zoomToFit, .rotateLeft, .autoEnhance, .split: .command
+        case .saveFrame: [.shift, .command]
+        case .freezeFrame: .option
         default: []
         }
     }
@@ -118,6 +152,12 @@ enum EditorCommand: String, CaseIterable {
             return true
         case .autoEnhance: return photo
         case .resetEdits: return model.canUndo
+        case .saveFrame: return model.canSaveFrame
+        case .split: return model.isVideo && model.canSplit
+        case .freezeFrame: return model.isVideo && model.canInsertFreezeFrame
+        case .selectTool, .penTool, .markerTool, .pencilTool, .eraserTool, .redactTool, .ruler:
+            return model.category == .markup && !model.original
+        case .text: return model.category == .markup && !model.original && model.canAddOverlay
         }
     }
 
@@ -127,11 +167,14 @@ enum EditorCommand: String, CaseIterable {
         case .compare: model.original
         case .actualSize: model.photoZoomStep == .actual
         case .autoEnhance: !model.isVideo && model.values.photo.autoEnhance
+        case .ruler: model.ruler != nil
+        case .selectTool, .penTool, .markerTool, .pencilTool, .eraserTool, .redactTool: markupTool == model.markupTool
         default: category.map { $0 == model.category } ?? false
         }
     }
 
-    func perform(_ model: MediaEditorModel) {
+    /// Saving a frame needs the job runner.
+    func perform(_ model: MediaEditorModel, saveFrame: () -> Void) {
         guard isEnabled(model) else { return }
         switch self {
         case .toggleInspector: model.inspectorShown.toggle()
@@ -151,6 +194,13 @@ enum EditorCommand: String, CaseIterable {
         case .flipVertical: model.flip(horizontal: false)
         case .autoEnhance: model.change { $0.photo.autoEnhance.toggle() }
         case .resetEdits: model.reset()
+        case .saveFrame: saveFrame()
+        case .split: model.split()
+        case .freezeFrame: model.insertFreezeFrame()
+        case .selectTool, .penTool, .markerTool, .pencilTool, .eraserTool, .redactTool:
+            markupTool.map { model.markupTool = $0 }
+        case .ruler: model.toggleRuler()
+        case .text: model.insert(.text)
         }
     }
 
@@ -167,16 +217,25 @@ enum EditorCommand: String, CaseIterable {
 /// Puts the editor in the responder chain.
 final class EditorCommandResponder: NSResponder, NSMenuItemValidation {
     private let model: MediaEditorModel
+    private let saveFrame: () -> Void
 
-    init(model: MediaEditorModel) {
+    init(model: MediaEditorModel, saveFrame: @escaping () -> Void) {
         self.model = model
+        self.saveFrame = saveFrame
         super.init()
     }
 
     required init?(coder: NSCoder) { nil }
 
     @objc func performEditorCommand(_ sender: NSMenuItem) {
-        command(of: sender)?.perform(model)
+        command(of: sender)?.perform(model, saveFrame: saveFrame)
+    }
+
+    /// The window whose chain holds this responder.
+    private var window: NSWindow? {
+        var responder = nextResponder
+        while let next = responder, !(next is NSWindow) { responder = next.nextResponder }
+        return responder as? NSWindow
     }
 
     @objc private func undo(_ sender: Any?) { model.undo() }
@@ -200,10 +259,9 @@ final class EditorCommandResponder: NSResponder, NSMenuItemValidation {
         }
         menuItem.keyEquivalent = command.keyEquivalent(in: model)
         menuItem.state = command.isOn(model) ? .on : .off
-        // Plain keys belong to text fields.
         let typing =
-            menuItem.keyEquivalentModifierMask.isEmpty && !menuItem.keyEquivalent.isEmpty
-            && (model.markupPaletteFocused || NSApp.keyWindow?.firstResponder is NSText)
+            menuItem.keyEquivalentModifierMask.subtracting(.shift).isEmpty && !menuItem.keyEquivalent.isEmpty
+            && model.focusOwnsPlainKeys(window?.firstResponder)
         return !typing && command.isEnabled(model)
     }
 
@@ -214,13 +272,19 @@ final class EditorCommandResponder: NSResponder, NSMenuItemValidation {
 
 extension MediaEditorModel {
     func editingSession(
-        fileName: String?, run: @escaping (Batch, Engine.Settings) -> Task<BatchOutcome?, Never>
+        fileName: String?, run: @escaping (Batch, Engine.Settings) -> Task<BatchOutcome?, Never>,
+        runFrame: @escaping (Batch, Engine.Settings) -> Task<BatchOutcome?, Never>
     ) -> FeatureWindowHost.EditingSession {
         FeatureWindowHost.EditingSession(
             fileName: fileName, hasUnsavedEdits: { self.hasUnsavedEdits }, isSaving: { self.savingBatchID != nil },
             finishSaving: { await self.finishSaving() },
             save: { _ = await self.saveEdits(replacingOriginal: false, run: run) },
-            commands: EditorCommandResponder(model: self))
+            commands: EditorCommandResponder(model: self) { Task { await self.saveFrame(run: runFrame) } })
+    }
+
+    /// Menus and keys share this.
+    func focusOwnsPlainKeys(_ responder: NSResponder?) -> Bool {
+        markupPaletteFocused || responder is NSText || responder is NSControl
     }
 
     func rotate(clockwise: Bool) {

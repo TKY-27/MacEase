@@ -44,7 +44,8 @@ extension MediaEditorModelTests {
         var cleanups = 0
         let window = host.show(
             title: "photo.png", minimumSize: NSSize(width: 400, height: 300),
-            session: model.editingSession(fileName: "photo.png", run: held.run(model)), onClose: { cleanups += 1 }
+            session: model.editingSession(fileName: "photo.png", run: held.run(model), runFrame: held.run(model)),
+            onClose: { cleanups += 1 }
         ) { _ in Color.clear.frame(width: 400, height: 300) }
         addTeardownBlock { await host.closeAll() }
         model.setAdjustment(.exposure, to: 0.5)
@@ -89,7 +90,8 @@ extension MediaEditorModelTests {
                 let model = try await photoModel()
                 let window = host.show(
                     title: "photo \(index)", minimumSize: NSSize(width: 300, height: 200),
-                    session: model.editingSession(fileName: "photo \(index)", run: HeldSave().run(model)),
+                    session: model.editingSession(
+                        fileName: "photo \(index)", run: HeldSave().run(model), runFrame: HeldSave().run(model)),
                     onClose: {}
                 ) { _ in Color.clear.frame(width: 300, height: 200) }
                 entries.append((model, window))
@@ -132,7 +134,7 @@ extension MediaEditorModelTests {
     func testCloseSheetSaveSettlesPendingTrimsLikeTheToolbar() async throws {
         let model = try await videoModel()
         let held = HeldSave()
-        let session = model.editingSession(fileName: "clip-0.mp4", run: held.run(model))
+        let session = model.editingSession(fileName: "clip-0.mp4", run: held.run(model), runFrame: held.run(model))
         model.position = model.duration / 2
         model.setTrimBoundaryAtPlayhead(start: false)
         let saving = Task { await session.save() }
@@ -171,7 +173,8 @@ extension MediaEditorModelTests {
         var cleanups = 0
         let window = host.show(
             title: "photo.png", minimumSize: NSSize(width: 400, height: 300),
-            session: model.editingSession(fileName: "photo.png", run: held.run(model)), onClose: { cleanups += 1 }
+            session: model.editingSession(fileName: "photo.png", run: held.run(model), runFrame: held.run(model)),
+            onClose: { cleanups += 1 }
         ) { _ in Color.clear.frame(width: 400, height: 300) }
         addTeardownBlock { await host.closeAll() }
         window.performClose(nil)

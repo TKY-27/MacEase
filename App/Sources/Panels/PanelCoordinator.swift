@@ -149,7 +149,9 @@ final class PanelCoordinator {
             }
             return edit
         }
-        let session = model.editingSession(fileName: ordered.count == 1 ? ordered[0].displayName : nil, run: run)
+        let runFrame = { (batch: Batch, settings: Engine.Settings) in self.jobs.run(batch: batch, settings: settings) }
+        let session = model.editingSession(
+            fileName: ordered.count == 1 ? ordered[0].displayName : nil, run: run, runFrame: runFrame)
         featureHost.show(
             title: session.fileName ?? MenuStrings.operationName(isVideo ? .videoEdit : .imageEdit),
             minimumSize: NSSize(width: 960, height: 600),
@@ -157,7 +159,7 @@ final class PanelCoordinator {
         ) { close in
             MediaEditorView(
                 model: model, close: close, save: run,
-                runFrame: { batch, settings in self.jobs.run(batch: batch, settings: settings) },
+                runFrame: runFrame,
                 progress: { id in self.jobs.active.first { $0.batchID == id } })
         }
     }
