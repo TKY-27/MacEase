@@ -62,6 +62,19 @@ enum FinderPreviewGeometry {
         return Placement(frame: frame(min(max(window.maxX - pane, screen.minX), screen.maxX - pane)), dock: .inset)
     }
 
+    /// Overlap mode's collapsed pane.
+    static let tabSize = CGSize(width: 28, height: 72)
+
+    /// A tab on Finder's edge, vertically centred.
+    static func tucked(_ placement: Placement) -> Placement {
+        let frame = placement.frame
+        let height = min(tabSize.height, frame.height)
+        return Placement(
+            frame: CGRect(
+                x: frame.maxX - tabSize.width, y: frame.midY - height / 2, width: tabSize.width, height: height),
+            dock: placement.dock)
+    }
+
     static func resize(_ placement: Placement, window: CGRect, screen: CGRect, delta: CGFloat) -> CGFloat {
         let width = paneWidth(
             placement.frame.width + (placement.dock.resizesLeftEdge ? -delta : delta), screen: screen)

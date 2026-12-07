@@ -129,6 +129,7 @@ final class PreviewAudioMetadataTests: XCTestCase {
                     iconLoads += 1
                     return stubIcon
                 }))
+        window.level = .belowDesktop
         window.orderFrontRegardless()
         defer {
             player.pause()
@@ -162,6 +163,7 @@ final class PreviewAudioMetadataTests: XCTestCase {
             rootView: PreviewAudioControls(player: player, url: url, loadFileIcon: { _ in NSImage() })
                 .onAppear { mounted = true })
         window.contentView = host
+        window.level = .belowDesktop
         window.orderFrontRegardless()
         defer {
             player.pause()

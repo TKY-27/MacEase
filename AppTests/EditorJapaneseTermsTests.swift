@@ -73,4 +73,36 @@ extension MediaEditorModelTests {
         }
         XCTAssertEqual(japanese("Analyze"), "解析")
     }
+
+    /// macOS's own terms (ADR 0106), everywhere.
+    func testJapaneseUsesMacOSTermsForAudioRedactionAndColor() throws {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let catalogURL = root.appending(path: "App/Resources/Localizable.xcstrings")
+        let catalog = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: catalogURL)) as? [String: Any])
+        let entries = try XCTUnwrap(catalog["strings"] as? [String: [String: Any]])
+        var texts: [(String, String)] = entries.compactMap { key, entry in
+            let localizations = entry["localizations"] as? [String: [String: Any]]
+            let unit = localizations?["ja"]?["stringUnit"] as? [String: Any]
+            return (unit?["value"] as? String).map { (key, $0) }
+        }
+        texts.append(("README.ja.md", try String(contentsOf: root.appending(path: "README.ja.md"), encoding: .utf8)))
+        XCTAssertGreaterThan(texts.count, 1000)
+        // Speech, not audio, keeps 音声.
+        let speech: Set = [
+            "Speech recognition for this language is not installed yet. Try again after it downloads.",
+            "Spoken language", "Clean Speech",
+        ]
+        // Colour labels use カラー; prose keeps 色.
+        let colorLabels = ["指定した色", "画面から色", "最後の色", "最近使った色", "バックの色", "余白の色", "任意の色"]
+        for (key, text) in texts {
+            let unspoken = text.replacing("音声認識", with: "")
+            if !speech.contains(key) { XCTAssertFalse(unspoken.contains("音声"), "\(key) → use オーディオ") }
+            XCTAssertFalse(text.contains("マスク"), "\(key) → use 墨消し")
+            for label in colorLabels { XCTAssertFalse(text.contains(label), "\(key) → use カラー, not \(label)") }
+        }
+        XCTAssertEqual(japanese("Redact"), "墨消し")
+        XCTAssertEqual(japanese("Audio"), "オーディオ")
+        XCTAssertEqual(japanese("Pick Color from Screen"), "画面からカラーを取得")
+    }
 }

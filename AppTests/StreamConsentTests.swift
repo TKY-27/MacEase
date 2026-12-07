@@ -465,8 +465,8 @@ final class StreamConsentTests: XCTestCase {
             "“a.mov”にはタイムコードが含まれていますが、MacEaseでは引き継げません。")
         XCTAssertEqual(
             ja("Timecode: editing apps use it to line up clips. Leaving it out doesn’t affect picture or sound."),
-            "タイムコード：編集アプリがクリップの位置合わせに使う情報です。省いても映像と音声には影響しません。")
-        XCTAssertEqual(ja("Extra audio: only the first audio track is kept."), "2本目以降の音声トラック：最初の音声トラックだけが残ります。")
+            "タイムコード：編集アプリがクリップの位置合わせに使う情報です。省いても映像とオーディオには影響しません。")
+        XCTAssertEqual(ja("Extra audio: only the first audio track is kept."), "2本目以降のオーディオトラック：最初のオーディオトラックだけが残ります。")
         XCTAssertEqual(ja("Subtitles: they can no longer be turned on during playback."), "字幕：再生中に表示できなくなります。")
         XCTAssertEqual(ja("Chapters: you can no longer jump from chapter to chapter."), "チャプター：チャプター単位で移動できなくなります。")
         XCTAssertEqual(ja("1 file needs your confirmation."), "確認が必要なファイルが1件あります。")
@@ -500,66 +500,75 @@ final class StreamConsentTests: XCTestCase {
         let japanese = try XCTUnwrap(Bundle.main.path(forResource: "ja", ofType: "lproj").flatMap(Bundle.init(path:)))
         let cases: [(OperationID, String, String, String, String)] = [
             (
-                .videoRemoveAudio, "Extra audio: all audio tracks are removed.", "2本目以降の音声トラック：すべての音声トラックが削除されます。",
+                .videoRemoveAudio, "Extra audio: all audio tracks are removed.",
+                "2本目以降のオーディオトラック：すべてのオーディオトラックが削除されます。",
                 "Extra video: only the first video track is kept.", "2本目以降の映像トラック：最初の映像トラックだけが残ります。"
             ),
             (
                 .videoExtractAudio, "Extra audio: only the first audio track is kept.",
-                "2本目以降の音声トラック：最初の音声トラックだけが残ります。", "Extra video: the output contains no video tracks.",
+                "2本目以降のオーディオトラック：最初のオーディオトラックだけが残ります。", "Extra video: the output contains no video tracks.",
                 "2本目以降の映像トラック：出力に映像トラックは含まれません。"
             ),
             (
-                .videoThumbnail, "Extra audio: the output contains no audio tracks.", "2本目以降の音声トラック：出力に音声トラックは含まれません。",
+                .videoThumbnail, "Extra audio: the output contains no audio tracks.",
+                "2本目以降のオーディオトラック：出力にオーディオトラックは含まれません。",
                 "Extra video: only the first video track is used to create the output.",
                 "2本目以降の映像トラック：最初の映像トラックだけを使って出力を作成します。"
             ),
             (
-                .videoToGIF, "Extra audio: the output contains no audio tracks.", "2本目以降の音声トラック：出力に音声トラックは含まれません。",
+                .videoToGIF, "Extra audio: the output contains no audio tracks.",
+                "2本目以降のオーディオトラック：出力にオーディオトラックは含まれません。",
                 "Extra video: only the first video track is used to create the output.",
                 "2本目以降の映像トラック：最初の映像トラックだけを使って出力を作成します。"
             ),
             (
-                .videoToAPNG, "Extra audio: the output contains no audio tracks.", "2本目以降の音声トラック：出力に音声トラックは含まれません。",
+                .videoToAPNG, "Extra audio: the output contains no audio tracks.",
+                "2本目以降のオーディオトラック：出力にオーディオトラックは含まれません。",
                 "Extra video: only the first video track is used to create the output.",
                 "2本目以降の映像トラック：最初の映像トラックだけを使って出力を作成します。"
             ),
             (
                 .videoToAnimatedWebP, "Extra audio: the output contains no audio tracks.",
-                "2本目以降の音声トラック：出力に音声トラックは含まれません。",
+                "2本目以降のオーディオトラック：出力にオーディオトラックは含まれません。",
                 "Extra video: only the first video track is used to create the output.",
                 "2本目以降の映像トラック：最初の映像トラックだけを使って出力を作成します。"
             ),
             (
-                .videoSubtitles, "Extra audio: the output contains no audio tracks.", "2本目以降の音声トラック：出力に音声トラックは含まれません。",
+                .videoSubtitles, "Extra audio: the output contains no audio tracks.",
+                "2本目以降のオーディオトラック：出力にオーディオトラックは含まれません。",
                 "Extra video: the output contains no video tracks.", "2本目以降の映像トラック：出力に映像トラックは含まれません。"
             ),
             (
-                .audioSubtitles, "Extra audio: the output contains no audio tracks.", "2本目以降の音声トラック：出力に音声トラックは含まれません。",
+                .audioSubtitles, "Extra audio: the output contains no audio tracks.",
+                "2本目以降のオーディオトラック：出力にオーディオトラックは含まれません。",
                 "Extra video: the output contains no video tracks.", "2本目以降の映像トラック：出力に映像トラックは含まれません。"
             ),
             (
-                .videoEdit, "Extra audio: only the first audio track is kept.", "2本目以降の音声トラック：最初の音声トラックだけが残ります。",
+                .videoEdit, "Extra audio: only the first audio track is kept.", "2本目以降のオーディオトラック：最初のオーディオトラックだけが残ります。",
                 "Extra video: only the first video track is kept.", "2本目以降の映像トラック：最初の映像トラックだけが残ります。"
             ),
             (
-                .audioConvert, "Extra audio: only the first audio track is kept.", "2本目以降の音声トラック：最初の音声トラックだけが残ります。",
+                .audioConvert, "Extra audio: only the first audio track is kept.",
+                "2本目以降のオーディオトラック：最初のオーディオトラックだけが残ります。",
                 "Extra video: the output contains no video tracks.", "2本目以降の映像トラック：出力に映像トラックは含まれません。"
             ),
             (
-                .audioCompress, "Extra audio: only the first audio track is kept.", "2本目以降の音声トラック：最初の音声トラックだけが残ります。",
+                .audioCompress, "Extra audio: only the first audio track is kept.",
+                "2本目以降のオーディオトラック：最初のオーディオトラックだけが残ります。",
                 "Extra video: the output contains no video tracks.", "2本目以降の映像トラック：出力に映像トラックは含まれません。"
             ),
             (
-                .audioNormalize, "Extra audio: only the first audio track is kept.", "2本目以降の音声トラック：最初の音声トラックだけが残ります。",
+                .audioNormalize, "Extra audio: only the first audio track is kept.",
+                "2本目以降のオーディオトラック：最初のオーディオトラックだけが残ります。",
                 "Extra video: the output contains no video tracks.", "2本目以降の映像トラック：出力に映像トラックは含まれません。"
             ),
             (
-                .audioTrim, "Extra audio: only the first audio track is kept.", "2本目以降の音声トラック：最初の音声トラックだけが残ります。",
+                .audioTrim, "Extra audio: only the first audio track is kept.", "2本目以降のオーディオトラック：最初のオーディオトラックだけが残ります。",
                 "Extra video: the output contains no video tracks.", "2本目以降の映像トラック：出力に映像トラックは含まれません。"
             ),
             (
                 .audioEnhance, "Extra audio: only the first audio track is used to create the output.",
-                "2本目以降の音声トラック：最初の音声トラックだけを使って出力を作成します。", "Extra video: the output contains no video tracks.",
+                "2本目以降のオーディオトラック：最初のオーディオトラックだけを使って出力を作成します。", "Extra video: the output contains no video tracks.",
                 "2本目以降の映像トラック：出力に映像トラックは含まれません。"
             ),
         ]
@@ -572,7 +581,7 @@ final class StreamConsentTests: XCTestCase {
             (
                 .timecode,
                 "Timecode: editing apps use it to line up clips. Leaving it out doesn’t affect picture or sound.",
-                "タイムコード：編集アプリがクリップの位置合わせに使う情報です。省いても映像と音声には影響しません。"
+                "タイムコード：編集アプリがクリップの位置合わせに使う情報です。省いても映像とオーディオには影響しません。"
             ),
             (.chapter, "Chapters: you can no longer jump from chapter to chapter.", "チャプター：チャプター単位で移動できなくなります。"),
             (

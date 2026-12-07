@@ -236,13 +236,9 @@ final class PanelCoordinator {
     private func saveReport(
         _ text: String, suggestedName: String, operation: OperationID, contentType: UTType = .plainText
     ) {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = suggestedName
-        panel.allowedContentTypes = [contentType]
-        panel.message = String(
-            localized: "Existing files are kept. If the name is taken, a numbered name is used.",
-            comment: "Explains collision-safe report saving")
-        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        guard let destination = NewFileSavePanel(suggestedName: suggestedName, contentType: contentType).run() else {
+            return
+        }
         Task {
             let outcome = await jobs.engine.saveReport(text, to: destination, operation: operation)
             await jobs.refreshRecent()
@@ -523,7 +519,7 @@ final class PanelCoordinator {
         if store.settings.permanentDelete {
             alert.addButton(withTitle: String(localized: "Delete Permanently…")).hasDestructiveAction = true
         }
-        NSApp.activate()
+        HostConfiguration.current.activate()
         switch alert.runModal() {
         case .alertFirstButtonReturn: return false
         case .alertThirdButtonReturn: return confirmPermanentDelete(folders.count) ? true : nil

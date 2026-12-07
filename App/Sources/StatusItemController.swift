@@ -6,7 +6,9 @@ import SwiftUI
 
 @MainActor
 final class StatusItemController: NSObject, NSMenuDelegate {
-    let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    let statusItem: NSStatusItem?
+    /// Whether the menu bar should show MacEase.
+    private(set) var showsItem = false
     private let jobs: JobCenter
     private let settings: SettingsStore
     private let updates: UpdateChecker
@@ -16,7 +18,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var animationTimer: Timer?
     private var animationFrame = 0
     private var needsAttention = false
-    private let colorSampling = ColorSampling()
+    private let colorSampling: ColorSampling
     private static let animationInterval: TimeInterval = 0.4
     private static let idleImage = "StatusIdle"
     private static let busyImages = ["StatusBusy1", "StatusBusy2", "StatusBusy3"]
@@ -34,10 +36,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     init(
-        jobs: JobCenter, settings: SettingsStore, updates: UpdateChecker, showProgress: @escaping () -> Void,
-        openUpdate: @escaping @MainActor () -> Void,
-        openSettings: @escaping () -> Void
+        configuration: HostConfiguration, jobs: JobCenter, settings: SettingsStore, updates: UpdateChecker,
+        showProgress: @escaping () -> Void, openUpdate: @escaping @MainActor () -> Void,
+        confirmCopy: @escaping (String, String) -> Void, openSettings: @escaping () -> Void
     ) {
+        // Test hosts never touch the menu bar.
+        statusItem =
+            configuration.interactive ? NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength) : nil
+        colorSampling = ColorSampling(confirm: confirmCopy)
         self.jobs = jobs
         self.settings = settings
         self.updates = updates
@@ -47,16 +53,21 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         super.init()
         let menu = NSMenu()
         menu.delegate = self
-        statusItem.menu = menu
-        statusItem.isVisible = settings.showsStatusItem
+        statusItem?.menu = menu
+        show(settings.showsStatusItem)
         checkFinderExtension()
         track({ [jobs] in _ = jobs.isBusy }) { [weak self] in self?.updateImage() }
         track({ [jobs] in _ = jobs.completed }) { [weak self] in self?.batchCompleted() }
         track({ [updates] in _ = updates.availableVersion }) { [weak self] in self?.updateImage() }
         track({ [settings] in _ = settings.onboardingCompleted }) { [weak self] in self?.checkFinderExtension() }
         track({ [settings] in _ = settings.showsStatusItem }) { [weak self, settings] in
-            self?.statusItem.isVisible = settings.showsStatusItem
+            self?.show(settings.showsStatusItem)
         }
+    }
+
+    private func show(_ visible: Bool) {
+        showsItem = visible
+        statusItem?.isVisible = visible
     }
 
     private func track(_ read: @escaping @MainActor () -> Void, onChange: @escaping @MainActor () -> Void) {
@@ -126,7 +137,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private func setImage(_ name: String, label: String) {
         let image = NSImage(named: name)
         image?.accessibilityDescription = label
-        statusItem.button?.image = image
+        statusItem?.button?.image = image
     }
 
     func menuWillOpen(_ menu: NSMenu) {

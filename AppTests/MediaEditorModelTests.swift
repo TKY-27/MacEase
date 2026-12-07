@@ -1473,6 +1473,7 @@ final class MediaEditorModelTests: XCTestCase {
         container.addSubview(shortcut)
         container.addSubview(field)
         window.contentView = container
+        window.level = .belowDesktop
         window.makeKeyAndOrderFront(nil)
         defer { shortcut.stopMonitoring(); window.close() }
         XCTAssertTrue(window.makeFirstResponder(field))
@@ -1494,8 +1495,8 @@ final class MediaEditorModelTests: XCTestCase {
         let bar = EditorTransportBar(model: model, progress: { _ in nil }, cancelSave: { _ in }) {}
         let host = NSHostingView(rootView: bar)
         let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 800, height: 44))
+        window.level = .belowDesktop
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate()
         defer { window.close() }
         try await eventually {
             host.layoutSubtreeIfNeeded()
@@ -1572,8 +1573,8 @@ final class MediaEditorModelTests: XCTestCase {
             let id = try XCTUnwrap(model.addOverlay(.shape(.rectangle, rect: rect, color: .red, size: .medium)))
             let host = NSHostingView(rootView: EditorMarkupOverlay(model: model))
             let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+            window.level = .belowDesktop
             window.makeKeyAndOrderFront(nil)
-            NSApp.activate()
             try await eventually {
                 host.layoutSubtreeIfNeeded()
                 return window.isVisible && host.bounds.size == CGSize(width: 400, height: 300)
@@ -2986,6 +2987,7 @@ final class MediaEditorModelTests: XCTestCase {
         }
         let host = NSHostingView(rootView: TextHost(model: model, id: id))
         let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 240, height: 60))
+        window.level = .belowDesktop
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
@@ -3156,6 +3158,7 @@ final class MediaEditorModelTests: XCTestCase {
         let popover = EditorSilencePopover(model: model)
         let host = NSHostingView(rootView: popover)
         let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 360, height: 320))
+        window.level = .belowDesktop
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }
         try await eventually { window.isVisible && model.hasSilenceAnalysis && model.silenceTask == nil }

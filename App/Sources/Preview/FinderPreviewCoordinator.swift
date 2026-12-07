@@ -410,9 +410,10 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             self.placement = nil
             return panel.orderOut(nil)
         }
-        self.placement = placement
+        let shown = state.tucked && placement.dock == .inset ? FinderPreviewGeometry.tucked(placement) : placement
+        self.placement = shown
         if state.dock != placement.dock { state.dock = placement.dock }
-        panel.dock(placement, above: target.id)
+        panel.dock(shown, above: target.id)
     }
 
     private func preparedPanel(docked: Bool) -> FinderPreviewPanel {
@@ -438,7 +439,14 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             close: { [weak self] in self?.settings.finderPreviewEnabled = false },
             retry: { [weak self] in self?.retry() },
             select: { [weak self] in self?.select($0) },
-            resize: { [weak self] in self?.resize(by: $0) })
+            resize: { [weak self] in self?.resize(by: $0) },
+            tuck: { [weak self] in self?.tuck($0) })
+    }
+
+    /// Kept for the session.
+    func tuck(_ tucked: Bool) {
+        state.tucked = tucked
+        if previewDocked { dock() }
     }
 
     private func resize(by pointerDelta: CGFloat) {

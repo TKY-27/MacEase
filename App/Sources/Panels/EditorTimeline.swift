@@ -368,7 +368,7 @@ struct EditorTimeline: View {
                 id: timed.id, ranges: timeline.outputRanges(of: timed), label: model.overlayName(timed.overlay),
                 fill: color.flatMap { NSColor(cgColor: $0.cgColor) } ?? .systemIndigo,
                 text: color.flatMap { NSColor(cgColor: $0.outlineColor) } ?? .white,
-                selected: model.values.selectedOverlayID == timed.id)
+                selected: model.values.selectedOverlayIDs.contains(timed.id))
         }
     }
 

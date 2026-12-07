@@ -2035,7 +2035,7 @@ milliseconds (minimum–maximum).
 | Accelerated OpenGL, same adjusted edit | 227.7 (170.9–264.0) | 925.4 (737.0–1063.5) |
 
 The 25% higher 12 MP adjusted-export median and the colour differences rule
-out switching to accelerated OpenGL. ADR 0104 retains the existing renderer.
+out switching to accelerated OpenGL. ADR 0107 retains the existing renderer.
 
 **Interactive benchmark.** Five runs of `scripts/bench.sh editor.photo`
 before and after the test changes, median of the five reported medians in

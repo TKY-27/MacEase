@@ -123,6 +123,7 @@ extension MediaEditorModelTests {
             rootView: EditorSaveProgress(batch: nil, title: Text("Saving…")) { presses += 1 }.disabled(true))
         view.frame.size = view.fittingSize
         let window = hostedWindow(view, frame: CGRect(origin: .zero, size: view.fittingSize))
+        window.level = .belowDesktop
         window.orderFront(nil)
         defer { window.close() }
         view.layoutSubtreeIfNeeded()
@@ -276,10 +277,10 @@ extension MediaEditorModelTests {
                 cleanedUp = true
             }
         ) { _ in Color.clear.frame(width: 300, height: 200) }
-        XCTAssertEqual(NSApp.activationPolicy(), .regular)
+        XCTAssertEqual(host.wantedActivationPolicy, .regular)
         first.performClose(nil)
         try await closeFlowEventually { gate != nil }
-        XCTAssertEqual(NSApp.activationPolicy(), .regular, "the first editor is still closing")
+        XCTAssertEqual(host.wantedActivationPolicy, .regular, "the first editor is still closing")
         let second = host.show(
             title: "second", minimumSize: NSSize(width: 300, height: 200),
             session: other.editingSession(
@@ -288,9 +289,10 @@ extension MediaEditorModelTests {
         gate?.resume()
         try await closeFlowEventually { cleanedUp }
         try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(NSApp.activationPolicy(), .regular, "the second editor keeps the menu bar")
+        XCTAssertEqual(host.wantedActivationPolicy, .regular, "the second editor keeps the menu bar")
         second.performClose(nil)
-        try await closeFlowEventually { NSApp.activationPolicy() == .accessory }
+        try await closeFlowEventually { host.wantedActivationPolicy == .accessory }
+        XCTAssertEqual(NSApp.activationPolicy(), .accessory, "the test host never shows in the Dock")
     }
 
     func testSaveProgressAndProblemsUseTheViewerStatusArea() async throws {

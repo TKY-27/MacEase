@@ -40,11 +40,13 @@ settings:
       MACEASE_DISPLAY_NAME: MacEase Dev
       MACEASE_URL_SCHEME: macease-dev
       MACEASE_SUPPORT_FOLDER: MacEase Dev
+      MACEASE_INTERACTIVE: YES
     Release:
       MACEASE_BUNDLE_ID: io.github.tky27.MacEase
       MACEASE_DISPLAY_NAME: MacEase
       MACEASE_URL_SCHEME: macease
       MACEASE_SUPPORT_FOLDER: MacEase
+      MACEASE_INTERACTIVE: YES
       # Debug copies duplicate the Services item.
       INFOPLIST_PREPROCESSOR_DEFINITIONS: MACEASE_SERVICES=1
     DebugTests:
@@ -52,6 +54,8 @@ settings:
       MACEASE_DISPLAY_NAME: MacEase Tests
       MACEASE_URL_SCHEME: macease-tests
       MACEASE_SUPPORT_FOLDER: MacEase Tests
+      # The test host never takes focus.
+      MACEASE_INTERACTIVE: NO
 
 packages:
   MacEaseKit:

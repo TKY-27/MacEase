@@ -36,6 +36,30 @@ final class FinderPreviewViewTests: XCTestCase {
         XCTAssertEqual(state.shown?.generation, 2)
     }
 
+    func testHeaderActionsTargetOnlyTheFileWhoseContentIsShown() {
+        let state = FinderPreviewState()
+        state.urls = [first, second]
+        state.generation = 1
+        state.trust = trust
+        state.kind = .image
+        XCTAssertEqual(state.actionURL, first)
+
+        state.generation = 2
+        state.selectedIndex = 1
+        state.kind = nil
+        state.trust = nil
+        XCTAssertEqual(state.selectedURL, second, "the header names the file being loaded")
+        XCTAssertEqual(state.shown?.url, first)
+        XCTAssertNil(state.actionURL, "its buttons wait while the first file's content still shows")
+
+        state.trust = trust
+        state.kind = .text
+        XCTAssertEqual(state.actionURL, second)
+        XCTAssertEqual(state.actionURL, state.shown?.url)
+        state.fileFailure = "This file could not be read."
+        XCTAssertEqual(state.actionURL, second, "a file that failed to preview can still be opened")
+    }
+
     func testClearingOrFailingDropsThePreviousContent() {
         let state = FinderPreviewState()
         state.urls = [first]
@@ -68,9 +92,10 @@ final class FinderPreviewViewTests: XCTestCase {
             rootView: FinderPreviewView(
                 state: state, settings: settings, staging: staging, close: {}, retry: {},
                 select: { selected.append($0) },
-                resize: { _ in }
+                resize: { _ in }, tuck: { _ in }
             ).onAppear { mounted = true })
         window.contentView = host
+        window.level = .belowDesktop
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
         try await waitUntil {
@@ -143,6 +168,7 @@ final class FinderPreviewViewTests: XCTestCase {
         var presses = 0
         let host = NSHostingView(rootView: SpaceProbe(disabled: false) { presses += 1 })
         window.contentView = host
+        window.level = .belowDesktop
         window.orderFrontRegardless()
         let space = try XCTUnwrap(
             NSEvent.keyEvent(
@@ -279,11 +305,12 @@ final class FinderPreviewViewTests: XCTestCase {
         let host = NSHostingView(
             rootView: FinderPreviewView(
                 state: state, settings: settings, staging: staging, close: {}, retry: {}, select: select,
-                resize: { _ in }
+                resize: { _ in }, tuck: { _ in }
             )
             .environment(\.layoutDirection, layoutDirection)
             .onAppear { mounted = true })
         window.contentView = host
+        window.level = .belowDesktop
         window.orderFrontRegardless()
         try await waitUntil {
             window.layoutIfNeeded()

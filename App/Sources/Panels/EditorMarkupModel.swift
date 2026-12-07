@@ -292,6 +292,10 @@ extension MediaEditorModel {
 
     var markupOverlays: [EditOverlay] { isVideo ? values.overlays.map(\.overlay) : values.photo.overlays }
     var selectedOverlay: EditOverlay? { markupOverlays.first { $0.id == values.selectedOverlayID } }
+    /// Back to front.
+    var selectedOverlays: [EditOverlay] { markupOverlays.filter { values.selectedOverlayIDs.contains($0.id) } }
+    /// Selected items the current tool may change.
+    var editableSelection: [EditOverlay] { selectedOverlays.filter(toolReaches) }
     var selectedTimedOverlay: TimedOverlay? { values.overlays.first { $0.id == values.selectedOverlayID } }
     var canAddOverlay: Bool {
         !editingLocked && markupOverlays.count < EditOverlay.maximumCount && (!isVideo || timeline != nil)
@@ -515,7 +519,7 @@ extension MediaEditorModel {
         change(in: interaction) { values in
             values.overlays.removeAll { erased.contains($0.id) }
             values.photo.overlays.removeAll { erased.contains($0.id) }
-            if let selected = values.selectedOverlayID, erased.contains(selected) { values.selectedOverlayID = nil }
+            values.selectedOverlayIDs.subtract(erased)
         }
     }
 
@@ -533,44 +537,51 @@ extension MediaEditorModel {
 
     /// The selection's colour, else the active tool's.
     var activeColor: MarkColor {
-        if let color = selectedOverlay?.mark.color { return color }
+        if let color = selectedOverlays.lazy.compactMap(\.mark.color).first { return color }
         if let ink = markupTool.ink, let style = inkStyles[ink] { return style.color }
         return markColor
     }
 
     var activeSize: MarkSize {
-        if let size = selectedOverlay?.mark.size { return size }
+        if let size = selectedOverlays.lazy.compactMap(\.mark.size).first { return size }
         if let ink = markupTool.ink, let style = inkStyles[ink] { return style.size }
         return markSize
     }
 
     var activeOpacity: Double? {
-        if let selected = selectedOverlay {
-            if case .stroke(let stroke) = selected.mark { return stroke.opacity }
-            return nil
+        if !values.selectedOverlayIDs.isEmpty {
+            return selectedOverlays.lazy.compactMap {
+                if case .stroke(let stroke) = $0.mark { stroke.opacity } else { nil }
+            }
+            .first
         }
         return markupTool.ink.flatMap { inkStyles[$0]?.opacity }
     }
 
     /// Selected mask's style, else the default.
     var activeRedactionStyle: RedactionStyle {
-        if case .redaction(_, let style) = selectedOverlay?.mark { return style }
+        for overlay in selectedOverlays { if case .redaction(_, let style) = overlay.mark { return style } }
         return redactionStyle
     }
 
-    /// Restyles a selected mask in place.
+    /// Restyles selected masks in place.
     func setActiveRedactionStyle(_ style: RedactionStyle) {
-        guard let selected = selectedOverlay, case .redaction(let rect, let current) = selected.mark else {
+        let masks = selectedOverlays.compactMap { overlay -> (UUID, EditMark)? in
+            guard case .redaction(let rect, let current) = overlay.mark, current != style else { return nil }
+            return (overlay.id, .redaction(rect: rect, style: style))
+        }
+        guard selectedOverlays.contains(where: { !$0.mark.isAnnotation }) else {
             redactionStyle = style
             return
         }
-        guard current != style else { return }
-        updateOverlay(selected.id, .redaction(rect: rect, style: style))
+        updateOverlays(masks)
     }
 
     func setActiveColor(_ color: MarkColor) {
-        if let selected = selectedOverlay, let mark = selected.mark.with(color: color) {
-            updateOverlay(selected.id, mark, in: markupStyleChange())
+        let restyled = selectedOverlays.compactMap { overlay in overlay.mark.with(color: color).map { (overlay.id, $0) }
+        }
+        if !restyled.isEmpty {
+            updateOverlays(restyled, in: markupStyleChange())
         } else if let ink = markupTool.ink {
             inkStyles[ink]?.color = color
         } else {
@@ -579,8 +590,9 @@ extension MediaEditorModel {
     }
 
     func setActiveSize(_ size: MarkSize) {
-        if let selected = selectedOverlay, let mark = selected.mark.with(size: size) {
-            updateOverlay(selected.id, mark, in: markupStyleChange())
+        let restyled = selectedOverlays.compactMap { overlay in overlay.mark.with(size: size).map { (overlay.id, $0) } }
+        if !restyled.isEmpty {
+            updateOverlays(restyled, in: markupStyleChange())
         } else if let ink = markupTool.ink {
             inkStyles[ink]?.size = size
         } else {
@@ -590,9 +602,13 @@ extension MediaEditorModel {
 
     func setActiveOpacity(_ opacity: Double) {
         let clamped = min(max(opacity, EditStroke.opacityRange.lowerBound), EditStroke.opacityRange.upperBound)
-        if let selected = selectedOverlay, case .stroke(var stroke) = selected.mark {
+        let restyled = selectedOverlays.compactMap { overlay -> (UUID, EditMark)? in
+            guard case .stroke(var stroke) = overlay.mark else { return nil }
             stroke.opacity = clamped
-            updateOverlay(selected.id, .stroke(stroke), in: markupStyleChange())
+            return (overlay.id, .stroke(stroke))
+        }
+        if !restyled.isEmpty {
+            updateOverlays(restyled, in: markupStyleChange())
         } else if let ink = markupTool.ink {
             inkStyles[ink]?.opacity = clamped
         }
@@ -618,7 +634,7 @@ extension MediaEditorModel {
         guard canAddOverlay, (try? mark.validate()) != nil else { return nil }
         if case .stroke(let stroke) = mark, stroke.points.count > remainingStrokePoints { return nil }
         let overlay = EditOverlay(mark: mark)
-        let selection = selecting ? overlay.id : values.selectedOverlayID
+        let selection: Set<UUID> = selecting ? [overlay.id] : values.selectedOverlayIDs
         if isVideo {
             guard let timeline else { return nil }
             let sourceIndex = timeline.segment(at: position).sourceIndex
@@ -626,49 +642,83 @@ extension MediaEditorModel {
             let duration = values.sources[sourceIndex].duration
             change(in: interaction) {
                 $0.overlays.append(TimedOverlay(overlay: overlay, sourceIndex: sourceIndex, start: 0, end: duration))
-                $0.selectedOverlayID = selection
+                $0.selectedOverlayIDs = selection
             }
         } else {
             change(in: interaction) {
                 $0.photo.overlays.append(overlay)
-                $0.selectedOverlayID = selection
+                $0.selectedOverlayIDs = selection
             }
         }
         return overlay.id
     }
 
     func updateOverlay(_ id: UUID, _ mark: EditMark, in interaction: EditorInteraction? = nil) {
+        updateOverlays([(id, mark)], in: interaction)
+    }
+
+    /// One Undo step for all.
+    func updateOverlays(_ marks: [(UUID, EditMark)], in interaction: EditorInteraction? = nil) {
+        guard !marks.isEmpty else { return }
         do {
-            try mark.validate()
+            for (_, mark) in marks { try mark.validate() }
         } catch {
             report(error)
             return
         }
         change(in: interaction) { values in
-            if let index = values.overlays.firstIndex(where: { $0.id == id }) {
-                values.overlays[index].overlay.mark = mark
-            }
-            if let index = values.photo.overlays.firstIndex(where: { $0.id == id }) {
-                values.photo.overlays[index].mark = mark
+            for (id, mark) in marks {
+                if let index = values.overlays.firstIndex(where: { $0.id == id }) {
+                    values.overlays[index].overlay.mark = mark
+                }
+                if let index = values.photo.overlays.firstIndex(where: { $0.id == id }) {
+                    values.photo.overlays[index].mark = mark
+                }
             }
         }
     }
 
     /// Viewer point, normalized; the other end stays.
-    func moveEndpoint(_ id: UUID, of mark: EditMark, from: Bool, to point: CGPoint, in interaction: EditorInteraction) {
+    func moveEndpoint(
+        _ id: UUID, of mark: EditMark, from: Bool, to point: CGPoint, snapping: Bool = false,
+        in interaction: EditorInteraction
+    ) {
         guard case .line(let start, let end, let arrowhead, let color, let size) = mark else { return }
-        let moved = canvasPoint(point)
+        let moved = canvasPoint(snapping ? snappedToEighths(point, around: outputPoint(from ? end : start)) : point)
         let (head, tail) = from ? (moved, end) : (start, moved)
         guard EditOverlay.isLongEnough(from: head, to: tail) else { return }
         updateOverlay(
             id, .line(from: head, to: tail, arrowhead: arrowhead, color: color, size: size), in: interaction)
     }
 
-    func deleteOverlay(_ id: UUID) {
+    /// Shift: 45° steps in image pixels.
+    private func snappedToEighths(_ point: CGPoint, around pivot: CGPoint) -> CGPoint {
+        let pixels = outputSize
+        guard pixels.width > 0, pixels.height > 0 else { return point }
+        let dx = (point.x - pivot.x) * pixels.width
+        let dy = (point.y - pivot.y) * pixels.height
+        let step = Double.pi / 4
+        let angle = (atan2(dy, dx) / step).rounded() * step
+        let length = hypot(dx, dy)
+        return CGPoint(
+            x: pivot.x + cos(angle) * length / pixels.width, y: pivot.y + sin(angle) * length / pixels.height)
+    }
+
+    func deleteOverlay(_ id: UUID) { deleteOverlays([id]) }
+
+    /// Drawing tools never change masks.
+    func toolReaches(_ overlay: EditOverlay) -> Bool {
+        overlay.mark.isAnnotation || markupTool == .select || markupTool == .redact
+    }
+
+    func deleteOverlays(_ requested: Set<UUID>) {
+        let ids = Set(markupOverlays.filter { requested.contains($0.id) && toolReaches($0) }.map(\.id))
+        guard !ids.isEmpty else { return }
+        markupLimitNotice = nil
         change { values in
-            values.overlays.removeAll { $0.id == id }
-            values.photo.overlays.removeAll { $0.id == id }
-            if values.selectedOverlayID == id { values.selectedOverlayID = nil }
+            values.overlays.removeAll { ids.contains($0.id) }
+            values.photo.overlays.removeAll { ids.contains($0.id) }
+            values.selectedOverlayIDs.subtract(ids)
         }
     }
 
@@ -686,23 +736,14 @@ extension MediaEditorModel {
 
     /// Nudges in screen directions.
     func nudgeOverlay(_ id: UUID, dx: Double, dy: Double, in interaction: EditorInteraction? = nil) {
-        guard let overlay = markupOverlays.first(where: { $0.id == id }) else { return }
+        guard let overlay = markupOverlays.first(where: { $0.id == id }), toolReaches(overlay) else { return }
         let origin = canvasPoint(CGPoint(x: 0.5, y: 0.5), clamped: false)
         let moved = canvasPoint(CGPoint(x: 0.5 + dx, y: 0.5 + dy), clamped: false)
         updateOverlay(id, overlay.mark.translated(dx: moved.x - origin.x, dy: moved.y - origin.y), in: interaction)
     }
 
-    /// Arrow keys move whole output pixels.
-    func nudgeOverlay(
-        _ id: UUID, imagePointsX: Double, imagePointsY: Double, in interaction: EditorInteraction? = nil
-    ) {
-        let size = outputSize
-        guard size.width > 0, size.height > 0 else { return }
-        nudgeOverlay(id, dx: imagePointsX / size.width, dy: imagePointsY / size.height, in: interaction)
-    }
-
     func scaleOverlay(_ id: UUID, by factor: Double) {
-        guard let overlay = markupOverlays.first(where: { $0.id == id }) else { return }
+        guard let overlay = markupOverlays.first(where: { $0.id == id }), toolReaches(overlay) else { return }
         updateOverlay(id, overlay.mark.scaled(by: factor))
     }
 
@@ -756,7 +797,8 @@ extension MediaEditorModel {
     }
 
     func resizeBox(
-        _ rect: EditCrop, horizontal: Int, vertical: Int, from origin: CGPoint, to destination: CGPoint
+        _ rect: EditCrop, horizontal: Int, vertical: Int, from origin: CGPoint, to destination: CGPoint,
+        keepingAspect: Bool = false
     ) -> EditCrop {
         let center = canvasPoint(CGPoint(x: 0.5, y: 0.5), clamped: false)
         let right = canvasPoint(CGPoint(x: 1, y: 0.5), clamped: false)
@@ -773,7 +815,7 @@ extension MediaEditorModel {
         let point = EditPoint(
             x: (xEdge < 0 ? rect.x : rect.x + rect.width) + current.x - initial.x,
             y: (yEdge < 0 ? rect.y : rect.y + rect.height) + current.y - initial.y)
-        return resizedMarkupRect(rect, horizontal: xEdge, vertical: yEdge, to: point)
+        return resizedMarkupRect(rect, horizontal: xEdge, vertical: yEdge, to: point, keepingAspect: keepingAspect)
     }
 
     func overlayName(_ overlay: EditOverlay) -> String {
@@ -821,7 +863,7 @@ extension MediaEditorModel {
 }
 
 func resizedMarkupRect(
-    _ rect: EditCrop, horizontal: Int, vertical: Int, to point: EditPoint
+    _ rect: EditCrop, horizontal: Int, vertical: Int, to point: EditPoint, keepingAspect: Bool = false
 ) -> EditCrop {
     let minimum = MediaEditorModel.minimumOverlaySide
     var left = rect.x
@@ -834,7 +876,27 @@ func resizedMarkupRect(
     if vertical > 0 { bottom = max(point.y, top + minimum) }
     left = max(0, left)
     top = max(0, top)
-    return EditCrop(x: left, y: top, width: min(1, right) - left, height: min(1, bottom) - top)
+    let free = EditCrop(x: left, y: top, width: min(1, right) - left, height: min(1, bottom) - top)
+    guard keepingAspect, rect.width > 0, rect.height > 0 else { return free }
+    // Shift scales uniformly from fixed edges.
+    let grown =
+        horizontal == 0
+        ? free.height / rect.height
+        : vertical == 0 ? free.width / rect.width : max(free.width / rect.width, free.height / rect.height)
+    func room(_ edge: Int, _ start: Double, _ length: Double) -> Double {
+        edge < 0 ? start + length : edge > 0 ? 1 - start : 2 * min(start + length / 2, 1 - start - length / 2)
+    }
+    let scale = min(
+        max(grown, minimum / min(rect.width, rect.height)),
+        room(horizontal, rect.x, rect.width) / rect.width, room(vertical, rect.y, rect.height) / rect.height)
+    let width = rect.width * scale
+    let height = rect.height * scale
+    func origin(_ edge: Int, _ start: Double, _ length: Double, _ scaled: Double) -> Double {
+        edge < 0 ? start + length - scaled : edge > 0 ? start : start + (length - scaled) / 2
+    }
+    return EditCrop(
+        x: origin(horizontal, rect.x, rect.width, width), y: origin(vertical, rect.y, rect.height, height),
+        width: width, height: height)
 }
 
 extension MarkColor {

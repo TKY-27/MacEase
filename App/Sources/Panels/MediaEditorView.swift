@@ -504,28 +504,7 @@ struct MediaEditorView: View {
 
     private var styleControls: some View {
         InspectorSection(String(localized: "Style")) {
-            VStack(spacing: 2) {
-                ForEach(MediaStyle.allCases, id: \.self) { style in
-                    let selected = model.adjustments.style == style
-                    Button {
-                        model.adjustmentBinding(\.style).wrappedValue = style
-                    } label: {
-                        HStack {
-                            Text(style.editorTitle)
-                            Spacer()
-                            if selected { Image(systemName: "checkmark").fontWeight(.semibold) }
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(height: 30)
-                        .contentShape(Rectangle())
-                        .background(
-                            selected ? Color.accentColor.opacity(0.28) : .clear,
-                            in: RoundedRectangle(cornerRadius: 6))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-            }
+            EditorStyleGrid(model: model)
             LabeledSlider(
                 title: String(localized: "Intensity"), value: model.adjustments.styleIntensity, range: 0...1,
                 display: "\(Int((model.adjustments.styleIntensity * 100).rounded()))%", model: model
@@ -666,6 +645,9 @@ struct EditorViewerStatus: View {
             let reason = model.inkUnavailableReason
         {
             return .information(reason)
+        }
+        if model.category == .markup, !model.original, let notice = model.markupLimitNotice {
+            return .information(notice)
         }
         return footHidden ? model.newFileReason.map(Content.information) : nil
     }

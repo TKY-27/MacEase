@@ -56,7 +56,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最初の音声トラックを保存します。2本目以降の音声トラックは含まれません。"
+            "value": "最初のオーディオトラックを保存します。2本目以降のオーディオトラックは含まれません。"
           }
         }
       }
@@ -173,7 +173,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音声を変換する場合に適用されます。"
+            "value": "オーディオを変換する場合に適用されます。"
           }
         }
       }
@@ -2125,7 +2125,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音声に適用"
+            "value": "オーディオに適用"
           }
         }
       }
@@ -2273,7 +2273,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音声コーデック"
+            "value": "オーディオコーデック"
           }
         }
       }
@@ -2370,7 +2370,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "自動（可能な場合は元の音声を維持）"
+            "value": "自動（可能な場合は元のオーディオを維持）"
           }
         }
       }
@@ -2390,7 +2390,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ブルーバックの色"
+            "value": "ブルーバックのカラー"
           }
         }
       }
@@ -2973,7 +2973,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "指定した色"
+            "value": "カスタムカラー"
           }
         }
       }
@@ -3488,17 +3488,6 @@
         }
       }
     },
-    "Existing files are kept. If the name is taken, a numbered name is used.": {
-      "comment": "Explains collision-safe report saving",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "既存のファイルはそのまま残ります。同じ名前がある場合は、番号付きの名前で保存します。"
-          }
-        }
-      }
-    },
     "Export…": {
       "comment": "Analyze panel action",
       "localizations": {
@@ -3548,7 +3537,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "抽出する音声のビットレート"
+            "value": "抽出するオーディオのビットレート"
           }
         }
       }
@@ -3623,7 +3612,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "空いた角を色で塗りつぶす"
+            "value": "空いた角をカラーで塗りつぶす"
           }
         }
       }
@@ -3991,7 +3980,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "グリーンバックの色"
+            "value": "グリーンバックのカラー"
           }
         }
       }
@@ -6422,7 +6411,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "回転時の余白の色"
+            "value": "回転時の余白のカラー"
           }
         }
       }
@@ -7423,7 +7412,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マスクで隠した内容を残さないため、説明などのメタデータ、プレビュー、カバーアート、その他の埋め込みデータを省略しました。"
+            "value": "墨消しで隠した内容を残さないため、説明などのメタデータ、プレビュー、カバーアート、その他の埋め込みデータを省略しました。"
           }
         }
       }
@@ -7507,7 +7496,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "選択した音声のビットレートは、この形式と元のファイルの組み合わせでは使用できません。"
+            "value": "選択したオーディオのビットレートは、この形式と元のファイルの組み合わせでは使用できません。"
           }
         }
       }
@@ -8006,7 +7995,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音声ファイルと動画ファイルの両方に適用されます。"
+            "value": "オーディオファイルと動画ファイルの両方に適用されます。"
           }
         }
       }
@@ -9427,7 +9416,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音声を抽出"
+            "value": "オーディオを抽出"
           }
         }
       }
@@ -9495,7 +9484,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音声を削除"
+            "value": "オーディオを削除"
           }
         }
       }
@@ -10294,7 +10283,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "指定した色"
+            "value": "カスタムカラー"
           }
         }
       }
@@ -11841,7 +11830,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "指定した色"
+            "value": "カスタムカラー"
           }
         }
       }
@@ -12904,7 +12893,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音声のメタデータを保持できないため、“%@”で元のファイルを置き換えられません。「新しいファイルとして保存」を選んでください。"
+            "value": "オーディオのメタデータを保持できないため、“%@”で元のファイルを置き換えられません。「新しいファイルとして保存」を選んでください。"
           }
         }
       }
@@ -12996,7 +12985,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@”を読み込めませんでした：無効な音声サンプルが含まれています。別の音声アプリで新しく書き出してください。"
+            "value": "“%@”を読み込めませんでした：無効なオーディオサンプルが含まれています。別のオーディオアプリで新しく書き出してください。"
           }
         }
       }
@@ -13056,7 +13045,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@”を変換できませんでした：この形式では音声のチャンネル構成を保持できません。別の出力形式を選んでください。"
+            "value": "“%@”を変換できませんでした：この形式ではオーディオのチャンネル構成を保持できません。別の出力形式を選んでください。"
           }
         }
       }
@@ -13188,7 +13177,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@”を処理できませんでした：音声と映像は各1トラックのみ対応しています。別のアプリでその構成のコピーを書き出してください。"
+            "value": "“%@”を処理できませんでした：オーディオと映像は各1トラックのみ対応しています。別のアプリでその構成のコピーを書き出してください。"
           }
         }
       }
@@ -14026,7 +14015,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "0.5〜4倍の数値を入力してください。音声の音程は維持されます。"
+            "value": "0.5〜4倍の数値を入力してください。オーディオの音程は維持されます。"
           }
         }
       }
@@ -16588,7 +16577,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "公開された動画や音声に対応します。ライブ配信やログインには対応していません。"
+            "value": "公開された動画やオーディオに対応します。ライブ配信やログインには対応していません。"
           }
         }
       }
@@ -16900,7 +16889,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "元の音声"
+            "value": "元のオーディオ"
           }
         }
       }
@@ -17136,7 +17125,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "保存するのは最初の映像・音声トラックです。ほかのトラックや埋め込み字幕がある場合は、省略してよいかアクティビティで確認します。"
+            "value": "保存するのは最初の映像・オーディオトラックです。ほかのトラックや埋め込み字幕がある場合は、省略してよいかアクティビティで確認します。"
           }
         }
       }
@@ -17286,7 +17275,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "元の音声をそのまま抽出"
+            "value": "元のオーディオをそのまま抽出"
           }
         }
       }
@@ -17406,7 +17395,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この音声は変換せずに抽出できません。変換先の形式を選んでください。"
+            "value": "このオーディオは変換せずに抽出できません。変換先の形式を選んでください。"
           }
         }
       }
@@ -17416,7 +17405,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この音声は変換しないと再生タイミングを保てません。可逆圧縮の形式を選んでください。"
+            "value": "このオーディオは変換しないと再生タイミングを保てません。可逆圧縮の形式を選んでください。"
           }
         }
       }
@@ -17706,7 +17695,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音声のみ"
+            "value": "オーディオのみ"
           }
         }
       }
@@ -18368,7 +18357,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音声を補正…"
+            "value": "オーディオを補正…"
           }
         }
       }
@@ -18733,7 +18722,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "2本目以降の音声トラック"
+            "value": "2本目以降のオーディオトラック"
           }
         }
       }
@@ -18815,7 +18804,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "2本目以降の音声トラック：すべての音声トラックが削除されます。"
+            "value": "2本目以降のオーディオトラック：すべてのオーディオトラックが削除されます。"
           }
         }
       }
@@ -18831,7 +18820,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "2本目以降の音声トラック：出力に音声トラックは含まれません。"
+            "value": "2本目以降のオーディオトラック：出力にオーディオトラックは含まれません。"
           }
         }
       }
@@ -18847,7 +18836,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "2本目以降の音声トラック：最初の音声トラックだけを使って出力を作成します。"
+            "value": "2本目以降のオーディオトラック：最初のオーディオトラックだけを使って出力を作成します。"
           }
         }
       }
@@ -18873,7 +18862,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "2本目以降の音声トラック：最初の音声トラックだけが残ります。"
+            "value": "2本目以降のオーディオトラック：最初のオーディオトラックだけが残ります。"
           }
         }
       }
@@ -18923,7 +18912,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タイムコード：編集アプリがクリップの位置合わせに使う情報です。省いても映像と音声には影響しません。"
+            "value": "タイムコード：編集アプリがクリップの位置合わせに使う情報です。省いても映像とオーディオには影響しません。"
           }
         }
       }
@@ -19259,7 +19248,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マスク"
+            "value": "墨消し"
           }
         }
       }
@@ -19449,7 +19438,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マスク"
+            "value": "墨消し"
           }
         }
       }
@@ -19459,7 +19448,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マスクのスタイル"
+            "value": "墨消しのスタイル"
           }
         }
       }
@@ -20801,7 +20790,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "動画の音声に重ねて再生します。"
+            "value": "動画のオーディオに重ねて再生します。"
           }
         }
       }
@@ -21101,7 +21090,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この動画には音声がありません。"
+            "value": "この動画にはオーディオがありません。"
           }
         }
       }
@@ -21111,7 +21100,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このセグメントの動画には音声がありません。"
+            "value": "このセグメントの動画にはオーディオがありません。"
           }
         }
       }
@@ -23358,7 +23347,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "もう一度クリックするとマスクの種類を選べます"
+            "value": "もう一度クリックすると墨消しの種類を選べます"
           }
         }
       }
@@ -23398,7 +23387,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "画面から色を取得"
+            "value": "画面からカラーを取得"
           }
         }
       }
@@ -23408,7 +23397,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最後の色：%@"
+            "value": "最後のカラー：%@"
           }
         }
       }
@@ -23428,7 +23417,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "テキスト、図形、マスクを追加（Tでテキスト）"
+            "value": "テキスト、図形、墨消しを追加（Tでテキスト）"
           }
         }
       }
@@ -23888,7 +23877,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@：クリックするとマスクの種類を選べます"
+            "value": "%@：クリックすると墨消しの種類を選べます"
           }
         }
       }
@@ -23998,6 +23987,145 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存をキャンセル"
+          }
+        }
+      }
+    },
+    "Arrange": {
+      "comment": "Main menu title",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置"
+          }
+        }
+      }
+    },
+    "Bring to Front": {
+      "comment": "Arrange menu item",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最前面へ"
+          }
+        }
+      }
+    },
+    "Bring Forward": {
+      "comment": "Arrange menu item",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前面へ"
+          }
+        }
+      }
+    },
+    "Send Backward": {
+      "comment": "Arrange menu item",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "背面へ"
+          }
+        }
+      }
+    },
+    "Send to Back": {
+      "comment": "Arrange menu item",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最背面へ"
+          }
+        }
+      }
+    },
+    "Collapse Preview": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビューを折りたたむ"
+          }
+        }
+      }
+    },
+    "Expand Preview": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビューを展開"
+          }
+        }
+      }
+    },
+    "Edit in MacEase": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacEaseで編集"
+          }
+        }
+      }
+    },
+    "Open with %@": {
+      "comment": "Opens the previewed file in its default app",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”で開く"
+          }
+        }
+      }
+    },
+    "Copied as %@": {
+      "comment": "Banner after copying a picked color",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@としてコピーしました"
+          }
+        }
+      }
+    },
+    "Recent Colors": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近使ったカラー"
+          }
+        }
+      }
+    },
+    "Existing files are never replaced. Choose a name that isn’t taken.": {
+      "comment": "Save panel note for exports that keep existing files",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "既存のファイルは置き換えません。使われていない名前を選んでください。"
+          }
+        }
+      }
+    },
+    "Choose another name.": {
+      "comment": "Save panel taken-name recovery",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別の名前を選んでください。"
           }
         }
       }

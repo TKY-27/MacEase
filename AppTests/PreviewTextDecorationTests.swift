@@ -621,7 +621,7 @@ final class PreviewTextDecorationTests: XCTestCase {
         window.contentView = NSHostingView(
             rootView: FinderPreviewView(
                 state: state, settings: store, staging: StagingArea(supportDirectory: directory), close: {},
-                retry: {}, select: { _ in }, resize: { _ in }))
+                retry: {}, select: { _ in }, resize: { _ in }, tuck: { _ in }))
         window.orderBack(nil)
         return (window, state, store)
     }

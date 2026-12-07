@@ -1,4 +1,4 @@
-# ADR 0104: Photo render repeatability
+# ADR 0107: Photo render repeatability
 
 Date: 2026-12-07
 Status: Accepted

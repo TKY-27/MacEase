@@ -166,6 +166,7 @@ extension MediaEditorModelTests {
             backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
+        window.level = .belowDesktop
         window.makeKeyAndOrderFront(nil)
         // Editing starts once SwiftUI reports focus.
         try await markupEventually {

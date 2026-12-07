@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Japanese now uses macOS's own terms throughout: オーディオ for audio, 墨消し
+  for redaction and カラー for colour controls.
 - The photo and video editor no longer loses edits silently. Its close button
   shows a dot while edits are unsaved, and closing, Cancel or Command-W asks
   Save, Don't Save or Cancel; the window closes after Save only once the save
@@ -56,6 +58,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Crop, Z for 100%, Command-R and Option-Command-R to rotate, Command-E to
   auto-enhance and the arrow keys between photos. Rotate Left joins Rotate
   Right.
+- The Markup palette's colour control is the standard colour well, with the
+  last eight colours you used and an eyedropper beside it. Pick Color from
+  Screen now confirms what it copied, and in which format, with a
+  notification.
+- Finder Preview shows the selected file's name with buttons to open it in
+  its default app or, for photos and videos, edit it in MacEase. When the
+  panel has to lie over Finder, it can collapse to a small tab on Finder's
+  edge and expand again.
+- Styles show each preset as a small preview of your photo or the first frame
+  of the selected video segment, redactions included, instead of a list of
+  names.
+- Markup items can be cut, copied, pasted (also into another open editor),
+  duplicated with Command-D or Option-drag, selected together with Shift-click
+  or Select All, and layered from the new Arrange menu with Keynote's keys.
+  Shift makes a dragged-out redaction square, keeps proportions while resizing
+  and snaps line and arrow ends to 45°. Each is one Undo step. Redactions
+  change only while the Select or Redact tool is active, so Select All then
+  Delete with a drawing tool keeps them.
 - Markup arrow keys move a selected item by one image pixel (ten with Shift),
   and holding an arrow key is one Undo step. Palette tools respond to hover
   and press, and the selected tool shows a chevron when another click opens
@@ -120,6 +140,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Images no longer enumerates Picarto channels, MyPortfolio indexes or WallpaperCave listing pages. Individual supported projects and wallpapers remain available.
 - Downloads check the staged source during conversion and verify the finished file before saving. Damaged conversions and files changed after verification are refused. Other saves can finish while a large download is being verified.
 
+- Positive Warmth and the Warm style made photos and videos bluer, and the
+  Cool style made them yellower. Warmth now warms, Warm is warm and Cool is
+  cool, so edits that use them look the other way round from before.
+- Saving a report or an archive member under a name that is already taken
+  now asks for another name in the save dialog instead of offering to
+  replace a file MacEase would keep anyway.
 - Audio, fallback media and ZIP previews release their temporary files when the preview ends, including overlapping playback requests.
 
 - AVI duration falls back to its main header when an OpenDML frame count is truncated.

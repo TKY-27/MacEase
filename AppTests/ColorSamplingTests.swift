@@ -29,9 +29,11 @@ final class ColorSamplingTests: XCTestCase {
     func testPickCopiesHexAndOffersOtherFormatsOnlyAfterward() throws {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("MacEaseColorSamplingTests-\(UUID())"))
         defer { pasteboard.releaseGlobally() }
-        let sampling = ColorSampling(pasteboard: pasteboard)
+        var banners: [[String]] = []
+        let sampling = ColorSampling(pasteboard: pasteboard) { banners.append([$0, $1]) }
         XCTAssertEqual(sampling.menuItems().map(\.title), ["Pick Color from Screen"])
         sampling.record(SampledColor(red: 255, green: 0, blue: 0))
+        XCTAssertEqual(banners, [["Copied as HEX", "#FF0000"]], "the pick says what was copied, in which format")
         XCTAssertEqual(pasteboard.pasteboardItems?.count, 1)
         XCTAssertEqual(pasteboard.string(forType: .string), "#FF0000")
         let items = sampling.menuItems()
@@ -42,5 +44,6 @@ final class ColorSamplingTests: XCTestCase {
         _ = rgb.target?.perform(rgb.action, with: rgb)
         XCTAssertEqual(pasteboard.string(forType: .string), "rgb(255, 0, 0)")
         XCTAssertEqual(pasteboard.pasteboardItems?.count, 1)
+        XCTAssertEqual(banners.last, ["Copied as RGB", "rgb(255, 0, 0)"])
     }
 }

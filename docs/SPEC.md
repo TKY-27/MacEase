@@ -53,6 +53,12 @@ scope below. Windows backend behavior is not an acceptance criterion.
 | License | MIT |
 | UI languages | English and Japanese |
 
+Japanese follows macOS's own terms where macOS has one: Audio is **オーディオ**
+(音声 only in speech terms such as 音声認識 and spoken language), Redact and
+redaction are **墨消し**, and a colour control or colour choice is **カラー**
+(画面からカラーを取得, カスタムカラー); established compounds such as 背景色, 色温度,
+色合い and counts such as 8色 keep 色. A test lists the replaced variants (ADR 0106).
+
 APIs that exist only in the macOS 27 SDK live in one file per feature, wrapped in
 `#if compiler(>=6.4)` and `#available(macOS 27, *)`, so the project builds with
 Xcode 26 and runs on macOS 26.
@@ -436,9 +442,16 @@ error.
 Report Save and Analyze Export use a save panel to choose a folder and name.
 They stage on the destination volume and verify the selected encoding and
 format, then use the Derived commit path
-and record an undoable batch. Existing files are never overwritten, including
-after a save panel replacement confirmation. Collisions use the available-name
-rule, and the host tells the user the final name when it changed.
+and record an undoable batch. Existing files are never overwritten. The save
+panel (shared with the archive browser's single-file export) says "Existing
+files are never replaced. Choose a name that isn’t taken." and, when Save is
+clicked on a name that exists (a link included), refuses it before AppKit can
+ask to replace it: its delegate returns no name from
+`panel(_:userEnteredFilename:confirmed:)` and shows Foundation's
+`NSFileWriteFileExistsError` text with "Choose another name." on the panel, so
+the panel stays open. A file that appears after the panel closes takes the
+available-name rule at publication, and the host tells the user the final
+name when it changed (ADR 0106).
 
 **Preservation.** These rules apply to both output modes unless explicitly limited.
 
@@ -1079,12 +1092,15 @@ Show Activity, In Progress with Cancel and Pause, Results, **Pick Color from
 Screen**, **Finder Preview**, Settings…, Check for Updates and Quit MacEase are
 not optional. Pick Color from Screen shows the system magnifier
 (`NSColorSampler`, which needs no Screen Recording permission), copies the
-picked colour as `#RRGGBB` at once and announces it to VoiceOver. Until quit, a
+picked colour as `#RRGGBB` at once and announces it to VoiceOver. Every copy,
+the pick and each Copy as item, also posts the app's usual notification banner
+"Copied as HEX" (or RGB, HSL) with the copied text as its body, when
+notifications are on (ADR 0106). Until quit, a
 **Last Color** row with a swatch then offers Copy as HEX, Copy as RGB
 (`rgb(r, g, b)`) and Copy as HSL (`hsl(h, s%, l%)`); wide-gamut picks clamp into
 sRGB and nothing is saved. With the status item hidden the command is
-unavailable; the editor's colour well and the system colour panel's eyedropper
-remain. Finder Preview shows a checkmark while the saved preview setting is on
+unavailable; the editor's eyedropper, colour well and the system colour
+panel's eyedropper remain. Finder Preview shows a checkmark while the saved preview setting is on
 and toggles the same setting as the Finder command. **Show Progress** appears while jobs run. The
 status item uses the Context Page template glyph (ADR 0027). While busy, its
 highlighted row steps through three frames every 0.4 s; with Reduce Motion on,
@@ -1277,7 +1293,8 @@ and at any pinch or keyboard level between the steps, the current percentage
 appears beside the control. Resizing the window keeps a chosen percentage, an
 image smaller than the viewer can still zoom out to 100%, and Crop always
 previews at Fit. The inspector groups adjustments into Light, Color and
-Detail, lists styles as selectable rows, and uses tiles for Rotate Left, Rotate Right, flips and
+Detail, shows styles as a two-column grid of thumbnails of the photo or the
+selected segment's first frame in each style, redactions included (ADR 0106), and uses tiles for Rotate Left, Rotate Right, flips and
 aspect ratios. Rotating and flipping act on the picture as shown, in any
 order: the crop, the straightening angle and markup stay on the same content. Video's inspector holds only selected-segment controls (Start,
 End and Length as m:ss.sss timecode, speed, volume, fade) and source notes.
@@ -1372,7 +1389,11 @@ and Crop (C keeps selecting the segment in video), Rotate Left (Command-R),
 Rotate Right (Option-Command-R), Flip Horizontal, Flip Vertical, Auto Enhance
 (Command-E, photos), Reset All Edits, video Save Frame (Shift-Command-S) and a
 Markup Tools submenu with Select (V), Pen (P), Marker (H), Pencil (N), Eraser
-(E), Redact (X), Ruler (R) and Text (T), enabled in Markup. Items enable,
+(E), Redact (X), Ruler (R) and Text (T), enabled in Markup. Edit adds
+Duplicate (Command-D) after Paste, and an Arrange menu holds Bring to Front
+(Shift-Command-F), Bring Forward (Option-Shift-Command-F), Send Backward
+(Option-Shift-Command-B) and Send to Back (Shift-Command-B), the keys of
+Keynote for Mac (ADR 0106). Items enable,
 check and retitle with the editor, and the keys follow Photos for Mac.
 Single-key commands never fire while a text field, the palette or another
 control has focus; the menus and the keys share that rule. Outside Markup
@@ -1393,10 +1414,21 @@ engine's per-photo HDR rule. Preview SDR permission
 follows source and edit requirements, independently of the global setting.
 
 Both media types offer exposure, brightness, contrast, highlights, shadows,
-saturation, vibrance, warmth and tint. Photos also offer black point, sharpness,
+saturation, vibrance, warmth and tint; more warmth always renders warmer
+(redder against blue) and less renders cooler. Photos also offer black point, sharpness,
 noise reduction and vignette. Styles are Original, Vivid, Warm, Cool, Dramatic
 and Monochrome with adjustable intensity; these are independent presets and
-claim no compatibility with Apple's Photographic Styles. Photo Auto Enhance
+claim no compatibility with Apple's Photographic Styles. The Styles inspector
+shows them as a two-column grid of 4:3 tiles, each the current photo (or the
+first frame of the selected video segment) with that style at full intensity
+over the current adjustments, crop, rotation and redactions, without drawings,
+named underneath; the selected style has a 3-point accent ring. Tiles render
+off the main actor from a 320-pixel still taken from the preview's downscaled
+source, are cached for the last four photos or frames and their edits (style
+and intensity excluded), and SwiftUI cancels a render when the photo, segment
+or edit changes; until a tile arrives its place is a plain fill. A 12 MP photo
+shows all six in about 25 ms after the preview, 41 ms from a cold source, with
+no main-thread stall over 3.1 ms (ADR 0106). Photo Auto Enhance
 analyzes the original once per source and retains its correction before manual
 adjustments. Histograms and slider tick rows are not displayed or computed.
 
@@ -1543,11 +1575,17 @@ while drawing uses the same points. Clicking the selected Redact tool again
 opens Mosaic, Blur or Solid with the note that mosaic and blur can sometimes be
 partly reversed and solid cannot. With a redaction selected, clicking Redact
 or the selected Select tool shows and changes that redaction's style in place,
-keeping its region and Visible Range, as one Undo step. The colour
-well uses the system colour popover and colour panel; any sRGB colour is
-allowed and wide-gamut picks clamp into sRGB. Sizes have five steps. With an
+keeping its region and Visible Range, as one Undo step. The palette's colour
+control is the standard `NSColorWell` (default style), which opens the system
+colour panel, followed by the last eight colours used in this run of MacEase,
+newest first in two rows of four (shared by every editor; a colour dragged in
+the panel counts once it rests for 0.6 s, and choosing a recent colour moves it
+first), and an eyedropper button that shows the same system magnifier as Pick
+Color from Screen and applies the picked colour. Any sRGB colour is allowed and
+wide-gamut picks clamp into sRGB. Sizes have five steps. With an
 item selected, the colour well, the selected Select tool's popover and the
-item's context menu (Edit Text, Redaction style, Thickness, Delete) restyle that item, and a
+item's context menu (Edit Text, Redaction style, Thickness, Delete) restyle that item
+(the colour well, sizes and opacity restyle every selected item that has them), and a
 continuous colour or slider drag is one Undo step; otherwise they set the style
 of new items. Inserted items appear selected at the centre of the visible part
 of the image, sized to it, and the tool returns to Select; a box too small for
@@ -1566,7 +1604,39 @@ the drawing limit ("Drawing limit reached. Erase or delete a drawing to draw
 more.") appear in the status area at the leading end of the bar under the
 viewer (section 8.1.1), never over the image, fading in and out.
 Video Markup keeps an inspector with the item list and the Visible Range.
-Delete removes the selected item, the arrow keys nudge it by one image
+Shift-click or Command-click adds or removes an item from the selection, and
+Select All selects every item shown at the viewed frame; dragging any selected
+item moves the selection as one, stopping the whole group at the image edge.
+Handles and in-place text need exactly one selected item; while several are
+selected, every selected item stays marked, boxes, text and drawings by their
+outline and lines and arrows by hollow rings at their ends. Cut, Copy, Paste,
+Duplicate and Delete work on the selection from the Edit menu and the viewer's
+context menu, which also lists the Arrange items. Copy writes only the items'
+own geometry, style and text in normalized source-canvas coordinates under
+the private pasteboard type `io.github.tky27.MacEase.markup-items`, so another
+open editor can paste them; Paste validates each item, adds them in front and
+selects them. Cut deletes only once the clipboard has accepted the items;
+otherwise it keeps them and reports "The clipboard could not be updated. Try
+again." Paste and Duplicate place a copy 2% of the viewed image down and
+right of any identical item already there (repeating while it would still
+cover one, the other way at the edge), so a paste into a different image lands
+at the same place. Option-dragging a selected item copies it once the pointer
+travels three points and moves the copy; video copies made by Duplicate or
+Option-drag keep the original's Visible Range, while pasted items get the
+range of new items. A copied redaction is a redaction. A redaction is moved,
+resized, cut, copied, duplicated, arranged, nudged or deleted only while the
+Select or Redact tool is active; with a drawing tool or the eraser, every
+command, key and accessibility action applies to the selected drawings and
+leaves selected redactions untouched, though they stay selected. Arrange reorders within drawings and within
+redactions, because redactions always render under drawings; an item already
+in place leaves its command disabled. Holding Shift while dragging out a
+redaction makes it square in image pixels, while dragging a resize handle
+keeps the item's proportions, and while dragging a line or arrow endpoint
+snaps it to 45° steps in image pixels. Each of these is one Undo step; a
+paste or duplicate that would pass 500 items or the stroke point budget adds
+nothing and shows "Up to 500 items." or the drawing-limit message in the
+status area until an item is deleted or added.
+Delete removes the selected items, the arrow keys nudge them by one image
 point (ten with Shift) in screen directions, a held arrow key is one Undo
 step, and Escape deselects, then hides the ruler, then
 returns to Select. While a palette or other control has keyboard focus, plain
@@ -1599,7 +1669,7 @@ the Metal shader cache warms. In the far-pixel tests without auto-enhance or loc
 RGB samples differed by one representable step. Other edits showed larger
 differences, so saved bytes have no general repeatability bound. Solid
 redactions still replace the covered source before any of these operations
-(ADR 0104). A masked photo whose profile the system did not make is converted
+(ADR 0107). A masked photo whose profile the system did not make is converted
 as described under masked output.
 Auto-enhance analyses the masked photo, so adding a redaction can
 change its corrections and every pixel with them; highlights, shadows, noise
@@ -2120,8 +2190,8 @@ counts each filesystem file identity once. The report retains the requested
 root labels and identifies aliases or overlaps. CSV uses UTF-8 BOM and RFC 4180
 quoting, with spreadsheet-formula protection for filenames. JSON, HTML, TXT,
 and Markdown use UTF-8 without BOM. HTML escapes filenames and contains no
-active content or network references. Report saves never overwrite, even when
-the save panel offers replacement, and remain undoable.
+active content or network references. Report saves never overwrite, refuse a
+taken name in the save panel (section 3.5) and remain undoable.
 
 ### 8.5 Archives
 
@@ -2755,7 +2825,8 @@ export. Selective export uses the existing expansion limit. Source identity,
 size and modification checks prevent reusing an index for a changed archive.
 Resource-limit failures are explicit; entries are not silently omitted.
 
-A single-file save selects its name with a save panel. Multiple files or a
+A single-file save selects its name with the same save panel as Report Save,
+which refuses a taken name. Multiple files or a
 folder select a destination directory and create `archive-stem_selected`,
 retaining the selected hierarchy. Overlapping selections are deduplicated;
 duplicate directory records share one exported directory; conflicting file paths
@@ -3157,6 +3228,13 @@ that bound. Earlier whole-key results remain historical evidence in
   App-hosted tests use an isolated `DebugTests` configuration with its own bundle
   ID and support folder. Only that test host disables library validation to
   load unteamed XCTest/package bundles; normal Debug and Release do not.
+  The test host (`MacEaseInteractive` is `NO` only in `DebugTests`; a missing
+  key or any other value means an interactive app) never
+  becomes a regular app, never activates itself, creates no menu bar status
+  item and orders its windows behind
+  the desktop picture, so a test run leaves the Dock, the menu bar and the
+  frontmost app alone; editors still decide the activation policy and tests
+  check that decision (ADR 0106).
   Exception measurements use ad-hoc signatures. Equal behavior with the
   self-signed release identity is inferred from its absent Apple Team ID;
   that identity was not used in the recorded validation.
@@ -3869,7 +3947,13 @@ counts as 8 points larger on every side, so a slow drag across either
 threshold changes placement once. With no room on either side, native full
 screen included, the pane lies over Finder's right edge, clamped inside the
 visible frame. Its height is Finder's height cut to the visible frame, and a window
-with no vertical overlap with that frame hides the pane. Global top-left
+with no vertical overlap with that frame hides the pane. Only in that overlap
+placement, a collapse button (`arrow.right.to.line`, "Collapse Preview") at the
+leading end of the header shrinks the pane to a 28 by 72 point tab centred on
+its trailing edge; the tab's `arrow.left.to.line` button ("Expand Preview")
+restores it. The collapsed state lasts until MacEase quits, applies again
+whenever the pane next overlaps Finder, and never affects a pane beside Finder
+or the permission window (ADR 0106). Global top-left
 coordinates use the primary screen's top for conversion to AppKit.
 
 Preferred pane width defaults to 360 points, with a usual minimum of 280 and a
@@ -3925,11 +4009,21 @@ NSAppleEventsUsageDescription. The Finder extension remains sandboxed and never
 reads selected file contents.
 
 **Layout.** The panel uses the opaque system window background with 16-point
-margins and shows only the file's content. One 52-point top bar, aligned with
-Finder's toolbar, holds the viewer's controls on the left and, on the right, the
-"n of m" stepper (multiple selections only) and the close button. The stepper
-uses at most 45% of the bar and collapses from "12 of 48" to "12/48" to arrows
-only; VoiceOver still reads "12 of 48". Viewer controls drop secondary text and
+margins. A 36-point header, separated by a hairline, shows the selected file's
+name (13-point semibold, middle-truncated, never narrower than 60 points, full
+name as a tooltip and a VoiceOver heading), then Edit in MacEase
+(`slider.horizontal.3`, only when Edit Photo or Edit Video applies to the file;
+it opens the editor through the same route as the Finder menu) and Open (the
+default app's icon, tooltip "Open with App", absent for folders), then the "n
+of m" stepper (multiple selections only) and the close button. These are plain
+toolbar-style buttons in the non-activating panel, so clicking them never takes
+keyboard focus from Finder; Open asks the system to open the file and logs a
+failure. The name always belongs to the selected file; while the next file
+loads and the previous one still shows dimmed below, Edit and Open stay
+disabled, so they never act on a file other than the one shown. The stepper collapses from "12 of 48" to "12/48" to arrows only before
+the name shrinks below its minimum; VoiceOver still reads "12 of 48". Below it,
+one 52-point bar, aligned with Finder's toolbar, holds the viewer's controls
+across its full width (ADR 0106). Viewer controls drop secondary text and
 then collapse labels to icons before anything truncates. One-line notes, such as
 a name mismatch or a restriction, sit under the bar with their full text as a
 tooltip. Images, video, PDF and Quick Look fill the panel edge to edge. The
@@ -3937,8 +4031,8 @@ panel waits only for the file kind, not for metadata, decoding or folder walks.
 While the next file is inspected, the previous preview stays visible but stops
 taking clicks, control actions and Space at once, and its media loading,
 playback or conversion stops; after 200 ms it dims to 40% with a small spinner
-tied to the current selection, without a cross-fade. The stepper and close
-button stay available. When the previewed file changes, VoiceOver announces
+tied to the current selection, without a cross-fade. The header stays
+available. When the previewed file changes, VoiceOver announces
 "name, kind" using the file system's kind, queued after current speech. With a
 multiple selection, Command-Option-Left and Command-Option-Right step through
 it, and Space plays or pauses media and animations. These panel shortcuts give
@@ -4516,6 +4610,14 @@ Staging is removed on completion, cancellation and the next launch.
 
 - 2026-12-07: Download conversions enforce strict source and output verification.
 
+- 2026-12-07: Positive Warmth and the Warm style render warmer and the Cool style cooler; all three were reversed before. Photos, video previews, video exports and style tiles that use Warmth, Warm or Cool now render with the opposite colour cast to earlier versions; no stored preset or Copy Edits value needs migrating (ADR 0106).
+- 2026-12-07: Japanese uses macOS's terms: オーディオ for audio, 墨消し for redaction and カラー for colour controls, across the app and README.ja.md, guarded by a test of forbidden variants (ADR 0106).
+- 2026-12-07: Save panels for exports that keep existing files refuse a taken name with Foundation's message instead of asking to replace it; numbering stays for names taken after the panel closes (ADR 0106).
+- 2026-12-07: The Markup palette's colour control is the standard colour well with the last eight colours of the session and an eyedropper; Pick Color from Screen and Copy as confirm with a banner naming the format (ADR 0106).
+- 2026-12-07: Finder Preview gets a header with the file's middle-truncated name, Edit in MacEase for photos and videos and Open with the default app, beside the stepper and close button; in overlap mode it can collapse to a tab on Finder's edge for the session (ADR 0106).
+- 2026-12-07: Styles show a grid of live thumbnails of the current photo, or the selected segment's first frame, with its redactions and in each style, rendered off the main actor and cached per photo or segment; tiles of another picture are cleared at once (ADR 0106).
+- 2026-12-07: Markup items can be multi-selected (Shift- or Command-click, Select All) and cut, copied, pasted between editors through a private pasteboard type, duplicated (Command-D, Option-drag) and arranged (Keynote's Arrange keys), redactions only under the Select or Redact tool; Shift squares new redactions, keeps proportions while resizing and snaps endpoints to 45°, each as one Undo step within the existing limits (ADR 0106).
+- 2026-12-07: The app test host never becomes a regular app, never activates and keeps its windows behind the desktop, so running tests no longer adds Dock icons or takes focus (ADR 0106).
 - 2026-12-07: Editor windows close through one check (idle, asking or saving; pending async edits wait up to two seconds): a close during a save is refused, never queued, and the sheet's Save closes only on success. Quit is answered at once and shows one AppKit-worded alert (Review Changes…, Cancel, Discard Changes, without Discard while a save runs); joined videos and prefilled ranges need saving until written; a running save can be cancelled from its progress (ADR 0104).
 - 2026-12-07: MacEase stays a regular app until the last editor window has finished closing and checks each activation-policy switch (ADR 0104).
 - 2026-12-07: The editor's close sheet's Save is the toolbar Save; unsaved edits compare what saving would write; rotation swaps flip axes and flips mirror the crop and straightening; Compare ends on focus loss and Escape keeps Redo; Edit and Image list video Split, Freeze Frame, Save Frame and Markup Tools; the close sheet uses AppKit's document wording; save progress and problems use the status area (ADR 0104).
@@ -4524,7 +4626,7 @@ Staging is removed on completion, cancellation and the next launch.
 - 2026-12-07: Editors bring MacEase's menu bar with Edit, View and Image commands that follow Photos for Mac (hold M, A/S/C, Z, Command-R and Option-Command-R, Command-E, arrows between photos), and Rotate Left joins Rotate Right (ADR 0104).
 - 2026-12-07: The editor inspector is the system inspector column with a toolbar toggle and Option-Command-I, remembered per window; photo Markup hides it with an animated canvas, and Compare with Original uses a half-filled circle (ADR 0104).
 - 2026-12-07: The editor shows the edited dot, asks Save, Don't Save or Cancel before closing or quitting with unsaved edits, and Escape cancels only the innermost tool state, never closing the window (ADR 0104).
-- 2026-12-07: Correct the photo export repeatability claim after measuring cold and warm Metal shader caches. Masked source pixels retain their exact privacy guarantee (ADR 0104).
+- 2026-12-07: Correct the photo export repeatability claim after measuring cold and warm Metal shader caches. Masked source pixels retain their exact privacy guarantee (ADR 0107).
 - 2026-12-07: A masked save checks that its staging directory is owner-only, with no group, other or ACL access, before writing into it, and fails the item otherwise; on volumes that do not record permissions this isolation depends on how the volume is mounted (ADR 0103).
 - 2026-12-07: Masked edited content takes only the original's permission bits, never setuid, setgid or sticky; Undo restores those as far as the system allows (ADR 0103).
 - 2026-12-07: The Trash copy made by a same-name Replace takes the original's group, mode and whole ACL, inherited entries included, before the original is touched, so Undo restores its access (ADR 0103).

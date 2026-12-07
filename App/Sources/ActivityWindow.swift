@@ -80,15 +80,14 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
         guard !log.rows.isEmpty || !jobs.pausedExtractions.isEmpty else { return }
         for index in log.rows.indices where log.rows[index].result == nil { log.rows[index].dismissed = false }
         present()
-        guard activating else { return }
-        NSApp.activate()
-        panel?.makeKeyAndOrderFront(nil)
+        guard activating, let panel else { return }
+        HostConfiguration.current.present(panel)
     }
 
     private func present() {
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        panel.orderFrontRegardless()
+        HostConfiguration.current.present(panel, activating: false)
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {

@@ -48,10 +48,22 @@ struct EditorMarkupOverlay: View {
         case empty
     }
 
+    /// The selection moves as one.
+    struct Move {
+        var ids: [UUID]
+        var marks: [EditMark]
+        let origin: EditPoint
+        let start: CGPoint
+        let clicked: UUID
+        let wasSelected: Bool
+        /// Option-drag copies once it travels.
+        var copying: Bool
+    }
+
     enum MarkupDrag {
         case pending(CGPoint)
         case creating(UUID, CGPoint, EditorInteraction)
-        case moving(UUID, EditMark, EditPoint, start: CGPoint, wasSelected: Bool, EditorInteraction)
+        case moving(Move, EditorInteraction)
         case resizing(UUID, EditCrop, Handle, CGPoint, EditorInteraction)
         case scalingText(UUID, EditMark, center: CGPoint, start: Double, EditorInteraction)
         case endpoint(UUID, EditMark, from: Bool, EditorInteraction)
@@ -62,7 +74,7 @@ struct EditorMarkupOverlay: View {
 
         var interaction: EditorInteraction? {
             switch self {
-            case .creating(_, _, let token), .moving(_, _, _, _, _, let token), .resizing(_, _, _, _, let token),
+            case .creating(_, _, let token), .moving(_, let token), .resizing(_, _, _, _, let token),
                 .scalingText(_, _, _, _, let token), .endpoint(_, _, _, let token), .erasing(_, _, let token),
                 .inking(_, _, _, let token):
                 token
@@ -158,11 +170,25 @@ struct EditorMarkupOverlay: View {
 
     private var shownOverlays: [EditOverlay] {
         let visible = model.visibleOverlayIDs
-        return model.markupOverlays.filter { visible.contains($0.id) || $0.id == model.values.selectedOverlayID }
+        let selected = model.values.selectedOverlayIDs
+        return model.markupOverlays.filter { visible.contains($0.id) || selected.contains($0.id) }
     }
 
     @ViewBuilder private var contextMenu: some View {
+        if model.canEditMarkupItems {
+            Button("Cut") { model.cutMarkup() }.disabled(!model.canCopyMarkup)
+            Button("Copy") { model.copyMarkup() }.disabled(!model.canCopyMarkup)
+            Button("Paste") { model.pasteMarkup() }.disabled(!model.canPasteMarkup())
+            Button("Duplicate") { model.duplicateMarkup() }.disabled(!model.canCopyMarkup)
+            if model.canCopyMarkup {
+                Divider()
+                ForEach(MarkupArrangement.allCases, id: \.self) { arrangement in
+                    Button(arrangement.title) { model.arrange(arrangement) }.disabled(!model.canArrange(arrangement))
+                }
+            }
+        }
         if let selected = model.selectedOverlay {
+            Divider()
             if case .text = selected.mark {
                 Button("Edit Text") { model.editingTextID = selected.id }
             }
@@ -179,8 +205,10 @@ struct EditorMarkupOverlay: View {
                     ForEach(MarkSize.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
             }
+        }
+        if model.canCopyMarkup {
             Divider()
-            Button("Delete", role: .destructive) { model.deleteOverlay(selected.id) }
+            Button("Delete", role: .destructive) { model.deleteOverlays(model.values.selectedOverlayIDs) }
         }
     }
 
@@ -283,7 +311,7 @@ struct EditorMarkupOverlay: View {
     }
 
     private func draw(_ overlay: EditOverlay, hidden: Bool, in context: inout GraphicsContext, size: CGSize) {
-        let selected = overlay.id == model.values.selectedOverlayID
+        let selected = model.values.selectedOverlayIDs.contains(overlay.id)
         let path = outline(overlay.mark, size)
         let dash = selected && !hidden ? [] : Self.dash
         let outlined =
@@ -301,7 +329,18 @@ struct EditorMarkupOverlay: View {
                 path, with: .color(.white.opacity(selected ? 1 : 0.75)),
                 style: StrokeStyle(lineWidth: selected ? 1.5 : 1, dash: dash))
         }
-        guard selected, model.editingTextID != overlay.id else { return }
+        // Hollow rings: a group's ends aren't handles.
+        if selected, model.values.selectedOverlayIDs.count > 1, case .line(let from, let to, _, _, _) = overlay.mark {
+            for point in [viewPoint(from, size), viewPoint(to, size)] {
+                let ring = Path(
+                    ellipseIn: CGRect(
+                        x: point.x - Self.handleRadius, y: point.y - Self.handleRadius, width: Self.handleRadius * 2,
+                        height: Self.handleRadius * 2))
+                context.stroke(ring, with: .color(.black.opacity(0.55)), lineWidth: 3)
+                context.stroke(ring, with: .color(.white), lineWidth: 1.5)
+            }
+        }
+        guard model.values.selectedOverlayID == overlay.id, model.editingTextID != overlay.id else { return }
         let points: [CGPoint]
         switch overlay.mark {
         case .redaction, .shape, .stroke, .text:
@@ -430,7 +469,10 @@ struct EditorMarkupOverlay: View {
             }
     }
 
-    func begin(at point: CGPoint, size: CGSize) -> MarkupDrag {
+    /// Modifiers come from the event in use.
+    func begin(
+        at point: CGPoint, size: CGSize, modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags
+    ) -> MarkupDrag {
         if model.editingTextID != nil { model.editingTextID = nil }
         // Ink drags never move items; clicks select.
         if let ink = model.markupTool.ink, let style = model.inkStyles[ink] {
@@ -458,13 +500,23 @@ struct EditorMarkupOverlay: View {
         case .endpoint(let id, let mark, let from):
             let token = model.beginPointerDrag()
             return .endpoint(id, mark, from: from, token)
-        case .body(let id, let mark):
-            let wasSelected = model.values.selectedOverlayID == id
-            if !wasSelected { model.selectOverlay(id) }
+        case .body(let id, _):
+            let wasSelected = model.values.selectedOverlayIDs.contains(id)
+            let extending = !modifiers.isDisjoint(with: [.shift, .command])
+            if extending {
+                model.toggleOverlaySelection(id)
+                guard !wasSelected else { return .ignored }
+            } else if !wasSelected {
+                model.selectOverlay(id)
+            }
+            let moved = model.selectedOverlays
             let token = model.beginPointerDrag()
             return .moving(
-                id, mark, model.canvasPoint(normalized(point, size), clamped: false), start: point,
-                wasSelected: wasSelected, token)
+                Move(
+                    ids: moved.map(\.id), marks: moved.map(\.mark),
+                    origin: model.canvasPoint(normalized(point, size), clamped: false), start: point, clicked: id,
+                    wasSelected: wasSelected && moved.count == 1, copying: modifiers.contains(.option)),
+                token)
         case .empty:
             switch model.markupTool {
             case .select:
@@ -486,11 +538,31 @@ struct EditorMarkupOverlay: View {
         return CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
     }
 
-    func update(_ drag: inout MarkupDrag, to point: CGPoint, size: CGSize) {
+    /// Shift makes a square in image pixels.
+    private func creationRect(from start: CGPoint, to point: CGPoint, size: CGSize, square: Bool) -> CGRect {
+        guard square, model.outputSize.width > 0, model.outputSize.height > 0 else {
+            return outputRect(from: start, to: point, size: size)
+        }
+        let pixels = model.outputSize
+        let dx = (point.x - start.x) / max(1, size.width) * pixels.width
+        let dy = (point.y - start.y) / max(1, size.height) * pixels.height
+        let side = max(abs(dx), abs(dy))
+        let corner = CGPoint(
+            x: start.x + (dx < 0 ? -side : side) / pixels.width * size.width,
+            y: start.y + (dy < 0 ? -side : side) / pixels.height * size.height)
+        return outputRect(from: start, to: corner, size: size)
+    }
+
+    func update(
+        _ drag: inout MarkupDrag, to point: CGPoint, size: CGSize,
+        modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags
+    ) {
+        let constrained = modifiers.contains(.shift)
         switch drag {
         case .pending(let start):
             guard hypot(point.x - start.x, point.y - start.y) >= Self.createThreshold,
-                let mark = model.newRedaction(outputRect: outputRect(from: start, to: point, size: size))
+                let mark = model.newRedaction(
+                    outputRect: creationRect(from: start, to: point, size: size, square: constrained))
             else { return }
             let token = model.beginPointerDrag()
             if let id = model.addOverlay(mark, in: token) {
@@ -500,26 +572,43 @@ struct EditorMarkupOverlay: View {
                 drag = .ignored
             }
         case .creating(let id, let start, let token):
-            if let mark = model.newRedaction(outputRect: outputRect(from: start, to: point, size: size)) {
+            if let mark = model.newRedaction(
+                outputRect: creationRect(from: start, to: point, size: size, square: constrained))
+            {
                 model.updateOverlay(id, mark, in: token)
             }
-        case .moving(let id, let mark, let origin, _, _, let token):
+        case .moving(var move, let token):
+            if move.copying {
+                guard hypot(point.x - move.start.x, point.y - move.start.y) >= Self.createThreshold else { return }
+                move.copying = false
+                move.ids = model.duplicateInPlace(move.ids, in: token)
+                guard !move.ids.isEmpty else {
+                    model.endInteraction(token)
+                    drag = .ignored
+                    return
+                }
+                drag = .moving(move, token)
+            }
             let current = model.canvasPoint(normalized(point, size), clamped: false)
-            model.updateOverlay(id, mark.translated(dx: current.x - origin.x, dy: current.y - origin.y), in: token)
+            let marks = move.marks.translated(dx: current.x - move.origin.x, dy: current.y - move.origin.y)
+            model.updateOverlays(Array(zip(move.ids, marks)), in: token)
         case .resizing(let id, let rect, let handle, let origin, let token):
             guard let overlay = model.markupOverlays.first(where: { $0.id == id }) else { return }
             switch overlay.mark {
             case .redaction(_, let style):
                 let resized = resizedMarkupRect(
-                    rect, horizontal: handle.x, vertical: handle.y, to: model.canvasPoint(normalized(point, size)))
+                    rect, horizontal: handle.x, vertical: handle.y, to: model.canvasPoint(normalized(point, size)),
+                    keepingAspect: constrained)
                 model.updateOverlay(id, .redaction(rect: resized, style: style), in: token)
             case .shape(let shape, _, let color, let markSize):
                 let resized = model.resizeBox(
-                    rect, horizontal: handle.x, vertical: handle.y, from: origin, to: normalized(point, size))
+                    rect, horizontal: handle.x, vertical: handle.y, from: origin, to: normalized(point, size),
+                    keepingAspect: constrained)
                 model.updateOverlay(id, .shape(shape, rect: resized, color: color, size: markSize), in: token)
             case .stroke(let stroke):
                 let resized = model.resizeBox(
-                    rect, horizontal: handle.x, vertical: handle.y, from: origin, to: normalized(point, size))
+                    rect, horizontal: handle.x, vertical: handle.y, from: origin, to: normalized(point, size),
+                    keepingAspect: constrained)
                 model.updateOverlay(id, .stroke(stroke.fitted(to: resized)), in: token)
             case .line, .text: break
             }
@@ -530,7 +619,8 @@ struct EditorMarkupOverlay: View {
             let next = MarkSize.allCases[min(max(0, index + steps), MarkSize.allCases.count - 1)]
             if let resized = mark.with(size: next) { model.updateOverlay(id, resized, in: token) }
         case .endpoint(let id, let mark, let from, let token):
-            model.moveEndpoint(id, of: mark, from: from, to: normalized(point, size), in: token)
+            model.moveEndpoint(
+                id, of: mark, from: from, to: normalized(point, size), snapping: constrained, in: token)
         case .inking(var live, var under, let start, let token):
             if hypot(point.x - start.x, point.y - start.y) >= Self.createThreshold { under = nil }
             defer { drag = .inking(live, under: under, start: start, token) }
@@ -539,7 +629,7 @@ struct EditorMarkupOverlay: View {
                 let last = live.points.last
             else { return }
             let points: [CGPoint]
-            if NSEvent.modifierFlags.contains(.shift) {
+            if constrained {
                 points = [first, current]
             } else if hypot(current.x - last.x, current.y - last.y) >= Self.inkSpacing {
                 points = model.ruler?.appending(current, to: live.points, in: size) ?? live.points + [current]
@@ -569,11 +659,13 @@ struct EditorMarkupOverlay: View {
             }
         case .pending:
             model.selectOverlay(nil)
-        case .moving(let id, let mark, _, let start, let wasSelected, let token):
+        case .moving(let move, let token):
             model.endInteraction(token)
             // Clicking selected text again edits it.
-            if wasSelected, case .text = mark, hypot(point.x - start.x, point.y - start.y) < Self.createThreshold {
-                model.editingTextID = id
+            if move.wasSelected, case .text = move.marks.first,
+                hypot(point.x - move.start.x, point.y - move.start.y) < Self.createThreshold
+            {
+                model.editingTextID = move.clicked
             }
         case .creating(_, _, let token), .resizing(_, _, _, _, let token), .scalingText(_, _, _, _, let token),
             .endpoint(_, _, _, let token), .erasing(_, _, let token):
@@ -595,7 +687,7 @@ struct EditorMarkupOverlay: View {
             .accessibilityElement()
             .accessibilityLabel(Text(model.overlayName(overlay)))
             .accessibilityValue(Text(model.overlayDescription(overlay)))
-            .accessibilityAddTraits(id == model.values.selectedOverlayID ? [.isSelected] : [])
+            .accessibilityAddTraits(model.values.selectedOverlayIDs.contains(id) ? [.isSelected] : [])
             .accessibilityAction { model.selectOverlay(id) }
             .accessibilityAction(named: Text("Move Left")) { model.nudgeOverlay(id, dx: -step, dy: 0) }
             .accessibilityAction(named: Text("Move Right")) { model.nudgeOverlay(id, dx: step, dy: 0) }

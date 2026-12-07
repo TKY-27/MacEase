@@ -81,7 +81,7 @@ final class PreviewFindTests: XCTestCase {
         window.contentView = NSHostingView(
             rootView: FinderPreviewView(
                 state: state, settings: store, staging: StagingArea(supportDirectory: directory), close: {}, retry: {},
-                select: { _ in }, resize: { _ in }))
+                select: { _ in }, resize: { _ in }, tuck: { _ in }))
         window.orderBack(nil)
         defer { window.orderOut(nil) }
         let loadedFirst = try await PreviewFixtures.waitUntil {

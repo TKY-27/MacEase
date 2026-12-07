@@ -1,7 +1,7 @@
 # ADR 0101: Redacted pixels before resampling
 
 Date: 2026-12-07
-Status: Accepted. ADR 0104 supersedes the export repeatability condition.
+Status: Accepted. ADR 0107 supersedes the export repeatability condition.
 
 ## Context
 

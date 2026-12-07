@@ -98,8 +98,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notifier.onOpenUpdate = { [weak self] in self?.showUpdate() }
         makeWindows(jobs: jobs)
         statusItem = StatusItemController(
-            jobs: jobs, settings: settings, updates: updates, showProgress: { [weak activity] in activity?.show() },
-            openUpdate: { [weak self] in self?.showUpdate() }
+            configuration: configuration, jobs: jobs, settings: settings, updates: updates,
+            showProgress: { [weak activity] in activity?.show() },
+            openUpdate: { [weak self] in self?.showUpdate() },
+            confirmCopy: { [weak self] in self?.notifier.notify(title: $0, body: $1) }
         ) { [weak self] in self?.showSettings() }
         NSApp.mainMenu = MainMenu.make(
             openSettings: { [weak self] in self?.showSettings() },

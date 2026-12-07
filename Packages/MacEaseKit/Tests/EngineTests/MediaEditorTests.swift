@@ -112,6 +112,34 @@ import Testing
         #expect(zip(expected, actual).allSatisfy { abs(Int($0) - Int($1)) <= 2 })
     }
 
+    @Test func photoThumbnailIsSmallCroppedMaskedAndUnadjusted() async throws {
+        let folder = try TestVolume.makeFolder()
+        let url = try ImageFixtures.write(
+            [try ImageFixtures.photo(width: 1000, height: 800)], as: .png, to: folder.appending(path: "photo.png"))
+        let source = try await PhotoEditorSource.open(url)
+        var edit = ImageEdit()
+        edit.geometry.crop = EditCrop(x: 0, y: 0, width: 1, height: 0.5)
+        edit.overlays = [
+            EditOverlay(mark: .redaction(rect: EditCrop(x: 0, y: 0, width: 0.5, height: 0.5), style: .solid))
+        ]
+        let unadjusted = try await source.thumbnail(edit, maximumDimension: 200)
+        #expect(unadjusted.width == 200 && unadjusted.height == 80)
+        edit.adjustments[.exposure] = 2
+        edit.adjustments.style = .monochrome
+        let ignored = try await source.thumbnail(edit, maximumDimension: 200)
+        #expect(try ImageFixtures.pixel(ignored, x: 150, y: 40) == ImageFixtures.pixel(unadjusted, x: 150, y: 40))
+        var plain = edit
+        plain.adjustments = MediaAdjustments()
+        let preview = try await source.render(plain, maximumDimension: 200)
+        for (x, y) in [(20, 20), (150, 40)] {
+            let expected = try ImageFixtures.pixel(preview, x: x, y: y)
+            let actual = try ImageFixtures.pixel(unadjusted, x: x, y: y)
+            #expect(
+                zip(expected, actual).allSatisfy { abs(Int($0) - Int($1)) <= 3 }, "masked and cropped like the preview")
+        }
+        await #expect(throws: EngineError.self) { try await source.thumbnail(edit, maximumDimension: 2000) }
+    }
+
     @Test(arguments: [false, true])
     func photoHDRColorEditPreservesSourceAndMatchesSDRPreview(heic: Bool) async throws {
         let folder = try TestVolume.makeFolder()

@@ -53,20 +53,33 @@ struct SampledColor: Equatable {
 final class ColorSampling {
     private(set) var lastColor: SampledColor?
     private let pasteboard: NSPasteboard
+    /// Title and body of the confirmation banner.
+    private let confirm: (String, String) -> Void
 
-    init(pasteboard: NSPasteboard = .general) { self.pasteboard = pasteboard }
+    init(pasteboard: NSPasteboard = .general, confirm: @escaping (String, String) -> Void) {
+        self.pasteboard = pasteboard
+        self.confirm = confirm
+    }
+
+    /// The system magnifier; cancelling calls nothing.
+    static func sample(_ picked: @escaping @MainActor (NSColor) -> Void) {
+        NSColorSampler().show { color in
+            guard let color else { return }
+            Task { @MainActor in picked(color) }
+        }
+    }
 
     func pick() {
-        NSColorSampler().show { [weak self] picked in
-            guard let picked, let color = SampledColor(picked) else { return }
-            Task { @MainActor in self?.record(color) }
+        Self.sample { [weak self] picked in
+            guard let color = SampledColor(picked) else { return }
+            self?.record(color)
         }
     }
 
     /// Copies HEX at once and announces it.
     func record(_ color: SampledColor) {
         lastColor = color
-        copy(color.hex)
+        copy(color.hex, format: "HEX")
         NSAccessibility.post(
             element: NSApp as Any, notification: .announcementRequested,
             userInfo: [
@@ -75,9 +88,10 @@ final class ColorSampling {
             ])
     }
 
-    func copy(_ text: String) {
+    func copy(_ text: String, format: String) {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
+        confirm(String(localized: "Copied as \(format)", comment: "Banner after copying a picked color"), text)
     }
 
     func menuItems() -> [NSMenuItem] {
@@ -101,7 +115,7 @@ final class ColorSampling {
         for (format, text) in [("HEX", color.hex), ("RGB", color.rgb), ("HSL", color.hsl)] {
             let copyFormat = ClosureMenuItem(
                 title: String(localized: "Copy as \(format)", comment: "Menu bar color format")
-            ) { [weak self] in self?.copy(text) }
+            ) { [weak self] in self?.copy(text, format: format) }
             copyFormat.toolTip = text
             submenu.addItem(copyFormat)
         }

@@ -24,8 +24,9 @@ struct EditorMarkupPalette: View {
     private static let shape = RoundedRectangle(cornerRadius: 28)
 
     private enum Focus: Hashable {
-        case grip, pill, ruler
+        case grip, pill, ruler, eyedropper
         case tool(MarkupTool)
+        case recent(Int)
     }
 
     var body: some View {
@@ -60,11 +61,16 @@ struct EditorMarkupPalette: View {
                 rulerButton
                 symbolButton(.redact)
                 Divider().frame(height: 28).padding(.horizontal, 8).padding(.bottom, 12)
-                MarkupColorWell(color: model.activeColor, onChange: model.setActiveColor)
-                    .frame(width: Self.itemSize, height: 28)
-                    .frame(width: Self.itemSize, height: Self.itemSize)
-                    .padding(.bottom, 4)
-                    .help("Color")
+                MarkupColorWell(color: model.activeColor) { color in
+                    model.setActiveColor(color)
+                    RecentMarkColors.session.note(color)
+                }
+                .frame(width: 34, height: 24)
+                .frame(width: Self.itemSize, height: Self.itemSize)
+                .padding(.bottom, 4)
+                .help("Color")
+                recentColors.padding(.bottom, 4)
+                eyedropper.padding(.bottom, 4)
                 addMenu.padding(.bottom, 4)
             }
             .padding(.horizontal, 14)
@@ -181,6 +187,64 @@ struct EditorMarkupPalette: View {
         .help("Ruler (R)")
         .accessibilityLabel(Text("Ruler"))
         .accessibilityAddTraits(shown ? .isSelected : [])
+    }
+
+    /// The last eight, newest first.
+    private var recentColors: some View {
+        let colors = RecentMarkColors.session.colors
+        return VStack(alignment: .leading, spacing: 4) {
+            ForEach([0, 4], id: \.self) { start in
+                HStack(spacing: 4) {
+                    ForEach(Array(colors.enumerated().dropFirst(start).prefix(4)), id: \.offset) { index, color in
+                        recentSwatch(color, index: index)
+                    }
+                }
+            }
+        }
+        .frame(width: 4 * 14 + 3 * 4, height: Self.itemSize, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Recent Colors"))
+    }
+
+    private func recentSwatch(_ color: MarkColor, index: Int) -> some View {
+        let active = color == model.activeColor
+        return Button {
+            model.setActiveColor(color)
+            RecentMarkColors.session.use(color)
+        } label: {
+            Circle().fill(Color(cgColor: color.cgColor))
+                .overlay(
+                    Circle().strokeBorder(
+                        active ? Color.accentColor : .primary.opacity(contrast == .increased ? 0.7 : 0.3),
+                        lineWidth: active ? 2 : 1)
+                )
+                .frame(width: 14, height: 14)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focused($focus, equals: .recent(index))
+        .help(color.title)
+        .accessibilityLabel(Text(color.title))
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    /// The menu bar's sampler.
+    private var eyedropper: some View {
+        Button {
+            ColorSampling.sample { picked in
+                let color = MarkColor(clamping: picked)
+                model.setActiveColor(color)
+                RecentMarkColors.session.use(color)
+            }
+        } label: {
+            Image(systemName: "eyedropper").font(.system(size: 16, weight: .medium))
+                .frame(width: 34, height: Self.itemSize)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PaletteButtonStyle(kind: .symbol, active: false))
+        .focused($focus, equals: .eyedropper)
+        .help("Pick Color from Screen")
+        .accessibilityLabel(Text("Pick Color from Screen"))
     }
 
     private var addMenu: some View {
@@ -465,7 +529,34 @@ struct MarkupStyleControls: View {
     }
 }
 
-/// The system colour well, minimal style.
+/// Colours used this session, newest first.
+@MainActor @Observable
+final class RecentMarkColors {
+    static let session = RecentMarkColors()
+    static let limit = 8
+    /// A colour drag settles first.
+    private static let settle = Duration.milliseconds(600)
+    private(set) var colors: [MarkColor] = []
+    private var pending: Task<Void, Never>?
+
+    func use(_ color: MarkColor) {
+        pending?.cancel()
+        colors.removeAll { $0 == color }
+        colors.insert(color, at: 0)
+        if colors.count > Self.limit { colors.removeLast(colors.count - Self.limit) }
+    }
+
+    /// Records once the colour stops changing.
+    func note(_ color: MarkColor) {
+        pending?.cancel()
+        pending = Task {
+            do { try await Task.sleep(for: Self.settle) } catch { return }
+            use(color)
+        }
+    }
+}
+
+/// The standard colour well and panel.
 struct MarkupColorWell: NSViewRepresentable {
     let color: MarkColor
     let onChange: (MarkColor) -> Void
@@ -473,7 +564,7 @@ struct MarkupColorWell: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange) }
 
     func makeNSView(context: Context) -> NSColorWell {
-        let well = NSColorWell(style: .minimal)
+        let well = NSColorWell(style: .default)
         well.supportsAlpha = false
         well.target = context.coordinator
         well.action = #selector(Coordinator.changed(_:))

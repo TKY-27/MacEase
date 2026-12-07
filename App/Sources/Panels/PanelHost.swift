@@ -31,8 +31,7 @@ final class PanelHost: NSObject, NSWindowDelegate {
         panel.setContentSize(controller.view.fittingSize)
         panels.append(panel)
         center(panel)
-        NSApp.activate()
-        panel.makeKeyAndOrderFront(nil)
+        HostConfiguration.current.present(panel)
     }
 
     private func center(_ panel: NSWindow) {

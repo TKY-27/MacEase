@@ -107,8 +107,11 @@ resizes Finder windows. When the screen has room, the panel sits beside the
 Finder window, first on the right unless only the left has room. It then stays
 on its current side while that side has room, even if the other side frees up.
 When neither side has room, including in full screen, the panel lies over the
-right edge of the Finder window until a side has room again. Drag the panel's
-edge away from Finder to change its width.
+right edge of the Finder window until a side has room again; its collapse
+button then tucks it into a small tab on that edge until you expand it, for
+as long as MacEase runs. Drag the panel's edge away from Finder to change its
+width. The panel's header shows the file's name, **Open** with the file's
+default app and, for photos and videos, **Edit in MacEase**.
 With several files selected, the arrows in its top bar or Command-Option-Left
 and Command-Option-Right step through them.
 
@@ -161,7 +164,8 @@ Full screen, Spaces and Finder tabs are untested.
 
 By default, conversions and edits outside Finder Preview save a new file next to its source,
 with a numbered name when needed to avoid overwrites. Exports and ordinary
-extracts keep their sources. If you prefer, **Settings > General** can replace
+extracts keep their sources; a save dialog for a report or an archive member
+asks for another name instead of offering to replace a file. If you prefer, **Settings > General** can replace
 originals instead: MacEase verifies the output before moving the original to
 the Trash. Undo moves created outputs to the Trash or restores replaced
 originals. It can skip files that changed since, or originals no longer in the
@@ -262,17 +266,27 @@ Adjust, Styles and Crop, **Z** toggles 100%, **Command-R** and
 **Option-Command-R** rotate left and right, **Command-E** auto-enhances and the
 arrow keys move between photos. Photos add
 black point, sharpness, noise reduction, vignette and automatic correction.
-Styles are independent presets, not Apple's Photographic Styles. Photo zoom
+Styles are independent presets, not Apple's Photographic Styles, shown as
+small previews of your photo or the first frame of the selected video segment,
+redactions included. Photo zoom
 offers **Fit**, **100%**, **200%** and **400%**, where 100% shows one image
 pixel per screen pixel, and shows the current level.
 **Markup** adds pen, marker and pencil drawing, mosaic, blur or solid
 redaction, rectangles, ellipses, lines, arrows and one-line text to photos and
 videos, up to 500 items, from a floating palette under the image with a colour
-well. Hold Shift to draw a straight line, or show the ruler (R) and draw along
+well, your last eight colours and an eyedropper. Hold Shift to draw a straight line, or show the ruler (R) and draw along
 its edge; the eraser removes whole drawings shown at the current frame and
 leaves redactions alone. Select a redaction and click Redact to switch it
 between mosaic, blur and solid. Text is edited where it sits. The arrow keys
-move a selected item by one pixel of the image (ten with Shift). A small
+move a selected item by one pixel of the image (ten with Shift). Shift-click
+or Select All selects several items; Cut, Copy, Paste and Duplicate
+(Command-D, or Option-drag) work on them, also between open editors, and the
+Arrange menu layers them with Keynote's keys (Shift-Command-F and
+Shift-Command-B to the front and back, with Option for one step). Redactions
+change only while the Select or Redact tool is active; with a drawing tool
+these commands and keys leave selected redactions where they are. Hold Shift
+to make a redaction square, keep proportions while resizing, or snap a line
+or arrow end to 45°. A small
 chevron on the selected tool means another click opens its options, and
 notices such as the drawing limit appear under the image, not over it. Crop
 handles show resize pointers, and the thirds grid appears while you drag.
@@ -294,7 +308,7 @@ nearby pixels, so cover it with a margin. Markup on HDR media saves a new SDR fi
 For several photos, use the file list to switch sources. **Copy Edits to Selected**
 or **Copy Edits to All Photos** copies the current photo's edits, then change each independently. Auto Enhance analyzes every
 photo separately. Each source retains its own preservation policy.
-Even a lossless PNG or TIFF can have slightly different pixel values when you save the same edit twice. Solid masks replace the covered pixels before rendering.
+Even a lossless PNG or TIFF can have slightly different pixel values when you save the same edit twice. Solid redactions replace the covered pixels before rendering.
 Photo adjustments use an interactive preview followed by a refined render.
 The video player surface stays in place while frames are prepared. Histograms,
 keyframe-mode controls and slider tick rows are absent.
@@ -706,7 +720,8 @@ also appear in the menu bar with available actions such as **Undo** and
 **Show in Finder**; turn off **Show recent operations** in Settings > General to
 hide them. **Finder Preview** in the menu bar menu turns the preview on or off.
 **Pick Color from Screen** in the menu bar menu copies any colour on screen as
-HEX; until you quit, **Last Color** also copies it as RGB or HSL.
+HEX and confirms it with a notification; until you quit, **Last Color** also
+copies it as RGB or HSL.
 HatchZip extraction has no Undo. Available updates show a menu bar indicator and
 update action, with a notification once per day.
 

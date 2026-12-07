@@ -265,13 +265,9 @@ final class ArchiveBrowserPanelModel {
             && !selection.contains(where: { $0.hasPrefix("folder:") })
         let destination: URL?
         if singleFile {
-            let panel = NSSavePanel()
-            panel.nameFieldStringValue =
-                chosen[0].path.split(separator: "/").last.map(String.init) ?? source.lastPathComponent
-            panel.message = String(
-                localized: "Existing files are kept. If the name is taken, a numbered name is used.",
-                comment: "Explains collision-safe saving")
-            destination = panel.runModal() == .OK ? panel.url : nil
+            destination = NewFileSavePanel(
+                suggestedName: chosen[0].path.split(separator: "/").last.map(String.init) ?? source.lastPathComponent
+            ).run()
         } else {
             let panel = NSOpenPanel()
             panel.canChooseDirectories = true

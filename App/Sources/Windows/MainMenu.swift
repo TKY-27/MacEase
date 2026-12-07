@@ -29,6 +29,7 @@ enum MainMenu {
                     menuItem(String(localized: "Cut", comment: "Edit menu item"), #selector(NSText.cut(_:)), "x"),
                     menuItem(String(localized: "Copy", comment: "Edit menu item"), #selector(NSText.copy(_:)), "c"),
                     menuItem(String(localized: "Paste", comment: "Edit menu item"), #selector(NSText.paste(_:)), "v"),
+                ] + editorItems(.clipboard) + [
                     menuItem(
                         String(localized: "Delete", comment: "Edit menu item"), #selector(NSText.delete(_:)), ""),
                     menuItem(
@@ -44,6 +45,7 @@ enum MainMenu {
                     .separator(),
                     submenu(String(localized: "Markup Tools", comment: "Image submenu"), editorItems(.markup)),
                 ]))
+        main.addItem(submenu(String(localized: "Arrange", comment: "Main menu title"), editorItems(.arrange)))
         main.addItem(
             submenu(
                 String(localized: "Window", comment: "Main menu title"),

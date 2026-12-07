@@ -159,7 +159,7 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 model.showsSilencePreview = false
             } else if model.cancelPointerDrag() {
                 return
-            } else if !model.editingLocked, model.category == .markup, model.values.selectedOverlayID != nil {
+            } else if !model.editingLocked, model.category == .markup, !model.values.selectedOverlayIDs.isEmpty {
                 model.selectOverlay(nil)
             } else if !model.editingLocked, model.category == .markup, model.ruler != nil {
                 model.ruler = nil
@@ -196,15 +196,16 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
             _ event: NSEvent, modifiers: NSEvent.ModifierFlags, model: MediaEditorModel
         ) -> Bool {
             let selected = model.values.selectedOverlayID
-            if modifiers.isEmpty || modifiers == .shift, let selected, let direction = arrow(event) {
+            let selection = model.values.selectedOverlayIDs
+            if modifiers.isEmpty || modifiers == .shift, !selection.isEmpty, let direction = arrow(event) {
                 let step = modifiers == .shift ? MediaEditorModel.largeNudgeImagePoints : 1
                 // A held key is one Undo step.
                 let token =
                     event.isARepeat && model.isActiveInteraction(nudgeInteraction)
                     ? nudgeInteraction : model.beginInteraction()
                 nudgeInteraction = token
-                model.nudgeOverlay(
-                    selected, imagePointsX: direction.dx * step, imagePointsY: direction.dy * step, in: token)
+                model.nudgeOverlays(
+                    selection, imagePointsX: direction.dx * step, imagePointsY: direction.dy * step, in: token)
                 return true
             }
             let character = event.charactersIgnoringModifiers?.lowercased()
@@ -231,7 +232,7 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
             }
             switch character {
             case "\u{7f}", "\u{f728}":
-                if let selected { model.deleteOverlay(selected) }
+                model.deleteOverlays(selection)
                 return true
             case "t" where model.canAddOverlay:
                 model.insert(.text)
