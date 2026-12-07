@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-struct UndoDeletedParentTests {
+@Suite(TestTemporaryFolders()) struct UndoDeletedParentTests {
     @Test(arguments: ["derived", "renamed", "organized"])
     func undoAfterParentDeletionSkipsAndConsumesHistory(kind: String) async throws {
         let root = try TestVolume.makeFolder()

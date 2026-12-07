@@ -55,6 +55,10 @@ public actor FallbackPreviewSource {
             try stamp.validate(url)
             try Task.checkCancellation()
             guard !closed else { throw CancellationError() }
+            if let staged {
+                context.removeStaging()
+                return staged.url
+            }
             staged = (context, stagedURL)
             return stagedURL
         } catch {

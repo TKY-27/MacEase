@@ -46,7 +46,7 @@ private func snapshot(_ root: URL) throws -> [String: String] {
     return result
 }
 
-@Suite(.serialized) struct ArchiveTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ArchiveTests {
     @Test func duplicateRootNamesFailWithoutCreatingArchive() async throws {
         let root = try TestVolume.makeFolder()
         try makeTree(["one/Project/note.txt": "first", "two/Project/note.txt": "second"], in: root)

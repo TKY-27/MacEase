@@ -5,7 +5,7 @@ import Testing
 @testable import Engine
 @testable import Formats
 
-@Suite struct ChainedOggTests {
+@Suite(TestTemporaryFolders()) struct ChainedOggTests {
     @Test(arguments: [Settings.OutputMode.replace, .newFile])
     func rejectsMultiplexedStreamBeforeWriting(mode: Settings.OutputMode) async throws {
         let folder = try AudioSignals.temporaryFolder()

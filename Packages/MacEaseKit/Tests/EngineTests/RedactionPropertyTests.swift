@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 @testable import Engine
 
 /// Covered pixels reach output only as documented.
-@Suite(.serialized) struct RedactionPropertyTests {
+@Suite(TestTemporaryFolders(), .serialized) struct RedactionPropertyTests {
     /// Sources a photo edit can start from.
     enum Depth: CaseIterable {
         case eight, sixteen, float, gray

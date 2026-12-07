@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 @testable import Engine
 
-@Suite struct MultipageMetadataTests {
+@Suite(TestTemporaryFolders()) struct MultipageMetadataTests {
     private static let descriptions = ["page-one", "page-two"]
     private static let comment = "Remove this comment"
 

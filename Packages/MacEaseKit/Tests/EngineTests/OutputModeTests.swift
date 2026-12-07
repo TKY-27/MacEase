@@ -6,7 +6,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct OutputModeTests {
+@Suite(TestTemporaryFolders(), .serialized) struct OutputModeTests {
     @Test(arguments: [
         (OperationID.imageConvert, ImageOperation.convert(ImageConversion(format: .jpeg)), "photo.jpg"),
         (.imageResize, .resize(ImageResize(size: .percent(50))), "photo_resized.png"),
@@ -140,7 +140,7 @@ import Testing
     }
 }
 
-@Suite struct OutputModeSafetyTests {
+@Suite(TestTemporaryFolders()) struct OutputModeSafetyTests {
     @Test func retriesWhenAnotherWriterTakesTheReservedName() async throws {
         let folder = try AudioSignals.temporaryFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }

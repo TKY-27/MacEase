@@ -66,6 +66,18 @@ func measure(_ label: String, target: Double, _ body: () async throws -> Void) a
     fflush(stdout)
 }
 
+func withBenchmarkFolder(_ prefix: String, _ body: (URL) async throws -> Void) async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "\(prefix)-\(UUID())")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    do {
+        try await body(folder)
+    } catch {
+        try FileManager.default.removeItem(at: folder)
+        throw error
+    }
+    try FileManager.default.removeItem(at: folder)
+}
+
 /// Keeps trashed originals off the user's Trash.
 func withScratchVolume(_ body: (URL) async throws -> Void) async throws {
     let base = FileManager.default.temporaryDirectory.appending(path: "MacEaseBench-\(UUID().uuidString)")
@@ -517,15 +529,21 @@ do {
     } else if arguments == ["engine.progress.largeBatch"] {
         try await benchmarkBatchProgress()
     } else if arguments.first == "editor.photo" {
-        try await benchmarkEditorPhoto()
+        try await withBenchmarkFolder("PhotoPreviewBench") { try await benchmarkEditorPhoto(in: $0) }
     } else if arguments.first == "editor.timeline", arguments.count == 3 {
-        try await benchmarkEditorTimeline(URL(fileURLWithPath: arguments[1]), mode: arguments[2])
+        try await withBenchmarkFolder("EditorTimelineBench") {
+            try await benchmarkEditorTimeline(URL(fileURLWithPath: arguments[1]), mode: arguments[2], in: $0)
+        }
     } else if arguments.first == "editor.reverse", arguments.count == 4,
         let start = Double(arguments[2]), let seconds = Double(arguments[3])
     {
-        try await benchmarkReverse(URL(fileURLWithPath: arguments[1]), start: start, seconds: seconds)
+        try await withBenchmarkFolder("ReverseBench") {
+            try await benchmarkReverse(URL(fileURLWithPath: arguments[1]), support: $0, start: start, seconds: seconds)
+        }
     } else if arguments.first == "editor.reverse", arguments.count == 2 {
-        try await benchmarkReverse(URL(fileURLWithPath: arguments[1]))
+        try await withBenchmarkFolder("ReverseBench") {
+            try await benchmarkReverse(URL(fileURLWithPath: arguments[1]), support: $0)
+        }
     } else if arguments.first?.hasPrefix("feature.") == true {
         try await FeatureBenchmarks.run(arguments)
     } else if arguments.count >= 2 {

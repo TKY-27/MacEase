@@ -59,7 +59,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
     }
 }
 
-@Suite(.serialized) struct CommitTests {
+@Suite(TestTemporaryFolders(), .serialized) struct CommitTests {
     @Test func occupiedNamesAndRacingPublishersKeepTheirFiles() async throws {
         let seed: UInt64 = 4001
         var random = SeededRandom(seed: seed)
@@ -1113,7 +1113,7 @@ private actor StagingProbe {
     func record(_ url: URL) { self.url = url }
 }
 
-@Suite struct LaneGateTests {
+@Suite(TestTemporaryFolders()) struct LaneGateTests {
     @Test func zeroConcurrencyStartsTheFirstCPUJob() async throws {
         let folder = try TestVolume.makeFolder()
         let engine = try JobEngine(supportDirectory: folder, concurrency: 0)

@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct RelatedFilesTests {
+@Suite(TestTemporaryFolders(), .serialized) struct RelatedFilesTests {
     @Test func findsExactContentAndExcludesSourceAndDifferentBytes() throws {
         let root = try TestVolume.makeFolder()
         let source = root.appending(path: "source.bin")

@@ -61,7 +61,7 @@ enum AudioSignals {
     }
 }
 
-@Suite struct AudioCodingTests {
+@Suite(TestTemporaryFolders()) struct AudioCodingTests {
     @Test func knownAACSpeakerLayoutsAreAccepted() {
         for tag in [kAudioChannelLayoutTag_MPEG_3_0_A, kAudioChannelLayoutTag_AAC_3_0] {
             #expect(PCMFormat.supportsLayout(tag, channels: 3))

@@ -7,7 +7,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct MediaDownloadTests {
+@Suite(TestTemporaryFolders()) struct MediaDownloadTests {
     @Test func groupedMovesRollBackAtEveryMember() async throws {
         let seed: UInt64 = 2003
         var random = SeededRandom(seed: seed)
@@ -1059,8 +1059,7 @@ private struct DownloadFixture {
     let tools: MediaDownloadTools
 
     init(root: URL? = nil) throws {
-        self.root =
-            root ?? FileManager.default.temporaryDirectory.appending(path: "MacEaseDownload-" + UUID().uuidString)
+        self.root = try root ?? TestTemporaryFolders.makeFolder()
         destination = self.root.appending(path: "destination", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         let bin = self.root.appending(path: "bin", directoryHint: .isDirectory)

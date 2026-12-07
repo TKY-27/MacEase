@@ -8,7 +8,7 @@ import VideoToolbox
 
 @testable import Engine
 
-@Suite(.serialized) struct VideoCompressionTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoCompressionTests {
     private static let targetBytes: Int64 = 200_000
     private static let clipWidth = 320
     private static let clipHeight = 180

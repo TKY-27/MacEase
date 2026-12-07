@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 @testable import Engine
 
-@Suite(.serialized) struct AnimatedImageStreamingTests {
+@Suite(TestTemporaryFolders(), .serialized) struct AnimatedImageStreamingTests {
     private static let frameCount = 300
     private static let width = 640
     private static let height = 480

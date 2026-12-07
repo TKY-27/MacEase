@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct DuplicateSampleTests {
+@Suite(TestTemporaryFolders()) struct DuplicateSampleTests {
     @Test func samplesMatchFullHashAndByteComparison() throws {
         let root = try TestTemporaryFolders.makeFolder()
         var random = SeededRandom(seed: 0xD091)

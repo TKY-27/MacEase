@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct FileProtectionTests {
+@Suite(TestTemporaryFolders(), .serialized) struct FileProtectionTests {
     private let password = "correct horse battery staple"
 
     private func makeFolder() throws -> URL {

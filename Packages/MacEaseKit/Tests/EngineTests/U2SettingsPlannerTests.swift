@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct U2SettingsPlannerTests {
+@Suite(TestTemporaryFolders()) struct U2SettingsPlannerTests {
     @Test func gifDitheringDoesNotChangePNGCompression() async throws {
         let folder = try TestVolume.makeFolder()
         let input = try ImageFixtures.write(

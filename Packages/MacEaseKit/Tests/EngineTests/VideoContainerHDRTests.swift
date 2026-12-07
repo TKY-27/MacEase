@@ -4,7 +4,7 @@ import Testing
 @testable import Engine
 @testable import Formats
 
-@Suite struct VideoContainerHDRTests {
+@Suite(TestTemporaryFolders()) struct VideoContainerHDRTests {
     private static let colourID: UInt32 = 0x55B0
     private static let transferID: UInt32 = 0x55BA
     private static let masteringID: UInt32 = 0x55D0

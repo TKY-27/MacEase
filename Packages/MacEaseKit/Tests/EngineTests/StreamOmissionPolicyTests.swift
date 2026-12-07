@@ -6,7 +6,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct StreamOmissionPolicyTests {
+@Suite(TestTemporaryFolders()) struct StreamOmissionPolicyTests {
     @Test(arguments: [Settings.OutputMode.newFile, .replace])
     func requestPolicyNeverApprovesReplacement(mode: Settings.OutputMode) async throws {
         let folder = try TestVolume.makeFolder()

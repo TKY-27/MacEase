@@ -27,7 +27,7 @@ private func contents(of url: URL) throws -> String {
     try String(contentsOf: url, encoding: .utf8)
 }
 
-@Suite struct HistoryCommitRecoveryTests {
+@Suite(TestTemporaryFolders()) struct HistoryCommitRecoveryTests {
     @Test func journalPermissionFailureBlocksLaterCommitsUntilRetry() async throws {
         let seed: UInt64 = 2004
         var random = SeededRandom(seed: seed)

@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct MaskedResultTests {
+@Suite(TestTemporaryFolders()) struct MaskedResultTests {
     @Test func everyResultWithStagedOutputsKeepsTheMaskedFlag() throws {
         let folder = try TestTemporaryFolders.makeFolder()
         let source = folder.appending(path: "source.png")

@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct SnapshotExportTests {
+@Suite(TestTemporaryFolders(), .serialized) struct SnapshotExportTests {
     @Test(arguments: [0, 2, 4, 11, 19])
     func stampsRemainCompatibleWithPersistedFoundationDates(_ offset: Int) throws {
         struct LegacyStamp: Encodable {

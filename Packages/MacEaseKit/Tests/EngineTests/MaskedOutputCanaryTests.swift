@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 @testable import Formats
 
 /// Masked content leaves no trace anywhere.
-@Suite(.serialized) struct MaskedOutputCanaryTests {
+@Suite(TestTemporaryFolders(), .serialized) struct MaskedOutputCanaryTests {
     private static var maskedEverything: EditOverlay { EditOverlay(mark: .redaction(rect: EditCrop(), style: .solid)) }
 
     // MARK: Photos

@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct MediaTimestampBoundaryTests {
+@Suite(TestTemporaryFolders()) struct MediaTimestampBoundaryTests {
     private let timestampScale: UInt64 = 270_000_000_000_000
 
     @Test func packetEndsFollowCheckedIntegerArithmetic() async throws {

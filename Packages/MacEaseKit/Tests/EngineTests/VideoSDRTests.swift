@@ -8,7 +8,7 @@ import VideoToolbox
 
 @testable import Engine
 
-@Suite(.serialized) struct VideoSDRTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoSDRTests {
     private static let width = 64
     private static let height = 48
     private static let barWidth = 8

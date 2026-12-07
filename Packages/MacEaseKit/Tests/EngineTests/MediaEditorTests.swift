@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct MediaEditorTests {
+@Suite(TestTemporaryFolders()) struct MediaEditorTests {
     @Test func olderVideoEditsKeepNeutralAdditions() throws {
         let encoded = Data(#"{"start":0,"speed":1,"trimMode":"exact"}"#.utf8)
         let edit = try JSONDecoder().decode(VideoEdit.self, from: encoded)

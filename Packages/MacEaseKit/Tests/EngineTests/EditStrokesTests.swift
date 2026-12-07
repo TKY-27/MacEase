@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct EditStrokesTests {
+@Suite(TestTemporaryFolders()) struct EditStrokesTests {
     private static let black = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
     private static let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
 

@@ -5,7 +5,7 @@ import Testing
 @testable import Engine
 @testable import Formats
 
-@Suite struct ArchiveExtractionRefusalTests {
+@Suite(TestTemporaryFolders()) struct ArchiveExtractionRefusalTests {
     private func folder() throws -> URL {
         let folder = URL(fileURLWithPath: "/private/tmp").appending(path: "archive-refusal-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)

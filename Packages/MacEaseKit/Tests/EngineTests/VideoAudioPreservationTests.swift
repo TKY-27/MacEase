@@ -6,7 +6,7 @@ import Testing
 @testable import Engine
 @testable import Formats
 
-@Suite(.serialized) struct VideoAudioPreservationTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoAudioPreservationTests {
     private static let sampleRate = 48_000
 
     @Test(arguments: [AudioFormat.wav, .aiff, .flac], [MediaCodec.alac, .flac])

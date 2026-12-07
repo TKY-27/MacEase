@@ -6,7 +6,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct AudioCopyTimingTests {
+@Suite(TestTemporaryFolders()) struct AudioCopyTimingTests {
     private static let sampleRate: CMTimeScale = 48_000
     private static let aacFrameSamples = 1_024
     private static let audibleThreshold: Float = 0.01

@@ -7,7 +7,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct VideoOverlaysTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoOverlaysTests {
     private static let frameRate = 30
     private static let duration = 2.0
 

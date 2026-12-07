@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct ContentSnifferIdentifyTests {
+@Suite(TestTemporaryFolders()) struct ContentSnifferIdentifyTests {
     private func write(_ name: String, bytes: [UInt8], in folder: URL) throws -> URL {
         let url = folder.appending(path: name)
         try Data(bytes).write(to: url)

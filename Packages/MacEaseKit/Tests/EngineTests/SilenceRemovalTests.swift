@@ -6,7 +6,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct SilenceRemovalTests {
+@Suite(TestTemporaryFolders()) struct SilenceRemovalTests {
     private static let sampleRate = 48_000.0
     private static let fps: Int32 = 30
     private static let frameDuration = 1.0 / 30.0

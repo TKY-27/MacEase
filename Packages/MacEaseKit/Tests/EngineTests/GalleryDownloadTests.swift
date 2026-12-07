@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct GalleryDownloadTests {
+@Suite(TestTemporaryFolders()) struct GalleryDownloadTests {
     @Test func analysisKeepsGallerySelectionExplicitAndRecordsItsPage() throws {
         let page = try #require(URL(string: "https://example.com/gallery/42"))
         let encoded = Data(

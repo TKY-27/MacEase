@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 @testable import Engine
 
-@Suite struct ImageGainMapTests {
+@Suite(TestTemporaryFolders()) struct ImageGainMapTests {
     private static let width = 16
     private static let height = 8
     private static let values: [UInt8] = [24, 88, 152, 216]
@@ -328,7 +328,7 @@ private enum GainMapExif: UInt32, CaseIterable {
     }
 }
 
-@Suite(.serialized) struct ImageGainMapIntegrationTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ImageGainMapIntegrationTests {
     private static let width = 256
     private static let height = 128
     private static let tolerance = 12

@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 @testable import Engine
 
-@Suite(.serialized) struct ExportModeTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ExportModeTests {
     @Test func encodingsHaveExactByteSignaturesAndReplacementPolicies() throws {
         let utf8 = try TextEncoding.encode("Aあ", as: .utf8, unmappable: .fail)
         let utf8BOM = try TextEncoding.encode("Aあ", as: .utf8BOM, unmappable: .fail)

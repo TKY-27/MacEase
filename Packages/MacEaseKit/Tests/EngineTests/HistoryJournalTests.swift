@@ -6,7 +6,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct HistoryJournalTests {
+@Suite(TestTemporaryFolders()) struct HistoryJournalTests {
     @Test func historicalVideoTrimStillRestoresTheOriginal() async throws {
         let folder = try Self.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }

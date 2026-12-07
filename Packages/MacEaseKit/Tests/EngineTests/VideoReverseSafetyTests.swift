@@ -7,7 +7,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct VideoReverseSafetyTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoReverseSafetyTests {
     @Test func editorReverseUsesOnlyGrantedStreamConsent() async throws {
         let source = try #require(
             Bundle.module.url(forResource: "reverse-timecode.mov", withExtension: nil, subdirectory: "Resources"))

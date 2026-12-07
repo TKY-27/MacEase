@@ -4,7 +4,7 @@ import Testing
 @testable import Engine
 @testable import Formats
 
-@Suite struct ArchiveReadSupportTests {
+@Suite(TestTemporaryFolders()) struct ArchiveReadSupportTests {
     @Test func externalCompressionIsRefusedBareAndInsideGzip() throws {
         let folder = URL(fileURLWithPath: "/private/tmp").appending(
             path: "archive-filters-\(UUID().uuidString)")

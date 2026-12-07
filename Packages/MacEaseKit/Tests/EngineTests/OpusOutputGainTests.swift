@@ -4,7 +4,7 @@ import Testing
 @testable import Engine
 @testable import Formats
 
-@Suite struct OpusOutputGainTests {
+@Suite(TestTemporaryFolders()) struct OpusOutputGainTests {
     private static let outputGainRange = 16..<18
 
     @Test(arguments: [false, true], [Int16(-1_536), 0, 896])

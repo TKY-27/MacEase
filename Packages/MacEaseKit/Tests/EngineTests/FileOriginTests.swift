@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct FileOriginTests {
+@Suite(TestTemporaryFolders()) struct FileOriginTests {
     @Test func recordsOriginWithoutChangingFileContents() throws {
         let folder = try AudioSignals.temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

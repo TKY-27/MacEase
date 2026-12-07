@@ -193,7 +193,7 @@ private enum FallbackFixtures {
     }
 }
 
-@Suite(.serialized, .requiresFallbackMediaTools) struct StagedMediaFallbackCrashTests {
+@Suite(TestTemporaryFolders(), .serialized, .requiresFallbackMediaTools) struct StagedMediaFallbackCrashTests {
     @Test func unsupportedAudioCodecInMOVThrowsTypedErrorInsteadOfCrashing() async throws {
         let folder = try TestVolume.makeFolder()
         let movie = try await FallbackFixtures.makeMOVVorbis(in: folder)
@@ -215,7 +215,7 @@ private enum FallbackFixtures {
     }
 }
 
-@Suite(.serialized, .requiresFallbackMediaTools) struct StagedMediaFallbackCoreTests {
+@Suite(TestTemporaryFolders(), .serialized, .requiresFallbackMediaTools) struct StagedMediaFallbackCoreTests {
     @Test func stagesLegacyVideoAndAudioFormatsIntoNativeIntermediates() async throws {
         let folder = try TestVolume.makeFolder()
         let support = try TestVolume.makeFolder()
@@ -549,7 +549,7 @@ private enum FallbackFixtures {
     }
 }
 
-@Suite(.serialized, .requiresFallbackMediaTools) struct StagedMediaFallbackEndToEndTests {
+@Suite(TestTemporaryFolders(), .serialized, .requiresFallbackMediaTools) struct StagedMediaFallbackEndToEndTests {
     private func runJob(
         op: OperationID, options: OperationOptions, inputs: [URL], mode: Settings.OutputMode = .newFile,
         omittedStreams: Set<UnpreservedStream> = [],

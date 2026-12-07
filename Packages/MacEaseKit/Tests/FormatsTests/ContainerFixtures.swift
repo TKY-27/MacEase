@@ -8,8 +8,6 @@ enum ContainerFixtures {
         try #require(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Resources"))
     }
 
-    nonisolated(unsafe) private static var scratchPath = ""
-
     /// Removed at exit; tests keep outputs.
     private static let scratch: URL = {
         let folder = FileManager.default.temporaryDirectory.appending(path: "MacEaseFormatsTests-\(UUID().uuidString)")
@@ -18,8 +16,7 @@ enum ContainerFixtures {
         } catch {
             fatalError("Scratch folder setup failed: \(error)")
         }
-        scratchPath = folder.path
-        atexit { try? FileManager.default.removeItem(atPath: ContainerFixtures.scratchPath) }
+        TestTemporaryFolders.registerShared(folder)
         return folder
     }()
 

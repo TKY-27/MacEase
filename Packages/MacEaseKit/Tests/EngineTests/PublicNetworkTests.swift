@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct PublicNetworkTests {
+@Suite(TestTemporaryFolders()) struct PublicNetworkTests {
     @Test(arguments: [
         ("8.8.8.8", true), ("2606:4700:4700::1111", true), ("::ffff:8.8.8.8", true), ("64:ff9b::808:808", true),
         ("192.0.0.9", true), ("2001:20::1", true), ("127.0.0.1", false), ("10.1.2.3", false),

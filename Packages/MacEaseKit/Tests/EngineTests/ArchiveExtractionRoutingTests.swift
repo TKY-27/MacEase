@@ -6,7 +6,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct ArchiveExtractionRoutingTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ArchiveExtractionRoutingTests {
     var executable: URL {
         URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

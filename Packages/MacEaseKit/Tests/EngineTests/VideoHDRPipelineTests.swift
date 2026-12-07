@@ -9,7 +9,7 @@ import VideoToolbox
 
 @testable import Engine
 
-@Suite(.serialized) struct VideoHDRPipelineTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoHDRPipelineTests {
     private static let barCount = 8
     private static let maximumLuminanceError = 512
     private static let rampWidth = 64

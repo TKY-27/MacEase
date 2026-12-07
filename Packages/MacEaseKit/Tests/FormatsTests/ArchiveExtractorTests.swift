@@ -4,7 +4,7 @@ import Testing
 
 @testable import Formats
 
-@Suite struct ArchiveExtractorTests {
+@Suite(TestTemporaryFolders()) struct ArchiveExtractorTests {
     private func temporaryFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appending(path: "archive-\(UUID().uuidString)")
         TestTemporaryFolders.register(folder)

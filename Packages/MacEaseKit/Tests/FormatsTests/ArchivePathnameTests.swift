@@ -6,7 +6,7 @@ import Testing
 @testable import Engine
 @testable import Formats
 
-@Suite struct ArchivePathnameTests {
+@Suite(TestTemporaryFolders()) struct ArchivePathnameTests {
     private struct CP932Pair: Decodable {
         let bytes: [UInt8]
         let expected: String?

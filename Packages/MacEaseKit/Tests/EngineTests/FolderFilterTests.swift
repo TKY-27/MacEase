@@ -21,7 +21,7 @@ private final class DuplicateCancellationPresenter: NSObject, NSFilePresenter, S
     }
 }
 
-@Suite(.serialized) struct FolderFilterTests {
+@Suite(TestTemporaryFolders(), .serialized) struct FolderFilterTests {
     @Test func legacyExcludedNamesRemainLiteral() {
         var settings = FolderSettings()
         settings.excludedNames = ["BUILD", "Project[1]"]

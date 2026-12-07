@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct AudioWaveformTests {
+@Suite(TestTemporaryFolders()) struct AudioWaveformTests {
     @Test func peaksKeepQuietIntervalsAndBothChannels() async throws {
         let folder = try AudioSignals.temporaryFolder()
         let url = folder.appending(path: "wave.wav")
@@ -31,6 +31,34 @@ import Testing
         let silent = try #require(
             Bundle.module.url(forResource: "x265-hlg.mov", withExtension: nil, subdirectory: "Resources"))
         #expect(try await AudioWaveform.load(videoURL: silent) == nil)
+    }
+
+    @Test func concurrentPreviewsReleaseTheirStagingWhenTheSourceIsDropped() async throws {
+        let folder = try AudioSignals.temporaryFolder()
+        let url = folder.appending(path: "wave.flac")
+        try await AudioSignals.write(AudioSignals.music(), to: url, format: .flac)
+        let staging = StagingArea(supportDirectory: folder)
+        let outputs: [URL]
+        do {
+            let preview = try await AudioPreviewSource.openForPreviewPlayback(url, staging: staging)
+            let cancelled = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return try await preview.playbackURL()
+            }
+            await #expect(throws: CancellationError.self) { try await cancelled.value }
+            async let first = preview.playbackURL()
+            async let second = preview.playbackURL()
+            outputs = try await [first, second]
+            #expect(outputs[0] == outputs[1])
+            #expect(FileManager.default.fileExists(atPath: outputs[0].path))
+            try Data([0]).write(to: url)
+            await #expect(throws: EngineError.self) { try await preview.playbackURL() }
+        }
+        for output in outputs {
+            #expect(!FileManager.default.fileExists(atPath: output.deletingLastPathComponent().path))
+        }
+        let registry = try Data(contentsOf: folder.appending(path: "staging.json"))
+        #expect(try JSONDecoder().decode([String].self, from: registry).isEmpty)
     }
 
     @Test func previewSourceRefusesChangedOriginal() async throws {

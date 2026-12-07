@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct ImagePropertyLossTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ImagePropertyLossTests {
     private func taggedJPEG(in folder: URL, fields: [MetadataField]) throws -> URL {
         let metadata = CGImageMetadataCreateMutable()
         if fields.contains(.exif) {

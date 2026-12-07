@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct MoveScopeTests {
+@Suite(TestTemporaryFolders(), .serialized) struct MoveScopeTests {
     @Test(arguments: [false, true])
     func legacyDerivedPublicationCopiesWhenStagingIsOnAnotherVolume(readingSource: Bool) async throws {
         let root = try TestTemporaryFolders.makeFolder()

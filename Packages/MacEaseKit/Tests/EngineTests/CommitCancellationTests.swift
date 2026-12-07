@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct CommitCancellationTests {
+@Suite(TestTemporaryFolders()) struct CommitCancellationTests {
     @Test(arguments: [true, false])
     func interruptedTransformsRemoveStaging(derive: Bool) async throws {
         let root = try TestVolume.makeFolder()

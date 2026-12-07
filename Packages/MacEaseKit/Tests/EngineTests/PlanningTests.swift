@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct ContentSnifferTests {
+@Suite(TestTemporaryFolders()) struct ContentSnifferTests {
     @Test func recognizesRealContentAndRejectsImpostors() throws {
         let folder = try TestTemporaryFolders.makeFolder()
         let png = folder.appending(path: "a.png")
@@ -45,7 +45,7 @@ import Testing
     }
 }
 
-@Suite struct ChecksumTests {
+@Suite(TestTemporaryFolders()) struct ChecksumTests {
     @Test func hashesFilesAndSkipsPackages() async throws {
         let folder = try TestTemporaryFolders.makeFolder()
         let file = folder.appending(path: "hello.txt")
@@ -69,7 +69,7 @@ import Testing
     }
 }
 
-@Suite struct Base64Tests {
+@Suite(TestTemporaryFolders()) struct Base64Tests {
     private func run(
         _ operation: Base64Operation, input: URL, outputMode: Settings.OutputMode = .newFile
     ) async throws -> BatchOutcome {
@@ -200,7 +200,7 @@ import Testing
     }
 }
 
-@Suite struct SettingsTests {
+@Suite(TestTemporaryFolders()) struct SettingsTests {
     @Test func outputModeDefaultsAndMigration() throws {
         #expect(Settings().outputMode == .newFile)
         let legacy = Data(#"{"permanentDelete":true,"image":{"jpegQuality":42}}"#.utf8)
@@ -248,7 +248,7 @@ import Testing
     }
 }
 
-@Suite struct PresetLibraryTests {
+@Suite(TestTemporaryFolders()) struct PresetLibraryTests {
     @Test func userEditsOverrideBundledPresetsAndReset() throws {
         let support = try TestTemporaryFolders.makeFolder()
         let library = PresetLibrary(supportDirectory: support)
@@ -291,7 +291,7 @@ import Testing
     }
 }
 
-@Suite struct EditedPresetTests {
+@Suite(TestTemporaryFolders()) struct EditedPresetTests {
     @Test func planningUsesTheSettingsPresets() throws {
         var settings = Settings()
         let index = try #require(settings.platformPresets.firstIndex { $0.id == "discord" })

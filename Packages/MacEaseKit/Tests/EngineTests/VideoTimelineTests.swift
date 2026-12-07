@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct VideoTimelineTests {
+@Suite(TestTemporaryFolders()) struct VideoTimelineTests {
     @Test func legacyRecordsRetainRangeAndSettings() throws {
         let record = Data(#"{"start":1,"end":5,"speed":2,"trimMode":"keyframe"}"#.utf8)
         let edit = try JSONDecoder().decode(VideoEdit.self, from: record)

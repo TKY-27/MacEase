@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 @testable import Engine
 
 /// Masked outputs inherit only listed, bounded metadata.
-@Suite(.serialized) struct MaskedMetadataPropertyTests {
+@Suite(TestTemporaryFolders(), .serialized) struct MaskedMetadataPropertyTests {
     private static let seed: UInt64 = 0x6D61_736B
     /// Worst-case XMP packet.
     private static let photoBound = 8_192

@@ -32,7 +32,7 @@ private func stagedOutput(_ result: ItemResult, replacing original: URL) throws 
     return output.url
 }
 
-@Suite(.serialized) struct ImageReviewTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ImageReviewTests {
     @Test func encoderRejectsMultipleHEICFrames() throws {
         let image = try ImageFixtures.disc(size: 16)
         let frames = [ImageFrame(image: image, duration: 0.2), ImageFrame(image: image, duration: 0.2)]

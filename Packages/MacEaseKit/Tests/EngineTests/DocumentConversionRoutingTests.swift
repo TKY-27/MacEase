@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct DocumentConversionRoutingTests {
+@Suite(TestTemporaryFolders()) struct DocumentConversionRoutingTests {
     @Test(arguments: ["docx", "odt", "rtf", "rtfd"])
     func documentsReachBothConversions(_ suffix: String) throws {
         let source = URL(fileURLWithPath: "/samples/source.\(suffix)", isDirectory: suffix == "rtfd")

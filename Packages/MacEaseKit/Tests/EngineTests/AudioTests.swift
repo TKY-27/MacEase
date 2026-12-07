@@ -119,7 +119,7 @@ private func extendedWave(_ magic: String, tableEntries: Int = 0) throws -> URL 
     return url
 }
 
-@Test(arguments: ["CHAP", "GEOB"])
+@Test(TestTemporaryFolders(), arguments: ["CHAP", "GEOB"])
 func audioReplacementRefusesID3Payload(frameID: String) async throws {
     let url = try await source("payload.mp3", format: .mp3)
     let audio = try Data(contentsOf: url)
@@ -152,7 +152,7 @@ func audioReplacementRefusesID3Payload(frameID: String) async throws {
     #expect(consented.warnings.contains(.streamsOmitted([expected])))
 }
 
-@Test(arguments: ["cue ", "bext"])
+@Test(TestTemporaryFolders(), arguments: ["cue ", "bext"])
 func audioReplacementRefusesWaveAncillaryContent(chunkID: String) async throws {
     let url = try await source("marked.wav", format: .wav)
     var original = try Data(contentsOf: url)
@@ -202,7 +202,7 @@ private func channelEnergy(_ samples: [Float], channels: Int) -> [Double] {
     }
 }
 
-@Test(arguments: [3, 5])
+@Test(TestTemporaryFolders(), arguments: [3, 5])
 func generatedAACReplacementsKeepCentreChannel(channels: Int) async throws {
     let folder = try TestVolume.makeFolder()
     let sampleRate = 48_000.0
@@ -236,7 +236,7 @@ func generatedAACReplacementsKeepCentreChannel(channels: Int) async throws {
     }
 }
 
-@Test func aacFourChannelCentreSurroundFailsBeforeReplacement() async throws {
+@Test(TestTemporaryFolders()) func aacFourChannelCentreSurroundFailsBeforeReplacement() async throws {
     let fixture = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "Resources/ffmpeg-aac-40-center.m4a")
     let audio = try AudioInput(url: fixture)
@@ -259,7 +259,7 @@ func generatedAACReplacementsKeepCentreChannel(channels: Int) async throws {
     }
 }
 
-@Suite struct AudioPlanningTests {
+@Suite(TestTemporaryFolders()) struct AudioPlanningTests {
     @Test func everyMenuPresetMaps() {
         let settings = Settings()
         let converts = OperationID.audioConvert.presets.compactMap {
@@ -294,7 +294,7 @@ func generatedAACReplacementsKeepCentreChannel(channels: Int) async throws {
     }
 }
 
-@Suite struct AudioConvertTests {
+@Suite(TestTemporaryFolders()) struct AudioConvertTests {
     @Test(arguments: ["missing ds64", "truncated table", "oversized chunk", "oversized table"])
     func malformedExtendedWaveKeepsOriginal(damage: String) async throws {
         let input = try extendedWave("RF64", tableEntries: damage == "oversized table" ? 4_097 : 0)
@@ -447,7 +447,7 @@ func generatedAACReplacementsKeepCentreChannel(channels: Int) async throws {
     }
 }
 
-@Suite struct AudioCompressTests {
+@Suite(TestTemporaryFolders()) struct AudioCompressTests {
     @Test func losslessSourcesBecomeAACInM4A() async throws {
         let input = try await source("raw.wav", format: .wav)
         let result = try await run(.audioCompress, .compress(.kilobits(96)), on: input)
@@ -508,7 +508,7 @@ func generatedAACReplacementsKeepCentreChannel(channels: Int) async throws {
     }
 }
 
-@Suite struct AudioNormalizeTests {
+@Suite(TestTemporaryFolders()) struct AudioNormalizeTests {
     @Test func surroundAACRemainsSurround() async throws {
         let input = try await generatedSurroundAAC()
         let original = try AudioSignals.decode(input)
@@ -569,7 +569,7 @@ func generatedAACReplacementsKeepCentreChannel(channels: Int) async throws {
     }
 }
 
-@Suite struct AudioTrimTests {
+@Suite(TestTemporaryFolders()) struct AudioTrimTests {
     @Test(arguments: ["RF64", "BW64"])
     func trimsExtendedWave(magic: String) async throws {
         let input = try extendedWave(magic)
@@ -659,7 +659,7 @@ func generatedAACReplacementsKeepCentreChannel(channels: Int) async throws {
     }
 }
 
-@Suite struct AudioVerificationTests {
+@Suite(TestTemporaryFolders()) struct AudioVerificationTests {
     @Test func undecodableAudioIsRejected() async throws {
         let original = try TestVolume.makeFolder().appending(path: "song.ogg")
         try Data("OggS but not really".utf8).write(to: original)

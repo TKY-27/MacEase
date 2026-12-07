@@ -10,7 +10,7 @@ import Testing
 
 private typealias Fixture = ImageFixtures
 
-@Suite(.serialized) struct ImageExportTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ImageExportTests {
     @Test(.requiresTextRecognition)
     func ocrCopiesSavesAndShowsText() async throws {
         let folder = try TestVolume.makeFolder()

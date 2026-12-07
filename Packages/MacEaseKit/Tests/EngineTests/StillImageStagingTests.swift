@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 @testable import Engine
 
-@Suite(.serialized) struct StillImageStagingTests {
+@Suite(TestTemporaryFolders(), .serialized) struct StillImageStagingTests {
     @Test(arguments: ["percent-50", "jpeg", "png", "compress"])
     func cameraImageEditsStageAtFullResolution(_ preset: String) async throws {
         let folder = try AudioSignals.temporaryFolder()

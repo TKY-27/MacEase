@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct AudioContainerInterchangeTests {
+@Suite(TestTemporaryFolders()) struct AudioContainerInterchangeTests {
     @Test func aifcPCMDecodesKnownSamples() throws {
         let source = try aifcPCMFixture()
         let (input, samples) = try AudioSignals.decode(source)

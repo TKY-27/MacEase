@@ -6,7 +6,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct AudioMetadataLossTests {
+@Suite(TestTemporaryFolders()) struct AudioMetadataLossTests {
     @Test(arguments: [AudioFormat.mp3, .flac, .ogg, .opus, .m4aAAC], [Settings.OutputMode.replace, .newFile])
     func unsupportedMusicTagsRespectOutputMode(format: AudioFormat, mode: Settings.OutputMode) async throws {
         let folder = try TestVolume.makeFolder()

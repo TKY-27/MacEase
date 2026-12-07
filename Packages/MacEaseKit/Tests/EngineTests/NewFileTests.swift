@@ -8,7 +8,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct NewFileTests {
+@Suite(TestTemporaryFolders(), .serialized) struct NewFileTests {
     private func makeEngine(in folder: URL) throws -> JobEngine {
         let support = folder.appending(path: "support")
         return try JobEngine(supportDirectory: support, concurrency: 2)

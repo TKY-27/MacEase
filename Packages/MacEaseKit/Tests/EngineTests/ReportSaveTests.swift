@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct ReportSaveTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ReportSaveTests {
     @Test(arguments: ["txt", "md"])
     func savingKeepsCollisionsAndPersistsUndo(pathExtension: String) async throws {
         let folder = try TestVolume.makeFolder()

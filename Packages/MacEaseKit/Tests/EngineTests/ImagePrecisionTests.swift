@@ -6,7 +6,7 @@ import Testing
 
 @testable import Engine
 
-struct ImagePrecisionTests {
+@Suite(TestTemporaryFolders()) struct ImagePrecisionTests {
     enum Edit: CaseIterable {
         case resize, flip, trimBorders, background, square, icon, flatten
     }

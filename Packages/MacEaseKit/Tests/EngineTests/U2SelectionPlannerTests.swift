@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct U2SelectionPlannerTests {
+@Suite(TestTemporaryFolders()) struct U2SelectionPlannerTests {
     private func folder() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appending(path: "MacEase-U2-\(UUID().uuidString)")
         TestTemporaryFolders.register(directory)

@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct AINamingTests {
+@Suite(TestTemporaryFolders()) struct AINamingTests {
     @Test func sanitizesToTheAllowedAlphabet() {
         #expect(AINaming.sanitized("Beach: sunset/2026?") == "Beach sunset 2026")
         #expect(AINaming.sanitized("夕焼けの海 - 写真") == "夕焼けの海 - 写真")
