@@ -109,15 +109,23 @@ public enum DuplicateScanner {
             }, by: { $0.1 }
         ).values.map { $0.map(\.0) }.filter { $0.count > 1 }
         let total = Double(max(1, candidates.joined().reduce(Int64(0)) { $0 + $1.bytes }))
-        var hashed: Int64 = 0
+        var processedBytes: Int64 = 0
         var groups: [DuplicateGroup] = []
         for sameSize in candidates {
             var byDigest: [String: [URL]] = [:]
-            for file in sameSize {
+            let bySample = try Dictionary(grouping: sameSize, by: sample)
+            // Short reads leave the group ambiguous.
+            let survivors =
+                bySample.keys.contains(nil) ? sameSize : bySample.values.filter { $0.count > 1 }.flatMap { $0 }
+            if survivors.count < sameSize.count {
+                processedBytes += Int64(sameSize.count - survivors.count) * sameSize[0].bytes
+                progress(Double(processedBytes) / total)
+            }
+            for file in survivors {
                 let digest = try Checksum.digest(of: file.url, algorithm: .sha256) { fraction in
-                    progress((Double(hashed) + fraction * Double(file.bytes)) / total)
+                    progress((Double(processedBytes) + fraction * Double(file.bytes)) / total)
                 }
-                hashed += file.bytes
+                processedBytes += file.bytes
                 byDigest[digest, default: []].append(file.url)
             }
             for sameDigest in byDigest.values where sameDigest.count > 1 {
@@ -127,6 +135,28 @@ public enum DuplicateScanner {
             }
         }
         return groups.sorted { ($0.reclaimableBytes, $1.files[0].path) > ($1.reclaimableBytes, $0.files[0].path) }
+    }
+
+    private static let sampleWidth = 64
+
+    private static func sample(_ file: SizedFile) throws -> Int? {
+        try Task.checkCancellation()
+        guard file.bytes > 0 else { return nil }
+        let reader = try FileHandle(forReadingFrom: file.url)
+        let width = Int64(sampleWidth)
+        let offsets: [Int64] = file.bytes <= 3 * width ? [0] : [0, (file.bytes - width) / 2, file.bytes - width]
+        let length = offsets.count == 1 ? Int(file.bytes) : sampleWidth
+        var fingerprint = Hasher()
+        for offset in offsets {
+            if offset > 0 { try reader.seek(toOffset: UInt64(offset)) }
+            guard let bytes = try reader.read(upToCount: length), bytes.count == length else {
+                try reader.close()
+                return nil
+            }
+            fingerprint.combine(bytes)
+        }
+        try reader.close()
+        return fingerprint.finalize()
     }
 
     private struct CandidateKey: Hashable {

@@ -510,6 +510,8 @@ do {
         try await benchmarkBatchEligibility()
     } else if arguments == ["text.lines.shortRecords"] {
         try await benchmarkShortRecords()
+    } else if arguments == ["folder.duplicateSamples"] {
+        try benchmarkDuplicateSamples()
     } else if arguments == ["engine.progress.largeBatch"] {
         try await benchmarkBatchProgress()
     } else if arguments.first == "editor.photo" {
