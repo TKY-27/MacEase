@@ -57,9 +57,10 @@ enum WordImages {
 
     /// Returns the count of pictures not kept.
     static func restore(
-        into document: NSMutableAttributedString, from parts: [String: Data], fitting area: CGSize,
+        into document: NSMutableAttributedString, from package: DocumentParts, fitting area: CGSize,
         retaining budget: inout FrameMemoryBudget
     ) throws -> Int {
+        let parts = package.parts
         let declared = try parts[packageRelationships].map(parse)?.relationships.values.first {
             $0.type.hasSuffix("/officeDocument")
         }
@@ -94,7 +95,7 @@ enum WordImages {
             }
             let key = PictureKey(path: path, geometry: picture.geometry)
             if decoded[key] == nil {
-                decoded[key] = try parts[path].flatMap {
+                decoded[key] = try package.contents(path).flatMap {
                     try attachment($0, geometry: picture.geometry, fitting: area, bound: pages, retaining: &budget)
                 }
             }

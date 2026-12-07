@@ -2426,7 +2426,17 @@ not counted, because AppKit omits those parts entirely. TXT and documents
 without pictures are unchanged. ODT `draw:image` and RTF `\pict` pictures
 are dropped by AppKit as well and are not restored. Ordinary
 files are capped at 8 MiB before import; ZIP document contents and RTFD packages
-are capped at 32 MiB and 1,024 entries. RTFD traversal is limited to 64 levels.
+are capped at 32 MiB and 1,024 entries. DOCX alone, so that original phone
+photos fit, is capped at 64 MiB before import, and its entries under
+`word/media/` may expand to 96 MiB together, besides the 32 MiB for all
+other parts and within the same 1,024 entries. Validation expands every
+entry once to measure it but keeps only the non-media parts; each picture
+is read again when it is placed, one at a time, through the ZIP central
+directory and no larger than its measured size. Peak memory for a DOCX to
+PDF conversion is therefore bounded by the 64 MiB file, 32 MiB of parts,
+one picture's bytes (at most 96 MiB), the kept pictures' shared budget and
+one picture's decode within the frame memory budget, plus AppKit's import
+and the PDF being written. RTFD traversal is limited to 64 levels.
 Packages reject links and special files; ZIP entries must use safe relative paths.
 Imported text is capped at 1,000,000 UTF-16 units and PDF at 256 pages.
 

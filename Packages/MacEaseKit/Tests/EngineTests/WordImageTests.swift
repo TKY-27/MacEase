@@ -615,7 +615,7 @@ struct RenderedPage: CustomStringConvertible {
                 data: try Data(contentsOf: small),
                 options: [.documentType: NSAttributedString.DocumentType.officeOpenXML],
                 documentAttributes: nil)
-            let parts = try AttributedDocument.validatedParts(try Data(contentsOf: small))
+            let parts = try AttributedDocument.validatedParts(try Data(contentsOf: small), separatesMedia: true)
             let oneFrame = Int64(side * side * 4 + 1_024)
             var exact = FrameMemoryBudget(limitBytes: oneFrame)
             let kept = NSMutableAttributedString(attributedString: imported)
@@ -755,6 +755,57 @@ struct RenderedPage: CustomStringConvertible {
             #expect(abs(found[0].width - 100) <= 1 && abs(found[0].height - 50) <= 1, "\(found[0])")
             #expect(abs(found[1].width - 50) <= 1 && abs(found[1].height - 50) <= 1, "\(found[1])")
             #expect(readsBefore(found[0], found[1]))
+        }
+    }
+
+    /// Random tails stand in for photo bytes.
+    @Test func photoSizedDocumentsConvertWithinTheirOwnLimits() throws {
+        try withFolder { folder in
+            let mebibyte = 1_024 * 1_024
+            var package = WordPackage()
+            for index in 0..<12 {
+                var photo = try WordPackage.picture(
+                    CGColor(srgbRed: CGFloat(index) / 12, green: 0.5, blue: 0.8, alpha: 1), width: 40, height: 30,
+                    type: .png)
+                var random = SeededRandom(seed: UInt64(index + 1))
+                let tail = (0..<3 * mebibyte / 8).map { _ in random.next() }
+                tail.withUnsafeBytes { photo.append(contentsOf: $0) }
+                package.pictures.append(.init(id: "rId\(index)", target: "media/photo\(index).png"))
+                package.media["media/photo\(index).png"] = photo
+                package.body.append(
+                    WordPackage.paragraph(
+                        WordPackage.text("Photo \(index) "), WordPackage.drawing("rId\(index)", width: 40, height: 30)))
+            }
+            let photos = folder.appending(path: "photos.docx")
+            try package.write(to: photos)
+            #expect(try FileManager.default.attributesOfItem(atPath: photos.path)[.size] as? Int ?? 0 > 32 * mebibyte)
+            let (pdf, omitted) = try AttributedDocument.convert(photos, toPDF: true)
+            #expect(omitted == 0)
+            #expect(imageCount(try quartz(pdf)) == 12)
+
+            var expanding = WordPackage()
+            expanding.pictures = [.init(id: "rId1", target: "media/huge.png")]
+            var huge = try WordPackage.picture(
+                CGColor(srgbRed: 0.1, green: 0.5, blue: 0.8, alpha: 1), width: 4, height: 4, type: .png)
+            huge.append(Data(count: 97 * mebibyte))
+            expanding.media["media/huge.png"] = huge
+            expanding.body = [WordPackage.paragraph(WordPackage.drawing("rId1", width: 4, height: 4))]
+            let expanded = folder.appending(path: "expanded.docx")
+            try expanding.write(to: expanded)
+            #expect(throws: EngineError.invalidInput(.tooLarge(limitBytes: Int64(96 * mebibyte)))) {
+                try AttributedDocument.convert(expanded, toPDF: true)
+            }
+
+            let oversized = folder.appending(path: "oversized.docx")
+            try Data(count: 64 * mebibyte + 1).write(to: oversized)
+            #expect(throws: EngineError.invalidInput(.tooLarge(limitBytes: Int64(64 * mebibyte)))) {
+                try AttributedDocument.convert(oversized, toPDF: true)
+            }
+            let odt = folder.appending(path: "oversized.odt")
+            try Data(count: 8 * mebibyte + 1).write(to: odt)
+            #expect(throws: EngineError.invalidInput(.tooLarge(limitBytes: Int64(8 * mebibyte)))) {
+                try AttributedDocument.convert(odt, toPDF: true)
+            }
         }
     }
 

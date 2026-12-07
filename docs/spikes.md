@@ -1,5 +1,16 @@
 # Spikes and Manual Verification
 
+## Photo-sized DOCX to PDF (2026-12-07)
+
+On an Apple M5 running macOS 27.2.1 (26B131), a debug build converted a
+generated 59.8 MiB DOCX holding twenty 4032 × 3024 noise JPEGs of 3.18 MB
+each, one per page at 468 × 351 pt, in 0.82 s; the process's peak resident
+size rose from 68 MiB to 275 MiB. A 3.4 MiB DOCX with one 3.6 MB
+1200 × 1000 noise PNG referenced 1,024 times at 400 × 300 pt converted in
+0.49 s with a peak of 101 MiB: one decode, 512 pictures on 256 pages and
+512 counted as not kept. Before the shared budget and cache the same kind
+of document peaked at 2,496 MB in 75 s and failed on the page limit.
+
 ## Word picture import (2026-12-07)
 
 On an Apple M5 running macOS 27.2.1 (26B131), `NSAttributedString` with
