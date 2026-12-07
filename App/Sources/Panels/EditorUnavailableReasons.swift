@@ -4,7 +4,7 @@ import Foundation
 /// Tooltips and VoiceOver hints for disabled controls.
 extension MediaEditorModel {
     /// Busy states show their own progress.
-    private var editPending: Bool {
+    var editPending: Bool {
         splitting || trimming || hasPendingBoundaryInput || overlayBoundaryTask != nil
     }
 

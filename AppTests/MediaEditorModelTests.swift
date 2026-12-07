@@ -387,7 +387,7 @@ final class MediaEditorModelTests: XCTestCase {
         let host = NSHostingView(
             rootView: MediaEditorView(
                 model: model, close: {}, save: { _, _ in Task { nil } }, runFrame: { _, _ in Task { nil } },
-                progress: { _ in nil }))
+                progress: { _ in nil }, cancelSave: { _ in }))
         let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 1_280, height: 720))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
@@ -418,7 +418,7 @@ final class MediaEditorModelTests: XCTestCase {
         let host = NSHostingView(
             rootView: MediaEditorView(
                 model: model, close: {}, save: { _, _ in Task { nil } }, runFrame: { _, _ in Task { nil } },
-                progress: { _ in nil }))
+                progress: { _ in nil }, cancelSave: { _ in }))
         let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 1_280, height: 720))
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
@@ -1456,7 +1456,9 @@ final class MediaEditorModelTests: XCTestCase {
         model.seek(0.5)
         var savedFrames = 0
         let host = NSHostingView(
-            rootView: EditorTransportBar(model: model, progress: { _ in nil }) { savedFrames += 1 })
+            rootView: EditorTransportBar(model: model, progress: { _ in nil }, cancelSave: { _ in }) {
+                savedFrames += 1
+            })
         host.frame = CGRect(x: 0, y: 30, width: 800, height: 44)
         let shortcut = EditorKeyboardShortcuts.ShortcutView()
         shortcut.model = model
@@ -1489,7 +1491,7 @@ final class MediaEditorModelTests: XCTestCase {
     func testTransportClockCommitsTypedTimeAndLocksDuringReverse() async throws {
         let directory = try workspace()
         let model = try await videoModel(fixture: try synthesizedVideoFixture(in: directory))
-        let bar = EditorTransportBar(model: model, progress: { _ in nil }) {}
+        let bar = EditorTransportBar(model: model, progress: { _ in nil }, cancelSave: { _ in }) {}
         let host = NSHostingView(rootView: bar)
         let window = hostedWindow(host, frame: CGRect(x: 0, y: 0, width: 800, height: 44))
         window.makeKeyAndOrderFront(nil)

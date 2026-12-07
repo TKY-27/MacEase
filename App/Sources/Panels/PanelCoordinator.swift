@@ -160,7 +160,7 @@ final class PanelCoordinator {
             MediaEditorView(
                 model: model, close: close, save: run,
                 runFrame: runFrame,
-                progress: { id in self.jobs.active.first { $0.batchID == id } })
+                progress: { id in self.jobs.active.first { $0.batchID == id } }, cancelSave: self.jobs.cancel)
         }
     }
 
@@ -207,8 +207,9 @@ final class PanelCoordinator {
         }
     }
 
-    func requestQuit() async -> Bool {
-        await featureHost.requestQuit()
+    /// Answers at once; edited editors refuse.
+    func editorsAllowQuit() -> Bool {
+        featureHost.allowsQuit()
     }
 
     func closeFeatureWindows() async {

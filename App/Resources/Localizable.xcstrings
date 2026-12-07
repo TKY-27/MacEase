@@ -23802,6 +23802,85 @@
           }
         }
       }
+    },
+    "You have %lld MacEase documents with unsaved changes. Do you want to review these changes before quitting?": {
+      "comment": "Asks before quitting with edited editors",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You have %lld MacEase document with unsaved changes. Do you want to review these changes before quitting?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You have %lld MacEase documents with unsaved changes. Do you want to review these changes before quitting?"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更内容を保存していない%lld個のMacEase書類があります。終了する前にこれらの変更内容を確認しますか?"
+          }
+        }
+      }
+    },
+    "If you don’t review your documents, all your changes will be lost.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書類を確認しないと、すべての変更内容が失われます。"
+          }
+        }
+      }
+    },
+    "A save is in progress. Quit again when it finishes.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存中です。完了してから、もう一度終了してください。"
+          }
+        }
+      }
+    },
+    "Review Changes…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更内容を確認…"
+          }
+        }
+      }
+    },
+    "Discard Changes": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更内容を破棄"
+          }
+        }
+      }
+    },
+    "Cancel Saving": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存をキャンセル"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

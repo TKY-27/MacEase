@@ -152,9 +152,12 @@ final class MediaEditorModel {
     var preparingPlayback = false
     var splitting = false
     var failure: String?
-    /// Ends after the outcome is applied.
-    private var saveCompletion: Task<Bool, Never>?
+    private var saveTask: Task<BatchOutcome?, Never>?
     private(set) var savingBatchID: UUID?
+    /// Save is settling input before its job.
+    private var preparingSave = false
+    /// A successful save wrote this session's output.
+    private var wroteOutput = false
     private(set) var saveFailure: String?
     var frameTask: Task<BatchOutcome?, Never>?
     var frameBatchID: UUID?
@@ -359,6 +362,25 @@ final class MediaEditorModel {
             : Self.written(values.photoEdits) != Self.written(savedValues.photoEdits)
     }
 
+    /// Closing now would lose output.
+    var needsSaving: Bool {
+        hasUnsavedEdits || ready && isVideo && !wroteOutput && writesNewVideo
+    }
+
+    /// Joined or trimmed output, edited or not.
+    private var writesNewVideo: Bool {
+        values.sources.count > 1 || Self.written(values.video) != Self.written(baseline.video)
+    }
+
+    /// What closing this editor now would lose.
+    var closeReadiness: FeatureWindowHost.Readiness {
+        if savingBatchID != nil || preparingSave { return .saving }
+        // Edits still arriving from async work.
+        if editPending || musicTask != nil || importing || reverseProgress != nil { return .pending }
+        // Invalid typed input is unsaved work.
+        return needsSaving || !invalidFields.isEmpty ? .needsSaving : .closable
+    }
+
     /// What saving writes, minus invisible settings.
     private static func written(_ edits: [URL: ImageEdit]) -> [URL: ImageEdit] {
         edits.mapValues { edit in
@@ -465,7 +487,7 @@ final class MediaEditorModel {
         else { return false }
         if !isVideo { return !Self.written(values.photoEdits).isEmpty }
         guard timeline != nil, !values.segments.isEmpty else { return false }
-        return values.sources.count > 1 || Self.written(values.video) != Self.written(baseline.video)
+        return writesNewVideo
     }
 
     func load() {
@@ -1367,12 +1389,16 @@ final class MediaEditorModel {
     func saveEdits(
         replacingOriginal: Bool, run: (Batch, Engine.Settings) -> Task<BatchOutcome?, Never>
     ) async -> Bool {
+        preparingSave = true
         await finishBoundaryInput()
         await endTimelineTrim()
+        while let snap = overlayBoundaryTask { await snap.value }
+        await musicTask?.value
         await previewTask?.value
+        preparingSave = false
         guard canSave else {
             // Nothing to write.
-            guard hasUnsavedEdits else { return true }
+            guard needsSaving else { return true }
             saveFailure = saveUnavailableReason
             return false
         }
@@ -1394,17 +1420,10 @@ final class MediaEditorModel {
         saveFailure = nil
         pause()
         savingBatchID = planned.batch.id
-        let job = run(planned.batch, planned.settings)
-        let completion = Task { await finishSave(job) }
-        saveCompletion = completion
-        return await completion.value
-    }
-
-    /// Returns once a running save has settled.
-    func finishSaving() async { _ = await saveCompletion?.value }
-
-    private func finishSave(_ job: Task<BatchOutcome?, Never>) async -> Bool {
-        let result = await job.value
+        let task = run(planned.batch, planned.settings)
+        saveTask = task
+        let result = await task.value
+        saveTask = nil
         savingBatchID = nil
         guard let outcome = result else { return false }
         if outcome.outcomes.contains(where: {
@@ -1425,6 +1444,7 @@ final class MediaEditorModel {
             }.first
         guard saveFailure == nil else { return false }
         savedValues = values
+        wroteOutput = true
         return true
     }
 
@@ -1649,7 +1669,7 @@ final class MediaEditorModel {
         await finishBoundaryInput()
         selectionTask?.cancel()
         await selectionTask?.value
-        await finishSaving()
+        _ = await saveTask?.value
         _ = await frameTask?.value
         for source in videoSources.values { await source.close() }
         videoSources.removeAll()

@@ -11,43 +11,46 @@ private final class FeatureWindow: NSWindow {
 
 @MainActor
 final class FeatureWindowHost: NSObject, NSWindowDelegate {
+    /// What closing a window now would lose.
+    enum Readiness: Equatable { case closable, pending, needsSaving, saving }
+
     /// A window whose edits closing could lose.
     struct EditingSession {
         /// Nil for a session of several files.
         let fileName: String?
-        let hasUnsavedEdits: @MainActor () -> Bool
-        let isSaving: @MainActor () -> Bool
-        /// Returns once a running save has settled.
-        let finishSaving: @MainActor () async -> Void
-        let save: @MainActor () async -> Void
+        let readiness: @MainActor () -> Readiness
+        /// `true` once everything was written.
+        let save: @MainActor () async -> Bool
         /// Answers the editor's menu commands.
         let commands: NSResponder
     }
 
-    enum CloseDecision: Equatable { case close, confirm, waitForSave }
+    /// Where a window's close request stands.
+    enum CloseState: Equatable { case idle, asking, saving }
 
-    /// Closing never interrupts a save.
-    static func closeDecision(hasUnsavedEdits: Bool, isSaving: Bool) -> CloseDecision {
-        if isSaving { return .waitForSave }
-        return hasUnsavedEdits ? .confirm : .close
+    /// Editors that keep Quit from going ahead.
+    struct QuitReview: Equatable {
+        let editors: Int
+        let saving: Bool
     }
 
-    /// Where a window's close request stands.
-    enum CloseState: Equatable { case idle, asking, saving, closing }
+    enum QuitAnswer { case review, discard, cancel }
+
+    /// Async edits get this long to land.
+    static let settleLimit = Duration.seconds(2)
 
     private struct OwnedWindow {
         let window: NSWindow
         let session: EditingSession?
         let cleanup: @MainActor () async -> Void
         var closeState = CloseState.idle
-        /// `true` once the window closed.
-        var closeRequest: Task<Bool, Never>?
     }
 
     private var windows: [ObjectIdentifier: OwnedWindow] = [:]
     private var closing: [UUID: Task<Void, Never>] = [:]
     /// Closed editors whose cleanup is still running.
     private var closingEditors = 0
+    private var quitAlertShown = false
 
     /// Agents lack a menu bar.
     static func activationPolicy(openEditors: Int) -> NSApplication.ActivationPolicy {
@@ -106,84 +109,67 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
         return false
     }
 
-    /// False cancels quitting.
-    func requestQuit() async -> Bool {
-        // Re-checked each round for later edits.
-        while let id = windows.first(where: { Self.needsAnswer($0.value) })?.key {
-            windows[id]?.window.makeKeyAndOrderFront(nil)
-            guard await requestClose(id).value else { return false }
-        }
-        for owned in Array(windows.values) { beginClose(owned.window) }
-        return true
-    }
-
-    private static func needsAnswer(_ owned: OwnedWindow) -> Bool {
-        guard let session = owned.session else { return false }
-        return owned.closeState != .idle
-            || closeDecision(hasUnsavedEdits: session.hasUnsavedEdits(), isSaving: session.isSaving()) != .close
-    }
-
     func closeAll() async {
         for owned in Array(windows.values) { beginClose(owned.window) }
         for task in Array(closing.values) { await task.value }
     }
 
-    /// Joins a running request for the window.
-    @discardableResult
-    private func requestClose(_ id: ObjectIdentifier) -> Task<Bool, Never> {
-        if let running = windows[id]?.closeRequest {
-            // An answered sheet resumes later.
-            guard windows[id]?.closeState == .asking, windows[id]?.window.attachedSheet == nil else { return running }
-            return Task { await running.value ? true : await requestClose(id).value }
-        }
-        guard windows[id] != nil else { return Task { true } }
-        let request = Task { await runClose(id) }
-        windows[id]?.closeRequest = request
-        return request
-    }
-
-    private func runClose(_ id: ObjectIdentifier) async -> Bool {
-        defer {
-            windows[id]?.closeRequest = nil
-            windows[id]?.closeState = .idle
-        }
-        guard let owned = windows[id] else { return true }
-        guard let session = owned.session else {
-            finishClose(id)
-            return true
-        }
-        switch Self.closeDecision(hasUnsavedEdits: session.hasUnsavedEdits(), isSaving: session.isSaving()) {
-        case .close: break
-        case .waitForSave:
-            windows[id]?.closeState = .saving
-            await session.finishSaving()
-        case .confirm:
-            guard owned.window.attachedSheet == nil else {
-                owned.window.makeKeyAndOrderFront(nil)
-                return false
-            }
+    private func requestClose(_ id: ObjectIdentifier) {
+        guard let owned = windows[id] else { return }
+        guard let session = owned.session else { return beginClose(owned.window) }
+        guard owned.closeState == .idle else { return owned.window.makeKeyAndOrderFront(nil) }
+        switch readiness(of: owned) {
+        case .closable: beginClose(owned.window)
+        case .saving: owned.window.makeKeyAndOrderFront(nil)
+        case .pending, .needsSaving:
             windows[id]?.closeState = .asking
-            switch await ask(owned.window, session) {
-            case .alertFirstButtonReturn:
-                windows[id]?.closeState = .saving
-                // Ends field editing so typed input commits.
-                owned.window.makeFirstResponder(nil)
-                await session.save()
-            case .alertThirdButtonReturn:
-                finishClose(id)
-                return true
-            default: return false
-            }
+            Task { await ask(id, session) }
         }
-        // Decided again from the state now.
-        guard windows[id] != nil else { return true }
-        guard Self.closeDecision(hasUnsavedEdits: session.hasUnsavedEdits(), isSaving: session.isSaving()) == .close
-        else { return false }
-        finishClose(id)
-        return true
     }
 
-    private func ask(_ window: NSWindow, _ session: EditingSession) async -> NSApplication.ModalResponse {
+    private func readiness(of owned: OwnedWindow) -> Readiness {
+        guard let session = owned.session else { return .closable }
+        // Accepts an input method's composition first.
+        (owned.window.firstResponder as? NSTextView)?.unmarkText()
+        return session.readiness()
+    }
+
+    private func ask(_ id: ObjectIdentifier, _ session: EditingSession) async {
+        let deadline = ContinuousClock.now + Self.settleLimit
+        while session.readiness() == .pending, ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(20)) } catch { break }
+        }
+        guard let owned = windows[id] else { return }
+        switch session.readiness() {
+        case .closable: return beginClose(owned.window)
+        case .saving:
+            windows[id]?.closeState = .idle
+            return
+        case .pending, .needsSaving: break
+        }
+        // Handled in endSheet's turn, leaving no gap.
+        closeAlert(owned.window, session).beginSheetModal(for: owned.window) { [weak self] response in
+            MainActor.assumeIsolated { self?.answered(id, session, response) }
+        }
+    }
+
+    private func answered(_ id: ObjectIdentifier, _ session: EditingSession, _ response: NSApplication.ModalResponse) {
+        guard let owned = windows[id] else { return }
+        switch response {
+        case .alertFirstButtonReturn:
+            windows[id]?.closeState = .saving
+            Task {
+                let saved = await session.save()
+                guard windows[id] != nil else { return }
+                if saved, session.readiness() == .closable { return beginClose(owned.window) }
+                windows[id]?.closeState = .idle
+            }
+        case .alertThirdButtonReturn: beginClose(owned.window)
+        default: windows[id]?.closeState = .idle
+        }
+    }
+
+    private func closeAlert(_ window: NSWindow, _ session: EditingSession) -> NSAlert {
         let alert = NSAlert()
         // AppKit's own document wording.
         let name = session.fileName ?? window.title
@@ -199,20 +185,87 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
             withTitle: String(localized: "Don’t Save", comment: "Closes the editor without saving"))
         discard.keyEquivalent = "d"
         discard.keyEquivalentModifierMask = .command
-        return await alert.beginSheetModal(for: window)
+        return alert
     }
 
-    private func finishClose(_ id: ObjectIdentifier) {
-        guard let owned = windows[id] else { return }
-        windows[id]?.closeState = .closing
-        beginClose(owned.window)
+    private var editorsBlockingQuit: [OwnedWindow] {
+        windows.values.filter { $0.session != nil && ($0.closeState != .idle || readiness(of: $0) != .closable) }
+    }
+
+    /// Nil when quitting loses nothing.
+    func quitReview() -> QuitReview? {
+        let blocking = editorsBlockingQuit
+        guard !blocking.isEmpty else { return nil }
+        return QuitReview(
+            editors: blocking.count,
+            saving: blocking.contains { $0.closeState == .saving || readiness(of: $0) == .saving })
+    }
+
+    /// Answers Quit at once; asks afterwards.
+    func allowsQuit() -> Bool {
+        guard let review = quitReview() else { return true }
+        guard !quitAlertShown else { return false }
+        quitAlertShown = true
+        let alert = Self.quitAlert(review)
+        Task {
+            let response = alert.runModal()
+            quitAlertShown = false
+            let answer: QuitAnswer =
+                switch response {
+                case .alertFirstButtonReturn: .review
+                case .alertThirdButtonReturn: .discard
+                default: .cancel
+                }
+            if resolveQuit(answer) { NSApp.terminate(nil) }
+        }
+        return false
+    }
+
+    /// `true` when the app may terminate now.
+    func resolveQuit(_ answer: QuitAnswer) -> Bool {
+        switch answer {
+        case .cancel: return false
+        case .review:
+            for owned in editorsBlockingQuit { owned.window.makeKeyAndOrderFront(nil) }
+            return false
+        case .discard:
+            guard quitReview()?.saving != true else { return false }
+            for owned in Array(windows.values) { beginClose(owned.window) }
+            return true
+        }
+    }
+
+    /// NSDocumentController's quit alert wording.
+    static func quitAlert(_ review: QuitReview) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = String(
+            localized:
+                "You have \(review.editors) MacEase documents with unsaved changes. Do you want to review these changes before quitting?",
+            comment: "Asks before quitting with edited editors")
+        alert.informativeText =
+            review.saving
+            ? String(
+                localized: "A save is in progress. Quit again when it finishes.",
+                comment: "Explains why changes can’t be discarded now")
+            : String(
+                localized: "If you don’t review your documents, all your changes will be lost.",
+                comment: "Explains discarding on quit")
+        alert.addButton(withTitle: String(localized: "Review Changes…", comment: "Shows each edited editor"))
+        let cancel = alert.addButton(withTitle: String(localized: "Cancel", comment: "Keeps MacEase open"))
+        cancel.keyEquivalent = "\u{1b}"
+        if !review.saving {
+            let discard = alert.addButton(
+                withTitle: String(localized: "Discard Changes", comment: "Closes every editor and quits"))
+            discard.hasDestructiveAction = true
+        }
+        return alert
     }
 
     /// Mirrors unsaved edits in the close button.
     private func trackEdits(_ window: NSWindow, _ session: EditingSession) {
         guard windows[ObjectIdentifier(window)] != nil else { return }
         window.isDocumentEdited = withObservationTracking {
-            session.hasUnsavedEdits()
+            session.readiness() != .closable
         } onChange: { [weak self, weak window] in
             Task { @MainActor in
                 guard let window else { return }
@@ -223,6 +276,8 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
 
     private func beginClose(_ window: NSWindow) {
         guard let owned = windows.removeValue(forKey: ObjectIdentifier(window)) else { return }
+        // Ends a sheet whose window Discard closed.
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .cancel) }
         if owned.session != nil { closingEditors += 1 }
         window.orderOut(nil)
         window.contentViewController = nil

@@ -13,6 +13,7 @@ extension MediaEditorModel {
 struct EditorTransportBar: View {
     @Bindable var model: MediaEditorModel
     let progress: (UUID) -> JobCenter.ActiveBatch?
+    let cancelSave: (UUID) -> Void
     let saveFrame: () -> Void
 
     var clockDisabled: Bool { model.editingLocked || model.values.segments.isEmpty }
@@ -22,7 +23,7 @@ struct EditorTransportBar: View {
             HStack(spacing: 12) {
                 TransportClock(position: model.position, duration: model.outputDuration, seek: model.seek)
                     .disabled(clockDisabled)
-                EditorViewerStatus(model: model, progress: progress)
+                EditorViewerStatus(model: model, progress: progress, cancelSave: cancelSave)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 18) {

@@ -276,9 +276,8 @@ extension MediaEditorModel {
         runFrame: @escaping (Batch, Engine.Settings) -> Task<BatchOutcome?, Never>
     ) -> FeatureWindowHost.EditingSession {
         FeatureWindowHost.EditingSession(
-            fileName: fileName, hasUnsavedEdits: { self.hasUnsavedEdits }, isSaving: { self.savingBatchID != nil },
-            finishSaving: { await self.finishSaving() },
-            save: { _ = await self.saveEdits(replacingOriginal: false, run: run) },
+            fileName: fileName, readiness: { self.closeReadiness },
+            save: { await self.saveEdits(replacingOriginal: false, run: run) },
             commands: EditorCommandResponder(model: self) { Task { await self.saveFrame(run: runFrame) } })
     }
 

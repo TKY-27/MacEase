@@ -59,15 +59,46 @@ extension MediaEditorModelTests {
         XCTAssertFalse(model.hasUnsavedEdits)
     }
 
-    func testVideoSessionsStartSavedEvenWithPrefilledRangesOrJoinedSources() async throws {
+    func testPrefilledRangesAndJoinedVideosNeedSavingWithoutEdits() async throws {
+        let plain = try await videoModel()
+        XCTAssertEqual(plain.closeReadiness, .closable)
         let prefilled = try await videoModel(range: 0.5...1.5)
         XCTAssertFalse(prefilled.hasUnsavedEdits)
+        XCTAssertEqual(prefilled.closeReadiness, .needsSaving, "closing would drop the trimmed output")
         let joined = try await videoModel(count: 2)
         XCTAssertFalse(joined.hasUnsavedEdits)
+        XCTAssertEqual(joined.closeReadiness, .needsSaving)
         joined.change { $0.speed = 2 }
         XCTAssertTrue(joined.hasUnsavedEdits)
         joined.undo()
         XCTAssertFalse(joined.hasUnsavedEdits)
+        XCTAssertEqual(joined.closeReadiness, .needsSaving, "Undo keeps the join")
+        let output = joined.url.deletingLastPathComponent().appending(path: "joined.mp4")
+        let saved = await joined.save(replacingOriginal: false) { batch, _ in
+            Task {
+                BatchOutcome(
+                    batchID: batch.id, operation: batch.operation, inputs: batch.items.map(\.inputs),
+                    outcomes: batch.items.map { _ in .succeeded(outputs: [output], warnings: []) }, clipboardText: nil,
+                    reportText: nil, record: nil, historyFailed: false, details: batch.items.map { _ in ItemDetails() })
+            }
+        }
+        XCTAssertTrue(saved)
+        XCTAssertEqual(joined.closeReadiness, .closable, "a written join closes after Save")
+    }
+
+    func testTypedInvalidInputAndAsyncEditsKeepTheWindowFromClosing() async throws {
+        let model = try await videoModel()
+        model.invalidFields.insert("speed")
+        XCTAssertEqual(model.closeReadiness, .needsSaving, "an invalid draft is typed work")
+        model.invalidFields.removeAll()
+        model.position = model.duration / 2
+        model.setTrimBoundaryAtPlayhead(start: false)
+        XCTAssertEqual(model.closeReadiness, .pending)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while model.closeReadiness == .pending, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(model.closeReadiness, .needsSaving, "the trim landed")
     }
 
     func testCancellingAPointerDragRestoresTheValuesAndIgnoresTheRestOfTheDrag() async throws {
@@ -89,13 +120,6 @@ extension MediaEditorModelTests {
         XCTAssertTrue(model.canUndo)
     }
 
-    func testCloseAsksOnlyWithUnsavedEditsAndWaitsForARunningSave() {
-        XCTAssertEqual(FeatureWindowHost.closeDecision(hasUnsavedEdits: false, isSaving: false), .close)
-        XCTAssertEqual(FeatureWindowHost.closeDecision(hasUnsavedEdits: true, isSaving: false), .confirm)
-        XCTAssertEqual(FeatureWindowHost.closeDecision(hasUnsavedEdits: true, isSaving: true), .waitForSave)
-        XCTAssertEqual(FeatureWindowHost.closeDecision(hasUnsavedEdits: false, isSaving: true), .waitForSave)
-    }
-
     func testEditorWindowShowsEditsKeepsEscapeAndAsksBeforeClosing() async throws {
         let model = try await photoModel()
         model.category = .markup
@@ -103,9 +127,11 @@ extension MediaEditorModelTests {
         var saves = 0
         var cleanups = 0
         let session = FeatureWindowHost.EditingSession(
-            fileName: model.url.lastPathComponent, hasUnsavedEdits: { model.hasUnsavedEdits },
-            isSaving: { model.savingBatchID != nil }, finishSaving: {},
-            save: { saves += 1 }, commands: EditorCommandResponder(model: model) {})
+            fileName: model.url.lastPathComponent, readiness: { model.closeReadiness },
+            save: {
+                saves += 1
+                return false
+            }, commands: EditorCommandResponder(model: model) {})
         let window = host.show(
             title: model.url.lastPathComponent, minimumSize: NSSize(width: 400, height: 300), session: session,
             onClose: { cleanups += 1 }
@@ -156,15 +182,14 @@ extension MediaEditorModelTests {
         let host = FeatureWindowHost()
         var cleanups = 0
         let session = FeatureWindowHost.EditingSession(
-            fileName: nil, hasUnsavedEdits: { model.hasUnsavedEdits }, isSaving: { false }, finishSaving: {}, save: {},
+            fileName: nil, readiness: { model.closeReadiness }, save: { true },
             commands: EditorCommandResponder(model: model) {})
         let window = host.show(
             title: "Edit", minimumSize: NSSize(width: 400, height: 300), session: session,
             onClose: { cleanups += 1 }
         ) { _ in Color.clear.frame(width: 400, height: 300) }
         addTeardownBlock { await host.closeAll() }
-        let mayQuit = await host.requestQuit()
-        XCTAssertTrue(mayQuit, "quitting does not ask")
+        XCTAssertNil(host.quitReview(), "quitting does not ask")
         window.performClose(nil)
         try await unsavedEventually { cleanups == 1 }
         XCTAssertNil(window.attachedSheet)

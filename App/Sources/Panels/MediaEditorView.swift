@@ -8,6 +8,7 @@ struct MediaEditorView: View {
     let save: (Batch, Engine.Settings) -> Task<BatchOutcome?, Never>
     let runFrame: (Batch, Engine.Settings) -> Task<BatchOutcome?, Never>
     let progress: (UUID) -> JobCenter.ActiveBatch?
+    let cancelSave: (UUID) -> Void
 
     private var editable: Bool { model.ready && !model.editingLocked }
     @State private var showsPreparing = false
@@ -79,7 +80,7 @@ struct MediaEditorView: View {
                     preview.frame(maxWidth: .infinity, maxHeight: .infinity)
                     Divider()
                     if model.isVideo {
-                        EditorTransportBar(model: model, progress: progress) {
+                        EditorTransportBar(model: model, progress: progress, cancelSave: cancelSave) {
                             Task { await model.saveFrame(run: runFrame) }
                         }
                     } else {
@@ -228,7 +229,8 @@ struct MediaEditorView: View {
 
     private var photoBar: some View {
         HStack(spacing: 12) {
-            EditorViewerStatus(model: model, progress: progress).frame(maxWidth: .infinity, alignment: .leading)
+            EditorViewerStatus(model: model, progress: progress, cancelSave: cancelSave).frame(
+                maxWidth: .infinity, alignment: .leading)
             PhotoZoomControl(model: model, pinch: pinch).fixedSize()
             Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
         }
@@ -421,7 +423,9 @@ struct MediaEditorView: View {
 
     private var outputSummary: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let id = model.savingBatchID { EditorSaveProgress(batch: progress(id), title: Text("Saving…")) }
+            if let id = model.savingBatchID {
+                EditorSaveProgress(batch: progress(id), title: Text("Saving…")) { cancelSave(id) }
+            }
             if let id = model.frameBatchID { EditorSaveProgress(batch: progress(id), title: Text("Saving Frame…")) }
             frameNote
             reverseStatus
@@ -645,6 +649,7 @@ struct MediaEditorView: View {
 struct EditorViewerStatus: View {
     @Bindable var model: MediaEditorModel
     let progress: (UUID) -> JobCenter.ActiveBatch?
+    let cancelSave: (UUID) -> Void
 
     enum Content: Equatable {
         case saving(UUID)
@@ -671,7 +676,8 @@ struct EditorViewerStatus: View {
             ZStack(alignment: .leading) {
                 switch content {
                 case .saving(let id):
-                    EditorSaveProgress(batch: progress(id), title: Text("Saving…")).transition(.opacity)
+                    EditorSaveProgress(batch: progress(id), title: Text("Saving…")) { cancelSave(id) }
+                        .transition(.opacity)
                 case .problem(let text):
                     ProblemLabel(text: text).font(.callout).lineLimit(2).help(text).transition(.opacity)
                 case .information(let text):
@@ -692,15 +698,29 @@ struct EditorViewerStatus: View {
 struct EditorSaveProgress: View {
     let batch: JobCenter.ActiveBatch?
     let title: Text
+    var cancel: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 8) {
-            ProgressView(value: batch.flatMap { $0.itemCount > 1 ? $0.progress : $0.currentFileFraction })
-                .controlSize(.small)
-                .frame(maxWidth: 160)
-            title.font(.callout).fixedSize()
+            HStack(spacing: 8) {
+                ProgressView(value: batch.flatMap { $0.itemCount > 1 ? $0.progress : $0.currentFileFraction })
+                    .controlSize(.small)
+                    .frame(maxWidth: 160)
+                title.font(.callout).fixedSize()
+            }
+            .accessibilityElement(children: .combine)
+            if let cancel {
+                Button(action: cancel) {
+                    Label("Cancel Saving", systemImage: "xmark.circle.fill")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("Cancel Saving")
+                // The saving editor disables everything else.
+                .environment(\.isEnabled, true)
+            }
         }
-        .accessibilityElement(children: .combine)
     }
 }
 

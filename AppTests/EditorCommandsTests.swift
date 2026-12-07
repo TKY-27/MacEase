@@ -201,8 +201,7 @@ extension MediaEditorModelTests {
         let host = FeatureWindowHost()
         let commands = EditorCommandResponder(model: model) {}
         let session = FeatureWindowHost.EditingSession(
-            fileName: nil, hasUnsavedEdits: { model.hasUnsavedEdits }, isSaving: { false }, finishSaving: {}, save: {},
-            commands: commands)
+            fileName: nil, readiness: { model.closeReadiness }, save: { true }, commands: commands)
         let window = host.show(
             title: "Edit", minimumSize: NSSize(width: 400, height: 300), session: session, onClose: {}
         ) { _ in Color.clear.frame(width: 400, height: 300) }
@@ -283,8 +282,7 @@ extension MediaEditorModelTests {
         let host = FeatureWindowHost()
         let commands = EditorCommandResponder(model: model) {}
         let session = FeatureWindowHost.EditingSession(
-            fileName: nil, hasUnsavedEdits: { false }, isSaving: { false }, finishSaving: {}, save: {},
-            commands: commands)
+            fileName: nil, readiness: { .closable }, save: { true }, commands: commands)
         let shortcut = EditorKeyboardShortcuts.ShortcutView()
         shortcut.model = model
         let window = host.show(

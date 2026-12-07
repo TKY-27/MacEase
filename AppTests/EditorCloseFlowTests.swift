@@ -12,12 +12,14 @@ final class HeldSave {
     private var result = ItemOutcome.failed(.protectionDiskFull)
     private(set) var runs = 0
     private(set) var savedEnds: [Double] = []
+    private(set) var savedOverlayEnds: [Double] = []
     var isWaiting: Bool { waiting != nil }
 
     func run(_ model: MediaEditorModel) -> (Batch, Engine.Settings) -> Task<BatchOutcome?, Never> {
         { batch, _ in
             self.runs += 1
             if model.isVideo { self.savedEnds.append(model.values.segments.last?.end ?? -1) }
+            if let overlay = model.values.overlays.first { self.savedOverlayEnds.append(overlay.end) }
             return Task {
                 await withCheckedContinuation { self.waiting = $0 }
                 return BatchOutcome(
@@ -29,17 +31,25 @@ final class HeldSave {
     }
 
     func finish(succeeding: Bool, output: URL) {
-        result = succeeding ? .succeeded(outputs: [output], warnings: []) : .failed(.protectionDiskFull)
+        end(succeeding ? .succeeded(outputs: [output], warnings: []) : .failed(.protectionDiskFull))
+    }
+
+    /// What JobCenter's cancellation reports.
+    func cancel() { end(.failed(.cancelled)) }
+
+    private func end(_ outcome: ItemOutcome) {
+        result = outcome
         waiting?.resume()
         waiting = nil
     }
 }
 
 extension MediaEditorModelTests {
-    func testClosingOrQuittingDuringASaveWaitsForItAndKeepsFailedEdits() async throws {
+    func testClosingOrQuittingDuringASaveIsRefusedAndKeepsTheEdits() async throws {
         let model = try await photoModel()
         let output = model.url.deletingLastPathComponent().appending(path: "photo_edited.png")
         let held = HeldSave()
+        addTeardownBlock { held.cancel() }
         let host = FeatureWindowHost()
         var cleanups = 0
         let window = host.show(
@@ -54,98 +64,110 @@ extension MediaEditorModelTests {
         Task { _ = await model.save(replacingOriginal: false, run: run) }
         try await closeFlowEventually { held.isWaiting }
         window.performClose(nil)
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertTrue(window.isVisible, "a running save holds the close")
+        XCTAssertTrue(window.isVisible, "a running save refuses the close")
         XCTAssertNil(window.attachedSheet)
+        XCTAssertEqual(host.quitReview(), FeatureWindowHost.QuitReview(editors: 1, saving: true))
+        let titles = FeatureWindowHost.quitAlert(FeatureWindowHost.QuitReview(editors: 1, saving: true)).buttons
+            .map(\.title)
+        XCTAssertFalse(titles.contains("Discard Changes"), "nothing can be discarded during a save")
+        XCTAssertFalse(host.resolveQuit(.discard))
         held.finish(succeeding: false, output: output)
         try await closeFlowEventually { model.savingBatchID == nil && model.saveFailure != nil }
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertTrue(window.isVisible, "a failed save keeps the editor and its edits")
+        XCTAssertTrue(window.isVisible, "a refused close is not queued")
         XCTAssertEqual(cleanups, 0)
         XCTAssertTrue(model.hasUnsavedEdits)
 
-        Task { _ = await model.save(replacingOriginal: false, run: run) }
-        try await closeFlowEventually { held.isWaiting }
-        let quit = Task { await host.requestQuit() }
-        try await Task.sleep(for: .milliseconds(200))
-        held.finish(succeeding: false, output: output)
-        let quitAfterFailure = await quit.value
-        XCTAssertFalse(quitAfterFailure, "a failed save cancels quitting")
-        XCTAssertTrue(window.isVisible)
-
-        Task { _ = await model.save(replacingOriginal: false, run: run) }
+        window.performClose(nil)
+        window.endSheet(try await closeFlowSheet(of: window), returnCode: .alertFirstButtonReturn)
         try await closeFlowEventually { held.isWaiting }
         window.performClose(nil)
+        XCTAssertNil(window.attachedSheet, "a close during the sheet's save does nothing")
         held.finish(succeeding: true, output: output)
         try await closeFlowEventually { cleanups == 1 }
-        XCTAssertFalse(window.isVisible, "a successful save then closes")
+        XCTAssertFalse(window.isVisible, "the sheet's successful save closes")
     }
 
-    func testQuitNeverClosesAWindowEditedWhileAnotherWindowAsks() async throws {
-        // Some other window was checked earlier.
-        for askingIndex in 0..<3 {
-            let host = FeatureWindowHost()
-            var entries: [(model: MediaEditorModel, window: NSWindow)] = []
-            for index in 0..<3 {
-                let model = try await photoModel()
-                let window = host.show(
-                    title: "photo \(index)", minimumSize: NSSize(width: 300, height: 200),
-                    session: model.editingSession(
-                        fileName: "photo \(index)", run: HeldSave().run(model), runFrame: HeldSave().run(model)),
-                    onClose: {}
-                ) { _ in Color.clear.frame(width: 300, height: 200) }
-                entries.append((model, window))
-            }
-            let asking = entries[askingIndex]
-            asking.model.setAdjustment(.exposure, to: 0.5)
-            var quitFinished = false
-            let quit = Task {
-                let mayQuit = await host.requestQuit()
-                quitFinished = true
-                return mayQuit
-            }
-            let first = try await closeFlowSheet(of: asking.window)
-            for (index, other) in entries.enumerated() where index != askingIndex {
-                other.model.setAdjustment(.contrast, to: 0.3)
-            }
-            var answered: Set<ObjectIdentifier> = [ObjectIdentifier(asking.window)]
-            asking.window.endSheet(first, returnCode: .alertThirdButtonReturn)
-            let deadline = ContinuousClock.now + .seconds(20)
-            while !quitFinished, ContinuousClock.now < deadline {
-                for entry in entries {
-                    if let sheet = entry.window.attachedSheet {
-                        answered.insert(ObjectIdentifier(entry.window))
-                        entry.window.endSheet(sheet, returnCode: .alertThirdButtonReturn)
-                    }
-                }
-                try await Task.sleep(for: .milliseconds(20))
-            }
-            let mayQuit = await quit.value
-            XCTAssertTrue(mayQuit)
-            for entry in entries {
-                XCTAssertTrue(
-                    entry.window.isVisible || answered.contains(ObjectIdentifier(entry.window)),
-                    "\(entry.window.title) closed with edits nobody answered for")
-            }
-            await host.closeAll()
+    func testCancellingTheSheetsSaveKeepsTheEditorAndItsEdits() async throws {
+        let model = try await photoModel()
+        let held = HeldSave()
+        addTeardownBlock { held.cancel() }
+        let host = FeatureWindowHost()
+        var cleanups = 0
+        let window = host.show(
+            title: "photo.png", minimumSize: NSSize(width: 400, height: 300),
+            session: model.editingSession(fileName: "photo.png", run: held.run(model), runFrame: held.run(model)),
+            onClose: { cleanups += 1 }
+        ) { _ in Color.clear.frame(width: 400, height: 300) }
+        addTeardownBlock { await host.closeAll() }
+        model.setAdjustment(.exposure, to: 0.5)
+        let edited = model.values
+        window.performClose(nil)
+        window.endSheet(try await closeFlowSheet(of: window), returnCode: .alertFirstButtonReturn)
+        try await closeFlowEventually { held.isWaiting }
+        held.cancel()
+        try await closeFlowEventually { model.savingBatchID == nil }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(cleanups, 0)
+        XCTAssertEqual(model.values, edited)
+        XCTAssertNil(model.saveFailure, "cancelling is not a failure")
+        window.performClose(nil)
+        let again = try await closeFlowSheet(of: window)
+        window.endSheet(again, returnCode: .alertSecondButtonReturn)
+    }
+
+    func testSavingStateShowsACancelControlTheDisabledEditorKeepsUsable() async throws {
+        var presses = 0
+        let view = NSHostingView(
+            rootView: EditorSaveProgress(batch: nil, title: Text("Saving…")) { presses += 1 }.disabled(true))
+        view.frame.size = view.fittingSize
+        let window = hostedWindow(view, frame: CGRect(origin: .zero, size: view.fittingSize))
+        window.orderFront(nil)
+        defer { window.close() }
+        view.layoutSubtreeIfNeeded()
+        let point = NSPoint(x: view.bounds.maxX - 8, y: view.bounds.midY)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(
+                NSEvent.mouseEvent(
+                    with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            window.sendEvent(event)
         }
+        try await closeFlowEventually { presses == 1 }
+
+        let model = try await photoModel()
+        model.inspectorShown = false
+        model.setAdjustment(.exposure, to: 0.5)
+        let held = HeldSave()
+        addTeardownBlock { held.cancel() }
+        Task { _ = await model.save(replacingOriginal: false, run: held.run(model)) }
+        try await closeFlowEventually { held.isWaiting }
+        XCTAssertEqual(EditorViewerStatus.content(model), model.savingBatchID.map(EditorViewerStatus.Content.saving))
+        held.cancel()
+        try await closeFlowEventually { model.savingBatchID == nil }
+        XCTAssertTrue(model.hasUnsavedEdits, "a cancelled save keeps the edits")
+        XCTAssertNil(model.saveFailure)
     }
 
     func testCloseSheetSaveSettlesPendingTrimsLikeTheToolbar() async throws {
         let model = try await videoModel()
         let held = HeldSave()
+        addTeardownBlock { held.cancel() }
         let session = model.editingSession(fileName: "clip-0.mp4", run: held.run(model), runFrame: held.run(model))
         model.position = model.duration / 2
         model.setTrimBoundaryAtPlayhead(start: false)
         let saving = Task { await session.save() }
         try await closeFlowEventually { held.isWaiting || model.saveFailure != nil }
         held.finish(succeeding: false, output: model.url)
-        _ = await saving.value
+        let failed = await saving.value
+        XCTAssertFalse(failed)
         let settled = try XCTUnwrap(model.values.segments.last?.end)
         XCTAssertLessThan(settled, model.duration, "O moved the end")
         XCTAssertEqual(held.savedEnds, [settled], "the sheet saves the settled end, as the toolbar does")
         model.invalidFields.insert("speed")
-        await session.save()
+        let refused = await session.save()
+        XCTAssertFalse(refused)
         XCTAssertEqual(held.runs, 1, "an invalid field refuses the save")
         XCTAssertEqual(model.saveFailure, String(localized: "Enter a valid number first."))
     }
@@ -171,6 +193,30 @@ extension MediaEditorModelTests {
         window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
     }
 
+    func testQuitAlertUsesAppKitsQuitWording() {
+        let alert = FeatureWindowHost.quitAlert(FeatureWindowHost.QuitReview(editors: 2, saving: false))
+        XCTAssertEqual(
+            alert.messageText,
+            "You have 2 MacEase documents with unsaved changes. Do you want to review these changes before quitting?")
+        XCTAssertEqual(alert.informativeText, "If you don’t review your documents, all your changes will be lost.")
+        XCTAssertEqual(alert.buttons.map(\.title), ["Review Changes…", "Cancel", "Discard Changes"])
+        XCTAssertTrue(alert.buttons[2].hasDestructiveAction)
+        let one = FeatureWindowHost.quitAlert(FeatureWindowHost.QuitReview(editors: 1, saving: true))
+        XCTAssertTrue(one.messageText.hasPrefix("You have 1 MacEase document with"), one.messageText)
+        XCTAssertEqual(one.informativeText, "A save is in progress. Quit again when it finishes.")
+        XCTAssertEqual(one.buttons.map(\.title), ["Review Changes…", "Cancel"])
+        XCTAssertEqual(
+            japanese(
+                "You have %lld MacEase documents with unsaved changes. Do you want to review these changes before quitting?"
+            ), "変更内容を保存していない%lld個のMacEase書類があります。終了する前にこれらの変更内容を確認しますか?")
+        XCTAssertEqual(
+            japanese("If you don’t review your documents, all your changes will be lost."), "書類を確認しないと、すべての変更内容が失われます。")
+        XCTAssertEqual(japanese("Review Changes…"), "変更内容を確認…")
+        XCTAssertEqual(japanese("Discard Changes"), "変更内容を破棄")
+        XCTAssertEqual(japanese("A save is in progress. Quit again when it finishes."), "保存中です。完了してから、もう一度終了してください。")
+        XCTAssertEqual(japanese("Cancel Saving"), "保存をキャンセル")
+    }
+
     func testNeutralStyleIntensityAndHalfTurnFlipsAreNotUnsavedAndCloseAtOnce() async throws {
         let model = try await photoModel()
         model.adjustmentBinding(\.style).wrappedValue = .vivid
@@ -190,6 +236,7 @@ extension MediaEditorModelTests {
         XCTAssertFalse(model.hasUnsavedEdits, "both flips and a half turn give the original picture")
         XCTAssertFalse(model.canSave)
         let held = HeldSave()
+        addTeardownBlock { held.cancel() }
         let host = FeatureWindowHost()
         var cleanups = 0
         let window = host.show(
@@ -251,6 +298,7 @@ extension MediaEditorModelTests {
         model.inspectorShown = false
         model.setAdjustment(.exposure, to: 0.5)
         let held = HeldSave()
+        addTeardownBlock { held.cancel() }
         Task { _ = await model.save(replacingOriginal: false, run: held.run(model)) }
         try await closeFlowEventually { held.isWaiting }
         XCTAssertEqual(EditorViewerStatus.content(model), model.savingBatchID.map(EditorViewerStatus.Content.saving))
