@@ -164,7 +164,8 @@ Full screen, Spaces and Finder tabs are untested.
 
 By default, conversions and edits outside Finder Preview save a new file next to its source,
 with a numbered name when needed to avoid overwrites. Exports and ordinary
-extracts keep their sources. If you prefer, **Settings > General** can replace
+extracts keep their sources; a save dialog for a report or an archive member
+asks for another name instead of offering to replace a file. If you prefer, **Settings > General** can replace
 originals instead: MacEase verifies the output before moving the original to
 the Trash. Undo moves created outputs to the Trash or restores replaced
 originals. It can skip files that changed since, or originals no longer in the

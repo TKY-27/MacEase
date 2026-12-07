@@ -436,9 +436,16 @@ error.
 Report Save and Analyze Export use a save panel to choose a folder and name.
 They stage on the destination volume and verify the selected encoding and
 format, then use the Derived commit path
-and record an undoable batch. Existing files are never overwritten, including
-after a save panel replacement confirmation. Collisions use the available-name
-rule, and the host tells the user the final name when it changed.
+and record an undoable batch. Existing files are never overwritten. The save
+panel (shared with the archive browser's single-file export) says "Existing
+files are never replaced. Choose a name that isn’t taken." and, when Save is
+clicked on a name that exists (a link included), refuses it before AppKit can
+ask to replace it: its delegate returns no name from
+`panel(_:userEnteredFilename:confirmed:)` and shows Foundation's
+`NSFileWriteFileExistsError` text with "Choose another name." on the panel, so
+the panel stays open. A file that appears after the panel closes takes the
+available-name rule at publication, and the host tells the user the final
+name when it changed (ADR 0106).
 
 **Preservation.** These rules apply to both output modes unless explicitly limited.
 
@@ -2161,8 +2168,8 @@ counts each filesystem file identity once. The report retains the requested
 root labels and identifies aliases or overlaps. CSV uses UTF-8 BOM and RFC 4180
 quoting, with spreadsheet-formula protection for filenames. JSON, HTML, TXT,
 and Markdown use UTF-8 without BOM. HTML escapes filenames and contains no
-active content or network references. Report saves never overwrite, even when
-the save panel offers replacement, and remain undoable.
+active content or network references. Report saves never overwrite, refuse a
+taken name in the save panel (section 3.5) and remain undoable.
 
 ### 8.5 Archives
 
@@ -2796,7 +2803,8 @@ export. Selective export uses the existing expansion limit. Source identity,
 size and modification checks prevent reusing an index for a changed archive.
 Resource-limit failures are explicit; entries are not silently omitted.
 
-A single-file save selects its name with a save panel. Multiple files or a
+A single-file save selects its name with the same save panel as Report Save,
+which refuses a taken name. Multiple files or a
 folder select a destination directory and create `archive-stem_selected`,
 retaining the selected hierarchy. Overlapping selections are deduplicated;
 duplicate directory records share one exported directory; conflicting file paths
@@ -4531,6 +4539,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Save panels for exports that keep existing files refuse a taken name with Foundation's message instead of asking to replace it; numbering stays for names taken after the panel closes (ADR 0106).
 - 2026-12-07: The Markup palette's colour control is the standard colour well with the last eight colours of the session and an eyedropper; Pick Color from Screen and Copy as confirm with a banner naming the format (ADR 0106).
 - 2026-12-07: Finder Preview gets a header with the file's middle-truncated name, Edit in MacEase for photos and videos and Open with the default app, beside the stepper and close button; in overlap mode it can collapse to a tab on Finder's edge for the session (ADR 0106).
 - 2026-12-07: Styles show a grid of live thumbnails of the current photo or segment frame in each style, rendered off the main actor and cached per photo (ADR 0106).

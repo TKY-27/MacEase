@@ -150,6 +150,29 @@ editing improvements this ADR records, after those ADR 0104 shipped.
   121/128/141 at 8500 K and 141/126/103 at 4500 K). That predates this ADR and
   is left for its own change.
 
+### Save panels that never replace
+
+- Report Save, Analyze Export and the archive browser's single-file export
+  (the only `NSSavePanel` callers) never overwrite, yet AppKit asked "Replace?"
+  for a taken name and the panel's note promised numbering. They now share
+  `NewFileSavePanel`. Its delegate implements
+  `panel(_:userEnteredFilename:confirmed:)`, which the AppKit header documents
+  as running "before the user is potentially asked to replace a file"; on the
+  confirmed name it appends the panel's extension as AppKit would, checks the
+  folder with `lstat` (so a dangling link counts) and, for a taken name,
+  presents `CocoaError(.fileWriteFileExists)` on the panel with the recovery
+  "Choose another name." and returns nil. `panel(_:validate:)` was rejected:
+  the header says it runs after the user has agreed to replace.
+- The note says one thing in both languages: "Existing files are never
+  replaced. Choose a name that isn’t taken." / 「既存のファイルは置き換えません。
+  使われていない名前を選んでください。」 The error's first sentence is
+  Foundation's (`FoundationErrors.loctable`, Err516.df on macOS 27.2: "The
+  file “%2$@” couldn’t be saved in the folder “%1$@” because a file with the
+  same name already exists." / 「同じ名前のファイルがすでに存在するため、ファイル“%2$@”を
+  フォルダ“%1$@”に保存できませんでした。」).
+- The engine's available-name rule stays for names taken between the panel
+  and publication, with the existing "Saved as" message.
+
 ## Consequences
 
 - The test host shows as a `UIElement` in `lsappinfo` for the whole run and
@@ -162,3 +185,7 @@ editing improvements this ADR records, after those ADR 0104 shipped.
   between two running editor windows and a real Option-drag with the pointer
   were not automated; two models sharing one private pasteboard stand in for
   the windows.
+- The save panel's validation is tested through `takenNameError`. That AppKit
+  keeps the panel open and never asks to replace when the delegate returns nil
+  could not be automated (`NSSavePanel.ok(_:)` is not implemented and the
+  panel cannot be driven in the test host) and needs a check by hand.

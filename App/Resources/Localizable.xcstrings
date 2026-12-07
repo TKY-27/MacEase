@@ -3408,17 +3408,6 @@
         }
       }
     },
-    "Existing files are kept. If the name is taken, a numbered name is used.": {
-      "comment": "Explains collision-safe report saving",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "既存のファイルはそのまま残ります。同じ名前がある場合は、番号付きの名前で保存します。"
-          }
-        }
-      }
-    },
     "Export…": {
       "comment": "Analyze panel action",
       "localizations": {
@@ -23995,6 +23984,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近使った色"
+          }
+        }
+      }
+    },
+    "Existing files are never replaced. Choose a name that isn’t taken.": {
+      "comment": "Save panel note for exports that keep existing files",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "既存のファイルは置き換えません。使われていない名前を選んでください。"
+          }
+        }
+      }
+    },
+    "Choose another name.": {
+      "comment": "Save panel taken-name recovery",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別の名前を選んでください。"
           }
         }
       }

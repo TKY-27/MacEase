@@ -126,6 +126,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Saving a report or an archive member under a name that is already taken
+  now asks for another name in the save dialog instead of offering to
+  replace a file MacEase would keep anyway.
 - Audio, fallback media and ZIP previews release their temporary files when the preview ends, including overlapping playback requests.
 
 - AVI duration falls back to its main header when an OpenDML frame count is truncated.
