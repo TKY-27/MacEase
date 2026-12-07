@@ -578,7 +578,23 @@ import Testing
                 x: x, y: y, width: Double.random(in: 0.05...(1 - x), using: &random),
                 height: Double.random(in: 0.05...(1 - y), using: &random))
             let overlays = [EditOverlay(mark: .redaction(rect: rect, style: style))]
-            let processed = try ImagePixels.render(overlays.redacting(CIImage(cgImage: source)), like: source)
+            // Straight-alpha sources take unpremultiplied paint.
+            let painted = try PixelBuffer(
+                cgImage: ImagePixels.render(
+                    overlays.redacting(CIImage(cgImage: source)).unpremultiplyingAlpha(), like: source))
+            // Uncovered pixels keep their bytes.
+            var copied = rgba
+            let columns = Int(floor(rect.x * Double(width)))..<Int(ceil((rect.x + rect.width) * Double(width)))
+            let rows =
+                height - Int(ceil((1 - rect.y) * Double(height)))..<height
+                - Int(floor((1 - rect.y - rect.height) * Double(height)))
+            for row in rows.clamped(to: 0..<height) {
+                for column in columns.clamped(to: 0..<width) {
+                    let offset = (row * width + column) * 4
+                    copied.replaceSubrange(offset..<offset + 4, with: painted.rgba[offset..<offset + 4])
+                }
+            }
+            let processed = try PixelBuffer(width: width, height: height, rgba: copied).makeCGImage()
             var edit = ImageEdit()
             edit.geometry.quarterTurns = index % 4
             edit.geometry.flipHorizontal = Bool.random(using: &random)

@@ -12,12 +12,129 @@ import UniformTypeIdentifiers
 
 /// Covered pixels reach output only as documented.
 @Suite(.serialized) struct RedactionPropertyTests {
+    /// Sources a photo edit can start from.
+    enum Depth: CaseIterable {
+        case eight, sixteen, float, gray
+
+        var type: UTType { self == .float ? .tiff : .png }
+    }
+
     struct Region {
         let crop: EditCrop
         let style: RedactionStyle
         /// Columns and top-down rows it covers.
         let columns: Range<Int>
         let rows: Range<Int>
+    }
+
+    // MARK: Photos
+
+    @Test(arguments: Depth.allCases)
+    func photoOutputIgnoresEverythingUnderSolidMasksAndPixelOrderInMosaicBlocks(depth: Depth) async throws {
+        let seed: UInt64 = 10_101
+        var random = SeededRandom(seed: seed)
+        let folder = try AudioSignals.temporaryFolder()
+        var photos: [PhotoEditInput] = []
+        var labels: [String] = []
+        var previews: [(edit: ImageEdit, urls: [URL], label: String)] = []
+        for index in 0..<10 {
+            let width = Int.random(in: 40...72, using: &random)
+            let height = Int.random(in: 40...72, using: &random)
+            let regions = Self.regions(width: width, height: height, using: &random)
+            var edit = Self.edit(regions: regions, using: &random)
+            edit.autoEnhance = index.isMultiple(of: 3)
+            let original = Self.noise(width * height, using: &random)
+            let altered = Self.altered(original, width: width, height: height, regions: regions, using: &random)
+            let label =
+                "seed \(seed) \(depth) case \(index) \(width)x\(height) \(regions.map(\.style)) auto \(edit.autoEnhance)"
+            var urls: [URL] = []
+            for (name, levels) in [("a", original), ("b", altered)] {
+                let url = try Self.write(
+                    levels, width: width, height: height, depth: depth,
+                    to: folder.appending(path: "\(index)\(name).\(depth.type.preferredFilenameExtension ?? "png")"))
+                var stamped = edit
+                stamped.sourceStamp = try MediaSourceStamp(url: url)
+                photos.append(PhotoEditInput(url: url, edit: stamped))
+                urls.append(url)
+            }
+            labels.append(label)
+            previews.append((edit, urls, label))
+        }
+        let outputs = try await Self.export(photos)
+        for (pair, label) in zip(stride(from: 0, to: outputs.count, by: 2), labels) {
+            #expect(try Self.pixels(outputs[pair]) == Self.pixels(outputs[pair + 1]), "export \(label)")
+        }
+        for (edit, urls, label) in previews {
+            for dimension in [1600, 33] {
+                var rendered: [Data] = []
+                for url in urls {
+                    let source = try await PhotoEditorSource.open(url)
+                    rendered.append(try Self.pixels(await source.render(edit, maximumDimension: dimension)))
+                }
+                #expect(rendered[0] == rendered[1], "preview \(dimension) \(label)")
+            }
+        }
+    }
+
+    @Test(arguments: Depth.allCases)
+    func masksLeavePixelsAwayFromThemByteIdentical(depth: Depth) async throws {
+        let seed: UInt64 = 10_102
+        var random = SeededRandom(seed: seed)
+        let folder = try AudioSignals.temporaryFolder()
+        var photos: [PhotoEditInput] = []
+        var cases: [(edit: ImageEdit, regions: [Region], size: CGSize, label: String)] = []
+        for index in 0..<8 {
+            let width = Int.random(in: 64...96, using: &random)
+            let height = Int.random(in: 64...96, using: &random)
+            let regions = Self.regions(width: width, height: height, using: &random)
+            var masked = Self.edit(regions: regions, using: &random)
+            // Local filters read masked pixels by design.
+            for adjustment in [MediaAdjustment.highlights, .shadows, .noiseReduction, .sharpness] {
+                masked.adjustments[adjustment] = 0
+            }
+            masked.adjustments[.exposure] = Double.random(in: -1...1, using: &random)
+            var plain = masked
+            plain.overlays.removeAll { !$0.isAnnotation }
+            let levels = Self.noise(width * height, using: &random)
+            for (name, edit) in [("masked", masked), ("plain", plain)] {
+                let url = try Self.write(
+                    levels, width: width, height: height, depth: depth,
+                    to: folder.appending(path: "\(index)\(name).\(depth.type.preferredFilenameExtension ?? "png")"))
+                var stamped = edit
+                stamped.sourceStamp = try MediaSourceStamp(url: url)
+                photos.append(PhotoEditInput(url: url, edit: stamped))
+            }
+            cases.append(
+                (
+                    masked, regions, CGSize(width: width, height: height),
+                    "seed \(seed) \(depth) case \(index) \(width)x\(height) \(regions.map(\.style))"
+                ))
+        }
+        let outputs = try await Self.export(photos)
+        for (pair, item) in zip(stride(from: 0, to: outputs.count, by: 2), cases) {
+            let images = try [outputs[pair], outputs[pair + 1]].map { try ImageFixtures.image($0) }
+            try #require(images[0].width == images[1].width && images[0].height == images[1].height)
+            let bytes = try images.map { try #require($0.dataProvider?.data as Data?) }
+            let pixelBytes = images[0].bitsPerPixel / 8
+            var compared = 0
+            var differing = 0
+            for row in 0..<images[0].height {
+                for column in 0..<images[0].width
+                where Self.isFar(
+                    column: column, row: row, output: images[0], edit: item.edit, regions: item.regions,
+                    canvas: item.size)
+                {
+                    let ranges = (0..<2).map { image in
+                        let start = row * images[image].bytesPerRow + column * pixelBytes
+                        return bytes[image][start..<start + pixelBytes]
+                    }
+                    compared += 1
+                    if ranges[0] != ranges[1] { differing += 1 }
+                }
+            }
+            #expect(compared > 0, "\(item.label)")
+            #expect(differing == 0, "\(item.label): \(differing) of \(compared) far pixels differ")
+        }
     }
 
     // MARK: Video frames
@@ -213,6 +330,42 @@ import UniformTypeIdentifiers
         (0..<count * 3).map { _ in UInt8.random(in: 0...255, using: &random) }
     }
 
+    /// Changes solid-covered pixels and shuffles mosaic blocks.
+    static func altered(
+        _ levels: [UInt8], width: Int, height: Int, regions: [Region], using random: inout SeededRandom
+    ) -> [UInt8] {
+        var altered = levels
+        let block = max(1, Double(min(width, height)) * EditOverlay.mosaicBlockFraction)
+        var groups: [[Int]: [Int]] = [:]
+        for row in 0..<height {
+            for column in 0..<width {
+                let inside = regions.filter { $0.columns.contains(column) && $0.rows.contains(row) }
+                let pixel = row * width + column
+                if inside.contains(where: { $0.style == .solid }) {
+                    for channel in 0..<3 { altered[pixel * 3 + channel] = UInt8.random(in: 0...255, using: &random) }
+                    continue
+                }
+                guard !inside.isEmpty, inside.allSatisfy({ $0.style == .mosaic }) else { continue }
+                // Blocks count from each region's bottom-left corner.
+                let key = inside.flatMap { region -> [Int] in
+                    let across = Double(column - region.columns.lowerBound) + 0.5
+                    let up = Double(region.rows.upperBound - 1 - row) + 0.5
+                    return [
+                        Int(floor(across / block)), Int(floor(up / block)), region.columns.lowerBound,
+                        region.rows.upperBound,
+                    ]
+                }
+                groups[key, default: []].append(pixel)
+            }
+        }
+        for pixels in groups.values {
+            for (target, source) in zip(pixels, pixels.shuffled(using: &random)) {
+                for channel in 0..<3 { altered[target * 3 + channel] = levels[source * 3 + channel] }
+            }
+        }
+        return altered
+    }
+
     /// Source pixels wholly inside a canvas region.
     static func coveredSourcePixels(width: Int, height: Int, canvas: PixelSize, regions: [Region]) -> Set<Int> {
         let factor = min(Double(canvas.width) / Double(width), Double(canvas.height) / Double(height))
@@ -341,5 +494,94 @@ import UniformTypeIdentifiers
         await writer.finishWriting()
         try #require(writer.status == .completed)
         return url
+    }
+
+    static func write(_ levels: [UInt8], width: Int, height: Int, depth: Depth, to url: URL) throws -> URL {
+        let space: CGColorSpace
+        let bits: Int
+        var info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        switch depth {
+        case .eight:
+            space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+            bits = 8
+        case .sixteen:
+            space = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+            bits = 16
+            info.formUnion(.byteOrder16Little)
+        case .float:
+            space = try #require(CGColorSpace(name: CGColorSpace.extendedLinearSRGB))
+            bits = 32
+            info.formUnion([.floatComponents, .byteOrder32Little])
+        case .gray:
+            space = try #require(CGColorSpace(name: CGColorSpace.genericGrayGamma2_2))
+            bits = 8
+            info = CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue)
+        }
+        let context = try #require(
+            CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: bits, bytesPerRow: 0, space: space,
+                bitmapInfo: info.rawValue))
+        let base = try #require(context.data)
+        for row in 0..<height {
+            for column in 0..<width {
+                let pixel = row * width + column
+                let channels =
+                    depth == .gray
+                    ? [Double(levels[pixel * 3]) / 255] : (0..<3).map { Double(levels[pixel * 3 + $0]) / 255 } + [1]
+                let offset = row * context.bytesPerRow + column * (depth == .gray ? 1 : bits / 2)
+                for (channel, value) in channels.enumerated() {
+                    // Low bits follow the level when shuffled.
+                    let detail = channel == 3 ? 0 : Int(levels[pixel * 3 + channel]) &* 37 % 256
+                    switch depth {
+                    case .eight, .gray:
+                        base.storeBytes(of: UInt8(value * 255), toByteOffset: offset + channel, as: UInt8.self)
+                    case .sixteen:
+                        let level = channel == 3 ? 65_535 : UInt16(value * 255) << 8 | UInt16(detail)
+                        base.storeBytes(of: level, toByteOffset: offset + channel * 2, as: UInt16.self)
+                    case .float:
+                        let level = channel == 3 ? 1 : Float(value * value) + Float(detail) * 1e-6
+                        base.storeBytes(of: level, toByteOffset: offset + channel * 4, as: Float.self)
+                    }
+                }
+            }
+        }
+        let image = try #require(context.makeImage())
+        return try ImageFixtures.write([image], as: depth.type, to: url)
+    }
+
+    static func export(_ photos: [PhotoEditInput]) async throws -> [URL] {
+        var settings = Settings()
+        settings.outputMode = .newFile
+        let engine = try ImageFixtures.engine(concurrency: 2)
+        let result = await engine.run(MediaEditing.photos(photos, settings: settings), settings: settings) { _ in }
+        return try result.outcomes.map { outcome in
+            guard case .succeeded(let outputs, _) = outcome, let url = outputs.first else {
+                Issue.record("expected an edited photo, got \(outcome)")
+                throw CocoaError(.fileNoSuchFile)
+            }
+            return url
+        }
+    }
+
+    static func pixels(_ url: URL) throws -> Data { try pixels(ImageFixtures.image(url)) }
+
+    static func pixels(_ image: CGImage) throws -> Data { try #require(image.dataProvider?.data as Data?) }
+
+    /// Beyond every mask's resampling reach.
+    static func isFar(
+        column: Int, row: Int, output: CGImage, edit: ImageEdit, regions: [Region], canvas: CGSize
+    ) -> Bool {
+        let margin = 6.0
+        let point = edit.geometry.canvasPoint(
+            CGPoint(
+                x: (Double(column) + 0.5) / Double(output.width), y: (Double(row) + 0.5) / Double(output.height)),
+            canvas: canvas)
+        let x = point.x * canvas.width
+        let y = point.y * canvas.height
+        guard x >= margin, y >= margin, x <= canvas.width - margin, y <= canvas.height - margin else { return false }
+        return regions.allSatisfy { region in
+            x < Double(region.columns.lowerBound) - margin || x > Double(region.columns.upperBound) + margin
+                || y < Double(region.rows.lowerBound) - margin || y > Double(region.rows.upperBound) + margin
+        }
     }
 }

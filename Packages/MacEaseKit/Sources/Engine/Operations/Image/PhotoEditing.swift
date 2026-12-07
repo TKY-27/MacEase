@@ -16,8 +16,9 @@ public actor PhotoEditorSource {
     public let details: PhotoEditorDetails
     private let document: ImageDocument
     private var sdr: ImageDocument?
-    private var automaticFilters: [CIFilter]?
     private let context = CIContext(options: [.cacheIntermediates: false])
+    private var maskedSource: (sdr: Bool, redactions: [EditOverlay], image: CGImage)?
+    private var automaticFilters: (sdr: Bool, redactions: [EditOverlay], filters: [CIFilter])?
     private var previewSource: (dimension: Int, sdr: Bool, redactions: [EditOverlay], image: CGImage)?
     private var interactiveSource: (dimension: Int, sdr: Bool, redactions: [EditOverlay], image: CGImage)?
     private var renderedPreview: (edit: ImageEdit, dimension: Int, crop: Bool, allowsSDR: Bool, image: CGImage)?
@@ -63,14 +64,21 @@ public actor PhotoEditorSource {
         } else {
             reference = document
         }
-        if edit.autoEnhance, automaticFilters == nil {
-            automaticFilters = PhotoEditing.automaticFilters(for: reference.first)
+        let redactions = edit.overlays.filter { !$0.isAnnotation }
+        var filters: [CIFilter] = []
+        if edit.autoEnhance {
+            if let automaticFilters, automaticFilters.sdr == usesSDR, automaticFilters.redactions == redactions {
+                filters = automaticFilters.filters
+            } else {
+                filters = try PhotoEditing.automaticFilters(
+                    for: masked(reference.first, isSDR: usesSDR, redactions: redactions))
+                automaticFilters = (usesSDR, redactions, filters)
+            }
         }
         let dimensions = CGSize(width: reference.first.width, height: reference.first.height)
         let output = cropPreview ? edit.geometry.canvasSize(dimensions) : edit.geometry.outputSize(dimensions)
         let sourceScale = min(1, Double(maximumDimension) / max(output.width, output.height))
         let sourceDimension = min(8192, max(1, Int(ceil(max(dimensions.width, dimensions.height) * sourceScale))))
-        let redactions = edit.overlays.filter { !$0.isAnnotation }
         let source = try previewImage(
             reference.first, maximumDimension: sourceDimension, isSDR: usesSDR,
             interactive: maximumDimension <= 960, redactions: redactions)
@@ -78,7 +86,7 @@ public actor PhotoEditorSource {
         prepared.overlays.removeAll { !$0.isAnnotation }
         let image = try PhotoEditing.image(
             source, edit: prepared,
-            automaticFilters: edit.autoEnhance ? automaticFilters ?? [] : [], includingCrop: !cropPreview,
+            automaticFilters: filters, includingCrop: !cropPreview,
             maximumDimension: maximumDimension, annotationSize: output)
         guard
             let rendered = context.createCGImage(
@@ -108,24 +116,22 @@ public actor PhotoEditorSource {
             return previewSource.image
         }
         let scale = min(1, Double(maximumDimension) / Double(max(source.width, source.height)))
+        let width = max(1, Int(Double(source.width) * scale))
+        let height = max(1, Int(Double(source.height) * scale))
         let preview: CGImage
-        if redactions.isEmpty {
-            preview =
-                scale == 1
-                ? source
-                : try ImagePixels.scaled(
-                    source, width: max(1, Int(Double(source.width) * scale)),
-                    height: max(1, Int(Double(source.height) * scale)))
-        } else {
-            // Redact before resampling to prevent pixel leakage.
+        if interactive, !redactions.isEmpty {
+            // Same stage; dragging skips the copy.
             let image = try redactions.redacting(CIImage(cgImage: source))
                 .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             guard
                 let rendered = context.createCGImage(
-                    image, from: image.extent.integral, format: .RGBA8, colorSpace: ImagePixels.workingSpace(of: source)
-                )
-            else { throw EngineError.encodeFailed("redacted editor preview") }
+                    image, from: CGRect(x: 0, y: 0, width: width, height: height), format: .RGBA8,
+                    colorSpace: ImagePixels.workingSpace(of: source))
+            else { throw EngineError.encodeFailed("masked editor preview") }
             preview = rendered
+        } else {
+            let full = try masked(source, isSDR: isSDR, redactions: redactions)
+            preview = scale == 1 ? full : try ImagePixels.scaled(full, width: width, height: height)
         }
         if interactive {
             interactiveSource = (maximumDimension, isSDR, redactions, preview)
@@ -133,6 +139,15 @@ public actor PhotoEditorSource {
             previewSource = (maximumDimension, isSDR, redactions, preview)
         }
         return preview
+    }
+
+    private func masked(_ source: CGImage, isSDR: Bool, redactions: [EditOverlay]) throws -> CGImage {
+        if let maskedSource, maskedSource.sdr == isSDR, maskedSource.redactions == redactions {
+            return maskedSource.image
+        }
+        let image = try ImagePixels.masked(source, by: redactions)
+        maskedSource = (isSDR, redactions, image)
+        return image
     }
 }
 
@@ -154,19 +169,18 @@ enum PhotoEditing {
         ])
     }
 
+    /// `nil` filters analyse the masked source.
     static func image(
-        _ source: CGImage, edit: ImageEdit, automaticFilters: [CIFilter], includingCrop: Bool = true,
+        _ source: CGImage, edit: ImageEdit, automaticFilters: [CIFilter]? = nil, includingCrop: Bool = true,
         maximumDimension: Int? = nil, annotationSize: CGSize? = nil
     ) throws -> CIImage {
-        let sourceImage = CIImage(cgImage: source)
+        // Everything below reads only the masked source.
+        let masked = try ImagePixels.masked(source, by: edit.overlays)
+        let filters = edit.autoEnhance ? automaticFilters ?? Self.automaticFilters(for: masked) : []
+        let sourceImage = CIImage(cgImage: masked)
         let canvasSize = sourceImage.extent.size
-        // Geometry resamples them exactly like painted pixels.
-        let redacted =
-            edit.overlays.contains { !$0.isAnnotation }
-            ? CIImage(cgImage: try ImagePixels.render(edit.overlays.redacting(sourceImage), like: source))
-            : sourceImage
-        var image = edit.geometry.applying(to: redacted, includingCrop: includingCrop)
-        for filter in automaticFilters {
+        var image = edit.geometry.applying(to: sourceImage, includingCrop: includingCrop)
+        for filter in filters {
             filter.setValue(image, forKey: kCIInputImageKey)
             guard let output = filter.outputImage else { throw EngineError.encodeFailed("automatic correction") }
             image = output
@@ -194,7 +208,6 @@ enum PhotoEditing {
         let prepared = try ImageOutput.prepared(
             loaded, as: loaded.writableFormat, context: context,
             derived: forceNew, preservesGainMaps: !edit.changesColor && edit.geometry.straighten == 0)
-        let filters = edit.autoEnhance ? automaticFilters(for: prepared.first) : []
         let result = try await ImageOutput.transformed(
             prepared, as: prepared.writableFormat, context: context,
             geometry: { source, output in
@@ -211,7 +224,7 @@ enum PhotoEditing {
                     transform: transform, swapsAxes: !edit.geometry.quarterTurns.isMultiple(of: 2))
             }
         ) { source in
-            try ImagePixels.render(image(source, edit: edit, automaticFilters: filters), like: source)
+            try ImagePixels.render(image(source, edit: edit), like: source)
         }
         try edit.sourceStamp?.validate(url)
         if forceNew, case .replace(_, let staged) = result {
