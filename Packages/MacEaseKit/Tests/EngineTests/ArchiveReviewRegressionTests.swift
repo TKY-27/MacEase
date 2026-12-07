@@ -8,15 +8,20 @@ import Testing
 @testable import Formats
 
 extension ArchiveExtractionRoutingTests {
-    private func reviewFixture(_ variant: String, in root: URL, format: String = "zip", comment: Int = 0) throws -> URL
-    {
+    private func reviewFixture(
+        _ variant: String, in root: URL, format: String = "zip", comment: Int = 0, names: [Data] = []
+    ) throws -> URL {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let source = root.appending(path: "bundle.\(format)")
         let script = try #require(
             Bundle.module.url(forResource: "review-archive-fixtures", withExtension: "py", subdirectory: "Resources"))
         let python = Process()
         python.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        python.arguments = [script.path, source.path, variant, String(comment)]
+        python.arguments =
+            [script.path, source.path, variant, String(comment)]
+            + names.map { name in
+                name.map { String(format: "%02x", $0) }.joined()
+            }
         try python.run()
         python.waitUntilExit()
         try #require(python.terminationStatus == 0)
@@ -29,6 +34,107 @@ extension ArchiveExtractionRoutingTests {
         let resolved = try #require(realpath(destination.path, nil))
         defer { free(resolved) }
         return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
+    }
+
+    @Test func collidingArchiveNamesNeverPublishPartialTrees() async throws {
+        let seed: UInt64 = 3003
+        var random = SeededRandom(seed: seed)
+        for index in 0..<12 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let folder = try TestVolume.makeFolder()
+            let capabilities = try folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            let caseSensitive = try #require(capabilities.volumeSupportsCaseSensitiveNames as Bool?, label)
+            let stem = "member\(random.next())"
+            let endings = [["é", "e\u{301}"], ["A", "a"], ["folder", "folder/leaf"], ["one", "two"]][index % 4]
+            let paths =
+                (0..<Int.random(in: 1...8, using: &random)).map { "file\($0)" } + endings.map { stem + "/" + $0 }
+            let format = (index / 4).isMultiple(of: 2) ? "zip" : "tar"
+            let archive = try reviewFixture("generated", in: folder, format: format, names: paths.map { Data($0.utf8) })
+            let original = try Data(contentsOf: archive)
+            let (outcome, _, _, _) = try await run(archive, in: folder, native: true)
+            let collision = index % 4 == 0 || index % 4 == 2 || (index % 4 == 1 && !caseSensitive)
+            if collision {
+                guard case .failed(.invalidInput(.archiveNameCollision)) = outcome.outcomes.first else {
+                    Issue.record("seed \(seed) case \(index): \(outcome.outcomes)")
+                    continue
+                }
+                #expect(outcome.record == nil, label)
+                #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "bundle").path), label)
+            } else {
+                let contents = try tree(output(outcome))
+                for (ordinal, path) in paths.enumerated() {
+                    #expect(contents[path] == Data(String(ordinal).utf8), label)
+                }
+            }
+            #expect(try Data(contentsOf: archive) == original, label)
+        }
+    }
+
+    @Test func memberComponentsEitherNormalizeInsideTheRootOrAreRejected() throws {
+        let seed: UInt64 = 3002
+        var random = SeededRandom(seed: seed)
+        for index in 0..<96 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let components = (0..<Int.random(in: 2...8, using: &random)).map { _ in
+                ["a", "é", "か", ".hidden", "..also", ".", ""][Int.random(in: 0..<7, using: &random)]
+            }
+            let name = "root/" + components.joined(separator: "/")
+            let expected = (["root"] + components.filter { !$0.isEmpty && $0 != "." }).joined(separator: "/")
+            #expect(try ArchiveExtractor.checked(name) == expected, label)
+            let invalid = ["/" + name, name + "/../leaf", name + "\u{0}"][index % 3]
+            #expect(throws: ArchiveError.unsafePath(invalid), label) { try ArchiveExtractor.checked(invalid) }
+        }
+    }
+
+    @Test func generatedMemberNamesMatchListedAndExtractedPaths() throws {
+        let seed: UInt64 = 3001
+        var random = SeededRandom(seed: seed)
+        let root = try TestVolume.makeFolder()
+        let western = String.Encoding(
+            rawValue: CFStringConvertEncodingToNSStringEncoding(
+                CFStringEncoding(CFStringEncodings.dosLatinUS.rawValue)))
+        for index in 0..<24 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let folder = root.appending(path: "case-\(index)")
+            let japanese = index.isMultiple(of: 2)
+            let invalid = index.isMultiple(of: 3)
+            let collides = index.isMultiple(of: 5)
+            let count = Int.random(in: 2...10, using: &random)
+            var names: [Data] = []
+            var paths: [String] = []
+            for position in 0..<count {
+                let stem = ["資料", "写真", "春", "本"][Int.random(in: 0..<4, using: &random)]
+                let prefix = "set/\(position)-"
+                let suffix = Data(".txt".utf8)
+                let word = invalid && position == 0 ? Data([0x82]) : try #require(stem.data(using: .shiftJIS), label)
+                let bytes = Data(prefix.utf8) + word + suffix
+                names.append(bytes)
+                paths.append(
+                    japanese && !invalid
+                        ? prefix + stem + ".txt" : try #require(String(data: bytes, encoding: western), label))
+            }
+            if collides { names[count - 1] = names[0]; paths[count - 1] = paths[0] }
+            let archive = try reviewFixture("generated", in: folder, names: names)
+            let original = try Data(contentsOf: archive)
+            #expect(try ArchiveBrowserZIP.list(archive, prefersJapanese: japanese).map(\.path) == paths, label)
+            let destination = try reviewDestination(in: folder, name: "extracted")
+            do {
+                _ = try ArchiveExtractor.extract(
+                    archive, into: destination, rawName: "bundle", password: nil, prefersJapanese: japanese
+                ) { _ in }
+                #expect(!collides, label)
+                let result = try tree(destination)
+                #expect(Set(result.keys) == Set(paths + ["set/"]), label)
+                for (position, path) in paths.enumerated() {
+                    #expect(result[path] == Data(String(position).utf8), label)
+                }
+            } catch ArchiveError.nameCollision {
+                #expect(collides, label)
+            } catch {
+                Issue.record("seed \(seed) case \(index): \(error)")
+            }
+            #expect(try Data(contentsOf: archive) == original, label)
+        }
     }
 
     @Test(arguments: ["APFS", "Case-sensitive APFS"])

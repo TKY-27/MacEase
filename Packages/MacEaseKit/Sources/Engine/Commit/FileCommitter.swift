@@ -57,7 +57,8 @@ struct FileCommitter: Sendable {
                 do {
                     return try coordinate(replacing: original, destination: destination) { target, final in
                         guard expectedStamp.matches(target.path) else { throw Failure.changedSinceScan }
-                        let attributes = try FinderAttributes(of: target)
+                        let attributes = try FinderAttributes(
+                            of: target, keepingDescriptions: !output.hidesSourceContent)
                         try Task.checkCancellation()
                         try attributes.apply(to: output.url)
                         if keepsName || changesCase {
@@ -111,7 +112,10 @@ struct FileCommitter: Sendable {
             throw Failure.noTrash
         }
         do {
-            _ = try FileManager.default.replaceItemAt(original, withItemAt: output.url)
+            // Inherited attributes can hold pictures.
+            _ = try FileManager.default.replaceItemAt(
+                original, withItemAt: output.url,
+                options: output.hidesSourceContent ? .usingNewMetadataOnly : [])
         } catch {
             logger.error("Replace failed; an extra copy of the original stays in the Trash")
             throw error
@@ -156,7 +160,8 @@ struct FileCommitter: Sendable {
                             }
                             try Task.checkCancellation()
                             if preservingAttributes {
-                                try FinderAttributes(of: source).apply(to: output.url)
+                                try FinderAttributes(of: source, keepingDescriptions: !output.hidesSourceContent)
+                                    .apply(to: output.url)
                             }
                             try publishExclusive(output.url, to: final, allowingCopy: true)
                             return Committed(output: final, stamp: outputStamp(of: final))
@@ -321,7 +326,9 @@ struct FileCommitter: Sendable {
                                 try Task.checkCancellation()
                                 if let attributeSource {
                                     guard sources[attributeSource] != nil else { throw Failure.changedSinceScan }
-                                    try FinderAttributes(of: attributeSource).apply(to: output.url)
+                                    try FinderAttributes(
+                                        of: attributeSource, keepingDescriptions: !output.hidesSourceContent
+                                    ).apply(to: output.url)
                                 }
                                 if cancellation.withLock({ $0 }) { throw CancellationError() }
                                 try publishExclusive(output.url, to: write.url)

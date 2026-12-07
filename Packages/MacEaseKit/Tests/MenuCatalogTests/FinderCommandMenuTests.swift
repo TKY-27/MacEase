@@ -33,6 +33,32 @@ import Testing
         }
     }
 
+    @Test func requestPathsNormalizeIdempotentlyAcrossURLCoding() throws {
+        let seed: UInt64 = 8003
+        var random = SeededRandom(seed: seed)
+        let parts = ["文", "a b", "?#&", "%2F", "é", ".hidden", "..extra", ".", "..", "\u{0}"]
+        for index in 0..<128 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let pathParts = (0..<Int.random(in: 1...6, using: &random)).map { _ in
+                parts[Int.random(in: parts.indices, using: &random)]
+            }
+            let raw = "/" + pathParts.joined(separator: "//") + "/"
+            if pathParts.contains(".") || pathParts.contains("..") || pathParts.contains("\u{0}") {
+                #expect(RequestPath.normalized(raw) == nil, label)
+                let url = try #require(
+                    RunRequest(catalogVersion: "v", entryIndex: 1, token: "t", paths: [raw]).url(scheme: "test"), label)
+                #expect(throws: RunRequestError.invalidPaths, label) { try RunRequest(url: url, scheme: "test") }
+            } else {
+                let path = try #require(RequestPath.normalized(raw), label)
+                #expect(path == "/" + pathParts.joined(separator: "/"), label)
+                #expect(RequestPath.normalized(path) == path, label)
+                let request = RunRequest(catalogVersion: "v", entryIndex: 1, token: "t", paths: [path])
+                let url = try #require(request.url(scheme: "test"), label)
+                #expect(try RunRequest(url: url, scheme: "TEST") == request, label)
+            }
+        }
+    }
+
     @Test func singleFolderOffersNewFileAndCopyPath() {
         let folder = URL(fileURLWithPath: "/work/", isDirectory: true)
         let tree = MenuLayout.tree(for: file(), selection: [folder])

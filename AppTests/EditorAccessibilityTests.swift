@@ -412,6 +412,47 @@ extension MediaEditorModelTests {
         XCTAssertTrue(condition())
     }
 
+    func testGeneratedPlaybackPagesRespectManualScrollAndTrim() {
+        let seed: UInt64 = 11003
+        var random = SeededRandom(seed: seed)
+        let clip = TimelineClip(id: UUID(), range: 0...10, selection: 0...10, label: "")
+        for run in 0..<12 {
+            var zoom = Double(Int.random(in: 2...10, using: &random))
+            let width = Int.random(in: 300...800, using: &random)
+            let scroll = TimelineScrollView(frame: CGRect(x: 0, y: 0, width: width, height: 100))
+            scroll.documentView = TimelineCanvas()
+            func update(_ position: Double, playing: Bool, trimming: Bool) {
+                scroll.configuration = MediaTimeline(
+                    duration: 10, position: position, clips: [clip], playing: playing,
+                    trimming: trimming, zoom: Binding(get: { zoom }, set: { zoom = $0 }), maximumZoom: 100,
+                    seek: { _ in }, hover: { _ in }, select: { _ in }, beginTrim: { _, _ in }, trim: { _ in },
+                    endTrim: {})
+                scroll.updateTimeline()
+            }
+            update(0, playing: false, trimming: false)
+            update(0, playing: true, trimming: false)
+            let manualStep = Int.random(in: 5...20, using: &random)
+            for step in 0..<24 {
+                if step == manualStep { scroll.noteManualScroll() }
+                let label = "seed \(seed) run \(run) step \(step)"
+                let trimming = Bool.random(using: &random)
+                let position = Double.random(in: 0.05...9.95, using: &random)
+                let before = scroll.contentView.bounds.minX
+                update(position, playing: true, trimming: trimming)
+                let visible = scroll.contentView.bounds
+                let content = Double(width) * zoom
+                XCTAssertGreaterThanOrEqual(visible.minX, 0, label)
+                XCTAssertLessThanOrEqual(visible.maxX, content + 1, label)
+                if trimming || step >= manualStep {
+                    XCTAssertEqual(visible.minX, before, label)
+                } else {
+                    let x = position / 10 * content
+                    XCTAssertTrue((visible.minX - 1...visible.maxX + 1).contains(x), label)
+                }
+            }
+        }
+    }
+
     func testPlayheadFollowRulePagesWithoutFightingManualScrollOrTrim() throws {
         var zoom = 8.0
         var position = 0.0

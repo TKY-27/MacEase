@@ -207,10 +207,27 @@ final class FrameProcessor {
 
     /// `fade` scales colour toward black.
     func process(_ frame: CVPixelBuffer, fade: Double = 1, overlays: [EditOverlay] = []) throws -> CVPixelBuffer {
-        var image = CIImage(cvPixelBuffer: frame).cropped(to: sourceCrop).transformed(by: geometry).cropped(
-            to: viewport
-        )
-        .transformed(by: CGAffineTransform(translationX: -viewport.minX, y: -viewport.minY))
+        var source = CIImage(cvPixelBuffer: frame)
+        if !overlays.isEmpty {
+            var canvasFromSource = geometry.concatenating(
+                CGAffineTransform(translationX: -viewport.minX, y: -viewport.minY))
+            var canvas = sourceCrop.applying(geometry).intersection(viewport)
+                .offsetBy(dx: -viewport.minX, dy: -viewport.minY)
+            if let fitCanvas {
+                let bounds = CGRect(x: 0, y: 0, width: fitCanvas.width, height: fitCanvas.height)
+                let factor = min(bounds.width / canvas.width, bounds.height / canvas.height)
+                canvasFromSource = canvasFromSource.concatenating(CGAffineTransform(scaleX: factor, y: factor))
+                    .concatenating(
+                        CGAffineTransform(
+                            translationX: (bounds.width - canvas.width * factor) / 2,
+                            y: (bounds.height - canvas.height * factor) / 2))
+                canvas = bounds
+            }
+            // Masks reach the clip before any scaling.
+            source = try overlays.redacting(source, canvas: canvas, canvasFromSource: canvasFromSource)
+        }
+        var image = source.cropped(to: sourceCrop).transformed(by: geometry).cropped(to: viewport)
+            .transformed(by: CGAffineTransform(translationX: -viewport.minX, y: -viewport.minY))
         if let fitCanvas {
             let canvas = CGRect(x: 0, y: 0, width: fitCanvas.width, height: fitCanvas.height)
             let factor = min(canvas.width / image.extent.width, canvas.height / image.extent.height)
@@ -222,7 +239,6 @@ final class FrameProcessor {
             image = image.composited(over: CIImage(color: .black).cropped(to: canvas)).cropped(to: canvas)
         }
         let canvasSize = image.extent.size
-        if !overlays.isEmpty { image = overlays.redacting(image) }
         if let editorGeometry { image = editorGeometry.applying(to: image) }
         if let adjustments { image = adjustments.applying(to: image) }
         image = image.transformed(by: scale)

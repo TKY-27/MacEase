@@ -1,13 +1,191 @@
-import Engine
+import AudioToolbox
 import Foundation
 import MenuCatalog
 import Testing
+
+@testable import Engine
 
 @Suite struct ContentSnifferIdentifyTests {
     private func write(_ name: String, bytes: [UInt8], in folder: URL) throws -> URL {
         let url = folder.appending(path: name)
         try Data(bytes).write(to: url)
         return url
+    }
+
+    @Test func transportStreamSyncPositionsDecideBothRoutingAndIdentification() throws {
+        let seed: UInt64 = 5002
+        var random = SeededRandom(seed: seed)
+        let url = try TestTemporaryFolders.makeFolder().appending(path: "capture.ts")
+        for index in 0..<72 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let stride = index.isMultiple(of: 2) ? 188 : 192
+            let start = stride == 188 ? 0 : 4
+            let spacing = stride + [0, 0, -1, 1][(index / 2) % 4]
+            let slots = Int.random(in: 3...6, using: &random)
+            let markers = [slots, 2, 3][(index / 8) % 3]
+            var bytes = (0..<(slots * stride)).map { _ in UInt8.random(in: 0...31, using: &random) }
+            for slot in 0..<markers { bytes[start + slot * spacing] = 0x47 }
+            try Data(bytes).write(to: url)
+            let identified = try ContentSniffer.identify(url)
+            let routed = try ContentSniffer.matches(url, kind: .video)
+            #expect(routed == (identified.family == .video), label)
+            if spacing == stride && markers == slots {
+                #expect(identified == DetectedContent(family: .video, displayName: "MPEG transport stream"), label)
+            } else if spacing != stride {
+                #expect(!routed, label)
+            }
+        }
+    }
+
+    @Test func unpairedSurrogatesAndControlStreamsAreBinary() throws {
+        let seed: UInt64 = 5003
+        var random = SeededRandom(seed: seed)
+        let url = try TestTemporaryFolders.makeFolder().appending(path: "sample")
+        for index in 0..<32 {
+            let label: Comment = "seed \(seed) case \(index)"
+            var bytes: [UInt8]
+            if index == 1 {
+                bytes = [0xFF, 0xFE, 0x41, 0xD8]
+            } else if index.isMultiple(of: 2) {
+                bytes = (0..<Int.random(in: 3...40, using: &random)).map { _ in
+                    UInt8.random(in: 1...8, using: &random)
+                }
+            } else {
+                let littleEndian = index % 4 == 1
+                var units = (0..<Int.random(in: 2...20, using: &random)).map { _ in
+                    UInt16.random(in: 65...90, using: &random)
+                }
+                units.insert(
+                    UInt16.random(in: 0xD800...0xDFFF, using: &random),
+                    at: Int.random(in: units.indices, using: &random))
+                bytes = littleEndian ? [0xFF, 0xFE] : [0xFE, 0xFF]
+                for unit in units {
+                    let low = UInt8(truncatingIfNeeded: unit)
+                    let high = UInt8(unit >> 8)
+                    bytes += littleEndian ? [low, high] : [high, low]
+                }
+            }
+            try Data(bytes).write(to: url)
+            #expect(try !ContentSniffer.matches(url, kind: .audio), label)
+            #expect(ContentSniffer.identify(header: bytes).family == .binary, label)
+            #expect(throws: EngineError.invalidInput(.textEncodingUndetected), label) {
+                try TextEncoding.detectedString(from: Data(bytes))
+            }
+        }
+    }
+
+    @Test func untaggedMP3RequiresASecondHeaderAtTheFrameBoundary() throws {
+        let url = try TestTemporaryFolders.makeFolder().appending(path: "audio")
+        for padding in 0...1 {
+            let header: [UInt8] = [0xFF, 0xFB, 0x90 | UInt8(padding << 1), 0]
+            for offset in -1...1 {
+                let bytes = header + Array(repeating: 0, count: 417 + padding + offset - 4) + [0xFF, 0xFA, 0xB0, 0]
+                try Data(bytes).write(to: url)
+                #expect((try ContentSniffer.identify(url).family == .audio) == (offset == 0))
+                #expect(try ContentSniffer.matches(url, kind: .audio) == (offset == 0))
+            }
+        }
+    }
+
+    @Test(arguments: [3, 2, 0], [1, 2, 3])
+    func untaggedMPEGMatchesAudioToolbox(version: Int, layer: Int) throws {
+        let url = try TestTemporaryFolders.makeFolder().appending(path: "audio")
+        let divisor = version == 3 ? 1 : version == 2 ? 2 : 4
+        let bitrateIndex = version == 3 ? [9, 8, 4][layer - 1] : [12, 12, 8][layer - 1]
+        let samplesPerFrame = layer == 3 ? 384 : layer == 1 && version != 3 ? 576 : 1152
+        let slotBytes = layer == 3 ? 4 : 1
+        let formatIDs = [kAudioFormatMPEGLayer3, kAudioFormatMPEGLayer2, kAudioFormatMPEGLayer1]
+        for (rateIndex, baseRate) in [44_100, 48_000, 32_000].enumerated() {
+            let sampleRate = baseRate / divisor
+            for padding in 0...1 {
+                let label: Comment = "version \(version) layer bits \(layer) rate \(sampleRate) padding \(padding)"
+                let slots = samplesPerFrame * 128_000 / (8 * sampleRate * slotBytes)
+                let length = (slots + padding) * slotBytes
+                let flags = UInt8(0xE1 | version << 3 | layer << 1)
+                let rateByte = UInt8(bitrateIndex << 4 | rateIndex << 2 | padding << 1)
+                let frame = Data([0xFF, flags, rateByte, 0xC0]) + Data(count: length - 4)
+                try Array(repeating: frame, count: 8).reduce(into: Data()) { $0.append($1) }.write(to: url)
+
+                var opened: AudioFileID?
+                try #require(AudioFileOpenURL(url as CFURL, .readPermission, 0, &opened) == noErr, label)
+                let file = try #require(opened, label)
+                defer { AudioFileClose(file) }
+                var format = AudioStreamBasicDescription()
+                var size = UInt32(MemoryLayout.size(ofValue: format))
+                try #require(AudioFileGetProperty(file, kAudioFilePropertyDataFormat, &size, &format) == noErr, label)
+                try #require(
+                    format.mFormatID == formatIDs[layer - 1] && format.mSampleRate == Double(sampleRate), label)
+                var packet = AudioStreamPacketDescription()
+                var count: UInt32 = 1
+                var bytes = [UInt8](repeating: 0, count: length * 2)
+                var capacity = UInt32(bytes.count)
+                try #require(
+                    AudioFileReadPacketData(file, false, &capacity, &packet, 1, &count, &bytes) == noErr, label)
+                try #require(count == 1 && Data(bytes.prefix(Int(capacity))) == frame, label)
+
+                let expected = format.mFormatID == kAudioFormatMPEGLayer3 ? "MP3" : "MPEG audio"
+                #expect(
+                    try ContentSniffer.identify(url) == DetectedContent(family: .audio, displayName: expected), label)
+                #expect(try ContentSniffer.matches(url, kind: .audio), label)
+            }
+        }
+    }
+
+    @Test func truncatedUTF16KeepsCompleteScalarsAtTheHeaderLimit() throws {
+        let seed: UInt64 = 5004
+        var random = SeededRandom(seed: seed)
+        let url = try TestTemporaryFolders.makeFolder().appending(path: "notes")
+        for index in 0..<32 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let little = index.isMultiple(of: 2)
+            let bom: [UInt8] = (index / 2).isMultiple(of: 2) ? (little ? [0xFF, 0xFE] : [0xFE, 0xFF]) : []
+            let alphabet = ["a", "Z", "5", " ", "日", "λ"]
+            let stem = (0..<((4094 - bom.count) / 2)).map { _ in
+                alphabet[Int.random(in: alphabet.indices, using: &random)]
+            }.joined()
+            let emoji = ["🙂", "🦊", "🪐"][Int.random(in: 0..<3, using: &random)]
+            let value = stem + emoji + "end"
+            let body = try #require(value.data(using: little ? .utf16LittleEndian : .utf16BigEndian))
+            let bytes = Data(bom) + body
+            try bytes.prefix(4094).write(to: url)
+            let originalRoute = try ContentSniffer.matches(url, kind: .text)
+            try bytes.write(to: url)
+            #expect(try ContentSniffer.identify(url).family == .text, label)
+            #expect(try ContentSniffer.matches(url, kind: .text) == originalRoute, label)
+            for cut in 4095...4098 {
+                let decoded = try TextEncoding.detect(from: bytes.prefix(cut), truncated: true)
+                #expect(decoded.encoding == (little ? .utf16LE : .utf16BE), label)
+                #expect(decoded.text == (cut == 4098 ? stem + emoji : stem), label)
+            }
+        }
+    }
+
+    @Test func generatedTextSamplesAgreeWithDecodedScalars() throws {
+        let seed: UInt64 = 5001
+        var random = SeededRandom(seed: seed)
+        let scripts = ["日", "語", "λ", "🙂", "ש", "م", "ए", "Ж", "é", "a", " "]
+        let variants: [(String.Encoding, [UInt8])] = [
+            (.utf8, []), (.utf8, [0xEF, 0xBB, 0xBF]), (.utf16LittleEndian, []), (.utf16BigEndian, []),
+            (.utf16LittleEndian, [0xFF, 0xFE]), (.utf16BigEndian, [0xFE, 0xFF]),
+            (.utf32LittleEndian, []), (.utf32BigEndian, []),
+            (.utf32LittleEndian, [0xFF, 0xFE, 0, 0]), (.utf32BigEndian, [0, 0, 0xFE, 0xFF]),
+            (.shiftJIS, []), (.japaneseEUC, []), (.iso2022JP, []), (.isoLatin1, []),
+        ]
+        for index in 0..<112 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let (encoding, bom) = variants[index % variants.count]
+            let japanese = [.shiftJIS, .japaneseEUC, .iso2022JP].contains(encoding)
+            let alphabet =
+                japanese ? ["日", "本", "語", "資", "料", " "] : encoding == .isoLatin1 ? ["é", "a", "è", " "] : scripts
+            let length = Int.random(in: 1...120, using: &random)
+            let prefix = japanese ? "日本語のテキスト" : encoding == .isoLatin1 ? "Café résumé naïve " : "Text 日本語 "
+            let value =
+                prefix + (0..<length).map { _ in alphabet[Int.random(in: alphabet.indices, using: &random)] }.joined()
+                + "\n"
+            let encoded = Data(bom) + (try #require(value.data(using: encoding), label))
+            #expect(ContentSniffer.identify(header: Array(encoded)).family == .text, label)
+            #expect(try TextEncoding.detectedString(from: encoded) == value, label)
+        }
     }
 
     @Test func identifiesEmptyTextSVGAndBinaryFiles() throws {
@@ -67,7 +245,7 @@ import Testing
             "iso2022.txt", bytes: [0x09, 0x1B, 0x24, 0x42, 0x46, 0x7C, 0x1B, 0x28, 0x42, 0x0D, 0x0A, 0x0C], in: folder)
         #expect(try ContentSniffer.identify(tabsAndEscapes) == DetectedContent(family: .text, displayName: "Text"))
 
-        var random = SystemRandomNumberGenerator()
+        var random = SeededRandom(seed: 0x4096)
         let noise = try write(
             "noise.bin", bytes: (0..<4096).map { _ in UInt8.random(in: 0...255, using: &random) }, in: folder)
         #expect(try ContentSniffer.identify(noise).family == .binary)

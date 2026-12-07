@@ -85,7 +85,8 @@ enum VideoProperties {
         _ plan: TranscodePlan, input: MediaInput, context: ItemContext
     ) async throws -> TranscodePlan {
         var prepared = plan
-        let metadata = try await VideoMetadata.load(from: input)
+        let metadata = try await VideoMetadata.load(from: input, masked: plan.masksContent)
+        if metadata.withheld { warn(.maskedContentDropped, context: context) }
         var losses = metadata.losses(for: prepared.container, includingAudio: prepared.audio != nil)
         let losesDisplay = try await losesDisplayGeometry(plan, input: input)
         let losesOddDimensions: Bool

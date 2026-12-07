@@ -334,7 +334,9 @@ is skipped as `changedSinceScan`.
    (`clonefile`, falling back to copy on non-APFS volumes) into the item's
    staging directory under its own name, move the clone to the Trash with
    `trashItem` and record the resulting URL, then
-   `FileManager.replaceItemAt(original, withItemAt: output)` (ADR 0007).
+   `FileManager.replaceItemAt(original, withItemAt: output)` (ADR 0007). Masked
+   output uses `.usingNewMetadataOnly`, so the original's extended attributes
+   stay with the original in the Trash (ADR 0103).
 2. If the output name differs (extension changes): move the output to its final
    name next to the original, then move the original to the Trash and record the
    resulting URL. A crash between the steps leaves both files, never neither.
@@ -431,7 +433,9 @@ rule, and the host tells the user the final name when it changed.
 **Preservation.** These rules apply to both output modes unless explicitly limited.
 
 - Creation date, modification date, Finder tags and Finder comment are copied
-  to the output.
+  to the output. Masked output keeps neither Finder tags nor the Finder
+  comment, and its inherited metadata follows the masked output rules of
+  section 8.1.2 (ADR 0103).
 - EXIF, XMP, IPTC and the ICC profile are copied when the output format can hold
   them. Unsupported metadata must never disappear silently. Replace refuses a
   target that cannot preserve it. Derived conversions report each unsupported
@@ -1458,9 +1462,97 @@ flips, in normalized top-left coordinates (ADR 0070). Redactions are rendered
 into the source pixels before geometry and colour adjustments, so they stay on
 the covered content after a later crop or rotation; a rectangle drawn on a
 straightened image stores its bounding box, so it covers at least the dragged
-area. Redaction extents round outward to whole pixels. Mosaic averages each
-block before pixellating, and a region narrower than one block uses its own
-area average; pixels outside the region stay unchanged at every preview scale.
+area. Redaction extents round outward to whole source pixels. One stage turns
+the decoded source pixels and their redactions into the masked source, at the
+source's own resolution: solid regions become black first, then every mosaic
+and blur region reads that image, whatever order the redactions were made in,
+and the result is fixed before anything reads it. Every saved photo and video
+takes its pixels only from that stage: geometry, scaling, colour adjustments,
+styles, auto-enhance analysis, shapes, text and ink, frame stills, and joined
+clips, which are masked at each clip's own resolution before they are scaled to
+the canvas. Previews use the same stage. For saved files no output pixel
+depends on a decoded source pixel under a solid redaction, and decoded pixels
+under mosaic or blur reach the output only through the block means or blurred
+values (ADR 0101). A photo export copies every other source byte unchanged, so
+without auto-enhance or a local adjustment, pixels of an SDR photo saved as PNG
+or TIFF farther from a redaction than resampling reaches are byte-identical
+with and without it for 8-bit, 16-bit and floating-point RGB and grayscale
+sources with a system colour profile when the exports are rendered one at a
+time; a masked photo whose profile the system did not make is converted, as
+described under masked output. Two exports rendered
+concurrently can differ in the last unit of a few 16-bit or floating-point
+samples; the cause is not established and no shared state was found.
+Auto-enhance analyses the masked photo, so adding a redaction can
+change its corrections and every pixel with them; highlights, shadows, noise
+reduction and sharpness read masked pixels within their radius; an HDR photo
+is masked before it is tone-mapped by the masked pixels' own headroom; and
+lossy encoders (JPEG, HEIF, WebP, AVIF, JPEG XL, H.264, HEVC) may change any
+pixel. CMYK, indexed and packed sources are first converted to RGB at their
+depth and get only the solid, mosaic and blur guarantee. While a redaction is dragged the
+preview builds the same stage on the GPU instead. The guarantee is defined on
+decoded pixels, and decoding can tie pixels next to a redaction to covered
+content: chroma upsampling reaches up to one pixel past a 4:2:0 or 4:2:2 chroma
+sample, and in H.264 or HEVC a change under a redaction changes decoded pixels
+across the frame, so a redaction must cover its content with a margin
+(docs/spikes.md). Reversed segments are exported from MacEase's HEVC
+intermediate, so for them the guarantee holds for the intermediate's decoded
+pixels. The editor's preview of an HDR photo is tone-mapped by the unmasked
+photo's headroom; it is never saved. Video HDR is tone-mapped by the decoder
+before masking, using the stream's HDR metadata.
+
+**Masked output.** A photo, video, joined video or frame still saved from an
+edit with any redaction is masked output, decided by one predicate (ADR 0103).
+Its inherited metadata is a closed list of named fields, each parsed and
+written again from its parsed value: capture and modification dates, time
+zones and subseconds; orientation as applied, pixel dimensions and resolution;
+colour space and the name of the colour profile MacEase embeds; camera make
+and model, lens make and model; exposure time, f-number, ISO, focal length,
+flash, metering, white balance, exposure bias and program; and GPS position,
+altitude, time and error, which unmasked editor saves also keep. A colour
+profile the system did not make is never written: the pixels are converted to
+the narrowest of sRGB, Display P3 and Adobe RGB that holds the source's
+primaries, or Display P3 when none does, and that system profile is embedded.
+A masked video keeps at most one creation date, make, model and ISO 6709
+location across the file, its tracks and their common, `mdta` and `udta`
+identifiers, and a three-letter language code per track but no extended
+language tag. Make, model and lens names are trimmed and normalised to NFC,
+hold at most 64 Unicode scalars of letters and digits of any script, spaces
+and `. , - _ + ( ) / # & '`, contain no word with two slashes, a leading slash
+or a file extension after a slash, and together take at most 256 UTF-8 bytes;
+dates, numbers and places must parse. All text a masked photo inherits is at
+most 873 bytes and all a masked video inherits at most 338. Everything else
+is dropped: every free-text field (comments, user comment, descriptions,
+captions, titles, keywords, IPTC), unknown keys in any namespace, structured
+and binary values, document history, ancestry and identifiers, file names,
+paths, URLs, maker notes, XMP thumbnails and extended XMP, PNG text and other
+ancillary chunks, HEIF item properties, gain maps and auxiliary images, cover
+art, QuickTime user data other than the listed items, iTunes and unknown
+`mdta` items, extended language tags, the Live Photo content identifier, and
+Matroska tags and attachments. The output is encoded without an embedded thumbnail; files with
+a second video or audio track are refused, and other streams are only ever
+left out. Masked outputs inherit the creation and modification dates of the
+file but not its Finder tags or Finder comment, which can hold any text, and
+Replace commits them with new file metadata only, so no extended attribute,
+resource fork or custom icon of the original carries over. When a mask drops a
+metadata field, a gain map or a video item, the item warns once: "Descriptive
+metadata, previews, cover art and other embedded data not kept: masks hide
+content." The guarantee does not cover the original, which Replace moves to
+the Trash until it is emptied; the listed fields, each bounded but chosen by
+whoever wrote the original; frames outside a redaction's time range; mosaic
+and blur, which keep block means and blurred values; or audio, which masks do
+not cover. The reversed-segment and fallback intermediates are unmasked copies in
+MacEase's staging, removed when the segment is unreversed, the editor or job
+ends, or at next launch. Canary tests plant random data, its Base64 and hex
+text and the source's path in every channel a test can write, prove each one
+was planted, and check that no saved byte, decoded text run, inflated stream,
+metadata string, decodable image, track sample, attribute, Finder tag or
+leftover staging file holds it; a property test checks generated metadata
+against the list. Mosaic divides the
+region into blocks starting at its bottom-left corner and replaces each block
+with the mean of the pixels it covers; blocks at the region's edges and regions
+narrower than one block average only the pixels inside the region. Pixels
+outside the region stay unchanged at every preview scale. A joined clip of
+another size uses the canvas grid scaled to its own pixels.
 Shapes, lines and text are drawn after geometry and colour on the output, upright
 and never mirrored, text outlined in black or white by contrast. Strokes are
 drawn at the same stage but follow rotation, flips and straightening like
@@ -3745,7 +3837,12 @@ to be text." and is never decoded. Other mismatches keep the viewer and show
 format's localized name. Identification reports PDF only with `%PDF-` at offset
 zero, distinguishes Mach-O and universal binaries from Java class files, treats
 C0 control bytes other than tab, line breaks, form feed and ESC as binary, and
-shares the text test with the encoding detection below.
+shares the text test with the encoding detection below. A byte order mark
+requires decodable text. Untagged MPEG audio requires headers for two consecutive frames. The
+second header must match the MPEG version, layer and sample rate at the
+calculated frame boundary. Layer III is displayed as MP3 and Layers I and II
+as MPEG audio. Free-format streams (bitrate index 0) and untagged fragments
+too short to contain the second frame's header are not identified as MP3.
 
 **Trust.** A file is restricted when the symbolic link itself or its resolved
 target carries `com.apple.quarantine`; an attribute that cannot be read counts
@@ -4254,6 +4351,19 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Masked photos embed a system colour profile instead of one the system did not make, converting their pixels; masked videos drop extended language tags and inherit each listed field once across scopes and aliases; make, model and lens names must look like names and share 256 bytes, bounding inherited text at 873 bytes for photos and 338 for videos (ADR 0103).
+- 2026-12-07: Masked output inherits a closed list of named, validated and re-serialised metadata fields; captions, titles, every other free-text, unknown or binary field and Finder tags are dropped, superseding the earlier choice to keep captions and titles. The byte-identity statement holds for exports rendered one at a time (ADR 0103).
+
+- 2026-12-07: An edit with a redaction saves masked output: allow-listed metadata only, no XMP thumbnails, maker notes, gain maps, cover art, binary video items, Live Photo pairing or Finder comment, and Replace without the original's extended attributes. HDR photos are tone-mapped by their masked pixels, and the byte-identity statement now names auto-enhance, local adjustments, HDR and lossy encoders (ADR 0103).
+
+- 2026-12-07: One stage builds the masked source at source resolution, solid regions first; every saved photo and video, analysis and preview reads only it, and photo exports keep other source bytes exact (ADR 0101).
+
+- 2026-12-07: Redactions are rendered to pixels before any resampling, so hidden pixels no longer reach edges after rotation (ADR 0101).
+
+- 2026-12-07: Mosaic blocks are exact means of the pixels they cover.
+
+- 2026-12-07: Require consistent frame headers to identify untagged MP3 (ADR 0102).
 
 - 2026-12-07: Failure reasons come from the tool's last `ERROR:` line, so
   advice yt-dlp prints after a region restriction no longer hides it.

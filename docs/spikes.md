@@ -1865,6 +1865,50 @@ event took a median 299 ms (debug build, main thread) when it scanned every
 point; with each stroke's view bounds computed once per drag (16 ms) it took a
 median 7 µs.
 
+## Redaction stage, decoded chroma and drag cost (2026-12-07)
+
+Apple M5, macOS 27.2.1, Swift 6.4.2 scratch probes and `scripts/bench.sh`.
+
+Chroma reach. Two frames differ only in samples under a rectangle (luma
+inside it, chroma samples whose 2 × 1 or 2 × 2 footprint lies inside it);
+decoded pixels outside the rectangle that differ:
+
+| Source, decoder | Pixels that differ, by distance |
+| --- | --- |
+| `2vuy` 4:2:2 buffer, Core Image | 0 with odd edges; generated frames need a 1 px margin |
+| `420v` 4:2:0 buffer, Core Image, top edge on row 16 | 56 at 1 px (rows and columns next to it) |
+| Uncompressed `2vuy` MOV, AVAssetReader 32BGRA | 0 |
+| Uncompressed `420v` MOV, AVAssetReader 32BGRA | 45 at 1 px |
+| H.264 4:2:2 or 4:2:0 source, 64 × 64, AVAssetReader 32BGRA | 1,900+, up to 24 px: the whole frame |
+
+Decoders tie pixels up to one pixel past a chroma sample to it, and lossy
+coding ties every pixel of a frame to every other, so redaction guarantees are
+stated on decoded pixels.
+
+Straight alpha. ImageIO decodes an 8-bit RGBA PNG with straight alpha
+(`kCGImageAlphaLast`). Drawn into a premultiplied bitmap of the same colour
+space, the copy rendered identically at identity, but a 0.25 rad rotation
+differed in 3,743 bytes and a 0.7 scale in 1,764 (40 × 30 image): Core Image
+resamples the two layouts differently. The photo stage therefore writes
+covered pixels into a byte copy in the source's own layout.
+
+Blur. Core Image's Gaussian downsamples large radii, so the solid-replaced
+image becomes an intermediate before blur reads it, as the redaction output
+does before geometry.
+
+Mask drag, `editor.photo` on a 12 MP HEIC at 960 px, five runs of 20 samples:
+
+| Case | Before median ms (range) | After median ms (range) |
+| --- | --- | --- |
+| Solid | 8.13 (8.05–8.18) | 8.14 (8.10–11.10) |
+| Blur | 9.53 (9.49–9.72) | 9.63 (9.58–13.16) |
+| Mosaic | 11.84 (11.76–12.02) | 11.85 (11.60–14.96) |
+
+Copying the exact masked source for the interactive preview cost 78 to 87 ms,
+so dragging keeps the stage on the GPU and only settled previews and exports
+copy. `editor.timeline` on a 300-segment cut of a 30× `reverse-late-gop.mkv`:
+export 4.68 s before, 4.64 s after; first music preview 71.2 ms both.
+
 ## Finder Preview Live Text latency (2026-12-07)
 
 On macOS 27.2.1 (26B131), VisionKit's completion log for two failing

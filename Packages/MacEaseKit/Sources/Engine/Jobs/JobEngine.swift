@@ -374,7 +374,8 @@ public final class JobEngine: Sendable {
         case .replace(let original, let output):
             if context.settings.outputMode == .replace { context.warn(.keptAsNewFileForFormat) }
             let outputName = newFileNaming?.name(for: original, outputName: output.name) ?? output.name
-            let named = StagedFile(url: output.url, name: outputName, check: output.check)
+            let named = StagedFile(
+                url: output.url, name: outputName, check: output.check, hidesSourceContent: output.hidesSourceContent)
             return .derived(nextTo: original, outputs: [named])
         case .derived, .exported, .groupedDerived:
             if context.settings.outputMode == .replace { context.warn(.keptAsNewFileForFormat) }
@@ -424,7 +425,7 @@ public final class JobEngine: Sendable {
             if let newFileNaming {
                 let named = StagedFile(
                     url: output.url, name: newFileNaming.name(for: original, outputName: output.name),
-                    check: output.check)
+                    check: output.check, hidesSourceContent: output.hidesSourceContent)
                 let committed = try await committer.derive(
                     named, nextTo: original, expectedStamp: expectedStamp, phase: { context.phase($0) })
                 records.append(.derived(output: committed.output.path, stamp: committed.stamp))

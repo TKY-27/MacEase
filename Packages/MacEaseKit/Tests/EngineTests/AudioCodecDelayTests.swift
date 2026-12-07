@@ -6,6 +6,46 @@ import Testing
 @testable import Formats
 
 extension VideoAudioTests {
+    @Test func generatedCodecDelaysKeepSamplePositions() async throws {
+        let seed: UInt64 = 9002
+        var random = SeededRandom(seed: seed)
+        let directory = try AudioSignals.temporaryFolder()
+        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: directory) } }
+        for index in 0..<24 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let lengths = (0..<Int.random(in: 2...8, using: &random)).map { _ in Int.random(in: 8...48, using: &random)
+            }
+            let total = lengths.reduce(0, +)
+            let delay = Int.random(in: 1..<total, using: &random)
+            let origin = Int.random(in: 3...90, using: &random)
+            let url = directory.appending(path: "\(index).mkv")
+            var track = MediaTrack(
+                number: 1, kind: .audio(sampleRate: 1_000, channels: 1),
+                codec: .pcm(bits: 16, float: false, bigEndian: false))
+            track.codecDelay = Int64(delay) * Nanoseconds.perMillisecond
+            var muxer = try MatroskaMuxer(url: url, tracks: [track], webm: false)
+            var written = 0
+            for length in lengths {
+                var payload = Data()
+                for sample in written..<(written + length) { payload.appendLittleEndian(Int16(sample + 1)) }
+                try muxer.write(
+                    MediaPacket(
+                        track: 1, timestamp: Int64(origin + written) * Nanoseconds.perMillisecond,
+                        isKeyframe: true, payload: payload))
+                written += length
+            }
+            try muxer.finish()
+            let input = try await MediaInput.open(url)
+            let source = try VideoPCMSource(input: input, track: try #require(input.audio, label), start: 0, end: .max)
+            var decoded: [Float] = []
+            while let chunk = try await source.next() {
+                #expect(chunk.timestamp == Int64(origin + decoded.count) * Nanoseconds.perMillisecond, label)
+                decoded += chunk.samples
+            }
+            #expect(decoded == ((delay + 1)...total).map { Float($0) / 32_768 }, label)
+        }
+    }
+
     @Test(arguments: [Int64(0), 100 * Nanoseconds.perMillisecond], [false, true])
     func partialCodecDelayPreservesSamplePositions(start: Int64, laced: Bool) async throws {
         let directory = try AudioSignals.temporaryFolder()

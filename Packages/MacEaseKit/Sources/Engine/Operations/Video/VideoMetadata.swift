@@ -29,8 +29,11 @@ struct VideoMetadata {
     private let video: TrackAttributes?
     private let audio: TrackAttributes?
     private let groups: [[CMPersistentTrackID]]
+    /// Masks withheld binary items.
+    var withheld = false
 
-    static func load(from input: MediaInput) async throws -> VideoMetadata {
+    /// Masked outputs keep text, numbers and dates.
+    static func load(from input: MediaInput, masked: Bool = false) async throws -> VideoMetadata {
         guard case .asset(let asset, let videoTrack, let audioTrack) = input.backend else {
             var containerMetadata: Set<VideoMetadataProperty> = []
             if input.hasContainerDescriptiveMetadata { containerMetadata.insert(.descriptiveMetadata) }
@@ -48,7 +51,22 @@ struct VideoMetadata {
         if let audioTrack { audio = try await attributes(of: audioTrack, isVideo: false) } else { audio = nil }
         let groups = try await asset.load(.trackGroups).map { $0.trackIDs.map(\.int32Value) }
             .filter { $0.count > 1 }
-        let metadata = try await asset.load(.metadata).filter { !isEncodingMetadata($0) }
+        var withheld = false
+        // Private-use subtags hold free text.
+        if masked {
+            withheld = video?.extendedLanguageTag != nil || audio?.extendedLanguageTag != nil
+            video?.extendedLanguageTag = nil
+            audio?.extendedLanguageTag = nil
+        }
+        var metadata = try await asset.load(.metadata).filter { !isEncodingMetadata($0) }
+        if masked {
+            let scopes = [metadata, video?.metadata ?? [], audio?.metadata ?? []]
+            let kept = try await MaskedOutput.items(scopes)
+            withheld = withheld || zip(scopes, kept).contains { $0.count > $1.count }
+            metadata = kept[0]
+            video?.metadata = kept[1]
+            audio?.metadata = kept[2]
+        }
         var mpeg4Metadata: [AVMetadataItem] = []
         for entry in metadata {
             guard entry.identifier == .quickTimeMetadataLocationISO6709 else {
@@ -77,7 +95,7 @@ struct VideoMetadata {
         return VideoMetadata(
             assetMetadata: metadata, mpeg4Metadata: mpeg4Metadata, containerMetadata: containerMetadata,
             sourceContainer: input.originalContainer,
-            video: video, audio: audio, groups: groups)
+            video: video, audio: audio, groups: groups, withheld: withheld)
     }
 
     private static func droppedFallbackMetadata(

@@ -95,6 +95,35 @@ import Testing
         return archive
     }
 
+    @Test func generatedCommentsPreserveMemberPaths() throws {
+        let seed: UInt64 = 1002
+        var random = FixtureRandom(seed: seed)
+        let (_, archive) = try fixture([Member(name: "memo", payload: [], checksum: 0)])
+        let original = try Data(contentsOf: archive)
+        let sizes =
+            [0, 1, 4, 21, 22, 65_534, 65_535] + (0..<32).map { _ in Int.random(in: 0...65_535, using: &random) }
+        for (index, size) in sizes.enumerated() {
+            try original.write(to: archive)
+            var comment = [UInt8](repeating: UInt8.random(in: 32...126, using: &random), count: size)
+            let ambiguous = index.isMultiple(of: 2) && size >= 22
+            if ambiguous {
+                let offset = Int.random(in: 0...(size - 22), using: &random)
+                comment.replaceSubrange(offset..<(offset + 4), with: [0x50, 0x4B, 5, 6])
+                comment[offset + 20] = 0xFF
+                comment[offset + 21] = 0xFF
+            } else if size >= 4 {
+                comment.replaceSubrange((size - 4)..<size, with: [0x50, 0x4B, 5, 6])
+            }
+            try appendComment(comment, to: archive)
+            let label: Comment = "seed \(seed) case \(index)"
+            if ambiguous {
+                #expect(throws: ZIPBrowserError.invalidZIP, label) { try ArchiveBrowserZIP.list(archive) }
+            } else {
+                #expect(try ArchiveBrowserZIP.list(archive).map(\.path) == ["memo"], label)
+            }
+        }
+    }
+
     @Test func validZIP64CountListsEveryMember() throws {
         let archive = try generatedFixture(
             "    for number in range(65536):\n        archive.writestr(str(number), b'')\n")

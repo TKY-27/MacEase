@@ -43,6 +43,93 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
 }
 
 @Suite(.serialized) struct CommitTests {
+    @Test func occupiedNamesAndRacingPublishersKeepTheirFiles() async throws {
+        let seed: UInt64 = 4001
+        var random = SeededRandom(seed: seed)
+        for index in 0..<6 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let folder = try TestTemporaryFolders.makeFolder()
+            let source = folder.appending(path: "source.txt")
+            let staged = folder.appending(path: "staged.txt")
+            let missing = folder.appending(path: "missing")
+            try write("original", to: source)
+            try write("derived", to: staged)
+            let stem = "résumé.\(random.next())"
+            let ext = index.isMultiple(of: 3) ? "tar.gz" : "txt"
+            func candidate(_ number: Int) -> URL {
+                let suffix = number == 1 ? "" : " (\(number))"
+                return folder.appending(path: "\(stem)\(suffix).\(ext)")
+            }
+            let count = Int.random(in: 1...16, using: &random)
+            for number in 1...count {
+                if number.isMultiple(of: 2) {
+                    try write("keep \(number)", to: candidate(number))
+                } else {
+                    try FileManager.default.createSymbolicLink(at: candidate(number), withDestinationURL: missing)
+                }
+            }
+            let base = candidate(1).lastPathComponent
+            let planned = try AvailableName.url(for: base, in: folder)
+            #expect(planned == candidate(count + 1), label)
+            let rename = index.isMultiple(of: 2)
+            let presenter = CommitCollisionPresenter(
+                source: rename ? source : staged, destination: candidate(count + 1))
+            NSFileCoordinator.addFilePresenter(presenter)
+            defer { NSFileCoordinator.removeFilePresenter(presenter) }
+            let result: FileCommitter.Committed
+            if rename {
+                result = try FileCommitter().rename(source, to: base)
+            } else {
+                result = try await FileCommitter().derive(
+                    StagedFile(url: staged, name: base, check: .text(.utf8)), nextTo: source)
+            }
+            #expect(result.output == candidate(count + 2), label)
+            #expect(try read(result.output) == (rename ? "original" : "derived"), label)
+            #expect(try read(candidate(count + 1)) == "other writer", label)
+            for number in 1...count {
+                if number.isMultiple(of: 2) {
+                    #expect(try read(candidate(number)) == "keep \(number)", label)
+                } else {
+                    #expect(
+                        try FileManager.default.destinationOfSymbolicLink(atPath: candidate(number).path)
+                            == missing.path, label)
+                }
+            }
+        }
+    }
+
+    @Test func fallbackCommitsKeepOriginalBytesAcrossOutputModes() async throws {
+        let seed: UInt64 = 2002
+        var random = SeededRandom(seed: seed)
+        let engine = try ImageFixtures.engine(concurrency: 1)
+        for index in 0..<12 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let folder = try TestVolume.makeFolder()
+            let original = folder.appending(path: "é.\(random.next()).txt")
+            let before = Data(String(random.next()).utf8)
+            let after = Data(String(random.next()).utf8)
+            try before.write(to: original)
+            let work = WorkItem(inputs: [original]) { context in
+                context.markFallbackInputUsed()
+                let staged = try context.stagingURL(for: original, name: "converted.txt")
+                try after.write(to: staged)
+                return .replace(
+                    original: original,
+                    output: StagedFile(url: staged, name: original.lastPathComponent, check: .text(.utf8)))
+            }
+            var settings = Settings()
+            settings.outputMode = index.isMultiple(of: 2) ? .replace : .newFile
+            let outcome = await engine.run(Batch(operation: .textEncoding, items: [work]), settings: settings) { _ in }
+            let output = URL(fileURLWithPath: try #require(outcome.record?.outputPaths.first, label))
+            #expect(output.path != original.path, label)
+            #expect(try Data(contentsOf: original) == before, label)
+            #expect(try Data(contentsOf: output) == after, label)
+            #expect(try await engine.undo(outcome.batchID) == [.restored], label)
+            #expect(try Data(contentsOf: original) == before, label)
+            #expect(!FileManager.default.fileExists(atPath: output.path), label)
+        }
+    }
+
     @Test func permissionErrorsUseTheFailingLocationIncludingReadOnlyVolumes() {
         let destination = "/Volumes/MacEaseFixture/report.txt"
         for code in [EACCES, EROFS] {

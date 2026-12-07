@@ -84,6 +84,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Redactions no longer let hidden pixels influence edges after rotation or straightening.
+
+- Pixels under a solid redaction no longer reach saved photos and videos
+  through an overlapping mosaic or blur, auto-enhance or a joined clip of
+  another size; the video preview redacts like the export, and a redaction no
+  longer alters the rest of a 16-bit or floating-point photo.
+
+- Mosaic blocks are true averages of the pixels they cover.
+
+- Photos and videos saved with a redaction keep only dates and time zones,
+  pixel size and resolution, colour space, camera and lens, exposure settings
+  and location from the original. Captions, titles, comments, unknown or
+  binary metadata, paths, maker notes, XMP thumbnails, cover art, a Live Photo
+  pairing, Finder tags and the Finder comment are left out, and Replace no
+  longer carries the original's extended attributes. A notice says when
+  descriptive metadata, previews, cover art or other embedded data were left
+  out. HDR photos are tone-mapped from the masked pixels, so covered pixels no
+  longer change the rest of the SDR file. A custom colour profile is replaced
+  by sRGB, Display P3 or Adobe RGB, videos keep only a three-letter track
+  language and each camera field once, and camera and lens names must look
+  like names, so a saved file inherits at most a few hundred bytes of text.
+
+- PCM trims preserve exact sample boundaries when copying and decoding audio.
+
+- Reverse keeps every frame when a GOP starts between whole nanoseconds.
+
+- Invalid UTF-16 files no longer appear as MP3 audio.
+
 - Many downloads, conversions, audio jobs and archive extractions running at
   once no longer freeze MacEase; cancelling them stops their helper tools
   promptly, even when a helper left another program running.

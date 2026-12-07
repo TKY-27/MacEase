@@ -15,6 +15,38 @@ private func formattedJSON(_ text: String, _ formatting: JSONFormatting, setting
 }
 
 @Suite struct JSONSortTests {
+    @Test func spooledNaturalSortMatchesFoundationAcrossPermutations() throws {
+        let seed: UInt64 = 8004
+        var random = SeededRandom(seed: seed)
+        var settings = TextSettings()
+        settings.jsonKeyComparison = .natural
+        let locale = Locale(identifier: "en_US_POSIX")
+        let stems = ["a", "A", "ss", "ß", "é", "e\u{301}", "x２", "x2"]
+        for index in 0..<24 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let count = index.isMultiple(of: 8) ? 3 : Int.random(in: 4...40, using: &random)
+            let prefix = index.isMultiple(of: 8) ? String(repeating: "x", count: 65_536 + index - 1) : ""
+            let keys = (0..<count).map { ordinal in
+                prefix + stems[Int.random(in: stems.indices, using: &random)] + String(ordinal)
+            }
+            let ordered = keys.sorted { left, right in
+                let lhs = left.folding(options: .caseInsensitive, locale: locale)
+                let rhs = right.folding(options: .caseInsensitive, locale: locale)
+                let result = lhs.compare(rhs, options: [.literal, .numeric], locale: locale)
+                return result == .orderedSame
+                    ? left.unicodeScalars.lexicographicallyPrecedes(right.unicodeScalars) : result == .orderedAscending
+            }
+            let expected = JSONValue.object(ordered.map { ($0, .string($0)) }).serialized(indent: "  ") + "\n"
+            for permutation in [keys.shuffled(using: &random), Array(ordered.reversed())] {
+                let compact = JSONValue.object(permutation.map { ($0, .string($0)) }).serialized(indent: nil)
+                let sorted = try formattedJSON(compact, .sortKeys, settings: settings)
+                #expect(sorted.utf8.elementsEqual(expected.utf8), label)
+                let pretty = try formattedJSON(compact, .pretty, settings: settings)
+                #expect(try formattedJSON(pretty, .minify, settings: settings).utf8.elementsEqual(compact.utf8), label)
+            }
+        }
+    }
+
     @Test func ordinalOrderUsesUnicodeScalars() throws {
         let source = "{\"😀\":4,\"\u{E000}\":3,\"é\":2,\"e\u{301}\":1}"
         let output = try formattedJSON(source, .sortKeys, settings: TextSettings())

@@ -191,6 +191,29 @@ final class MenuArrangementStoreTests: XCTestCase {
         assertShownGroupsReachFinder(store)
     }
 
+    func testGeneratedLeafChangesKeepEveryVisibleGroupInFinder() throws {
+        let seed: UInt64 = 12001
+        var random = SeededRandom(seed: seed)
+        let store = SettingsStore(defaults: try makeDefaults())
+        let groups = [resize, convert, compress, imageRotate]
+        for step in 0..<60 {
+            let group = groups[Int.random(in: groups.indices, using: &random)]
+            let keys = group.entryKeys
+            let key = keys[Int.random(in: keys.indices, using: &random)]
+            switch Int.random(in: 0...4, using: &random) {
+            case 0: store.hiddenEntries.formUnion(keys)
+            case 1: store.hiddenEntries.remove(key)
+            case 2: store.hiddenEntries.insert(key)
+            case 3: store.rearrangeMenu(.image) { $0.show([group]) }
+            default: store.settings.extraRotationEnabled.toggle()
+            }
+            let reached = Set(menu(store: store).entries.map(\.resolvedGroupID))
+            for visible in groups where store.menuScope(.image).section(of: visible) != .hidden {
+                XCTAssertTrue(reached.contains(visible.rawValue), "seed \(seed) step \(step) group \(visible.rawValue)")
+            }
+        }
+    }
+
     func testDefaultMenusNeedNoFolding() throws {
         let store = SettingsStore(defaults: try makeDefaults())
         for scope in MenuScope.allCases {

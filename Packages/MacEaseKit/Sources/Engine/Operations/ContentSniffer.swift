@@ -111,7 +111,8 @@ public enum ContentSniffer {
         guard values.isDirectory != true else { return false }
         let reader = try FileHandle(forReadingFrom: url)
         defer { try? reader.close() }
-        let header = [UInt8](try reader.read(upToCount: headerLength) ?? Data())
+        let raw = try reader.read(upToCount: headerLength + 1) ?? Data()
+        let header = Array(raw.prefix(headerLength))
         switch kind {
         case .image:
             if isImage(header) { return true }
@@ -130,8 +131,9 @@ public enum ContentSniffer {
             case "rtf": return starts(header, with: ascii("{\\rtf"))
             default: return false
             }
-        case .plist: return starts(header, with: ascii("bplist00")) || isText(header)
-        case .text: return isText(header)
+        case .plist:
+            return starts(header, with: ascii("bplist00")) || isText(header, truncated: raw.count > headerLength)
+        case .text: return isText(header, truncated: raw.count > headerLength)
         case .archive: return isArchive(header)
         case .folder, .any: return false
         }
@@ -191,8 +193,7 @@ public enum ContentSniffer {
         }
         if starts(header, with: ascii("FORM")), starts(header, with: ascii("AIF"), at: 8) { return true }
         if let brand = isoBrand(header) { return ["M4A ", "M4B ", "mp42", "isom", "dash"].contains(brand) }
-        // MPEG audio frame sync or ADTS.
-        return (header.count >= 2 && header[0] == 0xFF && header[1] & 0xE0 == 0xE0) || isFallbackAudio(header)
+        return identifyMPEGAudio(header) != nil || isFallbackAudio(header)
     }
 
     private static func isPDF(_ header: [UInt8]) -> Bool {
@@ -203,8 +204,10 @@ public enum ContentSniffer {
         }
     }
 
-    private static func isText(_ header: [UInt8]) -> Bool {
-        if starts(header, with: [0xFF, 0xFE]) || starts(header, with: [0xFE, 0xFF]) { return true }
+    private static func isText(_ header: [UInt8], truncated: Bool) -> Bool {
+        if TextEncoding.hasByteOrderMark(header) {
+            return TextEncoding.plausibleBOMText(from: header, truncated: truncated) != nil
+        }
         return !header.contains(0)
     }
 
@@ -398,9 +401,7 @@ public enum ContentSniffer {
         if starts(header, with: [0x00, 0x00, 0x01, 0xBA]) {
             return DetectedContent(family: .video, displayName: "MPEG video")
         }
-        if (header.count >= 377 && header[0] == 0x47 && header[188] == 0x47 && header[376] == 0x47)
-            || (header.count >= 389 && header[4] == 0x47 && header[196] == 0x47 && header[388] == 0x47)
-        {
+        if isMPEGTransportStream(header) {
             return DetectedContent(family: .video, displayName: "MPEG transport stream")
         }
         if starts(header, with: AudioInput.asfSignature) {
@@ -447,12 +448,34 @@ public enum ContentSniffer {
     }
 
     private static func identifyMPEGAudio(_ header: [UInt8]) -> DetectedContent? {
-        guard header.count >= 4, header[0] == 0xFF, header[1] & 0xE0 == 0xE0, (header[1] & 0x18) != 0x08 else {
-            return nil
+        guard header.count >= 4, header[0] == 0xFF, header[1] & 0xE0 == 0xE0 else { return nil }
+        let layer = header[1] >> 1 & 3
+        if layer == 0 {
+            guard header.count >= 7, header[1] & 0xF6 == 0xF0, header[2] >> 2 & 15 < 13 else { return nil }
+            return DetectedContent(family: .audio, displayName: "AAC audio")
         }
-        if header[1] & 0x06 == 0 { return DetectedContent(family: .audio, displayName: "AAC audio") }
-        guard (header[2] & 0xF0) != 0xF0, (header[2] & 0x0C) != 0x0C else { return nil }
-        return DetectedContent(family: .audio, displayName: "MP3")
+        let version = header[1] >> 3 & 3
+        let rateIndex = Int(header[2] >> 2 & 3)
+        let bitrateIndex = Int(header[2] >> 4)
+        guard version != 1, rateIndex < 3, (1...14).contains(bitrateIndex) else { return nil }
+        let rates: [Int]
+        switch (version, layer) {
+        case (3, 3): rates = [32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448]
+        case (3, 2): rates = [32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384]
+        case (3, 1): rates = [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+        case (_, 3): rates = [32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256]
+        default: rates = [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]
+        }
+        let sampleRate = [44_100, 48_000, 32_000][rateIndex] / (version == 3 ? 1 : version == 2 ? 2 : 4)
+        let samplesPerSlot = layer == 3 ? 12 : layer == 1 && version != 3 ? 72 : 144
+        let padding = Int(header[2] >> 1 & 1)
+        let slots = samplesPerSlot * rates[bitrateIndex - 1] * 1000 / sampleRate + padding
+        let next = slots * (layer == 3 ? 4 : 1)
+        guard next + 4 <= header.count, header[next] == 0xFF,
+            header[next + 1] & 0xFE == header[1] & 0xFE,
+            header[next + 2] & 0x0C == header[2] & 0x0C, (1...14).contains(header[next + 2] >> 4)
+        else { return nil }
+        return DetectedContent(family: .audio, displayName: layer == 1 ? "MP3" : "MPEG audio")
     }
 
     private static func identifyArchive(_ header: [UInt8]) -> DetectedContent? {

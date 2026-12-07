@@ -422,6 +422,37 @@ final class FinderStorageBarModelTests: XCTestCase {
         try await waitUntil { model.showsStartupDisk }
     }
 
+    func testGeneratedFolderChangesDiscardStaleVolumeBeforeTheNewReadFinishes() async throws {
+        let seed: UInt64 = 12002
+        var random = SeededRandom(seed: seed)
+        for index in 0..<12 {
+            let label = "seed \(seed) case \(index)"
+            let first = URL(fileURLWithPath: "/Volumes/A/\(index)")
+            let oldRead = AsyncGate<FinderStorageBarModel.VolumeSnapshot>()
+            let newRead = AsyncGate<FinderStorageBarModel.VolumeSnapshot>()
+            let model = FinderStorageBarModel { folder in
+                if folder == first { return try await oldRead.wait() }
+                return try await newRead.wait()
+            }
+            model.update(selectionCount: 1, folder: first)
+            try await waitUntil { oldRead.isWaiting }
+            let changes = Int.random(in: 2...8, using: &random)
+            for change in 0..<changes {
+                if Bool.random(using: &random) { model.forgetLocation() }
+                model.update(selectionCount: change + 1, folder: URL(fileURLWithPath: "/Volumes/B/\(change)"))
+            }
+            let old = StorageVolume(name: "Old", total: 100, available: 50, availableForImportantUsage: nil)
+            oldRead.resume(returning: .init(volume: old, startupDisk: false, mountRoot: first))
+            try await waitUntil { newRead.isWaiting }
+            XCTAssertNil(model.volume, label)
+            XCTAssertEqual(model.selectionCount, changes, label)
+            let new = StorageVolume(name: "New", total: 300, available: 200, availableForImportantUsage: nil)
+            newRead.resume(
+                returning: .init(volume: new, startupDisk: false, mountRoot: URL(fileURLWithPath: "/Volumes/B")))
+            try await waitUntil { model.volume == new }
+        }
+    }
+
     func testSlowVolumeReadFromPreviousWindowIsDropped() async throws {
         let folderA = URL(fileURLWithPath: "/Volumes/DriveA/Work")
         let folderB = URL(fileURLWithPath: "/Volumes/DriveB/Work")

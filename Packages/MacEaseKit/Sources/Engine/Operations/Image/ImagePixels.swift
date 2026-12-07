@@ -10,7 +10,7 @@ enum ImagePixels {
         image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? PixelBuffer.sRGB
     }
 
-    static func render(_ image: CIImage, like reference: CGImage) throws -> CGImage {
+    static func render(_ image: CIImage, like reference: CGImage, in space: CGColorSpace? = nil) throws -> CGImage {
         let extent = image.extent.integral
         let highPrecisionFormat: CIFormat = reference.bitmapInfo.contains(.floatComponents) ? .RGBAh : .RGBA16
         let format: CIFormat = reference.bitsPerComponent > 8 ? highPrecisionFormat : .RGBA8
@@ -25,7 +25,7 @@ enum ImagePixels {
         let context = CIContext(options: [.cacheIntermediates: false])
         guard
             let rendered = context.createCGImage(
-                image, from: extent, format: format, colorSpace: workingSpace(of: reference))
+                image, from: extent, format: format, colorSpace: space ?? workingSpace(of: reference))
         else { throw EngineError.encodeFailed("Core Image render") }
         return rendered
     }

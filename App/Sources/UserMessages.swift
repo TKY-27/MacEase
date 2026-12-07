@@ -480,6 +480,10 @@ enum UserMessages {
             )
         case .markdownUnsafeContentOmitted:
             String(localized: "Raw HTML, scripts and unsafe links omitted.")
+        case .maskedContentDropped:
+            String(
+                localized:
+                    "Descriptive metadata, previews, cover art and other embedded data not kept: masks hide content.")
         case .pngOptimizationSkipped:
             String(
                 localized:

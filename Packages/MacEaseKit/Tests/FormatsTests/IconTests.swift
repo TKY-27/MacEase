@@ -7,6 +7,25 @@ import UniformTypeIdentifiers
 @testable import Formats
 
 @Suite struct IconTests {
+    @Test func incompleteIconTablesProduceTypedErrors() throws {
+        let seed: UInt64 = 1004
+        var random = FixtureRandom(seed: seed)
+        let png = try Fixtures.encode(Fixtures.logo(size: 16), as: .png)
+        let ico = try ICOFile.write([(16, png)])
+        var icns = Data("icns".utf8)
+        icns.appendBigEndian(UInt32(16 + png.count))
+        icns.append(Data("icp4".utf8))
+        icns.appendBigEndian(UInt32(8 + png.count))
+        icns.append(png)
+        for index in 0..<32 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let icoPrefix = ico.prefix(Int.random(in: 0..<22, using: &random))
+            let icnsPrefix = icns.prefix(Int.random(in: 0..<16, using: &random))
+            #expect(throws: FormatError.self, label) { try ICOFile.read(icoPrefix) }
+            #expect(throws: FormatError.self, label) { try ICNSFile.read(icnsPrefix) }
+        }
+    }
+
     @Test func rejectsExcessiveICNSChunkMetadata() throws {
         let entryCount = 100_000
         let headerBytes = 8

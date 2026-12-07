@@ -128,6 +128,7 @@ targets:
     platform: macOS
     sources:
       - path: AppTests
+      - path: Packages/MacEaseKit/Tests/EngineTests/SeededRandom.swift
       - path: Packages/MacEaseKit/Tests/EngineTests/SampleReading.swift
       - path: Packages/MacEaseKit/Tests/EngineTests/TextRecognitionProbe.swift
       - path: Packages/MacEaseKit/Tests/EngineTests/Resources/ffmpeg-h264-aac.mp4

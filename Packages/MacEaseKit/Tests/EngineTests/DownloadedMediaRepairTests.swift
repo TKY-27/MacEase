@@ -15,6 +15,46 @@ import Testing
         try #require(Bundle.module.url(forResource: name, withExtension: "mp4", subdirectory: "Resources"))
     }
 
+    @Test func repairOnlyRemovesAnExactEmptyTailPacket() async throws {
+        let seed: UInt64 = 1007
+        var random = SeededRandom(seed: seed)
+        let tools = try tools()
+        let fixture = try resource("h264-empty-nal-tail")
+        let folder = try TestVolume.makeFolder()
+        let original = try Data(contentsOf: fixture)
+        let probe = try await MediaToolProcess().run(
+            executable: tools.ffprobe,
+            arguments: [
+                "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pos", "-of", "csv=p=0", fixture.path,
+            ],
+            directory: folder, tools: tools)
+        let tail = try #require(
+            String(decoding: probe.stdout, as: UTF8.self).split(separator: "\n").last.flatMap { Int($0) })
+        let output = folder.appending(path: "copy.mp4")
+        for index in 0..<8 {
+            let label: Comment = "seed \(seed) case \(index)"
+            var bytes = original
+            if index > 0 {
+                let offset = Int.random(in: 4...7, using: &random)
+                bytes[tail + offset] = UInt8.random(in: 1...255, using: &random)
+            }
+            try bytes.write(to: output)
+            let repaired = try await DownloadedMediaRepair.removeEmptyH264Tail(output, videoIndex: 0, tools: tools) {
+                _ in
+            }
+            #expect(repaired == (index == 0), label)
+            if index == 0 {
+                let signatures = try await packetSignatures(output, tools: tools)
+                let digest = SHA256.hash(data: Data(signatures.joined(separator: "\n").utf8)).map {
+                    String(format: "%02x", $0)
+                }.joined()
+                #expect(digest == "f14e20abcd178110d1bb4024a45008c173224266203d3d521bd33fe5a3b3633a", label)
+            } else {
+                #expect(try Data(contentsOf: output) == bytes, label)
+            }
+        }
+    }
+
     @Test func emptyNALTailRepairsWithoutChangingAnyMediaPacket() async throws {
         let tools = try tools()
         let folder = try TestVolume.makeFolder()

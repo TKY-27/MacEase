@@ -6,6 +6,40 @@ import Testing
 @testable import Formats
 
 @Suite(.serialized) struct VideoLacingTests {
+    @Test func generatedLacesKeepEveryAudibleSampleAndGap() async throws {
+        let seed: UInt64 = 9001
+        var random = SeededRandom(seed: seed)
+        let folder = try AudioSignals.temporaryFolder()
+        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
+        for index in 0..<24 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let lacing = UInt8(index % 3 + 1)
+            let count = Int.random(in: 2...3, using: &random)
+            let size = Int.random(in: 2...15, using: &random) * 48
+            let lengths = (0..<count).map { _ in lacing == 2 ? size : Int.random(in: 2...15, using: &random) * 48 }
+            let frames = lengths.reduce(0, +)
+            let trim = Int.random(in: 1..<frames / 48, using: &random) * (index.isMultiple(of: 2) ? -1 : 1)
+            let gap = Int.random(in: 3...8, using: &random) * 48
+            let source = folder.appending(path: "\(index).mkv")
+            let reference = try writeLacedPCM(
+                to: source, lacing: lacing, laceCount: count, gapFrames: gap,
+                discardPadding: Int64(trim) * Nanoseconds.perMillisecond, frameCounts: lengths)
+            let hidden = trim < 0 ? 0..<(-trim * 48) : (frames - trim * 48)..<frames
+            let expected = reference.enumerated().map { hidden.contains($0.offset) ? Float.zero : $0.element }
+            let context = ItemContext(
+                settings: Settings(), staging: StagingArea(supportDirectory: folder), progress: { _ in })
+            defer { context.removeStaging() }
+            for bitrate in [Int?.none, 0] {
+                guard
+                    case .derived(_, let outputs) = try await VideoAudio.extract(
+                        .wav, kilobits: bitrate, url: source, context: context)
+                else { Issue.record(label); return }
+                let samples = try AudioSignals.decode(#require(outputs.first, label).url).samples
+                #expect(samples.elementsEqual(expected), label)
+            }
+        }
+    }
+
     @Test(arguments: [OutputContainer.avi, .flv], [Int64?.none, 0])
     func containerCopiesAcceptAbsentOrZeroTrims(container: OutputContainer, trim: Int64?) async throws {
         let folder = try AudioSignals.temporaryFolder()
@@ -539,9 +573,9 @@ import Testing
 
     private func writeLacedPCM(
         to url: URL, lacing: UInt8, laceCount: Int, gapFrames: Int?, codecID: String = "A_PCM/INT/LIT",
-        discardPadding: Int64? = nil
+        discardPadding: Int64? = nil, frameCounts: [Int]? = nil
     ) throws -> [Float] {
-        let frameCounts = lacing == 2 ? [960, 960, 960] : [960, 480, 1_440]
+        let frameCounts = frameCounts ?? (lacing == 2 ? [960, 960, 960] : [960, 480, 1_440])
         let laces = frameCounts.prefix(laceCount).enumerated().map { index, count in
             (0..<count).map { Int16((index + 1) * 1_000 + $0) }
         }

@@ -119,6 +119,7 @@ public struct VideoTimeline: Hashable, Sendable {
     public let segments: [VideoSegment]
     public let overlays: [TimedOverlay]
     public let music: BackgroundMusic?
+    var masksContent: Bool { MaskedOutput.hides(overlays.map(\.overlay)) }
     public let duration: Double
     private let starts: [Double]
     private let sourceDurations: [Double]

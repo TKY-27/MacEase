@@ -6,6 +6,121 @@ import Testing
 @testable import Engine
 
 @Suite struct CommitCancellationTests {
+    @Test(arguments: [true, false])
+    func interruptedTransformsRemoveStaging(derive: Bool) async throws {
+        let root = try TestVolume.makeFolder()
+        let support = root.appending(path: "support")
+        let engine = try JobEngine(supportDirectory: support, concurrency: 1)
+        let before = Data("original".utf8)
+        let after = Data("transformed".utf8)
+        let source = root.appending(path: "résumé.txt")
+        try before.write(to: source)
+        let pending = Mutex<Task<BatchOutcome, Never>?>(nil)
+        let presenter = CommitCancellationPresenter(url: source) { pending.withLock { $0?.cancel() } }
+        let ready = AsyncStream<Void>.makeStream()
+        let work = WorkItem(inputs: [source]) { context in
+            let url = try context.stagingURL(for: source, name: "result.txt")
+            try after.write(to: url)
+            NSFileCoordinator.addFilePresenter(presenter)
+            let staged = StagedFile(
+                url: url, name: derive ? "result.txt" : source.lastPathComponent, check: .text(.utf8))
+            return derive ? .derived(nextTo: source, outputs: [staged]) : .replace(original: source, output: staged)
+        }
+        let batch = Batch(operation: .textEncoding, items: [work])
+        let running = Task {
+            for await _ in ready.stream { break }
+            var settings = Settings()
+            settings.outputMode = derive ? .newFile : .replace
+            return await engine.run(batch, settings: settings) { _ in }
+        }
+        pending.withLock { $0 = running }
+        ready.continuation.yield(())
+        ready.continuation.finish()
+        let outcome = await running.value
+        NSFileCoordinator.removeFilePresenter(presenter)
+        #expect(presenter.relinquished.withLock { $0 } && outcome.wasCancelled)
+        #expect(outcome.record == nil)
+        #expect(try Data(contentsOf: source) == before)
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: "result.txt").path))
+        let registry = try Data(contentsOf: support.appending(path: "staging.json"))
+        #expect(try JSONDecoder().decode([String].self, from: registry).isEmpty)
+    }
+
+    @Test func generatedLegacyMoveUndosKeepSourcesAndRespectChangedCopies() async throws {
+        let seed: UInt64 = 2005
+        var random = SeededRandom(seed: seed)
+        let destination = try TestVolume.makeFolder()
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: root) } }
+        let store = HistoryStore(supportDirectory: destination)
+        for index in 0..<12 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let name = "original-\(random.next()).txt"
+            let source = root.appending(path: name)
+            let copy = destination.appending(path: name)
+            let bytes = Data(
+                (0..<Int.random(in: 0...2048, using: &random)).map { _ in UInt8(truncatingIfNeeded: random.next()) })
+            try bytes.write(to: source)
+            try FileManager.default.copyItem(at: source, to: copy)
+            let id = UUID()
+            try await store.record(
+                [.derived(output: copy.path, stamp: FileStamp(of: copy))], batch: id, operation: .textEncoding)
+            if index.isMultiple(of: 2) {
+                let changed = bytes + [0]
+                try changed.write(to: copy)
+                #expect(try await store.undo(id) == [.skipped(.undoOutputChanged, path: copy.path)], label)
+                #expect(try Data(contentsOf: copy) == changed, label)
+            } else {
+                #expect(try await store.undo(id) == [.restored], label)
+                #expect(!FileManager.default.fileExists(atPath: copy.path), label)
+            }
+            #expect(try Data(contentsOf: source) == bytes, label)
+        }
+    }
+
+    @Test func generatedRenameCancellationKeepsExactlyTheCommittedPrefix() async throws {
+        let seed: UInt64 = 2001
+        var random = SeededRandom(seed: seed)
+        for index in 0..<12 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let root = try TestVolume.makeFolder()
+            let count = Int.random(in: 2...6, using: &random)
+            let cut = index % count
+            let urls = (0..<count).map { root.appending(path: "\($0)-文.\(random.next()).txt") }
+            let bodies = urls.map { _ in Data(String(random.next()).utf8) }
+            for (url, bytes) in zip(urls, bodies) { try bytes.write(to: url) }
+            let plans = urls.map { RenamePlan(url: $0, newName: "new-" + $0.lastPathComponent) }
+            let engine = try JobEngine(supportDirectory: root.appending(path: "support"), concurrency: 1)
+            let batch = Batch(operation: .folderRename, items: [WorkItem(inputs: urls) { _ in .rename(plans) }])
+            let pending = Mutex<Task<BatchOutcome, Never>?>(nil)
+            let presenter = CommitCancellationPresenter(url: urls[cut]) { pending.withLock { $0?.cancel() } }
+            let ready = AsyncStream<Void>.makeStream()
+            NSFileCoordinator.addFilePresenter(presenter)
+            let running = Task {
+                for await _ in ready.stream { break }
+                return await engine.run(batch, settings: Settings()) { _ in }
+            }
+            pending.withLock { $0 = running }
+            ready.continuation.yield(())
+            ready.continuation.finish()
+            let outcome = await running.value
+            NSFileCoordinator.removeFilePresenter(presenter)
+            #expect(outcome.wasCancelled && presenter.relinquished.withLock { $0 }, label)
+            #expect((outcome.record?.items.count ?? 0) == cut, label)
+            for (position, url) in urls.enumerated() {
+                let renamed = root.appending(path: plans[position].newName)
+                let (present, absent) = position < cut ? (renamed, url) : (url, renamed)
+                #expect(try Data(contentsOf: present) == bodies[position], label)
+                #expect(!FileManager.default.fileExists(atPath: absent.path), label)
+            }
+            if cut > 0 {
+                #expect(try await engine.undo(batch.id) == Array(repeating: .restored, count: cut), label)
+                for (url, bytes) in zip(urls, bodies) { #expect(try Data(contentsOf: url) == bytes, label) }
+            }
+        }
+    }
+
     @Test func cancelledBatchRetainsEarlierRenameHistory() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "MacEaseRename-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

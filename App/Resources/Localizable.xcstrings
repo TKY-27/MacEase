@@ -4623,6 +4623,18 @@
         }
       }
     },
+    "MPEG audio": {
+      "comment": "Detected file format",
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPEGオーディオ"
+          }
+        }
+      }
+    },
     "MPEG video": {
       "comment": "Detected file format",
       "extractionState": "manual",
@@ -7322,6 +7334,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "この出力形式では保存できないため、メタデータを省略しました。"
+          }
+        }
+      }
+    },
+    "Descriptive metadata, previews, cover art and other embedded data not kept: masks hide content.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マスクで隠した内容を残さないため、説明などのメタデータ、プレビュー、カバーアート、その他の埋め込みデータを省略しました。"
           }
         }
       }

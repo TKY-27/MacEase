@@ -8,6 +8,37 @@ import Testing
 @testable import Engine
 
 @Suite struct MediaDownloadTests {
+    @Test func groupedMovesRollBackAtEveryMember() async throws {
+        let seed: UInt64 = 2003
+        var random = SeededRandom(seed: seed)
+        let root = try TestVolume.makeFolder()
+        let other = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
+        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: other) } }
+        let engine = try JobEngine(supportDirectory: root.appending(path: "support"), concurrency: 1)
+        for index in 0..<6 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let destination = root.appending(path: "destination-\(index)")
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+            let members = (0..<6).map { position in
+                let name = "\(position)-\(random.next()).txt"
+                return StagedFile(
+                    url: (position == index ? other : root).appending(path: name), name: name, check: .text(.utf8))
+            }
+            let contents = members.map { _ in Data(String(random.next()).utf8) }
+            for (member, bytes) in zip(members, contents) { try bytes.write(to: member.url) }
+            let work = WorkItem(inputs: []) { _ in .created(in: destination, outputs: members) }
+            let outcome = await engine.run(Batch(operation: .folderDownloadMedia, items: [work]), settings: Settings())
+            { _ in }
+            guard case .failed = outcome.outcomes.first else {
+                Issue.record("seed \(seed) case \(index): expected failure"); return
+            }
+            #expect(outcome.record == nil, label)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty, label)
+            for (member, bytes) in zip(members, contents) { #expect(try Data(contentsOf: member.url) == bytes, label) }
+        }
+    }
+
     @Test(arguments: [
         "file:///etc/passwd", "https://user:password@example.com/video", "https:///", "--help",
         "https://example.com/\nvideo",
@@ -429,6 +460,56 @@ import Testing
         #expect(arguments.contains("--yes-playlist\n--playlist-items\n" + (reordered ? "1" : "2")))
         #expect(arguments.contains("!is_live & id ~= '^second$'"))
         #expect(!arguments.contains("--no-playlist"))
+    }
+
+    @Test func generatedIdentityFiltersMatchOnlyTheSelectedID() async throws {
+        let seed: UInt64 = 6007
+        var random = SeededRandom(seed: seed)
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let alphabet = Array("a日🙂&\\'\".[]^$*()+?|{}")
+        for index in 0..<20 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let identifier =
+                "&"
+                + String(
+                    (0..<Int.random(in: 1...18, using: &random)).map { _ in
+                        alphabet[Int.random(in: alphabet.indices, using: &random)]
+                    })
+            let metadata = ["id": identifier, "title": "Fixture", "webpage_url": page.absoluteString]
+            try JSONEncoder().encode(metadata).write(to: fixture.root.appending(path: "metadata"))
+            let analysis = try await downloader.analyze(urls: [page])
+            let source = try #require(analysis.sources.first, label)
+            let request = MediaDownloadRequest(
+                destination: fixture.destination, selections: [MediaDownloadSelection(source: source)])
+            let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+            guard case .succeeded = outcome.outcomes.first else {
+                Issue.record("seed \(seed) case \(index): \(outcome.outcomes)")
+                return
+            }
+            let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
+                .components(separatedBy: "\n")
+            let flag = try #require(arguments.firstIndex(of: "--match-filters"), label)
+            let filter = try #require(arguments.dropFirst(flag + 1).first, label)
+            let terms = filter.components(separatedBy: "&").map { $0.trimmingCharacters(in: .whitespaces) }
+            let prefix = "id ~= '"
+            try #require(terms.count == 5 && terms[1].hasPrefix(prefix) && terms[1].hasSuffix("'"), label)
+            let pattern = String(terms[1].dropFirst(prefix.count).dropLast())
+            var escaped = false
+            for character in pattern {
+                if character == "'" { #expect(escaped, label) }
+                escaped = character == "\\" && !escaped
+            }
+            let expression = try NSRegularExpression(pattern: pattern)
+            let range = NSRange(identifier.startIndex..., in: identifier)
+            #expect(expression.firstMatch(in: identifier, range: range)?.range == range, label)
+            for other in [identifier + "!", "!" + identifier, String(identifier.dropFirst())] {
+                #expect(expression.firstMatch(in: other, range: NSRange(other.startIndex..., in: other)) == nil, label)
+            }
+        }
     }
 
     @Test func embeddedSourceIsFetchedAgainFromTheSubmittedPage() async throws {

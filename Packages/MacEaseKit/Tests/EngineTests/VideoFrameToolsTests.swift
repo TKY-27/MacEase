@@ -881,6 +881,43 @@ private final class TaskHolder: Sendable {
         await editor.close()
     }
 
+    @Test func generatedGOPsReverseEachFrameExactlyOnce() async throws {
+        let seed: UInt64 = 9003
+        var random = SeededRandom(seed: seed)
+        let folder = try TestVolume.makeFolder()
+        let staging = StagingArea(supportDirectory: folder)
+        for index in 0..<6 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let count = Int.random(in: 6...16, using: &random)
+            let rate = Double(Self.frameRate)
+            let duration = Double(count) / rate
+            let url = folder.appending(path: "\(index).mov")
+            try await writeUniqueFramesWithRampAudio(
+                to: url, width: 48, height: 32, duration: duration,
+                keyframeSeconds: Double(Int.random(in: 2...6, using: &random)) / rate)
+            let encoded = try await MediaInput.open(url)
+            var edit = VideoEdit()
+            let segment = VideoSegment(start: 0, end: Double(encoded.duration) / Double(Nanoseconds.perSecond))
+            edit.segments = [segment]
+            let result = try await VideoSegmentReverser.reverse(
+                segmentID: segment.id, in: edit, primaryURL: url, staging: staging)
+            let staged = try #require(result.sources?.last, label)
+            defer { VideoSegmentReverser.cleanupStagedSource(staged.url, in: staging) }
+            let input = try await readAllFrames(from: url, range: nil)
+            let output = try await readAllFrames(from: staged.url, range: nil)
+            try #require(input.count == count && output.count == count, label)
+            let reference = try input.map { try ImageFixtures.pixel($0, x: 24, y: 16) }
+            try #require(Set(reference).count == count, label)
+            for (frame, image) in output.enumerated() {
+                let actual = try ImageFixtures.pixel(image, x: 24, y: 16)
+                let distances = reference.map { color in
+                    zip(color.prefix(3), actual).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+                }
+                #expect(distances.firstIndex(of: distances.min() ?? -1) == count - 1 - frame, label)
+            }
+        }
+    }
+
     @Test func reversePreservesOpenGOPLeadingBFramesVFRAndUnalignedRedactions() async throws {
         let fixture = try #require(
             Bundle.module.url(forResource: "reverse-open-gop-vfr.mp4", withExtension: nil, subdirectory: "Resources"))

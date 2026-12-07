@@ -36,6 +36,8 @@ struct TranscodePlan {
     var copiedDisplayFormat: CMFormatDescription?
     var derived = false
     var carriesTimecode = false
+
+    var masksContent: Bool { timeline?.masksContent ?? false }
 }
 
 /// Pulls one output stream in time order.
@@ -50,6 +52,19 @@ enum Transcoder {
     /// Open ranges read to the end.
     static func readerTime(_ nanoseconds: Int64) -> CMTime {
         nanoseconds == .max ? .positiveInfinity : CMTime(value: nanoseconds, timescale: SampleBuffers.nanosecondScale)
+    }
+
+    static func readerRange(start: Int64, end: Int64, track: MediaTrack) -> CMTimeRange {
+        func boundary(_ nanoseconds: Int64) -> CMTime {
+            let time = readerTime(nanoseconds)
+            guard time.isNumeric, track.codec.isPCM, case .audio(let rate, _) = track.kind,
+                let scale = CMTimeScale(exactly: rate), scale > 0
+            else { return time }
+            let sample = time.convertScale(scale, method: .roundHalfAwayFromZero)
+            // Preserve intentional cuts between samples.
+            return SampleBuffers.nanoseconds(sample) == nanoseconds ? sample : time
+        }
+        return CMTimeRange(start: boundary(start), end: boundary(end))
     }
 
     static func run(
@@ -128,7 +143,7 @@ enum Transcoder {
         if let cached = plan.metadata {
             properties = cached
         } else {
-            properties = try await VideoMetadata.load(from: input)
+            properties = try await VideoMetadata.load(from: input, masked: plan.masksContent)
         }
         let metadata = properties.apply(to: &tracks, container: plan.container)
         // FLV alone cannot store negative decode times.
@@ -342,9 +357,7 @@ final class PacketCopyStage: StreamStage {
             guard let assetTrack = track.isVideo ? video : audio else {
                 throw EngineError.decodeFailed("missing track")
             }
-            let range = CMTimeRange(
-                start: CMTime(value: start, timescale: SampleBuffers.nanosecondScale),
-                end: Transcoder.readerTime(end))
+            let range = Transcoder.readerRange(start: start, end: end, track: track)
             source = .asset(
                 try AssetTrackReader(asset: asset, track: assetTrack, number: number, mode: .packets, range: range))
             output = OutputTrack(track: described, format: try await assetTrack.load(.formatDescriptions).first)

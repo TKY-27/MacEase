@@ -163,6 +163,89 @@ import UniformTypeIdentifiers
                 resultMetadata, nil,
                 "tiff:Orientation" as CFString) as String? == "1")
     }
+
+    @Test func generatedMapsMatchReferenceOrientationCropAndHalving() throws {
+        let seed: UInt64 = 10006
+        var random = SeededRandom(seed: seed)
+        let formats = [
+            (kCVPixelFormatType_OneComponent8, 1), (kCVPixelFormatType_24RGB, 3), (kCVPixelFormatType_32BGRA, 4),
+        ]
+        let orientations: [CGImagePropertyOrientation] = [
+            .up, .upMirrored, .down, .downMirrored, .leftMirrored, .right, .rightMirrored, .left,
+        ]
+        for index in 0..<48 {
+            let (format, channels) = formats[index % formats.count]
+            let width = 2 * Int.random(in: 1...12, using: &random)
+            let height = 2 * Int.random(in: 1...12, using: &random)
+            let stride = width * channels + Int.random(in: 0...7, using: &random)
+            let pixels = (0..<stride * height).map { _ in UInt8.random(in: 0...255, using: &random) }
+            let density = Int.random(in: 1...2, using: &random)
+            let orientation = orientations[index % orientations.count]
+            // EXIF: displayed (x, y) reads stored pixels.
+            let swaps = [.leftMirrored, .right, .rightMirrored, .left].contains(orientation)
+            let (orientedWidth, orientedHeight) = swaps ? (height, width) : (width, height)
+            func oriented(_ x: Int, _ y: Int, _ channel: Int) -> Int {
+                let (column, row): (Int, Int) =
+                    switch orientation {
+                    case .up: (x, y)
+                    case .upMirrored: (width - 1 - x, y)
+                    case .down: (width - 1 - x, height - 1 - y)
+                    case .downMirrored: (x, height - 1 - y)
+                    case .leftMirrored: (y, x)
+                    case .right: (y, height - 1 - x)
+                    case .rightMirrored: (width - 1 - y, height - 1 - x)
+                    case .left: (width - 1 - y, x)
+                    }
+                return Int(pixels[row * stride + column * channels + channel])
+            }
+            let halves = Bool.random(using: &random)
+            let step = halves ? 2 : 1
+            let cropWidth = step * Int.random(in: 1...orientedWidth / step, using: &random)
+            let cropHeight = step * Int.random(in: 1...orientedHeight / step, using: &random)
+            let left = Int.random(in: 0...orientedWidth - cropWidth, using: &random)
+            let top = Int.random(in: 0...orientedHeight - cropHeight, using: &random)
+            let base = CGSize(width: width * density, height: height * density)
+            let crop = CGAffineTransform(translationX: Double(-left * density), y: Double(-top * density))
+            let geometry = GainMapGeometry(
+                source: base,
+                output: CGSize(width: cropWidth * density / step, height: cropHeight * density / step),
+                transform: GainMapGeometry.orientation(base, orientation).transform.concatenating(crop)
+                    .concatenating(CGAffineTransform(scaleX: 1 / Double(step), y: 1 / Double(step))),
+                swapsAxes: swaps)
+            let map = ImageGainMap(
+                type: kCGImageAuxiliaryDataTypeISOGainMap,
+                payload: [
+                    kCGImageAuxiliaryDataInfoData: Data(pixels),
+                    kCGImageAuxiliaryDataInfoDataDescription: [
+                        kCGImagePropertyWidth: width, kCGImagePropertyHeight: height,
+                        kCGImagePropertyBytesPerRow: stride, kCGImagePropertyPixelFormat: format,
+                    ],
+                ] as CFDictionary)
+            let label: Comment =
+                "seed \(seed) case \(index) \(width)x\(height)x\(channels) stride \(stride) density \(density) \(orientation.rawValue) crop \(left),\(top) \(cropWidth)x\(cropHeight) step \(step)"
+            let result = try #require(try map.applying(geometry).payload as? [CFString: Any], label)
+            let description = try #require(result[kCGImageAuxiliaryDataInfoDataDescription] as? [CFString: Any], label)
+            let output = try #require(result[kCGImageAuxiliaryDataInfoData] as? Data, label)
+            let outputStride = try #require(description[kCGImagePropertyBytesPerRow] as? Int, label)
+            let (outputWidth, outputHeight) = (cropWidth / step, cropHeight / step)
+            #expect(description[kCGImagePropertyWidth] as? Int == outputWidth, label)
+            #expect(description[kCGImagePropertyHeight] as? Int == outputHeight, label)
+            var mismatches = 0
+            for y in 0..<outputHeight {
+                for x in 0..<outputWidth {
+                    for channel in 0..<channels {
+                        let covered = (0..<step * step).map {
+                            oriented(left + x * step + $0 % step, top + y * step + $0 / step, channel)
+                        }
+                        let expected = Double(covered.reduce(0, +)) / Double(covered.count)
+                        let actual = Double(output[y * outputStride + x * channels + channel])
+                        if abs(actual - expected) > 0.5 { mismatches += 1 }
+                    }
+                }
+            }
+            #expect(mismatches == 0, label)
+        }
+    }
 }
 
 enum GainMapVariant: CaseIterable {

@@ -103,6 +103,24 @@ import Testing
         return try #require(outputs.first)
     }
 
+    @Test func fractionalRateCopiesKeepGeneratedFrameNumbers() async throws {
+        let seed: UInt64 = 7008
+        var random = SeededRandom(seed: seed)
+        let video = try await encodedSource(frames: 48)
+        for index in 0..<4 {
+            let label: Comment = "seed \(seed) case \(index)"
+            let quanta = index.isMultiple(of: 2) ? 24 : 30
+            let frames = (0..<3).map { _ in Int64.random(in: -9000...90_000, using: &random) }
+            let source = try await customTimecode(
+                frameDuration: CMTime(value: 1001, timescale: Int32(1000 * quanta)),
+                quanta: UInt32(quanta), frames: frames, sourceURL: video)
+            let output = try await compress(source)
+            let samples = try #require(try await materialSamples(output).first, label)
+            let expected = frames.map { frame in withUnsafeBytes(of: Int32(frame).bigEndian) { Data($0) } }
+            #expect(try samples.map(bytes) == expected, label)
+        }
+    }
+
     @Test(arguments: [(24, 10), (30, 31)])
     func roundedMovieDurationCarriesThroughFinder(rate: Int, frames: Int) async throws {
         let source = try await encodedSource(rate: String(rate), frames: frames)

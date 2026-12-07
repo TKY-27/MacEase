@@ -1,6 +1,7 @@
 import Compression
 import CoreText
 import Foundation
+import Testing
 import UniformTypeIdentifiers
 import XCTest
 import zlib
@@ -270,7 +271,7 @@ final class PreviewFontFaceTests: XCTestCase {
         }
     }
 
-    private static func makeWOFF1(fromSFNT sfnt: Data) -> Data {
+    fileprivate static func makeWOFF1(fromSFNT sfnt: Data) -> Data {
         let flavor = readUInt32BE(sfnt, at: 0)
         let numTables = Int(readUInt16BE(sfnt, at: 4))
         var totalSFNTSize = UInt32(12 + numTables * 16)
@@ -308,7 +309,7 @@ final class PreviewFontFaceTests: XCTestCase {
         return header + entries + payloads
     }
 
-    private static func makeWOFF2(fromCFFSFNT sfnt: Data) throws -> Data {
+    fileprivate static func makeWOFF2(fromCFFSFNT sfnt: Data) throws -> Data {
         let flavor = readUInt32BE(sfnt, at: 0)
         let numTables = Int(readUInt16BE(sfnt, at: 4))
         var totalSFNTSize = UInt32(12 + numTables * 16)
@@ -388,5 +389,44 @@ final class PreviewFontFaceTests: XCTestCase {
             UInt8((value >> 24) & 0xFF), UInt8((value >> 16) & 0xFF),
             UInt8((value >> 8) & 0xFF), UInt8(value & 0xFF),
         ])
+    }
+}
+
+struct FontTablePropertyTests {
+    @Test func fontTablePrefixesAndByteLimitsMatchTheSourceFace() throws {
+        let seed: UInt64 = 1009
+        var random = SeededRandom(seed: seed)
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: root) } }
+        for (index, name) in ["Geneva.ttf", "LastResort.otf"].enumerated() {
+            let source = URL(fileURLWithPath: "/System/Library/Fonts").appending(path: name)
+            let original = try Data(contentsOf: source)
+            let expected = try PreviewFontFace.load(source)
+            let wrapped =
+                index == 0
+                ? PreviewFontFaceTests.makeWOFF1(fromSFNT: original)
+                : try PreviewFontFaceTests.makeWOFF2(fromCFFSFNT: original)
+            let url = root.appending(path: index == 0 ? "font.woff" : "font.woff2")
+            for trial in 0..<12 {
+                let label: Comment = "seed \(seed) case \(index)/\(trial)"
+                if trial.isMultiple(of: 3) {
+                    let boundary = index == 0 ? 44 : 48
+                    try wrapped.prefix(boundary + Int.random(in: 0...4, using: &random)).write(to: url)
+                    #expect(throws: PreviewFontError.unreadable, label) { try PreviewFontFace.load(url) }
+                } else {
+                    try wrapped.write(to: url)
+                    if trial.isMultiple(of: 2) {
+                        let budget = Int64.random(in: 1..<Int64(wrapped.count), using: &random)
+                        #expect(throws: PreviewFontError.tooLarge, label) {
+                            try PreviewFontFace.load(url, maximumFileBytes: budget)
+                        }
+                    } else {
+                        let face = try PreviewFontFace.load(url)
+                        #expect(face.displayName == expected.displayName && face.faceCount == expected.faceCount, label)
+                    }
+                }
+            }
+        }
     }
 }

@@ -47,17 +47,20 @@ enum VideoEdits {
             try edit.sourceStamp?.validate(url)
             try edit.music?.validateSource()
         }
+        let saved: ItemResult
         if plan.derived {
             let outputName = url.deletingPathExtension().lastPathComponent + "_edited." + plan.container.fileExtension
-            return .derived(
+            saved = .derived(
                 nextTo: url,
                 outputs: [
                     StagedFile(
                         url: output, name: outputName,
                         check: plan.toneMapToSDR ? .sdrVideo : .media)
                 ])
+        } else {
+            saved = .replace(original: url, output: StagedFile(url: output, name: name, check: .media))
         }
-        return .replace(original: url, output: StagedFile(url: output, name: name, check: .media))
+        return plan.masksContent ? saved.hidingSourceContent : saved
     }
 
     static func plan(
@@ -202,9 +205,10 @@ enum VideoEdits {
             stamps[source.url] = source.stamp.fileStamp
         }
         try edit.music?.validateSource()
-        return .groupedDerived(
+        let saved = ItemResult.groupedDerived(
             destination: url.deletingLastPathComponent().appending(path: name), sources: stamps,
             output: StagedFile(url: output, name: name, check: plan.toneMapToSDR ? .sdrVideo : .media))
+        return plan.masksContent ? saved.hidingSourceContent : saved
     }
 
     private static func requestsFrameRateChange(_ operation: VideoOperation) -> Bool {
