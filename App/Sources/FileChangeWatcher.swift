@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 @MainActor
-final class OrganizationWatcher {
+final class FileChangeWatcher {
     private let source: any DispatchSourceFileSystemObject
 
     init(root: URL, changed: @escaping @MainActor @Sendable () -> Void) throws {
