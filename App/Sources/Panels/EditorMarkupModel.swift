@@ -402,10 +402,10 @@ extension MediaEditorModel {
             selecting: false)
     }
 
-    /// Stops the live stroke; warns from then.
+    /// Caps the stroke; a full edit warns.
     func canExtendInk(to viewPoints: [CGPoint], in size: CGSize) -> Bool {
         guard inkPoints(viewPoints, in: size).count > strokeBudget else { return true }
-        inkLimitBudget = remainingStrokePoints
+        if remainingStrokePoints <= EditStroke.maximumPoints { inkLimitBudget = remainingStrokePoints }
         return false
     }
 

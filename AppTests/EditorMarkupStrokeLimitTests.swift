@@ -209,4 +209,19 @@ extension MediaEditorModelTests {
         model.endInteraction(drag)
         XCTAssertTrue(model.markupOverlays.isEmpty, "a dot \(gap) pt from the path is within \(reach) pt")
     }
+
+    func testOneFullStrokeDoesNotSayTheWholeEditIsFull() async throws {
+        let model = try await photoModel()
+        model.markupTool = .pen
+        let view = CGSize(width: 400, height: 300)
+        let long = (0..<(EditStroke.maximumPoints + 200)).map {
+            CGPoint(x: 20 + Double($0) * 0.08, y: $0.isMultiple(of: 2) ? 40 : 260)
+        }
+        XCTAssertTrue(model.canExtendInk(to: Array(long.prefix(EditStroke.maximumPoints)), in: view))
+        XCTAssertFalse(model.canExtendInk(to: long, in: view), "one stroke holds at most its own limit")
+        XCTAssertNil(model.inkUnavailableReason, "the edit still has room")
+        XCTAssertNotNil(model.addStroke(viewPoints: long, in: view))
+        XCTAssertEqual(model.remainingStrokePoints, EditOverlay.maximumTotalStrokePoints - EditStroke.maximumPoints)
+        XCTAssertNil(model.inkUnavailableReason)
+    }
 }
