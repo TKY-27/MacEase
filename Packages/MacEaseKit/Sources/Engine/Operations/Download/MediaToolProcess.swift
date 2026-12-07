@@ -58,9 +58,10 @@ final class MediaToolProcess: Sendable {
     }
 
     private struct State {
-        var child: Process?
-        /// Its ID stays reserved while members live.
-        var group: pid_t?
+        var leader: pid_t?
+        var leadsGroup = false
+        /// Afterwards its numbers may name others.
+        var reaped = false
         var cancelled = false
         var timedOut = false
         var overflowed = false
@@ -69,6 +70,13 @@ final class MediaToolProcess: Sendable {
         // Nil while waiting on the caller.
         var progressSince: ContinuousClock.Instant?
         var channels: [DispatchIO] = []
+
+        func stopTool() {
+            guard !reaped, let leader else { return }
+            precondition(leader > 1 && leader != getpgrp(), "Refusing to signal process group \(leader)")
+            if leadsGroup { kill(-leader, SIGKILL) }
+            kill(leader, SIGKILL)
+        }
     }
     private let state = Mutex(State())
     static let timedOutMessage = "Media tool timed out without progress"
@@ -153,21 +161,10 @@ final class MediaToolProcess: Sendable {
     private func halt(_ reason: WritableKeyPath<State, Bool>) {
         state.withLock {
             $0[keyPath: reason] = true
-            if let child = $0.child, child.isRunning {
-                Self.stop(child)
-            } else if let group = $0.group {
-                // Descendants outlive the leader holding the pipes.
-                kill(-group, SIGKILL)
-            }
-            // Grandchildren may still hold the pipes.
+            $0.stopTool()
+            // A reaped tool's descendants may hold pipes.
             for channel in $0.channels { channel.close(flags: .stop) }
         }
-    }
-
-    private static func stop(_ child: Process) {
-        let identifier = child.processIdentifier
-        if getpgid(identifier) == identifier { kill(-identifier, SIGKILL) }
-        kill(identifier, SIGKILL)
     }
 
     private static func timerInterval(timeout: Duration?, monitor: Duration?) -> Duration {
@@ -215,10 +212,7 @@ final class MediaToolProcess: Sendable {
                 return $0
             }
             guard remaining == 0 else { return }
-            self.state.withLock {
-                $0.watchdog?.cancel()
-                $0.group = nil
-            }
+            self.state.withLock { $0.watchdog?.cancel() }
             completion(
                 Result {
                     if self.state.withLock({ $0.timedOut }) { throw Failure.timedOut }
@@ -238,17 +232,21 @@ final class MediaToolProcess: Sendable {
                     return MediaToolResult(stdout: capture.withLock { $0 })
                 })
         }
+        // Process reaps the tool before calling this.
         child.terminationHandler = { _ in
+            self.state.withLock { $0.reaped = true }
             queue.async { finish() }
         }
         defer { try? input?.close() }
         do {
             try state.withLock {
                 guard !$0.cancelled else { throw CancellationError() }
-                $0.child = child
                 try child.run()
                 let identifier = child.processIdentifier
-                if getpgid(identifier) == identifier { $0.group = identifier }
+                $0.leader = identifier
+                // Process starts the tool as group leader.
+                let group = getpgid(identifier)
+                $0.leadsGroup = group == identifier || (group == -1 && errno == ESRCH)
                 // A fed child idles until a write.
                 if input == nil || $0.progressSince != nil { $0.progressSince = .now }
             }
@@ -260,8 +258,10 @@ final class MediaToolProcess: Sendable {
             try input?.close()
         } catch {
             // Report after the running child is reaped.
-            state.withLock { $0.failure = error }
-            Self.stop(child)
+            state.withLock {
+                $0.failure = error
+                $0.stopTool()
+            }
         }
         if noProgressTimeout != nil || monitor != nil {
             let interval = Self.timerInterval(timeout: noProgressTimeout, monitor: monitor?.interval)

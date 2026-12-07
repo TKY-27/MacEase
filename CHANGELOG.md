@@ -117,7 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Many downloads, conversions, audio jobs and archive extractions running at
   once no longer freeze MacEase; cancelling them stops their helper tools
-  promptly, even when a helper left another program running.
+  promptly.
 - MP3 export fails with a timeout instead of waiting forever when the encoder
   stops accepting audio.
 - A stream download with a missing part always says so, instead of sometimes
@@ -143,8 +143,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   RTMP-only video downloads that audio, SAMPLE-AES HLS is refused with a
   reason instead of failing mid-transfer, and region restrictions keep their
   reason when yt-dlp adds advice after the error.
-- Cancelling a download, or one that stalls, also stops helper processes the
-  media tool left running after it exited.
+- Cancelling a download, or one that stalls, stops the media tool and every
+  program it started while the tool is still running. Once the tool itself
+  has exited, cancelling returns at once without signalling anything, and a
+  program it left behind ends on its own when it next writes output.
 - Ogg files with damaged bytes between pages can yield audio after the gap.
 - Category suggestions for a newly added organization folder go to that folder
   and no longer overwrite the settings of the folder selected meanwhile.

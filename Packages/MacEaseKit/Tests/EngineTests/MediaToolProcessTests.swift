@@ -32,11 +32,13 @@ import Testing
         return folder
     }
 
-    private static func waitUntil(within limit: Duration = deadline, _ condition: () -> Bool) async throws {
+    @discardableResult
+    private static func waitUntil(within limit: Duration = deadline, _ condition: () -> Bool) async throws -> Bool {
         let end = ContinuousClock.now + limit
         while !condition(), ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(20))
         }
+        return condition()
     }
 
     private static func outcome<Success: Sendable>(
@@ -222,10 +224,41 @@ import Testing
             return
         }
         #expect(throws: MediaToolProcess.Failure.timedOut) { try outcome.get() }
+        let identifiers = processes.withLock { $0 }
+        try #require(identifiers.count == 2)
+        #expect(!Self.isAlive(identifiers[1]))
+        #expect(Self.isAlive(identifiers[0]), "the runner signalled after the tool was reaped")
+    }
+
+    @Test func cancellationStopsARunningToolAndItsGrandchild() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        let processes = Mutex<[Int32]>([])
+        defer { Self.killSurvivors(processes) }
+        let run = Task {
+            try await MediaToolProcess().runTyped(
+                executable: Self.shell, arguments: ["-c", "/bin/sleep 600 & echo $!; echo $$; wait"],
+                directory: folder, tools: tools
+            ) { line in
+                if let identifier = Int32(line) { processes.withLock { $0.append(identifier) } }
+            }
+        }
+        try #require(
+            try await Self.waitUntil {
+                let identifiers = processes.withLock { $0 }
+                return identifiers.count == 2 && identifiers.allSatisfy(Self.isAlive)
+            })
+        run.cancel()
+        guard let outcome = try await Self.outcome(of: run) else {
+            Issue.record("Cancellation waited for the tool")
+            return
+        }
+        #expect(throws: CancellationError.self) { try outcome.get() }
         try await Self.expectStopped(processes)
     }
 
-    @Test func cancellationAfterChildExitStopsWaitingForGrandchild() async throws {
+    @Test func cancellationAfterToolExitReturnsWithoutSignalling() async throws {
         let folder = try Self.makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let tools = try Self.tools(in: folder)
@@ -239,17 +272,19 @@ import Testing
                 if let identifier = Int32(line) { processes.withLock { $0.append(identifier) } }
             }
         }
-        try await Self.waitUntil {
-            let identifiers = processes.withLock { $0 }
-            return identifiers.count == 2 && !Self.isAlive(identifiers[1])
-        }
+        try #require(
+            try await Self.waitUntil {
+                let identifiers = processes.withLock { $0 }
+                return identifiers.count == 2 && Self.isAlive(identifiers[0]) && !Self.isAlive(identifiers[1])
+            }, "the tool never exited while its grandchild held the output")
         run.cancel()
         guard let outcome = try await Self.outcome(of: run) else {
             Issue.record("Cancellation waited for the grandchild")
             return
         }
         #expect(throws: CancellationError.self) { try outcome.get() }
-        try await Self.expectStopped(processes)
+        let grandchild = processes.withLock { $0[0] }
+        #expect(Self.isAlive(grandchild), "the runner signalled after the tool was reaped")
     }
 
     @Test func watchdogStopsChildThatStopsReadingInput() async throws {
