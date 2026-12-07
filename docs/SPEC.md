@@ -3550,6 +3550,8 @@ Stop analysis after 60 seconds without tool output and transfers after 60 second
 
 Explicit DRM errors, HTTP 401 and HTTP 404/410 report protection, required sign-in and missing media respectively. Activity and the panel use the same localized reason and selected title.
 
+Refuse items with extractor-specified section bounds during analysis. Native transfer does not acquire partial videos. Independently published short videos remain eligible.
+
 ### 22.3 Measured progress and updates
 
 Activity auto-appears after two seconds without taking Finder focus. Closing it
@@ -4477,6 +4479,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Time-range clips report the native transfer limitation during analysis.
 
 - 2026-12-07: Classify download restrictions and localize terminal failures in the panel and Activity.
 

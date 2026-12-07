@@ -24,6 +24,41 @@ import Testing
         return String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    @Test func nativeAnalysisRefusesBoundedClipsAndKeepsStandaloneMedia() async throws {
+        let folder = try TestVolume.makeFolder()
+        let tools = try Self.wrappedTools(
+            Self.pinnedTools(), in: folder,
+            prefix: """
+                from yt_dlp.extractor.generic import GenericIE
+                from yt_dlp.extractor.youtube import YoutubeClipIE
+                def extract(self, url):
+                    result = {'id':'original', 'title':'Fixture','duration':100, 'url':'https://fixture.invalid/video.mp4', 'ext':'mp4'}
+                    if url.endswith('/clip'):
+                        clip = YoutubeClipIE()
+                        clip._match_id = lambda url: 'clip'
+                        node = {'loopCommand':{'startTimeMs':'29000','endTimeMs':'39700'}}
+                        for key in reversed(('engagementPanels',None,'engagementPanelSectionListRenderer','content','clipSectionRenderer',
+                                             'contents',None,'clipAttributionRenderer','onScrubExit','commandExecutorCommand','commands',None,
+                                             'openPopupAction','popup','notificationActionRenderer','actionButton','buttonRenderer','command',
+                                             'commandExecutorCommand','commands',None)):
+                            node = [node] if key is None else {key:node}
+                        node['currentVideoEndpoint'] = {'watchEndpoint':{'videoId':'abcdefghijk'}}
+                        clip._extract_webpage = lambda *args: (None,node)
+                        bounds = clip._real_extract(url)
+                        result.update(section_start=bounds['section_start'],section_end=bounds['section_end'])
+                    return result
+                GenericIE._real_extract = extract
+                """)
+        let clip = try #require(URL(string: "https://fixture.invalid/clip"))
+        let short = try #require(URL(string: "https://fixture.invalid/short"))
+        let result = try await MediaDownloader(tools: tools).analyze(urls: [clip, short])
+        #expect(result.sources.map(\.requestedPage) == [short])
+        #expect(result.failures.map(\.url) == [clip])
+        #expect(
+            result.failures.first?.message
+                == "This clip selects part of a longer video; downloading a time range is unsupported")
+    }
+
     @Test func pinnedYTDLPNeverFakesAGeographicOrigin() async throws {
         let tools = try Self.pinnedTools()
         let options = Array(MediaDownloader.toolArguments(tools).drop { $0 != "--ignore-config" })

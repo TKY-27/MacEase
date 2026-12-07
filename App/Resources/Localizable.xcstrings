@@ -17041,6 +17041,16 @@
         }
       }
     },
+    "This clip selects part of a longer video; downloading a time range is unsupported": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このクリップは元の動画の一部です。時間範囲を指定したダウンロードには対応していません。"
+          }
+        }
+      }
+    },
     "This media requires login; only public media is supported": {
       "localizations": {
         "ja": {

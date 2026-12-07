@@ -627,6 +627,8 @@ public struct MediaDownloader: Sendable {
         let title: String?
         let webpageURL: String?
         let duration: Double?
+        let sectionStart: Double?
+        let sectionEnd: Double?
         let entries: [Metadata?]?
         let playlistCount: Int?
         let playlistIndex: Int?
@@ -648,6 +650,7 @@ public struct MediaDownloader: Sendable {
         let extractorKey: String?
         enum CodingKeys: String, CodingKey {
             case type = "_type", id, title, duration, entries, formats, subtitles, height, width, ext, thumbnail
+            case sectionStart = "section_start", sectionEnd = "section_end"
             case extractorKey = "extractor_key"
             case videoCodec = "vcodec", audioCodec = "acodec", transport = "protocol"
             case webpageURL = "webpage_url", automaticCaptions = "automatic_captions"
@@ -758,6 +761,10 @@ public struct MediaDownloader: Sendable {
                 pageDRM != "true"
             else {
                 throw EngineError.decodeFailed("Live, upcoming and DRM-protected media are unsupported")
+            }
+            if sectionStart != nil || sectionEnd != nil {
+                throw EngineError.decodeFailed(
+                    "This clip selects part of a longer video; downloading a time range is unsupported")
             }
             let pageText = webpageURL ?? fallback.absoluteString
             let page = try MediaDownloader.validateURL(pageText)
