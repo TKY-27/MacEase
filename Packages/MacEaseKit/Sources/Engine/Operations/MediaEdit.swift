@@ -314,14 +314,14 @@ public struct MediaAdjustments: Codable, Hashable, Sendable {
     /// Warm 4500 K, Cool 8500 K.
     private static let styleWarmth = 0.8
 
-    /// Positive warmth renders warmer.
+    /// Positive warmth warms; positive tint adds magenta.
     private static func whiteBalanced(_ image: CIImage, warmth: Double, tint: Double) -> CIImage {
-        // A cooler target neutral renders warmer.
+        // The filter corrects for its target.
         image.applyingFilter(
             "CITemperatureAndTint",
             parameters: [
                 "inputNeutral": CIVector(x: 6500, y: 0),
-                "inputTargetNeutral": CIVector(x: 6500 - warmth * 2500, y: tint * 100),
+                "inputTargetNeutral": CIVector(x: 6500 - warmth * 2500, y: -tint * 100),
             ])
     }
 }

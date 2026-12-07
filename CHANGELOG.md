@@ -140,6 +140,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Images no longer enumerates Picarto channels, MyPortfolio indexes or WallpaperCave listing pages. Individual supported projects and wallpapers remain available.
 - Downloads check the staged source during conversion and verify the finished file before saving. Damaged conversions and files changed after verification are refused. Other saves can finish while a large download is being verified.
 
+- Positive Tint made photos and videos greener and negative Tint more
+  magenta. Positive Tint now adds magenta and negative adds green, as in
+  Photos, so edits that use Tint look the other way round from before.
 - Positive Warmth and the Warm style made photos and videos bluer, and the
   Cool style made them yellower. Warmth now warms, Warm is warm and Cool is
   cool, so edits that use them look the other way round from before.
