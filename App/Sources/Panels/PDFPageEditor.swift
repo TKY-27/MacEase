@@ -7,7 +7,6 @@ struct PDFPageEditor: View {
     let session: PDFPageEditSession
     let cancel: () -> Void
     let run: ([Int], FileStamp) -> Void
-    @State private var thumbnails: PageThumbnail
     @State private var order: [Int]
     @State private var selection = Set<Int>()
     @State private var undoOrders = [[Int]]()
@@ -21,7 +20,6 @@ struct PDFPageEditor: View {
         self.session = session
         self.cancel = cancel
         self.run = run
-        _thumbnails = State(initialValue: PageThumbnail(file: source))
         _order = State(initialValue: Array(0..<session.pageCount))
     }
 
@@ -49,7 +47,7 @@ struct PDFPageEditor: View {
                 List(selection: $selection) {
                     ForEach(order, id: \.self) { index in
                         HStack {
-                            Thumbnail(entry: PageEntry(source: thumbnails, pageIndex: index))
+                            Thumbnail(entry: PageEntry(file: source, pageIndex: index))
                             Text("Page \(index + 1)")
                         }
                         .tag(index)

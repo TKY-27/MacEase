@@ -5,26 +5,18 @@ import SwiftUI
 import os
 
 /// `pageIndex` is zero-based; images have none.
-struct PageEntry: Identifiable, Sendable {
+struct PageEntry: Identifiable, Hashable, Sendable {
     let id = UUID()
-    let source: PageThumbnail
-    var file: URL { source.file }
+    let file: URL
     let pageIndex: Int?
 
-    static func entries(for files: [URL], splitsPages: Bool) async throws -> [PageEntry] {
-        var entries: [PageEntry] = []
-        var sources: [URL: PageThumbnail] = [:]
-        for file in files {
-            let source = sources[file] ?? PageThumbnail(file: file)
-            sources[file] = source
-            if splitsPages {
-                let count = try await source.pageCount()
-                entries += (0..<count).map { PageEntry(source: source, pageIndex: $0) }
-            } else {
-                entries.append(PageEntry(source: source, pageIndex: nil))
-            }
+    static func entries(for files: [URL], splitsPages: Bool) throws -> [PageEntry] {
+        guard splitsPages else { return files.map { PageEntry(file: $0, pageIndex: nil) } }
+        return try files.flatMap { file in
+            try OperationPlanner.validateInput(file)
+            guard let document = PDFDocument(url: file) else { throw EngineError.decodeFailed("PDF does not open") }
+            return (0..<document.pageCount).map { PageEntry(file: file, pageIndex: $0) }
         }
-        return entries
     }
 
     var title: String {
@@ -33,91 +25,12 @@ struct PageEntry: Identifiable, Sendable {
     }
 }
 
-private struct PageDocumentStamp: Equatable {
-    let fileStamp: FileStamp
-    let changeSeconds: Int
-    let changeNanoseconds: Int
-
-    init(_ file: URL) throws {
-        var status = stat()
-        guard stat(file.path, &status) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        guard status.st_mode & S_IFMT == S_IFREG else { throw EngineError.invalidInput(.unsupportedFileType) }
-        fileStamp = FileStamp(fileStatus: status, includingIdentity: true)
-        changeSeconds = status.st_ctimespec.tv_sec
-        changeNanoseconds = status.st_ctimespec.tv_nsec
-    }
-}
-
-@MainActor
-@Observable
-final class PageThumbnailGeneration {
-    private(set) var revision = 0
-    @ObservationIgnored private var fileWatcher: FileChangeWatcher?
-    @ObservationIgnored private var directoryWatcher: FileChangeWatcher?
-    @ObservationIgnored private var stamp: PageDocumentStamp?
-
-    nonisolated init() {}
-
-    func observe(_ file: URL) throws {
-        guard directoryWatcher == nil else { return }
-        let observed = revision
-        let changed: @MainActor @Sendable () -> Void = { [weak self] in
-            guard let self, revision == observed else { return }
-            do {
-                let current = try PageDocumentStamp(file)
-                guard current != stamp else { return }
-            } catch let error as POSIXError where error.code == .ENOENT {
-                guard stamp != nil else { return }
-            } catch {
-                Logger(category: "panels").error(
-                    "PDF generation check failed: \(error.localizedDescription, privacy: .private)")
-            }
-            fileWatcher = nil
-            directoryWatcher = nil
-            stamp = nil
-            revision += 1
-        }
-        // Replacements can leave the old vnode intact.
-        directoryWatcher = try FileChangeWatcher(
-            root: file.deletingLastPathComponent().resolvingSymlinksInPath(), changed: changed)
-        do {
-            fileWatcher = try FileChangeWatcher(root: file.resolvingSymlinksInPath(), changed: changed)
-            stamp = try PageDocumentStamp(file)
-        } catch let error as POSIXError where error.code == .ENOENT {
-            // The directory observes its return.
-            stamp = nil
-        }
-    }
-}
-
-actor PageThumbnail {
-    nonisolated let generation = PageThumbnailGeneration()
-    let file: URL
-    private var cached: (stamp: PageDocumentStamp, document: PDFDocument)?
-
-    init(file: URL) { self.file = file }
-
-    func pageCount() throws -> Int { try document().pageCount }
-
-    private func document() throws -> PDFDocument {
-        let stamp = try PageDocumentStamp(file)
-        if let cached, cached.stamp == stamp { return cached.document }
-        cached = nil
-        guard let document = PDFDocument(url: file) else { throw EngineError.decodeFailed("PDF does not open") }
-        cached = (stamp, document)
-        return document
-    }
-
+enum PageThumbnail {
     private static let maxPixelEdge = 160
 
-    func load(pageIndex: Int?) async -> CGImage? {
+    static func load(_ entry: PageEntry) async -> CGImage? {
         do {
-            try Task.checkCancellation()
-            if pageIndex != nil { try await generation.observe(file) }
-            try Task.checkCancellation()
-            return try render(pageIndex: pageIndex)
-        } catch is CancellationError {
-            return nil
+            return try await offMain { try render(entry) }
         } catch {
             let failure = error as NSError
             Logger(category: "panels").error(
@@ -127,23 +40,21 @@ actor PageThumbnail {
         }
     }
 
-    private func render(pageIndex: Int?) throws -> CGImage {
-        if let pageIndex {
-            let edge = CGFloat(Self.maxPixelEdge)
-            let current = try document()
-            guard let page = current.page(at: pageIndex),
+    private static func render(_ entry: PageEntry) throws -> CGImage {
+        try OperationPlanner.validateInput(entry.file)
+        if let pageIndex = entry.pageIndex {
+            let edge = CGFloat(maxPixelEdge)
+            guard let page = PDFDocument(url: entry.file)?.page(at: pageIndex),
                 let image = page.thumbnail(of: CGSize(width: edge, height: edge), for: .cropBox)
                     .cgImage(forProposedRect: nil, context: nil, hints: nil)
             else { throw EngineError.decodeFailed("PDF page does not render") }
-            guard try document() === current else { throw EngineError.decodeFailed("PDF changed during rendering") }
             return image
         }
-        try OperationPlanner.validateInput(file)
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: Self.maxPixelEdge,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelEdge,
         ]
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+        guard let source = CGImageSourceCreateWithURL(entry.file as CFURL, nil),
             let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         else { throw EngineError.decodeFailed("image does not decode") }
         return image
@@ -153,13 +64,12 @@ actor PageThumbnail {
 struct Thumbnail: View {
     let entry: PageEntry
     var edge = PanelLayout.thumbnailEdge
-    @State private var rendered: (revision: Int, image: CGImage)?
+    @State private var image: CGImage?
 
     var body: some View {
-        let revision = entry.source.generation.revision
         Group {
-            if let rendered, rendered.revision == revision {
-                Image(decorative: rendered.image, scale: 1)
+            if let image {
+                Image(decorative: image, scale: 1)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .overlay { Rectangle().strokeBorder(.separator) }
@@ -168,10 +78,7 @@ struct Thumbnail: View {
             }
         }
         .frame(width: edge, height: edge)
-        .task(id: revision) {
-            let image = await entry.source.load(pageIndex: entry.pageIndex)
-            if !Task.isCancelled { rendered = image.map { (revision, $0) } }
-        }
+        .task { image = await PageThumbnail.load(entry) }
     }
 }
 
@@ -218,9 +125,7 @@ struct PageOrderPanel: View {
     }
 
     private func move(_ page: PageEntry, by offset: Int) {
-        guard let index = pages.firstIndex(where: { $0.id == page.id }), pages.indices.contains(index + offset) else {
-            return
-        }
+        guard let index = pages.firstIndex(of: page), pages.indices.contains(index + offset) else { return }
         pages.swapAt(index, index + offset)
     }
 
