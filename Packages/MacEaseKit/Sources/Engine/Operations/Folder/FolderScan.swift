@@ -158,6 +158,7 @@ public enum DuplicateScanner {
         try Task.checkCancellation()
         guard file.bytes > 0 else { return nil }
         let reader = try FileHandle(forReadingFrom: file.url)
+        defer { try? reader.close() }
         let width = Int64(sampleWidth)
         let offsets: [Int64] = file.bytes <= 3 * width ? [0] : [0, (file.bytes - width) / 2, file.bytes - width]
         let length = offsets.count == 1 ? Int(file.bytes) : sampleWidth
@@ -165,12 +166,10 @@ public enum DuplicateScanner {
         for offset in offsets {
             if offset > 0 { try reader.seek(toOffset: UInt64(offset)) }
             guard let bytes = try reader.read(upToCount: length), bytes.count == length else {
-                try reader.close()
                 return nil
             }
             fingerprint.combine(bytes)
         }
-        try reader.close()
         return fingerprint.finalize()
     }
 
