@@ -58,7 +58,7 @@ struct FileCommitter: Sendable {
                     return try coordinate(replacing: original, destination: destination) { target, final in
                         guard expectedStamp.matches(target.path) else { throw Failure.changedSinceScan }
                         let attributes = try FinderAttributes(
-                            of: target, keepingComment: !output.hidesSourceContent)
+                            of: target, keepingDescriptions: !output.hidesSourceContent)
                         try Task.checkCancellation()
                         try attributes.apply(to: output.url)
                         if keepsName || changesCase {
@@ -160,7 +160,7 @@ struct FileCommitter: Sendable {
                             }
                             try Task.checkCancellation()
                             if preservingAttributes {
-                                try FinderAttributes(of: source, keepingComment: !output.hidesSourceContent)
+                                try FinderAttributes(of: source, keepingDescriptions: !output.hidesSourceContent)
                                     .apply(to: output.url)
                             }
                             try publishExclusive(output.url, to: final, allowingCopy: true)
@@ -327,7 +327,7 @@ struct FileCommitter: Sendable {
                                 if let attributeSource {
                                     guard sources[attributeSource] != nil else { throw Failure.changedSinceScan }
                                     try FinderAttributes(
-                                        of: attributeSource, keepingComment: !output.hidesSourceContent
+                                        of: attributeSource, keepingDescriptions: !output.hidesSourceContent
                                     ).apply(to: output.url)
                                 }
                                 if cancellation.withLock({ $0 }) { throw CancellationError() }

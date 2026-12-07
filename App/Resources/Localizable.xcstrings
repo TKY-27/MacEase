@@ -7338,12 +7338,12 @@
         }
       }
     },
-    "Previews, cover art and other embedded data not kept: masks hide content.": {
+    "Descriptive metadata, previews, cover art and other embedded data not kept: masks hide content.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マスクで隠した内容を残さないため、プレビュー、カバーアートなどの埋め込みデータを省略しました。"
+            "value": "マスクで隠した内容を残さないため、説明などのメタデータ、プレビュー、カバーアート、その他の埋め込みデータを省略しました。"
           }
         }
       }

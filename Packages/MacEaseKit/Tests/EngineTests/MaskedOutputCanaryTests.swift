@@ -2,149 +2,28 @@ import AVFoundation
 import CoreGraphics
 import CoreImage
 import CoreVideo
-import Darwin
 import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
 
 @testable import Engine
+@testable import Formats
 
 /// Masked content leaves no trace anywhere.
 @Suite(.serialized) struct MaskedOutputCanaryTests {
-    /// Random data planted in every channel.
-    struct Canary {
-        static let side = 64
-        static let grid = 8
-        static let clipSeconds = 0.2
-        /// Shorter than the written clip's decoded duration.
-        static let editSeconds = 0.15
-        static let finderComment = "com.apple.metadata:kMDItemFinderComment"
-
-        let bytes: Data
-        /// Block levels, top row first.
-        let levels: [UInt8]
-        let picture: CGImage
-        let jpeg: Data
-
-        init() throws {
-            var random = SystemRandomNumberGenerator()
-            bytes = Data((0..<96).map { _ in UInt8.random(in: 0...255, using: &random) })
-            levels = (0..<Self.grid * Self.grid).map { _ in UInt8.random(in: 16...239, using: &random) }
-            let context = try #require(
-                CGContext(
-                    data: nil, width: Self.side, height: Self.side, bitsPerComponent: 8, bytesPerRow: Self.side * 4,
-                    space: ImageFixtures.sRGB, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
-            let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
-            let block = Self.side / Self.grid
-            for row in 0..<Self.side {
-                for column in 0..<Self.side {
-                    let level = Int(levels[(row / block) * Self.grid + column / block])
-                    for channel in 0..<3 {
-                        let grain = Int.random(in: -12...12, using: &random)
-                        pixels[(row * Self.side + column) * 4 + channel] = UInt8(clamping: level + grain)
-                    }
-                }
-            }
-            picture = try #require(context.makeImage())
-            let encoded = NSMutableData()
-            let destination = try #require(
-                CGImageDestinationCreateWithData(encoded, UTType.jpeg.identifier as CFString, 1, nil))
-            CGImageDestinationAddImage(destination, picture, nil)
-            try #require(CGImageDestinationFinalize(destination))
-            jpeg = encoded as Data
-        }
-
-        var hex: String { bytes.map { String(format: "%02x", $0) }.joined() }
-
-        /// Byte patterns no clean output may contain.
-        var needles: [(name: String, bytes: Data)] {
-            let middle = jpeg.count / 2
-            let pictureText = jpeg.base64EncodedString()
-            // JPEG headers repeat; scan data does not.
-            let start = pictureText.index(pictureText.startIndex, offsetBy: pictureText.count / 2)
-            return [
-                ("random bytes", bytes),
-                ("random bytes in base64", Data(bytes.base64EncodedString().prefix(64).utf8)),
-                ("random bytes in hex", Data(hex.prefix(64).utf8)),
-                ("canary JPEG", jpeg[middle..<middle + 48]),
-                ("canary JPEG in base64", Data(pictureText[start..<pictureText.index(start, offsetBy: 64)].utf8)),
-            ]
-        }
-
-        /// Correlation of block means with the canary.
-        func correlation(_ image: CGImage) throws -> Double {
-            let context = try #require(
-                CGContext(
-                    data: nil, width: Self.grid, height: Self.grid, bitsPerComponent: 8, bytesPerRow: Self.grid,
-                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
-            context.interpolationQuality = .high
-            context.draw(image, in: CGRect(x: 0, y: 0, width: Self.grid, height: Self.grid))
-            let drawn = try #require(context.data).assumingMemoryBound(to: UInt8.self)
-            let observed = (0..<Self.grid * Self.grid).map { Double(drawn[$0]) }
-            let expected = levels.map(Double.init)
-            let observedMean = observed.reduce(0, +) / Double(observed.count)
-            let expectedMean = expected.reduce(0, +) / Double(expected.count)
-            var product = 0.0
-            var observedSquares = 0.0
-            var expectedSquares = 0.0
-            for (seen, wanted) in zip(observed, expected) {
-                product += (seen - observedMean) * (wanted - expectedMean)
-                observedSquares += (seen - observedMean) * (seen - observedMean)
-                expectedSquares += (wanted - expectedMean) * (wanted - expectedMean)
-            }
-            guard observedSquares > 0 else { return 0 }
-            return product / (observedSquares * expectedSquares).squareRoot()
-        }
-
-        /// One-component map of the block pattern.
-        var auxiliaryPixels: Data {
-            var map = Data(count: Self.side * Self.side)
-            let block = Self.side / Self.grid
-            for row in 0..<Self.side {
-                for column in 0..<Self.side {
-                    map[row * Self.side + column] = levels[(row / block) * Self.grid + column / block]
-                }
-            }
-            return map
-        }
-
-        func plantFileSystemChannels(on url: URL) throws {
-            try Self.setAttribute("com.macease.canary", bytes, on: url)
-            try Self.setAttribute("com.macease.canary-picture", jpeg, on: url)
-            try Self.setAttribute(XATTR_RESOURCEFORK_NAME, jpeg + bytes, on: url)
-            let comment = try PropertyListSerialization.data(fromPropertyList: hex, format: .binary, options: 0)
-            try Self.setAttribute(Self.finderComment, comment, on: url)
-        }
-
-        static func setAttribute(_ name: String, _ value: Data, on url: URL) throws {
-            let status = value.withUnsafeBytes { setxattr(url.path, name, $0.baseAddress, value.count, 0, 0) }
-            try #require(status == 0, "setxattr \(name): \(String(cString: strerror(errno)))")
-        }
-    }
-
     private static var maskedEverything: EditOverlay { EditOverlay(mark: .redaction(rect: EditCrop(), style: .solid)) }
-    private static var auxiliaryTypes: [CFString] {
-        [
-            kCGImageAuxiliaryDataTypeHDRGainMap, kCGImageAuxiliaryDataTypeISOGainMap, kCGImageAuxiliaryDataTypeDepth,
-            kCGImageAuxiliaryDataTypeDisparity, kCGImageAuxiliaryDataTypePortraitEffectsMatte,
-            kCGImageAuxiliaryDataTypeSemanticSegmentationSkinMatte,
-            kCGImageAuxiliaryDataTypeSemanticSegmentationHairMatte,
-            kCGImageAuxiliaryDataTypeSemanticSegmentationTeethMatte,
-            kCGImageAuxiliaryDataTypeSemanticSegmentationGlassesMatte,
-            kCGImageAuxiliaryDataTypeSemanticSegmentationSkyMatte,
-        ]
-    }
 
     // MARK: Photos
 
-    @Test(arguments: [Settings.OutputMode.newFile, .replace])
-    func photoKeepsNoCanaryAndKeepsSafeMetadata(mode: Settings.OutputMode) async throws {
+    @Test(arguments: [UTType.jpeg, .png, .tiff, .heic], [Settings.OutputMode.newFile, .replace])
+    func photoKeepsNoCanaryAndKeepsListedMetadata(type: UTType, mode: Settings.OutputMode) async throws {
         let canary = try Canary()
         let started = Date()
         let folder = mode == .replace ? try TestVolume.makeFolder() : try AudioSignals.temporaryFolder()
+        let suffix = type.preferredFilenameExtension ?? "img"
         let sources = try (0..<2).map { index in
-            try Self.photo(canary, to: folder.appending(path: "canary\(index).jpg"))
+            try Self.photo(canary, to: folder.appending(path: "canary\(index).\(suffix)"), type: type)
         }
         let engine = try ImageFixtures.engine(concurrency: 1)
         var settings = Settings()
@@ -159,14 +38,20 @@ import UniformTypeIdentifiers
         }
         let outcome = await engine.run(MediaEditing.photos(photos, settings: settings), settings: settings) { _ in }
         let outputs = try Self.outputs(of: outcome, count: 2)
-        for output in outputs {
-            try Self.expectClean(output, canary: canary, label: "photo \(mode)")
+        for (source, output) in zip(sources, outputs) {
+            var oracle = CanaryOracle(canary, source: source)
+            try oracle.searchImage(output)
+            #expect(oracle.findings.isEmpty, "\(suffix) \(mode): \(oracle.findings)")
             let properties = try ImageFixtures.properties(output)
             let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
             let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+            let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any]
             #expect(tiff?[kCGImagePropertyTIFFMake] as? String == "Canary Camera")
+            #expect(tiff?[kCGImagePropertyTIFFModel] == nil, "a path is not a model")
+            #expect(exif?[kCGImagePropertyExifLensModel] == nil, "a URL is not a lens")
             #expect(exif?[kCGImagePropertyExifDateTimeOriginal] as? String == "2024:05:01 10:00:00")
-            #expect(try output.resourceValues(forKeys: [.tagNamesKey]).tagNames == ["Canary"])
+            #expect(exif?[kCGImagePropertyExifExposureTime] as? Double == 0.01)
+            #expect(gps?[kCGImagePropertyGPSLatitude] as? Double == 35.5)
         }
         #expect(ImageFixtures.warnings(of: outcome).contains(.maskedContentDropped))
         try Self.expectNoLeftovers(
@@ -175,7 +60,7 @@ import UniformTypeIdentifiers
             let record = try #require(outcome.record)
             #expect(try await engine.history.undo(record.id) == [.restored, .restored])
             for source in sources {
-                #expect(try Self.attributes(of: source)["com.macease.canary"] == canary.bytes)
+                #expect(try CanaryOracle.attributes(of: source)["com.macease.canary"] == canary.bytes)
             }
         }
     }
@@ -199,7 +84,9 @@ import UniformTypeIdentifiers
         ) { _ in }
         let outputs = try Self.outputs(of: outcome, count: 1)
         for output in outputs {
-            try Self.expectClean(output, canary: canary, label: "HDR \(type.identifier)")
+            var oracle = CanaryOracle(canary, source: source)
+            try oracle.searchImage(output)
+            #expect(oracle.findings.isEmpty, "HDR \(type.identifier): \(oracle.findings)")
         }
         try Self.expectNoLeftovers(
             canary, since: started, engine: engine, excluding: [source] + outputs, volume: false)
@@ -208,7 +95,7 @@ import UniformTypeIdentifiers
     // MARK: Videos
 
     @Test(arguments: [Settings.OutputMode.newFile, .replace], ["mp4", "mov"])
-    func videoKeepsNoCanary(mode: Settings.OutputMode, container: String) async throws {
+    func videoKeepsNoCanaryAndKeepsListedItems(mode: Settings.OutputMode, container: String) async throws {
         let canary = try Canary()
         let started = Date()
         let folder = mode == .replace ? try TestVolume.makeFolder() : try AudioSignals.temporaryFolder()
@@ -222,8 +109,17 @@ import UniformTypeIdentifiers
         ) { _ in }
         let outputs = try Self.outputs(of: outcome, count: 1)
         for output in outputs {
-            try await Self.expectCleanMovie(output, canary: canary, label: "video \(mode) \(container)")
-            #expect(try await Self.title(of: output) == "Canary title")
+            var oracle = CanaryOracle(canary, source: source)
+            try await oracle.searchMovie(output)
+            #expect(oracle.findings.isEmpty, "video \(mode) \(container): \(oracle.findings)")
+            let items = try await AVURLAsset(url: output).load(.metadata)
+            #expect(items.first { $0.commonKey == .commonKeyTitle } == nil, "titles may describe what masks hide")
+            if container == "mov" {
+                for (identifier, value) in Self.listedMovieItems {
+                    let kept = try #require(items.first { $0.identifier == identifier }, "\(identifier.rawValue)")
+                    #expect(try await kept.load(.stringValue) == value)
+                }
+            }
         }
         #expect(ImageFixtures.warnings(of: outcome).contains(.maskedContentDropped))
         try Self.expectNoLeftovers(
@@ -245,7 +141,9 @@ import UniformTypeIdentifiers
         ) { _ in }
         var checked = sources
         for output in try Self.outputs(of: outcome, count: 1) {
-            try await Self.expectCleanMovie(output, canary: canary, label: "joined video")
+            var oracle = CanaryOracle(canary, source: sources[0])
+            try await oracle.searchMovie(output)
+            #expect(oracle.findings.isEmpty, "joined video: \(oracle.findings)")
             checked.append(output)
         }
         for edit in [try Self.videoEdit(sources: [sources[0]]), joined] {
@@ -254,9 +152,37 @@ import UniformTypeIdentifiers
                 settings: settings
             ) { _ in }
             for output in try Self.outputs(of: still, count: 1) {
-                try Self.expectClean(output, canary: canary, label: "frame still of \(edit.sources?.count ?? 1)")
+                var oracle = CanaryOracle(canary, source: sources[0])
+                try oracle.searchImage(output)
+                #expect(oracle.findings.isEmpty, "frame still of \(edit.sources?.count ?? 1): \(oracle.findings)")
                 checked.append(output)
             }
+        }
+        try Self.expectNoLeftovers(canary, since: started, engine: engine, excluding: checked, volume: false)
+    }
+
+    @Test(.requiresFallbackMediaTools) func matroskaKeepsNoTagOrAttachmentCanary() async throws {
+        let canary = try Canary()
+        let started = Date()
+        let folder = try AudioSignals.temporaryFolder()
+        let (source, inputs) = try await Self.matroska(canary, in: folder)
+        let engine = try ImageFixtures.engine(concurrency: 1)
+        let settings = Settings()
+        let edit = try Self.videoEdit(sources: [source])
+        let outcome = await engine.run(
+            MediaEditing.video(url: source, edit: edit, settings: settings, omittedStreams: [.attachment]),
+            settings: settings
+        ) { _ in }
+        var checked = [source] + inputs
+        for output in try Self.outputs(of: outcome, count: 1) {
+            var oracle = CanaryOracle(canary, source: source)
+            try oracle.searchFile(output)
+            // AVFoundation decodes frames only from QuickTime files.
+            let frames = folder.appending(path: "frames.mov")
+            try await Self.runFFmpeg(["-i", output.path, "-map", "0:v", "-c", "copy", frames.path], in: folder)
+            try await oracle.searchMovie(frames)
+            #expect(oracle.findings.isEmpty, "Matroska \(output.pathExtension): \(oracle.findings)")
+            checked += [output, frames]
         }
         try Self.expectNoLeftovers(canary, since: started, engine: engine, excluding: checked, volume: false)
     }
@@ -282,98 +208,244 @@ import UniformTypeIdentifiers
         try Self.expectNoLeftovers(canary, since: started, engine: engine, excluding: [source], volume: false)
     }
 
-    // MARK: Sources
+    // MARK: Photo sources
+
+    /// Planted XMP paths with exact values.
+    private static func plantedXMP(_ canary: Canary, source url: URL) -> [(path: String, value: String)] {
+        [
+            ("GImage:Data", canary.pictureText),
+            ("canary:Blob", canary.bytes.base64EncodedString()),
+            ("xmp:Thumbnails[0].xmpGImg:image", canary.pictureText),
+            ("photoshop:UnknownOriginal", canary.pictureText),
+            ("photoshop:DocumentAncestors[0]", url.path),
+            ("photoshop:DocumentAncestors[1]", url.absoluteString),
+            ("exif:UserComment", canary.pictureText),
+            ("tiff:Model", url.path),
+            ("exifEX:LensModel", url.absoluteString),
+            // Larger than one JPEG segment: extended XMP.
+            ("canary:Extended", canary.pictureText + Data(count: 72_000).base64EncodedString() + canary.hex),
+        ]
+    }
 
     private static func photo(_ canary: Canary, to url: URL, type: UTType = .jpeg, auxiliary: Bool = false) throws
         -> URL
     {
-        let pictureText = canary.jpeg.base64EncodedString()
+        let packetValues = plantedXMP(canary, source: url)
+        func value(_ path: String) -> String { packetValues.first { $0.path == path }?.value ?? "" }
+        // Extended XMP displaces JPEG XMP thumbnails.
+        let extended = !auxiliary
+        let planted = packetValues.filter { entry in
+            entry.path == "canary:Extended" ? extended : !(type == .jpeg && extended && entry.path.hasPrefix("xmp:"))
+        }
         let packet = """
             <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
             <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"
              xmlns:xmpGImg="http://ns.adobe.com/xap/1.0/g/img/" xmlns:tiff="http://ns.adobe.com/tiff/1.0/"
-             xmlns:exif="http://ns.adobe.com/exif/1.0/" xmlns:GImage="http://ns.google.com/photos/1.0/image/"
-             xmlns:canary="urn:macease:canary" GImage:Mime="image/jpeg" GImage:Data="\(pictureText)"
-             canary:Blob="\(canary.bytes.base64EncodedString())">
+             xmlns:exif="http://ns.adobe.com/exif/1.0/" xmlns:exifEX="http://cipa.jp/exif/1.0/"
+             xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" xmlns:GImage="http://ns.google.com/photos/1.0/image/"
+             xmlns:canary="urn:macease:canary" exif:ExposureTime="1/100" GImage:Mime="image/jpeg" GImage:Data="\(value("GImage:Data"))"
+             canary:Blob="\(value("canary:Blob"))" photoshop:UnknownOriginal="\(value("photoshop:UnknownOriginal"))"
+             exif:UserComment="\(value("exif:UserComment"))" tiff:Model="\(value("tiff:Model"))"
+             exifEX:LensModel="\(value("exifEX:LensModel"))" \(extended ? "canary:Extended=\"\(value("canary:Extended"))\"" : "")>
+            <photoshop:DocumentAncestors><rdf:Bag><rdf:li>\(value("photoshop:DocumentAncestors[0]"))</rdf:li>
+            <rdf:li>\(value("photoshop:DocumentAncestors[1]"))</rdf:li></rdf:Bag></photoshop:DocumentAncestors>
             <xmp:Thumbnails><rdf:Alt><rdf:li rdf:parseType="Resource"><xmpGImg:format>JPEG</xmpGImg:format>
             <xmpGImg:width>\(Canary.side)</xmpGImg:width><xmpGImg:height>\(Canary.side)</xmpGImg:height>
-            <xmpGImg:image>\(pictureText)</xmpGImg:image></rdf:li></rdf:Alt></xmp:Thumbnails>
-            </rdf:Description></rdf:RDF></x:xmpmeta>
+            <xmpGImg:image>\(value("xmp:Thumbnails[0].xmpGImg:image"))</xmpGImg:image></rdf:li></rdf:Alt>
+            </xmp:Thumbnails></rdf:Description></rdf:RDF></x:xmpmeta>
             """
         let metadata = try #require(
             CGImageMetadataCreateFromXMPData(Data(packet.utf8) as CFData).flatMap(CGImageMetadataCreateMutableCopy))
-        for (dictionary, key, value) in [
-            (kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFMake, "Canary Camera"),
-            (kCGImagePropertyExifDictionary, kCGImagePropertyExifDateTimeOriginal, "2024:05:01 10:00:00"),
-        ] {
-            try #require(CGImageMetadataSetValueMatchingImageProperty(metadata, dictionary, key, value as CFString))
+        let listed: [(CFString, CFString, CFTypeRef)] = [
+            (kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFMake, "Canary Camera" as CFString),
+            (kCGImagePropertyExifDictionary, kCGImagePropertyExifDateTimeOriginal, "2024:05:01 10:00:00" as CFString),
+            (kCGImagePropertyGPSDictionary, kCGImagePropertyGPSLatitude, 35.5 as CFNumber),
+            (kCGImagePropertyGPSDictionary, kCGImagePropertyGPSLatitudeRef, "N" as CFString),
+        ]
+        for (dictionary, key, value) in listed {
+            try #require(CGImageMetadataSetValueMatchingImageProperty(metadata, dictionary, key, value))
         }
+        // Apple maker notes keep 36 characters.
+        let options: [CFString: Any] = [
+            kCGImageDestinationEmbedThumbnail: true,
+            kCGImagePropertyMakerAppleDictionary: ["17": canary.shortHex, "11": canary.shortBase64],
+        ]
         let destination = try #require(
             CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
-        CGImageDestinationAddImageAndMetadata(
-            destination, canary.picture, metadata, [kCGImageDestinationEmbedThumbnail: true] as CFDictionary)
-        if auxiliary {
-            let gainMetadata = CGImageMetadataCreateMutable()
-            try #require(
-                CGImageMetadataRegisterNamespaceForPrefix(
-                    gainMetadata, "http://ns.apple.com/HDRGainMap/1.0/" as CFString, "HDRGainMap" as CFString, nil))
-            try #require(
-                CGImageMetadataSetValueWithPath(
-                    gainMetadata, nil, "HDRGainMap:HDRGainMapVersion" as CFString, "65536" as CFString))
-            var types = [(kCGImageAuxiliaryDataTypeHDRGainMap, gainMetadata as CGImageMetadata?)]
-            if type == .heic { types.append((kCGImageAuxiliaryDataTypePortraitEffectsMatte, nil)) }
-            for (auxiliary, auxiliaryMetadata) in types {
-                var info: [CFString: Any] = [
-                    kCGImageAuxiliaryDataInfoData: canary.auxiliaryPixels,
-                    kCGImageAuxiliaryDataInfoDataDescription: [
-                        kCGImagePropertyWidth: Canary.side, kCGImagePropertyHeight: Canary.side,
-                        kCGImagePropertyBytesPerRow: Canary.side,
-                        kCGImagePropertyPixelFormat: kCVPixelFormatType_OneComponent8,
-                    ],
-                ]
-                if let auxiliaryMetadata { info[kCGImageAuxiliaryDataInfoMetadata] = auxiliaryMetadata }
-                CGImageDestinationAddAuxiliaryDataInfo(destination, auxiliary, info as CFDictionary)
-            }
-        }
+        CGImageDestinationAddImageAndMetadata(destination, canary.picture, metadata, options as CFDictionary)
+        if auxiliary { try addAuxiliaryImages(canary, to: destination, type: type) }
         try #require(CGImageDestinationFinalize(destination))
-        // Every planted channel must really be there.
-        let planted = try ImageFixtures.source(url)
-        try #require(CGImageSourceCreateThumbnailAtIndex(planted, 0, nil) != nil, "embedded thumbnail")
-        try #require(try Data(contentsOf: url).range(of: canary.needles[4].bytes) != nil, "XMP")
+        if type == .png { try addPNGChunks(canary, xmp: metadata, to: url) }
+        try requirePlanted(canary, at: url, type: type, xmp: planted, auxiliary: auxiliary)
+        try canary.plantFileSystemChannels(on: url)
+        return url
+    }
+
+    private static func addAuxiliaryImages(_ canary: Canary, to destination: CGImageDestination, type: UTType) throws {
+        let gainMetadata = CGImageMetadataCreateMutable()
+        try #require(
+            CGImageMetadataRegisterNamespaceForPrefix(
+                gainMetadata, "http://ns.apple.com/HDRGainMap/1.0/" as CFString, "HDRGainMap" as CFString, nil))
+        try #require(
+            CGImageMetadataSetValueWithPath(
+                gainMetadata, nil, "HDRGainMap:HDRGainMapVersion" as CFString, "65536" as CFString))
+        var types = [(kCGImageAuxiliaryDataTypeHDRGainMap, gainMetadata as CGImageMetadata?)]
+        if type == .heic { types.append((kCGImageAuxiliaryDataTypePortraitEffectsMatte, nil)) }
+        for (auxiliary, auxiliaryMetadata) in types {
+            var info: [CFString: Any] = [
+                kCGImageAuxiliaryDataInfoData: canary.auxiliaryPixels,
+                kCGImageAuxiliaryDataInfoDataDescription: [
+                    kCGImagePropertyWidth: Canary.side, kCGImagePropertyHeight: Canary.side,
+                    kCGImagePropertyBytesPerRow: Canary.side,
+                    kCGImagePropertyPixelFormat: kCVPixelFormatType_OneComponent8,
+                ],
+            ]
+            if let auxiliaryMetadata { info[kCGImageAuxiliaryDataInfoMetadata] = auxiliaryMetadata }
+            CGImageDestinationAddAuxiliaryDataInfo(destination, auxiliary, info as CFDictionary)
+        }
+    }
+
+    /// Chunks other PNG writers produce.
+    private static func addPNGChunks(_ canary: Canary, xmp metadata: CGImageMetadata, to url: URL) throws {
+        let xmp = try #require(CGImageMetadataCreateXMPData(metadata, nil) as Data?)
+        // Other writers compress XMP; ImageIO does not.
+        let chunks = try PNGFile.chunks(in: try Data(contentsOf: url)).filter { $0.type != "iTXt" }
+        let planted = [
+            PNGChunk(type: "tEXt", payload: Data("Comment".utf8) + [0] + Data(canary.hex.utf8)),
+            PNGChunk(
+                type: "zTXt",
+                payload: Data("Description".utf8) + [0, 0]
+                    + (try PNGFile.compress(Data(canary.pictureText.utf8), level: 6))),
+            PNGChunk(
+                type: "iTXt",
+                payload: Data("XML:com.adobe.xmp".utf8) + [0, 1, 0, 0, 0] + (try PNGFile.compress(xmp, level: 6))),
+            PNGChunk(type: "caNy", payload: canary.bytes + canary.jpeg),
+        ]
+        var file = Data(PNGFile.signature)
+        // Readers take metadata before image data.
+        for chunk in chunks.prefix(1) + planted + chunks.dropFirst() { file += PNGFile.serialized(chunk) }
+        try file.write(to: url)
+    }
+
+    /// Proves each channel was really planted.
+    private static func requirePlanted(
+        _ canary: Canary, at url: URL, type: UTType, xmp planted: [(path: String, value: String)], auxiliary: Bool
+    ) throws {
+        let source = try ImageFixtures.source(url)
+        let metadata = try #require(CGImageSourceCopyMetadataAtIndex(source, 0, nil))
+        for (path, value) in planted {
+            let tag = CGImageMetadataCopyTagWithPath(metadata, nil, path as CFString)
+            let read = tag.flatMap(CGImageMetadataTagCopyValue) as? String
+            try #require(read == value, "planted \(path): \(read?.prefix(40) ?? "missing")")
+        }
+        let properties = try ImageFixtures.properties(url)
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        try #require(exif?[kCGImagePropertyExifUserComment] as? String == canary.pictureText, "EXIF user comment")
+        let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any]
+        try #require(tiff?[kCGImagePropertyTIFFMake] as? String == "Canary Camera")
+        try #require(exif?[kCGImagePropertyExifDateTimeOriginal] as? String == "2024:05:01 10:00:00")
+        try #require(exif?[kCGImagePropertyExifExposureTime] as? Double == 0.01)
+        try #require(gps?[kCGImagePropertyGPSLatitude] as? Double == 35.5)
+        if type != .tiff {
+            let maker = properties[kCGImagePropertyMakerAppleDictionary] as? [String: Any]
+            try #require((maker?["17"] as? String)?.hasPrefix(canary.shortHex) == true, "maker note")
+            try #require((maker?["11"] as? String)?.hasPrefix(canary.shortBase64) == true, "maker note")
+        }
+        let bytes = try Data(contentsOf: url)
+        if type == .jpeg, planted.contains(where: { $0.path == "canary:Extended" }) {
+            try #require(bytes.range(of: Data("http://ns.adobe.com/xmp/extension/".utf8)) != nil, "extended XMP")
+        }
+        if type == .png {
+            let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]
+            try #require(png?[kCGImagePropertyPNGComment] as? String == canary.hex, "tEXt")
+            try #require(png?[kCGImagePropertyPNGDescription] as? String == canary.pictureText, "zTXt")
+            let chunks = try PNGFile.chunks(in: bytes)
+            try #require(
+                chunks.contains { $0.type == "iTXt" && $0.payload.dropFirst(18).first == 1 }, "compressed iTXt")
+            try #require(chunks.contains { $0.type == "caNy" && Data($0.payload) == canary.bytes + canary.jpeg })
+        } else {
+            try #require(CGImageSourceCreateThumbnailAtIndex(source, 0, nil) != nil, "embedded thumbnail")
+        }
         if auxiliary {
             try #require(
-                CGImageSourceCopyAuxiliaryDataInfoAtIndex(planted, 0, kCGImageAuxiliaryDataTypeHDRGainMap) != nil,
+                CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, kCGImageAuxiliaryDataTypeHDRGainMap) != nil,
                 "gain map")
             if type == .heic {
                 try #require(
-                    CGImageSourceCopyAuxiliaryDataInfoAtIndex(
-                        planted, 0, kCGImageAuxiliaryDataTypePortraitEffectsMatte) != nil, "matte")
+                    CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, kCGImageAuxiliaryDataTypePortraitEffectsMatte)
+                        != nil, "matte")
             }
         }
-        for (name, image) in try Self.decodedImages(of: url) {
+        for (name, image) in try CanaryOracle.decodedImages(of: url) {
             let correlation = try canary.correlation(image)
             try #require(correlation > 0.7, "the oracle must see the planted \(name): \(correlation)")
         }
-        try canary.plantFileSystemChannels(on: url)
-        try (url as NSURL).setResourceValue(["Canary"], forKey: .tagNamesKey)
-        return url
+        // Proves the oracle sees each channel.
+        var oracle = CanaryOracle(canary, source: url)
+        try oracle.searchImage(url)
+        var places = planted.map { "XMP \($0.path.prefix { $0 != "[" && $0 != "." })" }
+        if type != .tiff { places.append("properties 0.{MakerApple}") }
+        if type == .png { places += ["PNG tEXt", "PNG zTXt inflated", "PNG iTXt inflated", "PNG caNy"] }
+        for place in places {
+            try #require(oracle.findings.contains { $0.hasPrefix(place) }, "oracle misses \(place)")
+        }
+    }
+
+    // MARK: Video sources
+
+    /// Listed items with values masked output keeps.
+    private static let listedMovieItems: [(AVMetadataIdentifier, String)] = [
+        (.quickTimeMetadataMake, "Canary Camera"),
+        (.quickTimeMetadataCreationDate, "2024-05-01T10:00:00+0900"),
+        (.quickTimeMetadataLocationISO6709, "+35.5000+139.7000/"),
+    ]
+
+    private static func item(_ identifier: AVMetadataIdentifier, _ value: any NSCopying & NSObjectProtocol)
+        -> AVMutableMetadataItem
+    {
+        let item = AVMutableMetadataItem()
+        item.identifier = identifier
+        item.value = value
+        return item
+    }
+
+    private static func unknownItem(_ key: String, _ value: String) -> AVMutableMetadataItem {
+        let item = AVMutableMetadataItem()
+        item.keySpace = .quickTimeMetadata
+        item.key = key as NSString
+        item.value = value as NSString
+        return item
     }
 
     static func movie(_ canary: Canary, to url: URL, tracks: Int = 1) async throws -> URL {
         let quickTime = url.pathExtension == "mov"
         let writer = try AVAssetWriter(outputURL: url, fileType: quickTime ? .mov : .mp4)
-        let artwork = AVMutableMetadataItem()
-        artwork.identifier = quickTime ? .quickTimeMetadataArtwork : .iTunesMetadataCoverArt
+        let artwork = item(quickTime ? .quickTimeMetadataArtwork : .iTunesMetadataCoverArt, canary.jpeg as NSData)
         artwork.dataType = kCMMetadataBaseDataType_JPEG as String
-        artwork.value = canary.jpeg as NSData
-        let title = AVMutableMetadataItem()
-        title.identifier = quickTime ? .quickTimeMetadataTitle : .iTunesMetadataSongName
-        title.value = "Canary title" as NSString
-        // Links the clip to an unmasked still.
-        let pairing = AVMutableMetadataItem()
-        pairing.identifier = .quickTimeMetadataContentIdentifier
-        pairing.value = canary.hex as NSString
-        writer.metadata = tracks == 1 ? [artwork, title] + (quickTime ? [pairing] : []) : []
+        var planted: [AVMutableMetadataItem] = [
+            artwork, item(quickTime ? .quickTimeMetadataTitle : .iTunesMetadataSongName, "Canary title" as NSString),
+        ]
+        if quickTime {
+            planted += [
+                // Links the clip to an unmasked still.
+                item(.quickTimeMetadataContentIdentifier, canary.hex as NSString),
+                unknownItem("com.macease.canary", canary.pictureText),
+                item(.quickTimeUserDataComment, canary.hex as NSString),
+                item(.quickTimeMetadataAuthor, url.path as NSString),
+                item(.quickTimeMetadataModel, url.absoluteString as NSString),
+            ]
+            planted += listedMovieItems.map { item($0.0, $0.1 as NSString) }
+        } else {
+            planted += [
+                item(.iTunesMetadataUserComment, canary.pictureText as NSString),
+                item(.iTunesMetadataDescription, canary.hex as NSString),
+                item(.iTunesMetadataArtist, url.path as NSString),
+                item(.iTunesMetadataComposer, url.absoluteString as NSString),
+            ]
+        }
+        let trackItems = quickTime ? [unknownItem("com.macease.canary-track", canary.pictureText)] : []
+        writer.metadata = tracks == 1 ? planted : []
         let inputs = (0..<tracks).map { _ in
             AVAssetWriterInput(
                 mediaType: .video,
@@ -382,6 +454,7 @@ import UniformTypeIdentifiers
                     AVVideoHeightKey: Canary.side,
                 ])
         }
+        if tracks == 1 { inputs[0].metadata = trackItems }
         let adaptors = inputs.map {
             AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: $0, sourcePixelBufferAttributes: nil)
         }
@@ -401,14 +474,64 @@ import UniformTypeIdentifiers
         await writer.finishWriting()
         try #require(writer.status == .completed, "\(String(describing: writer.error))")
         if tracks == 1 {
-            let items = try await AVURLAsset(url: url).load(.metadata)
-            try #require(items.contains { $0.identifier == artwork.identifier }, "cover art")
-            if quickTime {
-                try #require(items.contains { $0.identifier == pairing.identifier }, "Live Photo pairing")
-            }
+            let asset = AVURLAsset(url: url)
+            try await requirePlanted(planted, in: asset.load(.metadata), at: "file")
+            let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+            try await requirePlanted(trackItems, in: track.load(.metadata), at: "track")
         }
         try canary.plantFileSystemChannels(on: url)
         return url
+    }
+
+    private static func requirePlanted(_ planted: [AVMetadataItem], in read: [AVMetadataItem], at place: String)
+        async throws
+    {
+        for item in planted {
+            let identifier = try #require(item.identifier)
+            let found = try #require(read.first { $0.identifier == identifier }, "\(place) \(identifier.rawValue)")
+            let wanted = try await item.load(.value)
+            let value = try await found.load(.value)
+            try #require(value?.isEqual(wanted) == true, "\(place) \(identifier.rawValue) holds another value")
+        }
+    }
+
+    /// Tags and an attachment, written by ffmpeg.
+    private static func matroska(_ canary: Canary, in folder: URL) async throws -> (URL, [URL]) {
+        let picture = folder.appending(path: "canary-frame.png")
+        let destination = try #require(
+            CGImageDestinationCreateWithURL(picture as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, canary.picture, nil)
+        try #require(CGImageDestinationFinalize(destination))
+        let attachment = folder.appending(path: "canary-attachment.jpg")
+        try canary.jpeg.write(to: attachment)
+        let url = folder.appending(path: "canary.mkv")
+        try await runFFmpeg(
+            [
+                "-loop", "1", "-framerate", "30", "-t", "\(Canary.clipSeconds)", "-i", picture.path,
+                "-vf", "scale=128:128:flags=neighbor,format=yuv420p", "-c:v", "h264_videotoolbox", "-b:v", "2M",
+                "-attach", attachment.path, "-metadata:s:t:0", "mimetype=image/jpeg",
+                "-metadata", "comment=\(canary.pictureText)", "-metadata", "description=\(url.path)",
+                "-metadata:s:v:0", "title=\(canary.hex)", "-metadata:s:v:0", "location=\(url.absoluteString)",
+                url.path,
+            ], in: folder)
+        let input = try await MediaInput.open(url)
+        try #require(input.skippedStreams.contains(.attachment), "attachment")
+        try #require(input.hasContainerDescriptiveMetadata, "file tags")
+        try #require(input.hasContainerTrackMetadata, "track tags")
+        var oracle = CanaryOracle(canary, source: url)
+        try oracle.searchFile(url)
+        for needle in ["canary JPEG", "canary JPEG in base64", "random bytes in hex", "source path", "source URL"] {
+            try #require(oracle.findings.contains { $0.hasSuffix("holds \(needle)") }, "oracle misses \(needle)")
+        }
+        try canary.plantFileSystemChannels(on: url)
+        return (url, [picture, attachment])
+    }
+
+    private static func runFFmpeg(_ arguments: [String], in folder: URL) async throws {
+        let tools = try mediaFixtureTools()
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg, arguments: ["-v", "error", "-nostdin", "-y"] + arguments, directory: folder,
+            tools: tools, captureOutput: false)
     }
 
     private static func pixelBuffer(_ image: CGImage) throws -> CVPixelBuffer {
@@ -443,7 +566,7 @@ import UniformTypeIdentifiers
         return edit
     }
 
-    // MARK: Oracle
+    // MARK: Outcomes
 
     private static func outputs(of outcome: BatchOutcome, count: Int) throws -> [URL] {
         let urls = outcome.outcomes.flatMap { item -> [URL] in
@@ -455,130 +578,6 @@ import UniformTypeIdentifiers
         }
         try #require(urls.count == count)
         return urls
-    }
-
-    /// File bytes, decodable images and attributes.
-    private static func expectClean(_ url: URL, canary: Canary, label: String) throws {
-        let bytes = try Data(contentsOf: url)
-        for needle in canary.needles {
-            #expect(bytes.range(of: needle.bytes) == nil, "\(label): file holds \(needle.name)")
-        }
-        for (name, image) in try decodedImages(of: url) {
-            let correlation = try canary.correlation(image)
-            #expect(correlation < 0.5, "\(label): \(name) correlates \(correlation)")
-        }
-        try expectCleanAttributes(url, canary: canary, label: label)
-    }
-
-    private static func expectCleanMovie(_ url: URL, canary: Canary, label: String) async throws {
-        let bytes = try Data(contentsOf: url)
-        for needle in canary.needles {
-            #expect(bytes.range(of: needle.bytes) == nil, "\(label): file holds \(needle.name)")
-        }
-        let asset = AVURLAsset(url: url)
-        var items = try await asset.load(.metadata)
-        let tracks = try await asset.load(.tracks)
-        for track in tracks { items += try await track.load(.metadata) }
-        for item in items {
-            guard let value = try await item.load(.dataValue),
-                let source = CGImageSourceCreateWithData(value as CFData, nil),
-                let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-            else { continue }
-            let correlation = try canary.correlation(image)
-            #expect(correlation < 0.5, "\(label): metadata picture correlates \(correlation)")
-        }
-        for track in tracks where track.mediaType == .video {
-            let reader = try AVAssetReader(asset: asset)
-            let output = AVAssetReaderTrackOutput(
-                track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
-            reader.add(output)
-            try #require(reader.startReading())
-            var frames = 0
-            while let sample = output.copyNextSampleBuffer() {
-                guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
-                let image = try #require(
-                    CIContext().createCGImage(
-                        CIImage(cvPixelBuffer: buffer), from: CIImage(cvPixelBuffer: buffer).extent))
-                let correlation = try canary.correlation(image)
-                #expect(correlation < 0.5, "\(label): track \(track.trackID) frame \(frames) correlates \(correlation)")
-                frames += 1
-            }
-            #expect(frames > 0, "\(label): track \(track.trackID) decoded no frames")
-        }
-        try expectCleanAttributes(url, canary: canary, label: label)
-    }
-
-    private static func expectCleanAttributes(_ url: URL, canary: Canary, label: String) throws {
-        for (name, value) in try attributes(of: url) {
-            for needle in canary.needles {
-                #expect(value.range(of: needle.bytes) == nil, "\(label): attribute \(name) holds \(needle.name)")
-            }
-        }
-        #expect(try attributes(of: url)[Canary.finderComment] == nil, "\(label): Finder comment")
-    }
-
-    /// Every image, thumbnail and auxiliary image.
-    static func decodedImages(of url: URL) throws -> [(name: String, image: CGImage)] {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return [] }
-        var images: [(String, CGImage)] = []
-        for index in 0..<CGImageSourceGetCount(source) {
-            if let image = CGImageSourceCreateImageAtIndex(source, index, nil) {
-                images.append(("image \(index)", image))
-            }
-            if let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, index, nil) {
-                images.append(("thumbnail \(index)", thumbnail))
-            }
-            for type in auxiliaryTypes {
-                guard let info = CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, index, type) as? [CFString: Any]
-                else { continue }
-                let pixels = try #require(info[kCGImageAuxiliaryDataInfoData] as? Data)
-                let description = try #require(info[kCGImageAuxiliaryDataInfoDataDescription] as? [CFString: Any])
-                let width = try #require(description[kCGImagePropertyWidth] as? Int)
-                let height = try #require(description[kCGImagePropertyHeight] as? Int)
-                let rowBytes = try #require(description[kCGImagePropertyBytesPerRow] as? Int)
-                let format = description[kCGImagePropertyPixelFormat] as? OSType
-                // Rows may be padded; one byte suffices.
-                let step = format == kCVPixelFormatType_OneComponent8 ? 1 : max(1, rowBytes / width)
-                var gray = Data(count: width * height)
-                for row in 0..<height {
-                    for column in 0..<width { gray[row * width + column] = pixels[row * rowBytes + column * step] }
-                }
-                let provider = try #require(CGDataProvider(data: gray as CFData))
-                let image = try #require(
-                    CGImage(
-                        width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width,
-                        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0),
-                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
-                images.append(("\(type) \(index)", image))
-            }
-        }
-        return images
-    }
-
-    static func attributes(of url: URL) throws -> [String: Data] {
-        let size = listxattr(url.path, nil, 0, XATTR_NOFOLLOW)
-        try #require(size >= 0)
-        var names = [CChar](repeating: 0, count: size)
-        try #require(listxattr(url.path, &names, size, XATTR_NOFOLLOW) == size)
-        var result: [String: Data] = [:]
-        for name in names.split(separator: 0).map({ String(decoding: $0.map { UInt8(bitPattern: $0) }, as: UTF8.self) })
-        {
-            let length = getxattr(url.path, name, nil, 0, 0, XATTR_NOFOLLOW)
-            try #require(length >= 0)
-            var value = Data(count: length)
-            let read = value.withUnsafeMutableBytes {
-                getxattr(url.path, name, $0.baseAddress, length, 0, XATTR_NOFOLLOW)
-            }
-            try #require(read == length)
-            result[name] = value
-        }
-        return result
-    }
-
-    private static func title(of url: URL) async throws -> String? {
-        let items = try await AVURLAsset(url: url).load(.metadata)
-        guard let item = items.first(where: { $0.commonKey == .commonKeyTitle }) else { return nil }
-        return try await item.load(.stringValue)
     }
 
     /// Scratch, staging and history files since `started`.
