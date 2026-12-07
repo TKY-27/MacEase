@@ -189,6 +189,54 @@ struct MediaToolProcessTests {
         #expect(throws: CancellationError.self) { try outcome.get() }
     }
 
+    @Test func watchdogStopsWaitingForGrandchildHoldingOutput() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        let processes = Mutex<[Int32]>([])
+        defer { Self.killSurvivors(processes) }
+        let run = Task {
+            try await MediaToolProcess().runTyped(
+                executable: Self.shell, arguments: ["-c", "/bin/sleep 600 & echo $!; echo $$"], directory: folder,
+                tools: tools, noProgressTimeout: .milliseconds(300)
+            ) { line in
+                if let identifier = Int32(line) { processes.withLock { $0.append(identifier) } }
+            }
+        }
+        guard let outcome = try await Self.outcome(of: run) else {
+            run.cancel()
+            Issue.record("The runner waited for the grandchild")
+            return
+        }
+        #expect(throws: MediaToolProcess.Failure.timedOut) { try outcome.get() }
+    }
+
+    @Test func cancellationAfterChildExitStopsWaitingForGrandchild() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        let processes = Mutex<[Int32]>([])
+        defer { Self.killSurvivors(processes) }
+        let run = Task {
+            try await MediaToolProcess().runTyped(
+                executable: Self.shell, arguments: ["-c", "/bin/sleep 600 & echo $!; echo $$"], directory: folder,
+                tools: tools
+            ) { line in
+                if let identifier = Int32(line) { processes.withLock { $0.append(identifier) } }
+            }
+        }
+        try await Self.waitUntil {
+            let identifiers = processes.withLock { $0 }
+            return identifiers.count == 2 && !Self.isAlive(identifiers[1])
+        }
+        run.cancel()
+        guard let outcome = try await Self.outcome(of: run) else {
+            Issue.record("Cancellation waited for the grandchild")
+            return
+        }
+        #expect(throws: CancellationError.self) { try outcome.get() }
+    }
+
     @Test func repeatedRunsLeaveNoDescriptorsOpen() async throws {
         let folder = try Self.makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

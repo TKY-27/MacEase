@@ -61,8 +61,10 @@ final class MediaToolProcess: Sendable {
         var child: Process?
         var cancelled = false
         var timedOut = false
+        var overflowed = false
         var failure: (any Error)?
         var watchdog: (any DispatchSourceTimer)?
+        var channels: [DispatchIO] = []
     }
     private let state = Mutex(State())
     static let timedOutMessage = "Media tool timed out without progress"
@@ -126,20 +128,21 @@ final class MediaToolProcess: Sendable {
     }
 
     func cancel() {
-        state.withLock {
-            $0.cancelled = true
-            if let child = $0.child, child.isRunning {
-                Self.stop(child)
-            }
-        }
+        halt(\.cancelled)
     }
 
     private func timeout() {
+        halt(\.timedOut)
+    }
+
+    private func halt(_ reason: WritableKeyPath<State, Bool>) {
         state.withLock {
-            $0.timedOut = true
+            $0[keyPath: reason] = true
             if let child = $0.child, child.isRunning {
                 Self.stop(child)
             }
+            // Grandchildren may still hold the pipes.
+            for channel in $0.channels { channel.close(flags: .stop) }
         }
     }
 
@@ -185,7 +188,6 @@ final class MediaToolProcess: Sendable {
         // Overcommit queue survives a saturated pool.
         let queue = DispatchQueue(label: "MediaToolProcess", qos: .utility)
         let capture = Mutex(Data())
-        let overflow = Mutex(false)
         let diagnostics = Mutex(Data())
         // Two end-of-file events and termination.
         let pendingEvents = Mutex(3)
@@ -201,7 +203,7 @@ final class MediaToolProcess: Sendable {
                     if self.state.withLock({ $0.timedOut }) { throw Failure.timedOut }
                     if self.state.withLock({ $0.cancelled }) { throw CancellationError() }
                     if let failure = self.state.withLock({ $0.failure }) { throw failure }
-                    guard !overflow.withLock({ $0 }) else { throw Failure.outputLimitExceeded }
+                    guard !self.state.withLock({ $0.overflowed }) else { throw Failure.outputLimitExceeded }
                     guard child.terminationReason == .exit else {
                         throw Failure.signalled(child.terminationStatus)
                     }
@@ -274,14 +276,12 @@ final class MediaToolProcess: Sendable {
                         received.withLock { $0 += bytes.count }
                         let chunk = Data(bytes)
                         if captures && captureOutput {
-                            capture.withLock {
-                                if $0.count + chunk.count <= Self.captureLimit {
-                                    $0.append(chunk)
-                                } else {
-                                    overflow.withLock { $0 = true }
-                                    Self.stop(child)
-                                }
+                            let fits = capture.withLock {
+                                guard $0.count + chunk.count <= Self.captureLimit else { return false }
+                                $0.append(chunk)
+                                return true
                             }
+                            if !fits { self.halt(\.overflowed) }
                         }
                         if !captures {
                             // The terminal cause comes last.
@@ -312,7 +312,8 @@ final class MediaToolProcess: Sendable {
                         return
                     }
                     channel.close()
-                    if error != 0 {
+                    // Halting cancels reads on purpose.
+                    if error != 0, error != ECANCELED {
                         self.state.withLock {
                             $0.failure = $0.failure ?? NSError(domain: NSPOSIXErrorDomain, code: Int(error))
                         }
@@ -320,6 +321,11 @@ final class MediaToolProcess: Sendable {
                     finish()
                 }
             }
+            let halted = state.withLock {
+                $0.channels.append(channel)
+                return $0.cancelled || $0.timedOut || $0.overflowed
+            }
+            if halted { channel.close(flags: .stop) }
             readNext()
         }
     }
