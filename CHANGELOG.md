@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Many downloads, conversions and audio jobs running at once no longer freeze
+  MacEase; cancelling them stops their helper tools promptly.
 - Best-quality video compares muxed and separate renditions, so a 1080p file
   with sound is no longer passed over for 360p video plus audio.
 - Media analysis keeps clear renditions when others may be DRM-protected,
