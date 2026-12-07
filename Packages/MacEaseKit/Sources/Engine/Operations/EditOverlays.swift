@@ -26,6 +26,17 @@ public enum RedactionStyle: String, Codable, CaseIterable, Sendable {
     case mosaic, blur, solid
 }
 
+/// A redaction in source pixels.
+struct MaskRegion {
+    let pixels: CGRect
+    let style: RedactionStyle
+    /// The canvas region's minimum corner.
+    let origin: CGPoint
+    /// Signed block steps along source axes.
+    let block: CGVector
+    let blurRadius: Double
+}
+
 public struct MarkColor: Codable, Hashable, Sendable {
     public static let red = MarkColor(red: 0.95, green: 0.22, blue: 0.20)
     public static let yellow = MarkColor(red: 0.98, green: 0.80, blue: 0.12)
@@ -486,57 +497,90 @@ extension [EditOverlay] {
         }
     }
 
-    func redacting(_ canvas: CIImage, fullCanvasSize: CGSize? = nil) throws -> CIImage {
-        let redactions = compactMap { overlay -> (EditCrop, RedactionStyle)? in
-            guard case .redaction(let rect, let style) = overlay.mark else { return nil }
-            return (rect, style)
-        }
-        guard !redactions.isEmpty else { return canvas }
-        let extent = canvas.extent
-        let shortSide = Swift.min(extent.width, extent.height)
-        guard shortSide > 0 else { return canvas }
-        let reference = fullCanvasSize ?? extent.size
-        let referenceShortSide = Swift.min(reference.width, reference.height)
-        let renderScale = shortSide / referenceShortSide
-        var current = canvas
-        let clear = CIImage(color: .clear).cropped(to: extent)
-        for (crop, style) in redactions {
-            let left = floor(extent.minX + crop.x * extent.width)
-            let right = ceil(extent.minX + (crop.x + crop.width) * extent.width)
-            let bottom = floor(extent.minY + (1 - crop.y - crop.height) * extent.height)
-            let top = ceil(extent.minY + (1 - crop.y) * extent.height)
-            let region = CGRect(x: left, y: bottom, width: right - left, height: top - bottom)
-                .intersection(extent)
-            guard !region.isEmpty else { continue }
-            let replacement: CIImage
-            switch style {
-            case .mosaic:
-                let block = Swift.max(1, referenceShortSide * EditOverlay.mosaicBlockFraction) * renderScale
-                replacement = try MosaicBlocks.apply(to: current, region: region, block: block)
-            case .blur:
-                let radius =
-                    Swift.min(
-                        referenceShortSide * EditOverlay.maximumBlurFraction,
-                        Swift.max(EditOverlay.minimumBlurRadius, referenceShortSide * EditOverlay.blurRadiusFraction))
-                    * renderScale
-                replacement = current.cropped(to: region).clampedToExtent()
-                    .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: radius])
-                    .cropped(to: region)
-            case .solid:
-                replacement = CIImage(color: .black).cropped(to: region)
-            }
+    /// Canvas masks applied in source pixels.
+    func redacting(
+        _ source: CIImage, fullCanvasSize: CGSize? = nil, canvas: CGRect? = nil,
+        canvasFromSource: CGAffineTransform = .identity
+    ) throws -> CIImage {
+        let regions = try maskRegions(
+            in: source.extent, canvas: canvas ?? source.extent, fullCanvasSize: fullCanvasSize,
+            canvasFromSource: canvasFromSource)
+        guard !regions.isEmpty else { return source }
+        let clear = CIImage(color: .clear).cropped(to: source.extent)
+        func replacing(_ image: CIImage, in region: CGRect, with replacement: CIImage) -> CIImage {
             // Alpha mask replaces semi-transparent pixels cleanly.
             let mask = CIImage(color: .white).cropped(to: region).composited(over: clear)
-            current = replacement.applyingFilter(
+            return replacement.applyingFilter(
                 "CIBlendWithAlphaMask",
-                parameters: [
-                    kCIInputBackgroundImageKey: current,
-                    kCIInputMaskImageKey: mask,
-                ]
-            ).cropped(to: extent)
+                parameters: [kCIInputBackgroundImageKey: image, kCIInputMaskImageKey: mask]
+            ).cropped(to: source.extent)
+        }
+        // Mosaic and blur never read solid pixels.
+        var solid = source
+        for region in regions where region.style == .solid {
+            solid = replacing(solid, in: region.pixels, with: CIImage(color: .black).cropped(to: region.pixels))
+        }
+        // Blur resamples; keep it off covered pixels.
+        if solid !== source { solid = solid.insertingIntermediate(cache: false) }
+        var current = solid
+        for region in regions where region.style != .solid {
+            let replacement =
+                region.style == .mosaic
+                ? try MosaicBlocks.apply(to: solid, region: region.pixels, origin: region.origin, block: region.block)
+                : solid.cropped(to: region.pixels).clampedToExtent()
+                    .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: region.blurRadius])
+                    .cropped(to: region.pixels)
+            current = replacing(current, in: region.pixels, with: replacement)
         }
         // Later resampling must not reach hidden pixels.
         return current.insertingIntermediate(cache: false)
+    }
+
+    /// Canvas regions in source pixels, rounded outward.
+    func maskRegions(
+        in source: CGRect, canvas: CGRect, fullCanvasSize: CGSize? = nil,
+        canvasFromSource: CGAffineTransform = .identity
+    ) throws -> [MaskRegion] {
+        let shortSide = Swift.min(canvas.width, canvas.height)
+        guard shortSide > 0 else { return [] }
+        let reference = fullCanvasSize ?? canvas.size
+        let referenceShortSide = Swift.min(reference.width, reference.height)
+        let renderScale = shortSide / referenceShortSide
+        let toSource = canvasFromSource.inverted()
+        // Only right-angle maps keep regions rectangular.
+        guard toSource.b == 0 && toSource.c == 0 || toSource.a == 0 && toSource.d == 0 else {
+            throw EngineError.invalidInput(.invalidNumericParameter)
+        }
+        let block = Swift.max(1, referenceShortSide * EditOverlay.mosaicBlockFraction) * renderScale
+        let blurRadius =
+            Swift.min(
+                referenceShortSide * EditOverlay.maximumBlurFraction,
+                Swift.max(EditOverlay.minimumBlurRadius, referenceShortSide * EditOverlay.blurRadiusFraction))
+            * renderScale * abs(toSource.a * toSource.d - toSource.b * toSource.c).squareRoot()
+        // Float error must not grow exact edges.
+        let tolerance = 1e-6
+        return compactMap { overlay in
+            guard case .redaction(let crop, let style) = overlay.mark else { return nil }
+            let left = floor(canvas.minX + crop.x * canvas.width)
+            let right = ceil(canvas.minX + (crop.x + crop.width) * canvas.width)
+            let bottom = floor(canvas.minY + (1 - crop.y - crop.height) * canvas.height)
+            let top = ceil(canvas.minY + (1 - crop.y) * canvas.height)
+            let region = CGRect(x: left, y: bottom, width: right - left, height: top - bottom).intersection(canvas)
+            guard !region.isEmpty else { return nil }
+            let mapped = region.applying(toSource)
+            let minX = floor(mapped.minX + tolerance)
+            let minY = floor(mapped.minY + tolerance)
+            let pixels = CGRect(
+                x: minX, y: minY, width: ceil(mapped.maxX - tolerance) - minX,
+                height: ceil(mapped.maxY - tolerance) - minY
+            ).intersection(source)
+            guard !pixels.isEmpty else { return nil }
+            // Signed steps anchor blocks at canvas corners.
+            let steps = CGVector(dx: (toSource.a + toSource.c) * block, dy: (toSource.b + toSource.d) * block)
+            return MaskRegion(
+                pixels: pixels, style: style, origin: CGPoint(x: region.minX, y: region.minY).applying(toSource),
+                block: steps, blurRadius: blurRadius)
+        }
     }
 
     func annotating(

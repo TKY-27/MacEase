@@ -218,22 +218,6 @@ public struct VideoEditorPlayback: @unchecked Sendable {
         let filtered = try await AVVideoComposition(applyingFiltersTo: asset) { request in
             let outputTime = request.compositionTime.seconds
             let segment = timeline.segment(at: outputTime)
-            let input = request.sourceImage
-            let oriented =
-                urls.count > 1 ? input.transformed(by: orientations[segment.sourceIndex].pixelTransform) : input
-            let normalized = oriented.transformed(
-                by: CGAffineTransform(translationX: -oriented.extent.minX, y: -oriented.extent.minY))
-            var canvas = normalized
-            if (edit.sources?.count ?? 0) > 1 {
-                let bounds = CGRect(origin: .zero, size: sourceSize)
-                let factor = min(bounds.width / canvas.extent.width, bounds.height / canvas.extent.height)
-                canvas = canvas.transformed(by: CGAffineTransform(scaleX: factor, y: factor))
-                canvas = canvas.transformed(
-                    by: CGAffineTransform(
-                        translationX: (bounds.width - canvas.extent.width) / 2,
-                        y: (bounds.height - canvas.extent.height) / 2))
-                canvas = canvas.composited(over: CIImage(color: .black).cropped(to: bounds)).cropped(to: bounds)
-            }
             let activeOverlays: [EditOverlay]
             if hasOverlays {
                 let requested = CMTime(
@@ -255,8 +239,42 @@ public struct VideoEditorPlayback: @unchecked Sendable {
             } else {
                 activeOverlays = []
             }
+            let orientation = urls.count > 1 ? orientations[segment.sourceIndex].pixelTransform : .identity
+            let joined = (edit.sources?.count ?? 0) > 1
+            var input = request.sourceImage
+            if !activeOverlays.isEmpty {
+                let oriented = input.extent.applying(orientation)
+                var canvasFromSource = orientation.concatenating(
+                    CGAffineTransform(translationX: -oriented.minX, y: -oriented.minY))
+                var bounds = CGRect(origin: .zero, size: oriented.size)
+                if joined {
+                    let factor = min(sourceSize.width / bounds.width, sourceSize.height / bounds.height)
+                    canvasFromSource = canvasFromSource.concatenating(CGAffineTransform(scaleX: factor, y: factor))
+                        .concatenating(
+                            CGAffineTransform(
+                                translationX: (sourceSize.width - bounds.width * factor) / 2,
+                                y: (sourceSize.height - bounds.height * factor) / 2))
+                    bounds = CGRect(origin: .zero, size: sourceSize)
+                }
+                // As on export, mask before scaling.
+                input = try activeOverlays.redacting(
+                    input, fullCanvasSize: sourceSize, canvas: bounds, canvasFromSource: canvasFromSource)
+            }
+            let oriented = urls.count > 1 ? input.transformed(by: orientation) : input
+            let normalized = oriented.transformed(
+                by: CGAffineTransform(translationX: -oriented.extent.minX, y: -oriented.extent.minY))
+            var canvas = normalized
+            if joined {
+                let bounds = CGRect(origin: .zero, size: sourceSize)
+                let factor = min(bounds.width / canvas.extent.width, bounds.height / canvas.extent.height)
+                canvas = canvas.transformed(by: CGAffineTransform(scaleX: factor, y: factor))
+                canvas = canvas.transformed(
+                    by: CGAffineTransform(
+                        translationX: (bounds.width - canvas.extent.width) / 2,
+                        y: (bounds.height - canvas.extent.height) / 2))
+                canvas = canvas.composited(over: CIImage(color: .black).cropped(to: bounds)).cropped(to: bounds)
+            }
             let canvasSize = canvas.extent.size
-            if !activeOverlays.isEmpty { canvas = try activeOverlays.redacting(canvas, fullCanvasSize: sourceSize) }
             var image = geometry.applying(to: canvas)
             let adjustments = segment.adjustments
             image = adjustments.applying(to: image)

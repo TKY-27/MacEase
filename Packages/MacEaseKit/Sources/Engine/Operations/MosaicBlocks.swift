@@ -3,13 +3,17 @@ import CoreImage
 /// Core Image has no exact block mean.
 final class MosaicBlocks: CIImageProcessorKernel {
     private static let regionKey = "region"
+    private static let originKey = "origin"
     private static let blockKey = "block"
 
-    /// Blocks start at the region's minimum corner.
-    static func apply(to image: CIImage, region: CGRect, block: Double) throws -> CIImage {
+    /// Blocks start at `origin`; negative steps descend.
+    static func apply(to image: CIImage, region: CGRect, origin: CGPoint, block: CGVector) throws -> CIImage {
         try apply(
             withExtent: region, inputs: [image.cropped(to: region)],
-            arguments: [regionKey: CIVector(cgRect: region), blockKey: block])
+            arguments: [
+                regionKey: CIVector(cgRect: region), originKey: CIVector(cgPoint: origin),
+                blockKey: CIVector(x: block.dx, y: block.dy),
+            ])
     }
 
     override class var outputFormat: CIFormat { .RGBAh }
@@ -17,32 +21,34 @@ final class MosaicBlocks: CIImageProcessorKernel {
     override class func formatForInput(at input: Int32) -> CIFormat { .RGBAh }
 
     override class func roi(forInput input: Int32, arguments: [String: Any]?, outputRect: CGRect) -> CGRect {
-        guard let parameters = settings(arguments) else { return outputRect }
-        let (region, block) = parameters
-        let margin = ceil(block) + 1
-        return outputRect.insetBy(dx: -margin, dy: -margin).intersection(region)
+        guard let (region, _, block) = settings(arguments) else { return outputRect }
+        return outputRect.insetBy(dx: -ceil(abs(block.dx)) - 1, dy: -ceil(abs(block.dy)) - 1).intersection(region)
     }
 
     override class func process(
         with inputs: [CIImageProcessorInput]?, arguments: [String: Any]?, output: CIImageProcessorOutput
     ) throws {
-        guard let input = inputs?.first, let parameters = settings(arguments) else {
+        guard let input = inputs?.first, let (region, origin, block) = settings(arguments) else {
             throw EngineError.encodeFailed("mosaic")
         }
-        let (region, block) = parameters
-        func blocks(_ start: CGFloat, _ count: CGFloat, from origin: CGFloat, to end: CGFloat) -> [Int?] {
+        func blocks(
+            _ start: CGFloat, _ count: CGFloat, from low: CGFloat, to high: CGFloat, origin: CGFloat, step: CGFloat
+        )
+            -> [Int?]
+        {
             (0..<Int(count)).map { offset in
                 let pixel = start + CGFloat(offset)
-                guard pixel >= origin, pixel < end else { return nil }
-                return Int(floor((pixel + 0.5 - origin) / block))
+                guard pixel >= low, pixel < high else { return nil }
+                return Int(floor((pixel + 0.5 - origin) / step))
             }
         }
         // Buffers store the top row first.
         func rows(_ rect: CGRect) -> [Int?] {
-            blocks(rect.minY, rect.height, from: region.minY, to: region.maxY).reversed()
+            blocks(rect.minY, rect.height, from: region.minY, to: region.maxY, origin: origin.y, step: block.dy)
+                .reversed()
         }
         func columns(_ rect: CGRect) -> [Int?] {
-            blocks(rect.minX, rect.width, from: region.minX, to: region.maxX)
+            blocks(rect.minX, rect.width, from: region.minX, to: region.maxX, origin: origin.x, step: block.dx)
         }
         let outputRows = rows(output.region).compactMap(\.self)
         let outputColumns = columns(output.region).compactMap(\.self)
@@ -92,10 +98,10 @@ final class MosaicBlocks: CIImageProcessorKernel {
         }
     }
 
-    private static func settings(_ arguments: [String: Any]?) -> (CGRect, Double)? {
-        guard let region = arguments?[regionKey] as? CIVector, let block = arguments?[blockKey] as? Double else {
-            return nil
-        }
-        return (region.cgRectValue, block)
+    private static func settings(_ arguments: [String: Any]?) -> (CGRect, CGPoint, CGVector)? {
+        guard let region = arguments?[regionKey] as? CIVector, let origin = arguments?[originKey] as? CIVector,
+            let block = arguments?[blockKey] as? CIVector, block.x != 0, block.y != 0
+        else { return nil }
+        return (region.cgRectValue, origin.cgPointValue, CGVector(dx: block.x, dy: block.y))
     }
 }
