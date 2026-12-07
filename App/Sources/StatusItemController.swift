@@ -188,7 +188,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             }
             menu.addItem(.separator())
         }
-        for item in colorSampling.menuItems() { menu.addItem(item) }
+        for colorItem in colorSampling.menuItems() { menu.addItem(colorItem) }
         let preview = ClosureMenuItem(title: String(localized: "Finder Preview")) { [settings] in
             settings.finderPreviewEnabled.toggle()
         }

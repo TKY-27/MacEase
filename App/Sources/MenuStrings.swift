@@ -51,11 +51,14 @@ enum MenuStrings {
 
     static func operationName(_ record: BatchRecord) -> String {
         if let operation = record.operation { return operationName(operation) }
-        if record.legacyOperation == BatchRecord.legacyFilesMove {
-            return String(localized: "menu.op.files.move", defaultValue: "Move Items")
+        return switch record.legacyOperation {
+        case BatchRecord.legacyFilesMove: String(localized: "menu.op.files.move", defaultValue: "Move Items")
+        case BatchRecord.legacyTextEdit: String(localized: "Edit Text")
+        case BatchRecord.legacyTraceSVG: String(localized: "Trace to SVG")
+        case BatchRecord.legacyFinish: String(localized: "Finish With Recipe")
+        case BatchRecord.legacyJARDecompile: String(localized: "Decompile JAR")
+        default: String(localized: "Operation")
         }
-        if record.legacyOperation == BatchRecord.legacyTextEdit { return String(localized: "Edit Text") }
-        return String(localized: "Operation")
     }
 
     // Titles replace unreliable Finder Sync checkmarks.

@@ -199,6 +199,8 @@ extension EditMark {
                     x: min(max(0, center.x + (point.x - center.x) * factor), 1),
                     y: min(max(0, center.y + (point.y - center.y) * factor), 1))
             }
+            // Arrows stop shrinking at their shortest length.
+            guard EditOverlay.isLongEnough(from: scaled(from), to: scaled(to)) else { return self }
             return .line(from: scaled(from), to: scaled(to), arrowhead: arrowhead, color: color, size: size)
         case .text(let text, let at, let color, let size):
             let sizes = MarkSize.allCases
@@ -402,10 +404,10 @@ extension MediaEditorModel {
             selecting: false)
     }
 
-    /// Stops the live stroke; warns from then.
+    /// Caps the stroke; a full edit warns.
     func canExtendInk(to viewPoints: [CGPoint], in size: CGSize) -> Bool {
         guard inkPoints(viewPoints, in: size).count > strokeBudget else { return true }
-        inkLimitBudget = remainingStrokePoints
+        if remainingStrokePoints <= EditStroke.maximumPoints { inkLimitBudget = remainingStrokePoints }
         return false
     }
 
@@ -471,20 +473,24 @@ extension MediaEditorModel {
         along path: [CGPoint], among candidates: [UUID: CGRect], in size: CGSize, radius: CGFloat,
         in interaction: EditorInteraction
     ) {
-        guard let end = path.last else { return }
-        var samples: [CGPoint] = [end]
-        for (start, stop) in zip(path, path.dropFirst()) {
-            let steps = Int((hypot(stop.x - start.x, stop.y - start.y) / max(1, radius / 2)).rounded(.up))
-            samples += (0..<steps).map { step in
-                let t = Double(step) / Double(steps)
-                return CGPoint(x: start.x + (stop.x - start.x) * t, y: start.y + (stop.y - start.y) * t)
-            }
+        guard let first = path.first else { return }
+        let swept = path.dropFirst().reduce(CGRect(origin: first, size: .zero)) {
+            $0.union(CGRect(origin: $1, size: .zero))
         }
-        let left = samples.map(\.x).min() ?? 0
-        let top = samples.map(\.y).min() ?? 0
-        let swept = CGRect(
-            x: left, y: top, width: (samples.map(\.x).max() ?? 0) - left, height: (samples.map(\.y).max() ?? 0) - top
-        ).insetBy(dx: -radius, dy: -radius)
+        .insetBy(dx: -radius, dy: -radius)
+        let sweeps = path.count == 1 ? [(first, first)] : Array(zip(path, path.dropFirst()))
+        // Crossing segments touch between their ends.
+        func gap(_ a: (CGPoint, CGPoint), _ b: (CGPoint, CGPoint)) -> CGFloat {
+            func turn(_ p: CGPoint, _ q: CGPoint, _ r: CGPoint) -> CGFloat {
+                (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+            }
+            if turn(a.0, a.1, b.0) * turn(a.0, a.1, b.1) < 0, turn(b.0, b.1, a.0) * turn(b.0, b.1, a.1) < 0 { return 0 }
+            return min(
+                EditorMarkupOverlay.distance(from: a.0, to: b.0, b.1),
+                EditorMarkupOverlay.distance(from: a.1, to: b.0, b.1),
+                EditorMarkupOverlay.distance(from: b.0, to: a.0, a.1),
+                EditorMarkupOverlay.distance(from: b.1, to: a.0, a.1))
+        }
         let shortSide = min(size.width, size.height)
         let erased = Set(
             markupOverlays.filter { overlay in
@@ -502,7 +508,7 @@ extension MediaEditorModel {
                         x: min(start.x, stop.x), y: min(start.y, stop.y), width: abs(stop.x - start.x),
                         height: abs(stop.y - start.y)
                     ).insetBy(dx: -reach, dy: -reach).intersects(swept)
-                        && samples.contains { EditorMarkupOverlay.distance(from: $0, to: start, stop) <= reach }
+                        && sweeps.contains { gap($0, (start, stop)) <= reach }
                 }
             }.map(\.id))
         guard !erased.isEmpty else { return }
@@ -632,7 +638,12 @@ extension MediaEditorModel {
     }
 
     func updateOverlay(_ id: UUID, _ mark: EditMark, in interaction: EditorInteraction? = nil) {
-        guard (try? mark.validate()) != nil else { return }
+        do {
+            try mark.validate()
+        } catch {
+            report(error)
+            return
+        }
         change(in: interaction) { values in
             if let index = values.overlays.firstIndex(where: { $0.id == id }) {
                 values.overlays[index].overlay.mark = mark
@@ -647,10 +658,10 @@ extension MediaEditorModel {
     func moveEndpoint(_ id: UUID, of mark: EditMark, from: Bool, to point: CGPoint, in interaction: EditorInteraction) {
         guard case .line(let start, let end, let arrowhead, let color, let size) = mark else { return }
         let moved = canvasPoint(point)
+        let (head, tail) = from ? (moved, end) : (start, moved)
+        guard EditOverlay.isLongEnough(from: head, to: tail) else { return }
         updateOverlay(
-            id,
-            .line(from: from ? moved : start, to: from ? end : moved, arrowhead: arrowhead, color: color, size: size),
-            in: interaction)
+            id, .line(from: head, to: tail, arrowhead: arrowhead, color: color, size: size), in: interaction)
     }
 
     func deleteOverlay(_ id: UUID) {

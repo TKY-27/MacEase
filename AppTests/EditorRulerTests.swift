@@ -124,4 +124,26 @@ extension MediaEditorModelTests {
         let end = try XCTUnwrap(points.last)
         XCTAssertTrue(end.y < 0.01 || end.x > view.width - 0.01, "ends where the edge leaves the image")
     }
+
+    func testGuidedStrokeKeepsOnlyItsTurningPoints() {
+        let ruler = EditorRuler()
+        let square = CGSize(width: 200, height: 200)
+        var kept = [CGPoint(x: 100, y: 132)]
+        for index in 1..<32_768 {
+            kept = ruler.appending(CGPoint(x: 100, y: index.isMultiple(of: 2) ? 132 : 133), to: kept, in: square)
+        }
+        XCTAssertLessThanOrEqual(kept.count, 2, "points that project to one place add nothing")
+
+        let path = [40.0, 80, 120, 160, 130, 90, 60, 75, 110].map { CGPoint(x: $0, y: 132) }
+        kept = [path[0]]
+        for point in path.dropFirst() { kept = ruler.appending(point, to: kept, in: square) }
+        XCTAssertEqual(kept.map(\.x), [40, 160, 60, 110], "each turn survives")
+        XCTAssertEqual(
+            ruler.guide(kept, in: square, inkWidth: 4).map(\.x), [40, 160, 60, 110])
+
+        let free = [CGPoint(x: 10, y: 10), CGPoint(x: 20, y: 10), CGPoint(x: 30, y: 10)]
+        kept = [free[0]]
+        for point in free.dropFirst() { kept = ruler.appending(point, to: kept, in: square) }
+        XCTAssertEqual(kept, free, "unguided strokes keep every point")
+    }
 }

@@ -137,6 +137,9 @@ public enum CommitRecord: Codable, Equatable, Sendable {
 public struct BatchRecord: Codable, Equatable, Identifiable, Sendable {
     public static let legacyTextEdit = "text.edit"
     public static let legacyFilesMove = "files.move"
+    public static let legacyTraceSVG = "image.traceSVG"
+    public static let legacyFinish = "files.finish"
+    public static let legacyJARDecompile = "jar.decompile"
     public let id: UUID
     public let operation: OperationID?
     public let legacyOperation: String?
@@ -184,9 +187,9 @@ extension BatchRecord {
         if identifier == "video.trim" {
             operation = .videoEdit
             legacyOperation = nil
-        } else if [Self.legacyTextEdit, Self.legacyFilesMove, "image.traceSVG", "files.finish", "jar.decompile"]
-            .contains(identifier)
-        {
+        } else if [
+            Self.legacyTextEdit, Self.legacyFilesMove, Self.legacyTraceSVG, Self.legacyFinish, Self.legacyJARDecompile,
+        ].contains(identifier) {
             operation = nil
             legacyOperation = identifier
         } else {

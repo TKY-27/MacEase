@@ -23772,6 +23772,36 @@
           }
         }
       }
+    },
+    "Trace to SVG": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SVGにトレース"
+          }
+        }
+      }
+    },
+    "Finish With Recipe": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "レシピで仕上げる"
+          }
+        }
+      }
+    },
+    "Decompile JAR": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JARを逆コンパイル"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

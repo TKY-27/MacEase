@@ -59,6 +59,22 @@ final class FinderCommandsTests: XCTestCase {
         XCTAssertEqual(japanese.localizedString(forKey: "menu.op.files.move", value: nil, table: nil), "項目を移動")
     }
 
+    func testRetiredOperationsDisplayTheirFormerTitles() throws {
+        let japanese = try XCTUnwrap(Bundle.main.path(forResource: "ja", ofType: "lproj").flatMap(Bundle.init(path:)))
+        for (operation, title, translation) in [
+            ("image.traceSVG", "Trace to SVG", "SVGにトレース"),
+            ("files.finish", "Finish With Recipe", "レシピで仕上げる"),
+            ("jar.decompile", "Decompile JAR", "JARを逆コンパイル"),
+        ] {
+            let json = """
+                {"id":"\(UUID())","operation":"\(operation)","date":0,"items":[],"undone":false}
+                """
+            let record = try JSONDecoder().decode(BatchRecord.self, from: Data(json.utf8))
+            XCTAssertEqual(MenuStrings.operationName(record), title)
+            XCTAssertEqual(japanese.localizedString(forKey: title, value: nil, table: nil), translation)
+        }
+    }
+
     func testSettingsPersistTemplatesAndTerminalAndResetToDefaults() throws {
         let fixture = try fixture()
         XCTAssertEqual(fixture.settings.enabledNewFileTemplates, Set(NewFileTemplate.BuiltIn.allCases))

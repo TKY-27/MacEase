@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-struct MediaToolProcessTests {
+@Suite(.serialized) struct MediaToolProcessTests {
     // Well beyond Dispatch's 64-thread soft limit.
     private static let childCount = 200
     private static let deadline = Duration.seconds(60)
@@ -32,11 +32,13 @@ struct MediaToolProcessTests {
         return folder
     }
 
-    private static func waitUntil(within limit: Duration = deadline, _ condition: () -> Bool) async throws {
+    @discardableResult
+    private static func waitUntil(within limit: Duration = deadline, _ condition: () -> Bool) async throws -> Bool {
         let end = ContinuousClock.now + limit
         while !condition(), ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(20))
         }
+        return condition()
     }
 
     private static func outcome<Success: Sendable>(
@@ -53,6 +55,14 @@ struct MediaToolProcessTests {
 
     private static func isAlive(_ identifier: Int32) -> Bool {
         kill(identifier, 0) == 0
+    }
+
+    /// The tool's descendants die with it.
+    private static func expectStopped(_ identifiers: borrowing Mutex<[Int32]>) async throws {
+        let recorded = identifiers.withLock { $0 }
+        #expect(!recorded.isEmpty)
+        try await waitUntil(within: .seconds(5)) { !recorded.contains(where: isAlive) }
+        #expect(!recorded.contains(where: isAlive), "\(recorded) outlived the run")
     }
 
     private static func killSurvivors(_ identifiers: borrowing Mutex<[Int32]>) {
@@ -214,9 +224,41 @@ struct MediaToolProcessTests {
             return
         }
         #expect(throws: MediaToolProcess.Failure.timedOut) { try outcome.get() }
+        let identifiers = processes.withLock { $0 }
+        try #require(identifiers.count == 2)
+        #expect(!Self.isAlive(identifiers[1]))
+        #expect(Self.isAlive(identifiers[0]), "the runner signalled after the tool was reaped")
     }
 
-    @Test func cancellationAfterChildExitStopsWaitingForGrandchild() async throws {
+    @Test func cancellationStopsARunningToolAndItsGrandchild() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        let processes = Mutex<[Int32]>([])
+        defer { Self.killSurvivors(processes) }
+        let run = Task {
+            try await MediaToolProcess().runTyped(
+                executable: Self.shell, arguments: ["-c", "/bin/sleep 600 & echo $!; echo $$; wait"],
+                directory: folder, tools: tools
+            ) { line in
+                if let identifier = Int32(line) { processes.withLock { $0.append(identifier) } }
+            }
+        }
+        try #require(
+            try await Self.waitUntil {
+                let identifiers = processes.withLock { $0 }
+                return identifiers.count == 2 && identifiers.allSatisfy(Self.isAlive)
+            })
+        run.cancel()
+        guard let outcome = try await Self.outcome(of: run) else {
+            Issue.record("Cancellation waited for the tool")
+            return
+        }
+        #expect(throws: CancellationError.self) { try outcome.get() }
+        try await Self.expectStopped(processes)
+    }
+
+    @Test func cancellationAfterToolExitReturnsWithoutSignalling() async throws {
         let folder = try Self.makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let tools = try Self.tools(in: folder)
@@ -230,16 +272,19 @@ struct MediaToolProcessTests {
                 if let identifier = Int32(line) { processes.withLock { $0.append(identifier) } }
             }
         }
-        try await Self.waitUntil {
-            let identifiers = processes.withLock { $0 }
-            return identifiers.count == 2 && !Self.isAlive(identifiers[1])
-        }
+        try #require(
+            try await Self.waitUntil {
+                let identifiers = processes.withLock { $0 }
+                return identifiers.count == 2 && Self.isAlive(identifiers[0]) && !Self.isAlive(identifiers[1])
+            }, "the tool never exited while its grandchild held the output")
         run.cancel()
         guard let outcome = try await Self.outcome(of: run) else {
             Issue.record("Cancellation waited for the grandchild")
             return
         }
         #expect(throws: CancellationError.self) { try outcome.get() }
+        let grandchild = processes.withLock { $0[0] }
+        #expect(Self.isAlive(grandchild), "the runner signalled after the tool was reaped")
     }
 
     @Test func watchdogStopsChildThatStopsReadingInput() async throws {
@@ -291,5 +336,35 @@ struct MediaToolProcessTests {
         let after = try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count
         // Slack for suites running in parallel.
         #expect(after - before < Self.descriptorRuns / 10)
+    }
+
+    @Test func lastErrorLineDecidesOverEarlierErrnoWarnings() {
+        let diagnostics = """
+            WARNING: optional cache: Permission denied
+            WARNING: [Errno 28] No space left on device: '/cache/entry'
+            ERROR: HTTP Error 429: Too Many Requests
+            """
+        #expect(
+            MediaToolProcess.classifyExitFailure(diagnostics: diagnostics, status: 1)
+                == .exited(status: 1, reason: MediaToolProcess.refusedMessage))
+        #expect(
+            MediaToolProcess.classifyExitFailure(
+                diagnostics: "WARNING: retrying\nERROR: [Errno 13] Permission denied: '/out/video.mp4'", status: 1)
+                == .permissionDenied("The destination or media tool is not accessible"))
+    }
+
+    @Test func classificationReadsTheErrorAfterLongDiagnostics() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        // Warnings alone exceed 64 KiB.
+        let script = """
+            i=0; while [ $i -lt 2000 ]; do echo "WARNING: fragment $i retried after a slow response" >&2; \
+            i=$((i+1)); done; echo 'ERROR: HTTP Error 429: Too Many Requests' >&2; exit 1
+            """
+        await #expect(throws: MediaToolProcess.Failure.exited(status: 1, reason: MediaToolProcess.refusedMessage)) {
+            try await MediaToolProcess().runTyped(
+                executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools)
+        }
     }
 }

@@ -125,7 +125,9 @@ source's primaries, or Display P3 when none does, and that profile is embedded.
 | Extended attributes: resource fork, Finder info and custom icon, quarantine, `com.apple.metadata` | Dropped when a mask exists | `FileCommitter` (`.usingNewMetadataOnly`) | canary replace |
 | Finder comment and tags | Dropped when a mask exists: both hold free text | `FinderAttributes` | canary all paths |
 | Creation and modification dates of the file | Kept: not content | `FinderAttributes` | — |
-| Staging and scratch files | Removed when the job ends; stale ones at next launch | `StagingArea` | canary leftover scan |
+| File permissions and group | Kept on same-name Replace, set on the staged file before the swap; new files get the default mode, as unmasked ones do. Setuid, setgid and sticky bits are never carried to edited content; Undo restores them as far as the system allows the user to set them | `FileCommitter.copyAccess` | `maskedReplaceKeepsTheOriginalsPermissionsAndACL`, `maskedNewFileGetsTheSamePermissionsAsAnUnmaskedOne` |
+| ACL | Kept on same-name Replace, set before the swap. The Trash copy for Undo gets the original's group, mode and whole ACL, inherited entries included, before the original is touched | `FileCommitter.copyAccess` | `maskedReplaceKeepsTheOriginalsPermissionsAndACL`, `undoRestoresTheOriginalsGroupModeAndWholeACL` |
+| Staging and scratch files | Written only into a staging directory checked before the write to belong to the user with no group, other or ACL allow access, else the item fails; removed when the job ends, stale ones at next launch | `StagingArea.isPrivate`, `ItemContext.requirePrivateStaging` | `privateStagingAllowsOnlyTheOwner`, `maskedStagingRefusesAFolderOthersCanReach`, canary leftover scan |
 | History and undo records | Cannot carry: paths, sizes, dates and identities | `HistoryStore` | canary leftover scan |
 | Quick Look thumbnails | MacEase writes none; system caches are outside it | — | — |
 | Activity comparison previews | Cannot carry: offered only for Compress and Convert | `ActivitySession` | — |
@@ -168,6 +170,11 @@ beyond Display P3 are clipped. Video HDR is
 tone-mapped by the decoder before masking, with the stream's HDR metadata,
 which the camera computed from whole frames. The editor's HDR photo preview is
 tone-mapped by the unmasked photo's headroom; it is never saved.
+
+Staging isolation rests on the permissions the volume reports. exFAT, FAT
+and similar file systems record no owner or mode and report fixed values, so
+the staging check passes there and isolation depends on how the volume is
+mounted; it is not guaranteed.
 
 Masked saves lose captions, titles, keywords, ratings, labels, creator tool,
 copyright and Finder tags that unmasked saves keep, since any of them can
