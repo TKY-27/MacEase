@@ -12,8 +12,8 @@ import UniformTypeIdentifiers
     private static let seed: UInt64 = 0x6D61_736B
     /// Worst case: five 128-scalar texts plus numbers.
     private static let photoBound = 8_192
-    /// Six 128-scalar texts, dates and places.
-    private static let videoBound = 4_096
+    /// Date 35, place 47, short text 256.
+    private static let videoBound = 338
     private static let otherSchemas: [(prefix: String, namespace: String)] = [
         ("dc", kCGImageMetadataNamespaceDublinCore as String),
         ("Iptc4xmpCore", kCGImageMetadataNamespaceIPTCCore as String),
@@ -181,32 +181,38 @@ import UniformTypeIdentifiers
 
     @Test func inheritedVideoItemsAreListedValidAndBounded() async throws {
         var random = SeededRandom(seed: Self.seed &+ 2)
-        let listed = MaskedOutput.videoFields.keys.sorted { $0.rawValue < $1.rawValue }
+        let listed = MaskedOutput.videoFields.flatMap(\.aliases)
         var survivors = 0
         for index in 0..<400 {
-            var items: [AVMetadataItem] = []
-            for _ in 0..<Int.random(in: 1...30, using: &random) {
-                let item = AVMutableMetadataItem()
-                let unknown = AVMetadataItem.identifier(
-                    forKey: "com.example.key\(Int.random(in: 0...9, using: &random))" as NSString,
-                    keySpace: .quickTimeMetadata)
-                let pool = [listed, Self.droppedItems, [unknown].compactMap { $0 }]
-                let identifiers = pool[Int.random(in: pool.indices, using: &random)]
-                item.identifier = identifiers[Int.random(in: identifiers.indices, using: &random)]
-                item.value = Self.itemValue(using: &random)
-                items.append(item)
+            // File, video and audio scopes.
+            let scopes = (0..<3).map { _ in
+                (0..<Int.random(in: 0...12, using: &random)).map { _ -> AVMetadataItem in
+                    let item = AVMutableMetadataItem()
+                    let unknown = AVMetadataItem.identifier(
+                        forKey: "com.example.key\(Int.random(in: 0...9, using: &random))" as NSString,
+                        keySpace: .quickTimeMetadata)
+                    let pool = [listed, Self.droppedItems, [unknown].compactMap { $0 }]
+                    let identifiers = pool[Int.random(in: pool.indices, using: &random)]
+                    item.identifier = identifiers[Int.random(in: identifiers.indices, using: &random)]
+                    item.value = Self.itemValue(using: &random)
+                    return item
+                }
             }
-            let kept = try await MaskedOutput.items(items)
+            let kept = try await MaskedOutput.items(scopes).flatMap { $0 }
             var size = 0
+            var fields: [Int] = []
             for item in kept {
                 let label = "seed \(Self.seed &+ 2) case \(index) \(item.identifier?.rawValue ?? "?")"
-                let field = try #require(item.identifier.flatMap { MaskedOutput.videoFields[$0] }, "\(label) listed")
+                let field = try #require(
+                    MaskedOutput.videoFields.firstIndex { item.identifier.map($0.aliases.contains) == true },
+                    "\(label) listed")
                 let text = try #require(try await item.load(.value) as? String, "\(label) is text")
-                #expect(field.text(text) == text, "\(label) is not canonical")
+                #expect(MaskedOutput.videoFields[field].value.text(text) == text, "\(label) is not canonical")
                 size += text.utf8.count
+                fields.append(field)
             }
-            #expect(Set(kept.compactMap(\.identifier)).count == kept.count, "case \(index) repeats an item")
-            #expect(size < Self.videoBound, "case \(index): \(size) bytes")
+            #expect(Set(fields).count == fields.count, "case \(index) repeats a field")
+            #expect(size <= Self.videoBound, "case \(index): \(size) bytes")
             survivors += kept.count
         }
         #expect(survivors > 400)

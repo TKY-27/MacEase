@@ -205,6 +205,54 @@ import UniformTypeIdentifiers
             canary, since: started, engine: engine, excluding: [source] + outputs, volume: mode == .replace)
     }
 
+    /// Same fields under other scopes and aliases.
+    @Test func videoKeepsEachListedFieldOnceWithinItsTextBound() async throws {
+        let canary = try Canary()
+        let folder = try AudioSignals.temporaryFolder()
+        // Valid names; user data text is single-byte.
+        func items(_ pairs: [(AVMetadataIdentifier, Int)]) -> [AVMetadataItem] {
+            pairs.map { identifier, index in
+                let letter =
+                    identifier.rawValue.hasPrefix("udta")
+                    ? Unicode.Scalar(UInt8(65 + index)) : Unicode.Scalar(0x1D400 + UInt32(index)) ?? "A"
+                return Self.item(identifier, String(repeating: Character(letter), count: 64) as NSString)
+            }
+        }
+        let scoped = [
+            items([(.quickTimeUserDataMake, 0), (.quickTimeUserDataModel, 1)]),
+            items([(.quickTimeMetadataMake, 2), (.quickTimeMetadataModel, 3), (.quickTimeUserDataModel, 4)]),
+            items([(.quickTimeMetadataMake, 5), (.quickTimeMetadataModel, 6), (.quickTimeUserDataMake, 7)]),
+        ]
+        let source = try await Self.movie(canary, to: folder.appending(path: "scoped.mov"), scoped: scoped)
+        let engine = try ImageFixtures.engine(concurrency: 1)
+        let settings = Settings()
+        let outcome = await engine.run(
+            MediaEditing.video(url: source, edit: try Self.videoEdit(sources: [source]), settings: settings),
+            settings: settings
+        ) { _ in }
+        let output = try #require(try Self.outputs(of: outcome, count: 1).first)
+        let asset = AVURLAsset(url: output)
+        var kept = try await asset.load(.metadata)
+        var audioTracks = 0
+        for track in try await asset.load(.tracks) {
+            kept += try await track.load(.metadata)
+            if track.mediaType == .audio { audioTracks += 1 }
+        }
+        #expect(audioTracks == 1)
+        let aliases: [[AVMetadataIdentifier]] = [
+            [.commonIdentifierMake, .quickTimeMetadataMake, .quickTimeUserDataMake],
+            [.commonIdentifierModel, .quickTimeMetadataModel, .quickTimeUserDataModel],
+        ]
+        for group in aliases {
+            let count = kept.filter { $0.identifier.map(group.contains) == true }.count
+            #expect(count <= 1, "\(group.first?.rawValue ?? "") kept \(count) times")
+        }
+        var bytes = 0
+        for item in kept { bytes += try await item.load(.stringValue)?.utf8.count ?? 0 }
+        // Date 35, place 47, short text 256.
+        #expect(bytes <= 338, "\(bytes) bytes of inherited text")
+    }
+
     @Test func joinedVideoAndFrameStillKeepNoCanary() async throws {
         let canary = try Canary()
         let started = Date()

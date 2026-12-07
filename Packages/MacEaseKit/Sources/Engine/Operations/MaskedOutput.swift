@@ -47,15 +47,19 @@ enum MaskedOutput {
             fields: ["DateCreated": .date, "ICCProfile": .choice(Set(ImageSDR.profileNames.values))]),
     ]
 
-    /// Encoder identity is never inherited.
-    static let videoFields: [AVMetadataIdentifier: InheritedValue] = [
-        .commonIdentifierCreationDate: .date, .quickTimeMetadataCreationDate: .date,
-        .quickTimeUserDataCreationDate: .date,
-        .commonIdentifierMake: .text, .quickTimeMetadataMake: .text, .quickTimeUserDataMake: .text,
-        .commonIdentifierModel: .text, .quickTimeMetadataModel: .text, .quickTimeUserDataModel: .text,
-        .commonIdentifierLocation: .location, .quickTimeMetadataLocationISO6709: .location,
-        .quickTimeUserDataLocationISO6709: .location,
+    /// One value per field; never encoder identity.
+    static let videoFields: [(aliases: [AVMetadataIdentifier], value: InheritedValue)] = [
+        ([.commonIdentifierCreationDate, .quickTimeMetadataCreationDate, .quickTimeUserDataCreationDate], .date),
+        ([.commonIdentifierMake, .quickTimeMetadataMake, .quickTimeUserDataMake], .text),
+        ([.commonIdentifierModel, .quickTimeMetadataModel, .quickTimeUserDataModel], .text),
+        (
+            [.commonIdentifierLocation, .quickTimeMetadataLocationISO6709, .quickTimeUserDataLocationISO6709],
+            .location
+        ),
     ]
+
+    /// Shared short-text bytes per output.
+    static let textBudget = 256
 
     /// Narrowest first, with system profiles.
     private static var colorSpaces: [CFString] {
@@ -159,19 +163,31 @@ enum MaskedOutput {
         return ("\(schema.prefix):\(name)" as CFString, copy)
     }
 
-    /// One rebuilt item per listed identifier.
-    static func items(_ items: [AVMetadataItem]) async throws -> [AVMetadataItem] {
-        var kept: [AVMetadataItem] = []
-        for entry in items {
-            guard let identifier = entry.identifier, let field = videoFields[identifier],
-                !kept.contains(where: { $0.identifier == identifier }),
-                let text = try await entry.load(.value) as? String, let value = field.text(text)
-            else { continue }
-            let copy = AVMutableMetadataItem()
-            copy.identifier = identifier
-            copy.dataType = kCMMetadataBaseDataType_UTF8 as String
-            copy.value = value as NSString
-            kept.append(copy)
+    /// Rebuilt scopes of one output, fields once.
+    static func items(_ scopes: [[AVMetadataItem]]) async throws -> [[AVMetadataItem]] {
+        var inherited: Set<Int> = []
+        var budget = textBudget
+        var kept: [[AVMetadataItem]] = []
+        for items in scopes {
+            var scope: [AVMetadataItem] = []
+            for entry in items {
+                guard let identifier = entry.identifier,
+                    let field = videoFields.firstIndex(where: { $0.aliases.contains(identifier) }),
+                    !inherited.contains(field), let text = try await entry.load(.value) as? String,
+                    let value = videoFields[field].value.text(text)
+                else { continue }
+                if case .text = videoFields[field].value {
+                    guard value.utf8.count <= budget else { continue }
+                    budget -= value.utf8.count
+                }
+                inherited.insert(field)
+                let copy = AVMutableMetadataItem()
+                copy.identifier = identifier
+                copy.dataType = kCMMetadataBaseDataType_UTF8 as String
+                copy.value = value as NSString
+                scope.append(copy)
+            }
+            kept.append(scope)
         }
         return kept
     }

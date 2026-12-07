@@ -58,15 +58,15 @@ struct VideoMetadata {
             video?.extendedLanguageTag = nil
             audio?.extendedLanguageTag = nil
         }
-        func kept(_ items: [AVMetadataItem]) async throws -> [AVMetadataItem] {
-            guard masked else { return items }
-            let kept = try await MaskedOutput.items(items)
-            withheld = withheld || kept.count < items.count
-            return kept
+        var metadata = try await asset.load(.metadata).filter { !isEncodingMetadata($0) }
+        if masked {
+            let scopes = [metadata, video?.metadata ?? [], audio?.metadata ?? []]
+            let kept = try await MaskedOutput.items(scopes)
+            withheld = withheld || zip(scopes, kept).contains { $0.count > $1.count }
+            metadata = kept[0]
+            video?.metadata = kept[1]
+            audio?.metadata = kept[2]
         }
-        let metadata = try await kept(asset.load(.metadata).filter { !isEncodingMetadata($0) })
-        if let items = video?.metadata { video?.metadata = try await kept(items) }
-        if let items = audio?.metadata { audio?.metadata = try await kept(items) }
         var mpeg4Metadata: [AVMetadataItem] = []
         for entry in metadata {
             guard entry.identifier == .quickTimeMetadataLocationISO6709 else {
