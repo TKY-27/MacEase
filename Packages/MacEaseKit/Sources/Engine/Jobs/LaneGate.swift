@@ -7,7 +7,7 @@ actor LaneGate {
     private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)] = []
 
     init(width: Int) {
-        self.width = width
+        self.width = max(1, width)
     }
 
     func acquire() async throws {
