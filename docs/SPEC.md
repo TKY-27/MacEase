@@ -3550,15 +3550,13 @@ Measure inactivity only while the Mac is awake. Analysis allows 60 seconds witho
 
 Explicit DRM errors, HTTP 401 and HTTP 404/410 report protection, required sign-in and missing media respectively. Activity and the panel use the same localized reason and selected title.
 
-Refuse items with extractor-specified section bounds during analysis. Native transfer does not acquire partial videos. Independently published short videos remain eligible.
+Refuse items with a positive section start or any specified section end during analysis. A zero start without an end denotes the full episode. Native transfer does not acquire partial videos. Independently published short videos remain eligible.
 
-Before downloading MP4 or WebM, explain that only the first video and audio tracks are retained. The staged inventory determines actual omissions. Ask in Activity using the existing omission offer before conversion, bind approval to the inspected file identity and stamp, and report the omitted kinds. Requested sidecars remain independent.
+Before downloading MP4 or WebM, explain that only the first video and audio tracks are retained. The staged inventory determines actual omissions. When MP4 or WebM would discard secondary audio, alternate video, or embedded subtitles, stop the item and retain its downloaded files without occupying a download slot. Activity offers one decision per distinct set of omissions in the batch. Closing the window preserves the choices. Continuing resubmits the identity-checked files for conversion; declining discards those downloads without saving them. Report the omitted kinds on the resumed result. Requested sidecars remain independent.
 
 Analysis emits only the page fields, rendition fields and caption extensions used for selection. yt-dlp output templates project the page and format records. Each submitted root has one 512-slot budget shared across all nested lists, including unavailable entries. The 32 MiB subprocess limit remains in force.
 
 Strict download verification and repair run in the download lane before the shared history commit gate. Capture the destination directory identity before verification. Carry it and the verified staging file’s identity, size and modification stamp into coordinated publication and check them again immediately before its exclusive move. Section 3.5 otherwise applies unchanged.
-
-When MP4 or WebM would discard secondary audio, alternate video, or embedded subtitles, stop the item and retain its downloaded files without occupying a download slot. Activity offers one decision per distinct set of omissions in the batch. Closing the window preserves the choices. Continuing resubmits the identity-checked files for conversion; declining discards those downloads without saving them.
 
 ### 22.3 Measured progress and updates
 
@@ -4487,6 +4485,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Fuse download source verification with conversion, preserve conventional original audio extensions, accept full zero-start episodes and retain downloads for grouped omission decisions.
 
 - 2026-12-07: Exclude system sleep and local packet scans from download inactivity budgets. Count staged rewrites and transfer messages (ADR 0105).
 

@@ -112,8 +112,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Download failures distinguish DRM, sign-in requirements and removed media in the panel and Activity.
-- Download conversions verify the staged source before encoding so damaged packets cannot disappear from an otherwise readable output.
+- Media downloads report whether a site requires sign-in, protects the media, removed it, restricts it by region, or refused a request. The panel and Activity show the same reason.
+- Stalled analysis, transfers and conversions release their slot after 60 seconds of inactivity while the Mac is awake. Local packet scans can finish on slow disks. Transfer output, staged writes and announced waits keep healthy downloads running.
+- Before MP4 or WebM drops extra audio, alternate video or embedded subtitles, Activity lists the affected downloads. Closing Activity keeps the files available for a decision. Declining saves nothing for those items.
+- Audio Only’s Original Format copies the first audio track without re-encoding. Opus saves as Ogg Opus (.opus), and AAC or ALAC in an MP4-family container uses .m4a. Other single audio files keep their container and extension. Explicit audio formats now use the same first track for codec and bitrate selection.
+- Analysis refuses time-range clips and accepts full episodes with a zero start and no end. Large playlists use compact metadata and share the 512-entry limit across nested lists.
+- Images no longer enumerates Picarto channels, MyPortfolio indexes or WallpaperCave listing pages. Individual supported projects and wallpapers remain available.
+- Downloads check the staged source during conversion and verify the finished file before saving. Damaged conversions and files changed after verification are refused. Other saves can finish while a large download is being verified.
 
 - Audio, fallback media and ZIP previews release their temporary files when the preview ends, including overlapping playback requests.
 
