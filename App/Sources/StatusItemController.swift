@@ -16,7 +16,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var animationTimer: Timer?
     private var animationFrame = 0
     private var needsAttention = false
-    private let colorSampling = ColorSampling()
+    private let colorSampling: ColorSampling
     private static let animationInterval: TimeInterval = 0.4
     private static let idleImage = "StatusIdle"
     private static let busyImages = ["StatusBusy1", "StatusBusy2", "StatusBusy3"]
@@ -35,9 +35,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     init(
         jobs: JobCenter, settings: SettingsStore, updates: UpdateChecker, showProgress: @escaping () -> Void,
-        openUpdate: @escaping @MainActor () -> Void,
+        openUpdate: @escaping @MainActor () -> Void, confirmCopy: @escaping (String, String) -> Void,
         openSettings: @escaping () -> Void
     ) {
+        colorSampling = ColorSampling(confirm: confirmCopy)
         self.jobs = jobs
         self.settings = settings
         self.updates = updates

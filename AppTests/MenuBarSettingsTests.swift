@@ -30,7 +30,7 @@ final class MenuBarSettingsTests: XCTestCase {
     {
         let controller = StatusItemController(
             jobs: jobs, settings: settings, updates: UpdateChecker(settings: settings, defaults: defaults),
-            showProgress: {}, openUpdate: {}, openSettings: {})
+            showProgress: {}, openUpdate: {}, confirmCopy: { _, _ in }, openSettings: {})
         addTeardownBlock { NSStatusBar.system.removeStatusItem(controller.statusItem) }
         return controller
     }

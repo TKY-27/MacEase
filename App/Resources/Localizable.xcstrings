@@ -23977,6 +23977,27 @@
           }
         }
       }
+    },
+    "Copied as %@": {
+      "comment": "Banner after copying a picked color",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@としてコピーしました"
+          }
+        }
+      }
+    },
+    "Recent Colors": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近使った色"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -127,6 +127,29 @@ editing improvements this ADR records, after those ADR 0104 shipped.
   the storage bar sees the tab's frame. Hover-to-expand was not added: a
   click target is predictable and reachable with VoiceOver.
 
+### Colour
+
+- The palette's minimal well read as an empty button for white and a blob for
+  black. It becomes the standard `NSColorWell` default style, which opens the
+  system colour panel, with eight recent colours and an eyedropper beside it.
+  Recents live in one session object shared by all editors, as the menu bar's
+  Last Color lives until quit; nothing is saved. Colour-panel drags would fill
+  the row with intermediate colours, so a well change counts only after 0.6 s
+  without another, while a recent swatch or eyedropper pick counts at once.
+- The eyedropper and Pick Color from Screen share `ColorSampling.sample`
+  (`NSColorSampler`). Cancelling the magnifier changes nothing.
+- Visible confirmation for the menu bar pick reuses the app's existing
+  transient feedback, the notification banner `BatchNotifier.notify` already
+  posts, titled "Copied as HEX" (「HEXとしてコピーしました」) with the copied
+  text as body. It follows the Notifications setting like every other banner;
+  VoiceOver keeps its announcement. A floating HUD window was rejected as a
+  new window style.
+- While writing the Styles grid it became visible that the engine's Warm style
+  and positive Warmth make pictures cooler: `CITemperatureAndTint` with a
+  higher target neutral shifts toward blue (measured: grey 128 becomes
+  121/128/141 at 8500 K and 141/126/103 at 4500 K). That predates this ADR and
+  is left for its own change.
+
 ## Consequences
 
 - The test host shows as a `UIElement` in `lsappinfo` for the whole run and

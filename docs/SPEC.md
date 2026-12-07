@@ -1074,12 +1074,15 @@ Show Activity, In Progress with Cancel and Pause, Results, **Pick Color from
 Screen**, **Finder Preview**, Settings…, Check for Updates and Quit MacEase are
 not optional. Pick Color from Screen shows the system magnifier
 (`NSColorSampler`, which needs no Screen Recording permission), copies the
-picked colour as `#RRGGBB` at once and announces it to VoiceOver. Until quit, a
+picked colour as `#RRGGBB` at once and announces it to VoiceOver. Every copy,
+the pick and each Copy as item, also posts the app's usual notification banner
+"Copied as HEX" (or RGB, HSL) with the copied text as its body, when
+notifications are on (ADR 0106). Until quit, a
 **Last Color** row with a swatch then offers Copy as HEX, Copy as RGB
 (`rgb(r, g, b)`) and Copy as HSL (`hsl(h, s%, l%)`); wide-gamut picks clamp into
 sRGB and nothing is saved. With the status item hidden the command is
-unavailable; the editor's colour well and the system colour panel's eyedropper
-remain. Finder Preview shows a checkmark while the saved preview setting is on
+unavailable; the editor's eyedropper, colour well and the system colour
+panel's eyedropper remain. Finder Preview shows a checkmark while the saved preview setting is on
 and toggles the same setting as the Finder command. **Show Progress** appears while jobs run. The
 status item uses the Context Page template glyph (ADR 0027). While busy, its
 highlighted row steps through three frames every 0.4 s; with Reduce Motion on,
@@ -1552,9 +1555,14 @@ while drawing uses the same points. Clicking the selected Redact tool again
 opens Mosaic, Blur or Solid with the note that mosaic and blur can sometimes be
 partly reversed and solid cannot. With a redaction selected, clicking Redact
 or the selected Select tool shows and changes that redaction's style in place,
-keeping its region and Visible Range, as one Undo step. The colour
-well uses the system colour popover and colour panel; any sRGB colour is
-allowed and wide-gamut picks clamp into sRGB. Sizes have five steps. With an
+keeping its region and Visible Range, as one Undo step. The palette's colour
+control is the standard `NSColorWell` (default style), which opens the system
+colour panel, followed by the last eight colours used in this run of MacEase,
+newest first in two rows of four (shared by every editor; a colour dragged in
+the panel counts once it rests for 0.6 s, and choosing a recent colour moves it
+first), and an eyedropper button that shows the same system magnifier as Pick
+Color from Screen and applies the picked colour. Any sRGB colour is allowed and
+wide-gamut picks clamp into sRGB. Sizes have five steps. With an
 item selected, the colour well, the selected Select tool's popover and the
 item's context menu (Edit Text, Redaction style, Thickness, Delete) restyle that item
 (the colour well, sizes and opacity restyle every selected item that has them), and a
@@ -4523,6 +4531,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: The Markup palette's colour control is the standard colour well with the last eight colours of the session and an eyedropper; Pick Color from Screen and Copy as confirm with a banner naming the format (ADR 0106).
 - 2026-12-07: Finder Preview gets a header with the file's middle-truncated name, Edit in MacEase for photos and videos and Open with the default app, beside the stepper and close button; in overlap mode it can collapse to a tab on Finder's edge for the session (ADR 0106).
 - 2026-12-07: Styles show a grid of live thumbnails of the current photo or segment frame in each style, rendered off the main actor and cached per photo (ADR 0106).
 - 2026-12-07: Markup items can be multi-selected (Shift- or Command-click, Select All) and cut, copied, pasted between editors through a private pasteboard type, duplicated (Command-D, Option-drag) and arranged (Keynote's Arrange keys); Shift squares new redactions, keeps proportions while resizing and snaps endpoints to 45°, each as one Undo step within the existing limits (ADR 0106).

@@ -99,7 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         makeWindows(jobs: jobs)
         statusItem = StatusItemController(
             jobs: jobs, settings: settings, updates: updates, showProgress: { [weak activity] in activity?.show() },
-            openUpdate: { [weak self] in self?.showUpdate() }
+            openUpdate: { [weak self] in self?.showUpdate() },
+            confirmCopy: { [weak self] in self?.notifier.notify(title: $0, body: $1) }
         ) { [weak self] in self?.showSettings() }
         NSApp.mainMenu = MainMenu.make(
             openSettings: { [weak self] in self?.showSettings() },

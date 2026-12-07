@@ -272,7 +272,7 @@ pixel per screen pixel, and shows the current level.
 **Markup** adds pen, marker and pencil drawing, mosaic, blur or solid
 redaction, rectangles, ellipses, lines, arrows and one-line text to photos and
 videos, up to 500 items, from a floating palette under the image with a colour
-well. Hold Shift to draw a straight line, or show the ruler (R) and draw along
+well, your last eight colours and an eyedropper. Hold Shift to draw a straight line, or show the ruler (R) and draw along
 its edge; the eraser removes whole drawings shown at the current frame and
 leaves redactions alone. Select a redaction and click Redact to switch it
 between mosaic, blur and solid. Text is edited where it sits. The arrow keys
@@ -715,7 +715,8 @@ also appear in the menu bar with available actions such as **Undo** and
 **Show in Finder**; turn off **Show recent operations** in Settings > General to
 hide them. **Finder Preview** in the menu bar menu turns the preview on or off.
 **Pick Color from Screen** in the menu bar menu copies any colour on screen as
-HEX; until you quit, **Last Color** also copies it as RGB or HSL.
+HEX and confirms it with a notification; until you quit, **Last Color** also
+copies it as RGB or HSL.
 HatchZip extraction has no Undo. Available updates show a menu bar indicator and
 update action, with a notification once per day.
 
