@@ -629,6 +629,7 @@ final class PreviewImageViewerTests: XCTestCase {
         let window = NSWindow(
             contentRect: NSRect(x: -5_000, y: 0, width: 400, height: 400), styleMask: [.borderless],
             backing: .buffered, defer: false)
+        window.level = .belowDesktop
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
         let scroll = PreviewImageScroll(pixelSize: CGSize(width: 4_000, height: 2_000))
@@ -670,6 +671,7 @@ final class PreviewImageViewerTests: XCTestCase {
                 model: model, opened: opened, zoomRequest: .constant(PreviewZoomRequest(preset: .fit, serial: 0)),
                 showsInfo: .constant(true)
             ).frame(maxWidth: .infinity, alignment: .leading))
+        window.level = .belowDesktop
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
         var popover: NSWindow?

@@ -3150,6 +3150,11 @@ that bound. Earlier whole-key results remain historical evidence in
   App-hosted tests use an isolated `DebugTests` configuration with its own bundle
   ID and support folder. Only that test host disables library validation to
   load unteamed XCTest/package bundles; normal Debug and Release do not.
+  The test host (`MacEaseInteractive` is `NO` only in `DebugTests`) never
+  becomes a regular app, never activates itself and orders its windows behind
+  the desktop picture, so a test run leaves the Dock, the menu bar and the
+  frontmost app alone; editors still decide the activation policy and tests
+  check that decision (ADR 0106).
   Exception measurements use ad-hoc signatures. Equal behavior with the
   self-signed release identity is inferred from its absent Apple Team ID;
   that identity was not used in the recorded validation.
@@ -4464,6 +4469,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: The app test host never becomes a regular app, never activates and keeps its windows behind the desktop, so running tests no longer adds Dock icons or takes focus (ADR 0106).
 - 2026-12-07: Editor windows close through one check (idle, asking or saving; pending async edits wait up to two seconds): a close during a save is refused, never queued, and the sheet's Save closes only on success. Quit is answered at once and shows one AppKit-worded alert (Review Changes…, Cancel, Discard Changes, without Discard while a save runs); joined videos and prefilled ranges need saving until written; a running save can be cancelled from its progress (ADR 0104).
 - 2026-12-07: MacEase stays a regular app until the last editor window has finished closing and checks each activation-policy switch (ADR 0104).
 - 2026-12-07: The editor's close sheet's Save is the toolbar Save; unsaved edits compare what saving would write; rotation swaps flip axes and flips mirror the crop and straightening; Compare ends on focus loss and Escape keeps Redo; Edit and Image list video Split, Freeze Frame, Save Frame and Markup Tools; the close sheet uses AppKit's document wording; save progress and problems use the status area (ADR 0104).

@@ -206,7 +206,8 @@ extension MediaEditorModelTests {
             title: "Edit", minimumSize: NSSize(width: 400, height: 300), session: session, onClose: {}
         ) { _ in Color.clear.frame(width: 400, height: 300) }
         addTeardownBlock { await host.closeAll() }
-        XCTAssertEqual(NSApp.activationPolicy(), .regular, "the editor brings the menu bar")
+        XCTAssertEqual(host.wantedActivationPolicy, .regular, "the editor brings the menu bar")
+        XCTAssertEqual(NSApp.activationPolicy(), .accessory, "the test host never shows in the Dock")
         model.setAdjustment(.exposure, to: 0.5)
         let content = try XCTUnwrap(window.contentView)
         XCTAssertTrue(content.tryToPerform(NSSelectorFromString("undo:"), with: nil))
@@ -221,7 +222,7 @@ extension MediaEditorModelTests {
         let windowIndex = try XCTUnwrap(chain.firstIndex { $0 === window })
         XCTAssertLessThan(commandsIndex, windowIndex)
         await host.closeAll()
-        XCTAssertEqual(NSApp.activationPolicy(), .accessory, "closing the last editor hides the menu bar")
+        XCTAssertEqual(host.wantedActivationPolicy, .accessory, "closing the last editor hides the menu bar")
     }
 
     func testCompareEndsWhenTheWindowOrAppLosesFocus() async throws {

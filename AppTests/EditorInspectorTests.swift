@@ -48,6 +48,7 @@ extension MediaEditorModelTests {
                 model: model, close: {}, save: { _, _ in Task { nil } }, runFrame: { _, _ in Task { nil } },
                 progress: { _ in nil }, cancelSave: { _ in }))
         let window = hostedWindow(view, frame: CGRect(x: 0, y: 0, width: 1100, height: 700))
+        window.level = .belowDesktop
         window.orderFront(nil)
         defer { window.close() }
         try await Task.sleep(for: .milliseconds(300))

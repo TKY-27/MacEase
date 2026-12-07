@@ -71,6 +71,7 @@ final class FinderPreviewViewTests: XCTestCase {
                 resize: { _ in }
             ).onAppear { mounted = true })
         window.contentView = host
+        window.level = .belowDesktop
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
         try await waitUntil {
@@ -143,6 +144,7 @@ final class FinderPreviewViewTests: XCTestCase {
         var presses = 0
         let host = NSHostingView(rootView: SpaceProbe(disabled: false) { presses += 1 })
         window.contentView = host
+        window.level = .belowDesktop
         window.orderFrontRegardless()
         let space = try XCTUnwrap(
             NSEvent.keyEvent(
@@ -284,6 +286,7 @@ final class FinderPreviewViewTests: XCTestCase {
             .environment(\.layoutDirection, layoutDirection)
             .onAppear { mounted = true })
         window.contentView = host
+        window.level = .belowDesktop
         window.orderFrontRegardless()
         try await waitUntil {
             window.layoutIfNeeded()

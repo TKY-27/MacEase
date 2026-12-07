@@ -152,7 +152,7 @@ final class OrganizationController {
             window = NSWindowController(window: panel)
         }
         window?.showWindow(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        if HostConfiguration.current.interactive { NSApp.activate(ignoringOtherApps: true) }
         Task {
             await start()
             for root in roots { await add(root) }

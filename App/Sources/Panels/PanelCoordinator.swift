@@ -523,7 +523,7 @@ final class PanelCoordinator {
         if store.settings.permanentDelete {
             alert.addButton(withTitle: String(localized: "Delete Permanently…")).hasDestructiveAction = true
         }
-        NSApp.activate()
+        HostConfiguration.current.activate()
         switch alert.runModal() {
         case .alertFirstButtonReturn: return false
         case .alertThirdButtonReturn: return confirmPermanentDelete(folders.count) ? true : nil

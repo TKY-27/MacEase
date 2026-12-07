@@ -99,8 +99,7 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
         } else {
             window.center()
         }
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        HostConfiguration.current.present(window)
         return window
     }
 
@@ -295,11 +294,15 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
         closing[id] = task
     }
 
+    /// Counts editors still cleaning up.
+    var wantedActivationPolicy: NSApplication.ActivationPolicy {
+        Self.activationPolicy(openEditors: windows.values.filter { $0.session != nil }.count + closingEditors)
+    }
+
     /// Demotes after the last editor closes.
     private func updateActivationPolicy() {
-        let editors = windows.values.filter { $0.session != nil }.count + closingEditors
-        let wanted = Self.activationPolicy(openEditors: editors)
-        guard NSApp.activationPolicy() != wanted else { return }
+        let wanted = wantedActivationPolicy
+        guard HostConfiguration.current.interactive, NSApp.activationPolicy() != wanted else { return }
         guard NSApp.setActivationPolicy(wanted), NSApp.activationPolicy() == wanted else {
             Logger(category: "editor").error("Activation policy did not change to \(wanted.rawValue, privacy: .public)")
             return

@@ -18,8 +18,7 @@ final class SingleWindowPresenter: NSObject, NSWindowDelegate {
             window.delegate = self
             self.window = window
         }
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        HostConfiguration.current.present(window)
         // SwiftUI sizes content only once ordered in.
         if isNew { window.center() }
     }
