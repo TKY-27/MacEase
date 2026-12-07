@@ -29,9 +29,10 @@ final class MenuBarSettingsTests: XCTestCase {
         -> StatusItemController
     {
         let controller = StatusItemController(
-            jobs: jobs, settings: settings, updates: UpdateChecker(settings: settings, defaults: defaults),
-            showProgress: {}, openUpdate: {}, confirmCopy: { _, _ in }, openSettings: {})
-        addTeardownBlock { NSStatusBar.system.removeStatusItem(controller.statusItem) }
+            configuration: .current, jobs: jobs, settings: settings,
+            updates: UpdateChecker(settings: settings, defaults: defaults), showProgress: {}, openUpdate: {},
+            confirmCopy: { _, _ in }, openSettings: {})
+        XCTAssertNil(controller.statusItem, "the test host never puts an item in the menu bar")
         return controller
     }
 
@@ -105,16 +106,16 @@ final class MenuBarSettingsTests: XCTestCase {
         let engine = try JobEngine(supportDirectory: makeDirectory(), concurrency: 1)
         let jobs = JobCenter(engine: engine, settings: settings, notifier: BatchNotifier(settings: settings))
         let controller = makeController(settings: settings, jobs: jobs, defaults: defaults)
-        XCTAssertTrue(controller.statusItem.isVisible)
+        XCTAssertTrue(controller.showsItem)
 
         settings.showsStatusItem = false
-        try await waitUntil { !controller.statusItem.isVisible }
+        try await waitUntil { !controller.showsItem }
         settings.showsStatusItem = true
-        try await waitUntil { controller.statusItem.isVisible }
+        try await waitUntil { controller.showsItem }
 
         settings.showsStatusItem = false
         let relaunched = makeController(settings: SettingsStore(defaults: defaults), jobs: jobs, defaults: defaults)
-        XCTAssertFalse(relaunched.statusItem.isVisible)
+        XCTAssertFalse(relaunched.showsItem)
     }
 
     func testHidingRecentKeepsInProgressAndResults() async throws {

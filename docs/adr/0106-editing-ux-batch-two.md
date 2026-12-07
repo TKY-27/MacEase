@@ -35,6 +35,11 @@ editing improvements this ADR records, after those ADR 0104 shipped.
   no longer call `NSApp.activate()`. Finder Preview's stand-in Finder windows
   already sit off every display and keep their levels, because those tests
   check ordering against the pane's real level.
+- The same gate keeps the test host out of the menu bar: a non-interactive
+  `StatusItemController` creates no `NSStatusItem`, both for the host's own
+  launch and for the settings tests, which put real items in the menu bar of
+  whoever ran them. The controller's decisions (`showsItem`, the menu it
+  builds) are tested without an item.
 
 ### Markup items
 
