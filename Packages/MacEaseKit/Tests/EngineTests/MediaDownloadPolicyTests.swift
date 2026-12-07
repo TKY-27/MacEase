@@ -81,6 +81,41 @@ import Testing
         #expect(result.sources.allSatisfy { $0.subtitles.count == 120 && $0.resolutions == [720] })
     }
 
+    @Test func pinnedFragmentRetryRecoversAfterRateLimit() async throws {
+        let tools = try Self.pinnedTools()
+        let options = Array(MediaDownloader.toolArguments(tools).drop { $0 != "--ignore-config" })
+        let result = try await Self.python(
+            """
+            import http.server, threading, sys, yt_dlp
+            class Fragments(http.server.BaseHTTPRequestHandler):
+                attempts = 0
+                def do_GET(self):
+                    if self.path == '/one.ts':
+                        Fragments.attempts += 1
+                        if Fragments.attempts == 1:
+                            self.send_error(429)
+                            return
+                        body = b'fragment'
+                    else:
+                        body = b'#EXTM3U\\n#EXT-X-TARGETDURATION:1\\n#EXTINF:1,\\none.ts\\n#EXT-X-ENDLIST\\n'
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(body)
+                def log_message(self, *args): pass
+            with http.server.HTTPServer(('127.0.0.1', 0), Fragments) as server:
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                params = yt_dlp.parse_options(sys.argv[1:]).ydl_opts
+                assert not any(params.get(k) for k in ('sleep_interval_requests','sleep_interval','wait_for_video'))
+                assert not any(f(1) for f in params['retry_sleep_functions'].values())
+                params.update(outtmpl='result.ts', fixup='never', quiet=True, noprogress=True)
+                url = f'http://127.0.0.1:{server.server_port}/list.m3u8'
+                with yt_dlp.YoutubeDL(params) as ydl:
+                    ydl.process_ie_result(dict(id='one', title='One', url=url, protocol='m3u8_native', ext='ts'))
+                print(Fragments.attempts, open('result.ts','rb').read().decode())
+            """, options, tools: tools)
+        #expect(result.hasSuffix("2 fragment"))
+    }
+
     @Test func pinnedYTDLPNeverFakesAGeographicOrigin() async throws {
         let tools = try Self.pinnedTools()
         let options = Array(MediaDownloader.toolArguments(tools).drop { $0 != "--ignore-config" })

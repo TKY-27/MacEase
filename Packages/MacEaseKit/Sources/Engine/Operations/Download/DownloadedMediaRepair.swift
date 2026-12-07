@@ -93,7 +93,8 @@ enum DownloadedMediaRepair {
                 "-map", "0", "-map_metadata", "0", "-map_chapters", "0",
                 "-c", "copy", "-bsf:v:0", "filter_units=remove_types=0", "-progress", "pipe:1", repaired.path,
             ], directory: output.deletingLastPathComponent(), tools: tools, captureOutput: false,
-            noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout, watchdogReset: .mediaTime)
+            noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout,
+            watchdogReset: .mediaTime(in: output.deletingLastPathComponent()))
         let replacement = try await packets(in: repaired, tools: tools)
         guard valid.allSatisfy({ $0.signature != nil }), replacement.allSatisfy({ $0.signature != nil }),
             Dictionary(grouping: valid, by: \.streamIndex).mapValues({ $0.compactMap(\.signature) })

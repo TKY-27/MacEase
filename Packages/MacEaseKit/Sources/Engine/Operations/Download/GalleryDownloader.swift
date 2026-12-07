@@ -175,7 +175,7 @@ struct GalleryDownloader: Sendable {
                 "--directory", output.path, "--filename", "image.{extension}", "-o", "skip=enumerate",
                 "--child-filter", "False",
                 "--", source.webpageURL.absoluteString,
-            ], directory: staging, captureOutput: false, watchdogReset: .growingFiles(output))
+            ], directory: staging, captureOutput: false, watchdogReset: .transfer(staging))
         context.phase(.verifying)
         let images = try await Self.verifyImages(in: output, expectedCount: fresh.galleryCount ?? 0)
         let record = GalleryProvenance(

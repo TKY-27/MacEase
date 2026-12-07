@@ -15,12 +15,22 @@ final class MediaToolProcess: Sendable {
 
     enum WatchdogReset: Sendable {
         case output
-        case growingFiles(URL)
-        case line(@Sendable (String) -> Bool)
+        case transfer(URL)
+        case line(@Sendable (String) -> Bool, directory: URL? = nil)
 
         init(matches: @escaping @Sendable (String) -> Bool) { self = .line(matches) }
 
-        static var mediaTime: Self { .line(StagedMediaFallback.makeProgressWatchdogReset()) }
+        static func mediaTime(in directory: URL) -> Self {
+            .line(StagedMediaFallback.makeProgressWatchdogReset(), directory: directory)
+        }
+
+        var directory: URL? {
+            switch self {
+            case .transfer(let directory): directory
+            case .line(_, let directory): directory
+            case .output: nil
+            }
+        }
     }
 
     enum Failure: Error, Equatable, Sendable {
@@ -63,6 +73,36 @@ final class MediaToolProcess: Sendable {
         }
     }
 
+    private struct FileActivity: Equatable {
+        let size: Int64
+        let seconds: Int
+        let nanoseconds: Int
+
+        static func snapshot(in directory: URL) throws -> [URL: Self] {
+            var files: [URL: Self] = [:]
+            var directories = [directory]
+            while let current = directories.popLast() {
+                for name in try FileManager.default.contentsOfDirectory(atPath: current.path) {
+                    let url = current.appending(path: name)
+                    var metadata = stat()
+                    guard lstat(url.path, &metadata) == 0 else {
+                        if errno == ENOENT { continue }
+                        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                    }
+                    switch metadata.st_mode & S_IFMT {
+                    case S_IFDIR: directories.append(url)
+                    case S_IFREG:
+                        files[url] = Self(
+                            size: metadata.st_size, seconds: metadata.st_mtimespec.tv_sec,
+                            nanoseconds: metadata.st_mtimespec.tv_nsec)
+                    default: break
+                    }
+                }
+            }
+            return files
+        }
+    }
+
     private struct State {
         var leader: pid_t?
         var leadsGroup = false
@@ -74,7 +114,7 @@ final class MediaToolProcess: Sendable {
         var failure: (any Error)?
         var watchdog: (any DispatchSourceTimer)?
         // Nil while waiting on the caller.
-        var progressSince: ContinuousClock.Instant?
+        var progressSince: SuspendingClock.Instant?
         var channels: [DispatchIO] = []
 
         func stopTool() {
@@ -280,26 +320,19 @@ final class MediaToolProcess: Sendable {
             timer.schedule(
                 deadline: .now() + .milliseconds(intervalMilliseconds),
                 repeating: .milliseconds(intervalMilliseconds))
-            let previousSizes = Mutex([String: Int64]())
+            let previousFiles = Mutex([URL: FileActivity]())
             timer.setEventHandler { [weak self] in
                 guard let self else { return }
-                if case .growingFiles(let directory) = watchdogReset {
+                if let directory = watchdogReset?.directory {
                     do {
-                        let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-                        var sizes: [String: Int64] = [:]
-                        for name in names {
-                            var metadata = stat()
-                            if lstat(directory.appending(path: name).path, &metadata) != 0 {
-                                if errno == ENOENT { continue }
-                                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-                            }
-                            if metadata.st_mode & S_IFMT == S_IFREG { sizes[name] = metadata.st_size }
+                        let snapshot = try FileActivity.snapshot(in: directory)
+                        let changed = previousFiles.withLock { previous in
+                            defer { previous = snapshot }
+                            return snapshot != previous
                         }
-                        let advanced = previousSizes.withLock { previous in
-                            defer { previous = sizes }
-                            return sizes.contains { $0.value > previous[$0.key, default: 0] }
+                        if changed {
+                            self.state.withLock { $0.progressSince = max($0.progressSince ?? .now, .now) }
                         }
-                        if advanced { self.state.withLock { $0.progressSince = .now } }
                     } catch {
                         self.state.withLock {
                             $0.failure = error
@@ -309,7 +342,7 @@ final class MediaToolProcess: Sendable {
                     }
                 }
                 if let noProgressTimeout, let since = self.state.withLock({ $0.progressSince }),
-                    ContinuousClock.now - since >= noProgressTimeout
+                    SuspendingClock.now - since >= noProgressTimeout
                 {
                     self.timeout()
                     return
@@ -355,7 +388,16 @@ final class MediaToolProcess: Sendable {
                             while let newline = pending.firstIndex(of: 10) {
                                 if newline <= Self.lineLimit {
                                     let text = String(decoding: pending[..<newline], as: UTF8.self)
-                                    if captures, case .line(let matches) = watchdogReset, matches(text) {
+                                    if case .transfer = watchdogReset {
+                                        var since = SuspendingClock.now
+                                        if let wait = text.prefixMatch(
+                                            of: #/^\[download\] Sleeping ([0-9]{1,10}(?:\.[0-9]+)?) seconds /#),
+                                            let seconds = Double(wait.1)
+                                        {
+                                            since += .seconds(seconds)
+                                        }
+                                        self.state.withLock { $0.progressSince = since }
+                                    } else if captures, case .line(let matches, _) = watchdogReset, matches(text) {
                                         self.state.withLock { $0.progressSince = .now }
                                     }
                                     line(text)

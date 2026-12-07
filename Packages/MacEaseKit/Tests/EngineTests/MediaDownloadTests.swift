@@ -8,6 +8,43 @@ import Testing
 @testable import Engine
 
 @Suite(TestTemporaryFolders()) struct MediaDownloadTests {
+    @Test(arguments: ["probe", "transfer", "rewrite"])
+    func healthyDownloadStagesFinish(stage: String) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let child: URL
+        let prelude: String
+        switch stage {
+        case "probe":
+            child = fixture.tools.ffprobe
+            prelude = "sleep 33"
+        case "transfer":
+            child = fixture.tools.python
+            prelude = "for i in 1 2 3 4; do echo extracting >&2; sleep 16; done"
+        default:
+            child = fixture.tools.ffmpeg
+            prelude = """
+                case "$*" in *converted.mp4*"-f null"*) ;; *converted.mp4*)
+                    for i in 1 2 3 4 5; do echo "$i" > converted.mp4; sleep 13; done;;
+                esac
+                """
+        }
+        let script = try String(contentsOf: child, encoding: .utf8)
+        try Data(script.replacingOccurrences(of: "#!/bin/sh", with: "#!/bin/sh\n" + prelude).utf8).write(to: child)
+        let format: MediaDownloadFormat = stage == "rewrite" ? .mp4 : .source
+        let request = MediaDownloadRequest(
+            destination: fixture.destination, selections: [.init(source: source, format: format)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let result = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded = result.outcomes.first else {
+            Issue.record("Healthy \(stage) stopped: \(result.outcomes)")
+            return
+        }
+    }
+
     @Test(arguments: ["analysis", "transfer", "conversion", "verification"])
     func stoppedDownloadStageTimesOut(stage: String) async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())

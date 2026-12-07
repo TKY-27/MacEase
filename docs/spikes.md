@@ -2069,3 +2069,12 @@ bundle="$PWD/Packages/MacEaseKit/.build/debug/EngineTests.xctest/Contents/MacOS/
 suites='RedactionPropertyTests|EditOverlaysTests|EditStrokesTests|MediaEditorTests|MaskedOutputCanaryTests|MaskedMetadataPropertyTests'
 "$toolchain/libexec/swift/pm/swiftpm-testing-helper" --test-bundle-path "$bundle" --no-parallel --filter "$suites" "$bundle" --testing-library swift-testing
 ```
+
+
+## 2026-12-07 — MP4 faststart writes in place
+
+Bundled FFmpeg stream-copied a three-minute 1920×1080 H.264/AAC fixture
+with `-movflags +faststart` on local APFS. Sampling stat every 2 ms from
+the “Starting second pass” diagnostic to exit took 44 ms. The file stayed
+at 329,385,192 bytes across 16 distinct modification timestamps, then
+finished at 329,492,204 bytes. Size alone missed the in-place rewrite.

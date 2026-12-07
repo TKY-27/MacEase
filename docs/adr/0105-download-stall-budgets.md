@@ -10,12 +10,9 @@ decoder can still retain a download slot indefinitely.
 
 ## Decision
 
-Use the existing subprocess watchdog. Give ordinary analysis, transfer,
-conversion and full verification 60 seconds of inactivity, matching the local
-transcode allowance and allowing two socket-timeout intervals. Short route
-lookups and packet probes use the local 30-second probe allowance. Analysis
-counts output on either pipe, transfers count growth of regular staged files,
-and FFmpeg counts advancing output time. Apply the same limits to repair.
+Measure inactivity only while the Mac is awake. Analysis allows 60 seconds without output on either pipe; gallery route lookup and the streaming repair packet listing allow 30. Local packet counting reads the entire file before emitting JSON and has no inactivity deadline. Transfers allow 60 seconds without a tool line on either pipe or a change in the set, size or modification time of regular files anywhere in the item’s staging directory. A reported yt-dlp download sleep extends that deadline by the announced duration. Conversion, repair and full decode allow 60 seconds without either advancing FFmpeg output time or the same staged-file activity. A timeout fails only the stalled item. Cancellation remains available throughout.
+
+The launcher ignores user configuration. It requests neither retry sleeps nor request pacing nor premiere waits. Live and upcoming transfers are filtered out. Native fragment retries report a warning, including after HTTP 429. The pinned downloader can also sleep until a format becomes available; its download message announces the interval. Transfer diagnostics stay enabled.
 
 ## Consequences
 

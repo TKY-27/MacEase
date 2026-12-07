@@ -3546,7 +3546,7 @@ Audio Only’s Original Format preserves a lone audio stream in its existing fil
 
 All audio-only conversions map the first audio stream. Its codec determines copy, encoder and bitrate settings regardless of another track’s default flag.
 
-Stop analysis after 60 seconds without tool output and transfers after 60 seconds without growth of staged files. Conversion, repair and full decode allow 60 seconds without advancing FFmpeg media time. Silent packet probes allow 30 seconds without output. These reuse the local transcode and probe budgets; analysis and transfer allow two socket-timeout intervals. A timeout fails only the stalled item.
+Measure inactivity only while the Mac is awake. Analysis allows 60 seconds without output on either pipe; gallery route lookup and the streaming repair packet listing allow 30. Local packet counting reads the entire file before emitting JSON and has no inactivity deadline. Transfers allow 60 seconds without a tool line on either pipe or a change in the set, size or modification time of regular files anywhere in the item’s staging directory. A reported yt-dlp download sleep extends that deadline by the announced duration. Conversion, repair and full decode allow 60 seconds without either advancing FFmpeg output time or the same staged-file activity. A timeout fails only the stalled item. Cancellation remains available throughout.
 
 Explicit DRM errors, HTTP 401 and HTTP 404/410 report protection, required sign-in and missing media respectively. Activity and the panel use the same localized reason and selected title.
 
@@ -4485,6 +4485,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Exclude system sleep and local packet scans from download inactivity budgets. Count staged rewrites and transfer messages (ADR 0105).
 
 - 2026-12-07: Keep full download verification outside the shared save gate and refuse changed staged files at publication.
 

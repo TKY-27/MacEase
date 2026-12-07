@@ -265,7 +265,7 @@ public struct MediaDownloader: Sendable {
                 "--no-simulate", "--no-overwrites",
                 "--no-continue", "--abort-on-unavailable-fragments", "--concurrent-fragments",
                 String(Limits.fragmentWorkers),
-                "--newline", "--progress",
+                "--no-quiet", "--newline", "--progress",
                 "--progress-template",
                 "download:MACEASE:%(info.format_id)s:%(progress.downloaded_bytes)s:%(progress.total_bytes)s",
                 "--progress-template", "postprocess:MACEASE:POST",
@@ -281,7 +281,7 @@ public struct MediaDownloader: Sendable {
         arguments += ["--", source.resolverPage.absoluteString]
         let measurement = Mutex((format: "", postprocessing: false))
         _ = try await invoke(
-            arguments, directory: directory, captureOutput: false, watchdogReset: .growingFiles(directory)
+            arguments, directory: directory, captureOutput: false, watchdogReset: .transfer(directory)
         ) { line in
             measurement.withLock { stage in
                 if line == "MACEASE:POST" {
@@ -344,7 +344,8 @@ public struct MediaDownloader: Sendable {
                     arguments: ["-nostdin", "-v", "error", "-n"] + MediaInputPolicy.input(subtitle)
                         + ["-map", "0:s:0", "-progress", "pipe:1", sidecar.path],
                     directory: directory, tools: tools, captureOutput: false,
-                    noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout, watchdogReset: .mediaTime)
+                    noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout,
+                    watchdogReset: .mediaTime(in: directory))
                 try DownloadSubtitles.validate(sidecar)
             }
             staged.append(
@@ -483,7 +484,7 @@ public struct MediaDownloader: Sendable {
         arguments += ["-progress", "pipe:1", "-nostats", output.path]
         _ = try await MediaToolProcess().run(
             executable: tools.ffmpeg, arguments: arguments, directory: directory, tools: tools, captureOutput: false,
-            noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout, watchdogReset: .mediaTime
+            noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout, watchdogReset: .mediaTime(in: directory)
         ) { line in
             guard line.hasPrefix("out_time_us="), let duration = selection.source.duration, duration > 0,
                 let microseconds = Double(line.dropFirst("out_time_us=".count))
@@ -543,7 +544,8 @@ public struct MediaDownloader: Sendable {
                 "-map", "0:v?", "-map", "0:a?", "-progress", "pipe:1", "-nostats", "-f", "null", "-",
             ],
             directory: output.deletingLastPathComponent(), tools: tools, captureOutput: false,
-            noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout, watchdogReset: .mediaTime
+            noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout,
+            watchdogReset: .mediaTime(in: output.deletingLastPathComponent())
         ) { line in
             guard line.hasPrefix("out_time_us="), let duration, duration > 0,
                 let microseconds = Double(line.dropFirst("out_time_us=".count))
@@ -560,8 +562,7 @@ public struct MediaDownloader: Sendable {
                 "stream=index,codec_type,codec_name,nb_read_packets:format=format_name",
                 "-of", "json",
             ] + MediaInputPolicy.input(output),
-            directory: output.deletingLastPathComponent(), tools: tools,
-            noProgressTimeout: StagedMediaFallback.probeNoProgressTimeout, watchdogReset: .output)
+            directory: output.deletingLastPathComponent(), tools: tools)
         return try JSONDecoder().decode(Probe.self, from: result.stdout)
     }
 
