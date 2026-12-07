@@ -220,6 +220,41 @@ extension MediaEditorModelTests {
         XCTAssertEqual(NSApp.activationPolicy(), .accessory, "closing the last editor hides the menu bar")
     }
 
+    func testCompareEndsWhenTheWindowOrAppLosesFocus() async throws {
+        let model = try await photoModel()
+        let shortcut = EditorKeyboardShortcuts.ShortcutView()
+        shortcut.model = model
+        let window = hostedWindow(shortcut, frame: CGRect(x: 0, y: 0, width: 200, height: 80))
+        defer { shortcut.stopMonitoring(); window.close() }
+        try sendEditorKey("m", window: window)
+        XCTAssertTrue(model.original)
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        XCTAssertFalse(model.original, "switching windows never delivers the key-up")
+        try sendEditorKey("m", window: window)
+        XCTAssertTrue(model.original)
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+        XCTAssertFalse(model.original, "switching apps ends Compare")
+        model.original = true
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        XCTAssertTrue(model.original, "the toolbar toggle stays on")
+    }
+
+    func testEscapeAfterUndoLeavesTheHistoryExactlyAsItWas() async throws {
+        let model = try await photoModel()
+        model.category = .crop
+        model.setAdjustment(.exposure, to: 0.5)
+        model.undo()
+        let before = model.values
+        let drag = model.beginPointerDrag()
+        model.change(in: drag) { $0.photo.geometry.crop = EditCrop(x: 0.2, y: 0.2, width: 0.5, height: 0.5) }
+        XCTAssertTrue(model.cancelPointerDrag())
+        XCTAssertEqual(model.values, before)
+        XCTAssertTrue(model.canRedo, "a cancelled drag keeps Redo")
+        XCTAssertFalse(model.canUndo)
+        model.redo()
+        XCTAssertEqual(model.adjustments[.exposure], 0.5)
+    }
+
     func testEditorMenusUseMacOSJapanese() {
         XCTAssertEqual(japanese("Image"), "イメージ")
         XCTAssertEqual(japanese("Show Inspector"), "インスペクタを表示")

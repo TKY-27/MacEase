@@ -38,6 +38,7 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
         var save: (() -> Void)?
         var saveFrame: (() -> Void)?
         private var monitor: Any?
+        private var focusObservers: [any NSObjectProtocol] = []
         /// M showed the original until release.
         private var holdsOriginal = false
         private var nudgeInteraction: EditorInteraction?
@@ -60,6 +61,8 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
 
         func stopMonitoring() {
             if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            focusObservers.forEach(NotificationCenter.default.removeObserver)
+            focusObservers = []
         }
 
         override func viewDidMoveToWindow() {
@@ -72,6 +75,23 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 }
                 return consumed ? nil : event
             }
+            // Key-up never arrives after switching away.
+            let endCompare: @Sendable (Notification) -> Void = { [weak self] _ in
+                MainActor.assumeIsolated { self?.endHeldOriginal() }
+            }
+            let center = NotificationCenter.default
+            focusObservers = [
+                center.addObserver(
+                    forName: NSWindow.didResignKeyNotification, object: window, queue: nil, using: endCompare),
+                center.addObserver(
+                    forName: NSApplication.didResignActiveNotification, object: nil, queue: nil, using: endCompare),
+            ]
+        }
+
+        private func endHeldOriginal() {
+            guard holdsOriginal else { return }
+            holdsOriginal = false
+            model?.original = false
         }
 
         private func handleKeyUp(_ event: NSEvent) -> Bool {
@@ -81,8 +101,7 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
             }
             guard holdsOriginal, event.window === window, event.charactersIgnoringModifiers?.lowercased() == "m"
             else { return false }
-            holdsOriginal = false
-            model?.original = false
+            endHeldOriginal()
             return true
         }
 

@@ -208,6 +208,7 @@ final class MediaEditorModel {
     private var recordedInteraction: EditorInteraction?
     /// The pointer drag Escape can cancel.
     private(set) var pointerDrag: EditorInteraction?
+    private var historyBeforeDrag: (values: EditorValues, undo: [EditorValues], redo: [EditorValues])?
     private var cancelledDrag: EditorInteraction?
     private(set) var closed = false
     private var timeObserver: Any?
@@ -832,15 +833,20 @@ final class MediaEditorModel {
     func beginPointerDrag() -> EditorInteraction {
         let token = beginInteraction()
         pointerDrag = token
+        historyBeforeDrag = (values, undoValues, redoValues)
         return token
     }
 
     /// Restores the values from before the drag.
     @discardableResult
     func cancelPointerDrag() -> Bool {
-        guard !editingLocked, let token = pointerDrag, isActiveInteraction(token) else { return false }
-        if recordedInteraction == token, let previous = undoValues.popLast() { values = previous }
+        guard !editingLocked, let token = pointerDrag, isActiveInteraction(token), let history = historyBeforeDrag
+        else { return false }
+        values = history.values
+        undoValues = history.undo
+        redoValues = history.redo
         pointerDrag = nil
+        historyBeforeDrag = nil
         cancelledDrag = token
         activeInteraction = nil
         recordedInteraction = nil
@@ -853,7 +859,10 @@ final class MediaEditorModel {
     }
 
     func endInteraction(_ token: EditorInteraction) {
-        if pointerDrag == token { pointerDrag = nil }
+        if pointerDrag == token {
+            pointerDrag = nil
+            historyBeforeDrag = nil
+        }
         guard !editingLocked, activeInteraction == token else { return }
         activeInteraction = nil
         if !hasPendingBoundaryInput { recordedInteraction = nil }

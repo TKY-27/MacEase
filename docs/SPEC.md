@@ -1297,7 +1297,8 @@ open with its reason and stops quitting. Quit asks each edited window in turn
 and checks every window again before closing any, so a window edited while
 another asks is asked too; no window closes with edits it was not asked
 about. Escape never closes the editor: it ends in-place text editing, cancels
-an active crop or Markup drag and restores the values from before it,
+an active crop or Markup drag and restores the values and the Undo and Redo
+history from before it,
 deselects the Markup item, hides the ruler, returns to Select, and otherwise
 does nothing (ADR 0104).
 
@@ -1306,7 +1307,9 @@ Cut, Copy, Paste, Delete (the selected Markup item or video segment) and
 Select All; text fields keep their own editing. View holds Show/Hide Inspector
 (Option-Command-I), Zoom In (Command-plus), Zoom Out (Command-minus), Actual
 Size (Z, which returns to the previous level when pressed again, as in Photos),
-Zoom to Fit (Command-0), Compare with Original (hold M) and Previous/Next Photo
+Zoom to Fit (Command-0), Compare with Original (hold M; it also ends when the
+window or MacEase stops being active, because the key-up never arrives) and
+Previous/Next Photo
 (Left and Right Arrow for several photos when no Markup item is selected and
 Crop is not open). Image holds the tools, with A, S and C for Adjust, Styles
 and Crop (C keeps selecting the segment in video), Rotate Left (Command-R),

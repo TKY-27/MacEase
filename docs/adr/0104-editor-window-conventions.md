@@ -44,7 +44,8 @@ the window's edited state.
   while another window asks is asked about as well.
 - Escape never closes the editor. It cancels the innermost thing only: the
   in-place text edit, an active crop or Markup pointer drag (restoring the
-  values from before the drag and ignoring the rest of it), the selected
+  values and the whole Undo and Redo history from before the drag and
+  ignoring the rest of it), the selected
   Markup item, the ruler, then a non-Select tool; after that it does nothing.
   Popovers keep their own Escape. Other feature panels keep Escape as Cancel.
 
@@ -83,7 +84,7 @@ Japanese follows macOS wording: 保存, 保存しない, キャンセル.
 | Command | Key | Source |
 |---|---|---|
 | Adjust, Styles, Crop | A, S, C | Photos |
-| Compare with Original | hold M | Photos |
+| Compare with Original | hold M (ends when the window or app resigns) | Photos |
 | Actual Size (toggle with the previous level) | Z | Photos |
 | Zoom In, Zoom Out | Command-plus, Command-minus | Photos |
 | Zoom to Fit | Command-0 | kept from SPEC 8.1.1 |
