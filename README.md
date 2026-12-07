@@ -250,7 +250,13 @@ reason in the output summary. Drag a crop edge or corner, or
 enter selection percentages; choose free/original, 1:1, 4:3, 3:2, 4:5 or 16:9.
 Use Compare with Original, per-adjustment reset and session Undo/Redo. The
 toolbar's Inspector button (Option-Command-I) hides the inspector for more
-room; the editor remembers this until you close it. Photos add
+room; the editor remembers this until you close it.
+While an editor is open, MacEase shows a menu bar and a Dock icon. The Edit,
+View and Image menus list every command with its shortcut, following Photos:
+hold **M** to compare with the original, **A**, **S** and **C** switch to
+Adjust, Styles and Crop, **Z** toggles 100%, **Command-R** and
+**Option-Command-R** rotate left and right, **Command-E** auto-enhances and the
+arrow keys move between photos. Photos add
 black point, sharpness, noise reduction, vignette and automatic correction.
 Styles are independent presets, not Apple's Photographic Styles. Photo zoom
 offers **Fit**, **100%**, **200%** and **400%**, where 100% shows one image

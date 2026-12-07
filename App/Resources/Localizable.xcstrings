@@ -17301,16 +17301,6 @@
         }
       }
     },
-    "Show Original (M)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オリジナルを表示（M）"
-          }
-        }
-      }
-    },
     "Undo (⌘Z)": {
       "localizations": {
         "ja": {
@@ -23659,6 +23649,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "インスペクタを表示（⌥⌘I）"
+          }
+        }
+      }
+    },
+    "Show Inspector": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタを表示"
+          }
+        }
+      }
+    },
+    "Hide Inspector": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタを非表示"
+          }
+        }
+      }
+    },
+    "Zoom to Fit": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全体表示"
+          }
+        }
+      }
+    },
+    "Previous Photo": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前の写真"
+          }
+        }
+      }
+    },
+    "Next Photo": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次の写真"
+          }
+        }
+      }
+    },
+    "Rotate Left": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左に90度回転"
+          }
+        }
+      }
+    },
+    "Image": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "イメージ"
+          }
+        }
+      }
+    },
+    "Rotate Left (⌘R)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左に90度回転（⌘R）"
+          }
+        }
+      }
+    },
+    "Rotate Right (⌥⌘R)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右に90度回転（⌥⌘R）"
+          }
+        }
+      }
+    },
+    "Show Original (hold M)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元の画像を表示（Mキーを長押し）"
           }
         }
       }

@@ -152,7 +152,8 @@ final class PanelCoordinator {
         let session = FeatureWindowHost.EditingSession(
             fileName: ordered.count == 1 ? ordered[0].displayName : nil,
             hasUnsavedEdits: { model.hasUnsavedEdits }, isSaving: { model.savingBatchID != nil },
-            save: { await model.save(replacingOriginal: false, run: run) })
+            save: { await model.save(replacingOriginal: false, run: run) },
+            commands: EditorCommandResponder(model: model))
         featureHost.show(
             title: session.fileName ?? MenuStrings.operationName(isVideo ? .videoEdit : .imageEdit),
             minimumSize: NSSize(width: 960, height: 600),

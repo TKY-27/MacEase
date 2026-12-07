@@ -17,6 +17,8 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
         let isSaving: @MainActor () -> Bool
         /// `true` once everything was saved.
         let save: @MainActor () async -> Bool
+        /// Answers the editor's menu commands.
+        let commands: NSResponder
     }
 
     enum CloseDecision: Equatable { case close, confirm }
@@ -58,6 +60,12 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
             })
         hosting.sceneBridgingOptions = [.toolbars]
         window.contentViewController = hosting
+        if let commands = session?.commands {
+            commands.nextResponder = hosting.nextResponder
+            hosting.nextResponder = commands
+            // Agents lack a menu bar.
+            NSApp.setActivationPolicy(.regular)
+        }
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         let available = screen?.visibleFrame.size ?? initialSize ?? minimumSize
         let requested = initialSize ?? minimumSize
@@ -154,6 +162,9 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
 
     private func beginClose(_ window: NSWindow) {
         guard let owned = windows.removeValue(forKey: ObjectIdentifier(window)) else { return }
+        if owned.session != nil, !windows.values.contains(where: { $0.session != nil }) {
+            NSApp.setActivationPolicy(.accessory)
+        }
         window.orderOut(nil)
         window.contentViewController = nil
         let id = UUID()

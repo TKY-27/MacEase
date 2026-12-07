@@ -63,7 +63,7 @@ Xcode 26 and runs on macOS 26.
 
 | Component | Bundle ID | Sandbox | Role |
 | --- | --- | --- | --- |
-| `MacEase.app` | `io.github.tky27.MacEase` | No | Menu bar agent (`LSUIElement`). Receives requests, runs jobs, shows panels, progress, notifications, settings, onboarding. Writes the menu file. |
+| `MacEase.app` | `io.github.tky27.MacEase` | No | Menu bar agent (`LSUIElement`); a regular app with a Dock icon and menu bar while a photo or video editor is open (ADR 0104). Receives requests, runs jobs, shows panels, progress, notifications, settings, onboarding. Writes the menu file. |
 | `MacEaseFinderSync.appex` | `io.github.tky27.MacEase.FinderSync` | Yes (required for extensions) | Reads the menu file, builds the context menu, forwards the chosen entry and selection to the host by URL. Performs no file I/O on the selection. |
 
 Debug builds use the bundle ID suffix `.dev`, the display name `MacEase Dev`,
@@ -1255,13 +1255,13 @@ full-width timeline with Split, Freeze Frame, Reverse, Duplicate, Delete, a
 segment menu, Remove Silence…, Add Music…, Add Videos… and zoom. Clicking the
 clock makes its time editable; Return seeks there. Photos show Fit, 100%, 200%
 and 400% under the viewer, plus pinch zoom and Command-plus, Command-minus and
-Command-0. Percentages count real pixels: 100% is one image pixel per screen
+Command-0, and Z toggles 100%. Percentages count real pixels: 100% is one image pixel per screen
 pixel, as in the Finder Preview image viewer. Fit is an explicit state; at Fit,
 and at any pinch or keyboard level between the steps, the current percentage
 appears beside the control. Resizing the window keeps a chosen percentage, an
 image smaller than the viewer can still zoom out to 100%, and Crop always
 previews at Fit. The inspector groups adjustments into Light, Color and
-Detail, lists styles as selectable rows, and uses tiles for rotation, flips and
+Detail, lists styles as selectable rows, and uses tiles for Rotate Left, Rotate Right, flips and
 aspect ratios. Video's inspector holds only selected-segment controls (Start,
 End and Length as m:ss.sss timecode, speed, volume, fade) and source notes.
 Speed is a 0.5×/1×/1.5×/2×/4× segmented preset plus one numeric custom field.
@@ -1291,6 +1291,21 @@ asking. Escape never closes the editor: it ends in-place text editing, cancels
 an active crop or Markup drag and restores the values from before it,
 deselects the Markup item, hides the ruler, returns to Select, and otherwise
 does nothing (ADR 0104).
+
+While an editor is open, MacEase shows its menu bar. Edit holds Undo, Redo,
+Cut, Copy, Paste, Delete (the selected Markup item or video segment) and
+Select All; text fields keep their own editing. View holds Show/Hide Inspector
+(Option-Command-I), Zoom In (Command-plus), Zoom Out (Command-minus), Actual
+Size (Z, which returns to the previous level when pressed again, as in Photos),
+Zoom to Fit (Command-0), Compare with Original (hold M) and Previous/Next Photo
+(Left and Right Arrow for several photos when no Markup item is selected and
+Crop is not open). Image holds the tools, with A, S and C for Adjust, Styles
+and Crop (C keeps selecting the segment in video), Rotate Left (Command-R),
+Rotate Right (Option-Command-R), Flip Horizontal, Flip Vertical, Auto Enhance
+(Command-E, photos) and Reset All Edits. Items enable, check and retitle with
+the editor, and the keys follow Photos for Mac. Single-key commands never fire
+while a text field, the palette or another control has focus, and none uses a
+Markup tool letter (V, P, H, N, E, X, R, T).
 After partial photo success, saved photos leave the session; retry saves only
 the remaining photos, including after cancellation. Undo/Redo retains only the
 remaining photos' edits. Saving pauses active playback. Keyboard shortcuts also
@@ -4373,6 +4388,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Editors bring MacEase's menu bar with Edit, View and Image commands that follow Photos for Mac (hold M, A/S/C, Z, Command-R and Option-Command-R, Command-E, arrows between photos), and Rotate Left joins Rotate Right (ADR 0104).
 - 2026-12-07: The editor inspector is the system inspector column with a toolbar toggle and Option-Command-I, remembered per window; photo Markup hides it with an animated canvas, and Compare with Original uses a half-filled circle (ADR 0104).
 - 2026-12-07: The editor shows the edited dot, asks Save, Don't Save or Cancel before closing or quitting with unsaved edits, and Escape cancels only the innermost tool state, never closing the window (ADR 0104).
 - 2026-12-07: Masked photos embed a system colour profile instead of one the system did not make, converting their pixels; masked videos drop extended language tags and inherit each listed field once across scopes and aliases; make, model and lens names must look like names and share 256 bytes, bounding inherited text at 873 bytes for photos and 338 for videos (ADR 0103).

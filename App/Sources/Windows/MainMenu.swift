@@ -23,16 +23,20 @@ enum MainMenu {
             submenu(
                 String(localized: "Edit", comment: "Main menu title"),
                 [
-                    menuItem(String(localized: "Undo", comment: "Edit menu item"), Selector(("undo:")), "z"),
-                    menuItem(String(localized: "Redo", comment: "Edit menu item"), Selector(("redo:")), "Z"),
+                    menuItem(String(localized: "Undo", comment: "Edit menu item"), NSSelectorFromString("undo:"), "z"),
+                    menuItem(String(localized: "Redo", comment: "Edit menu item"), NSSelectorFromString("redo:"), "Z"),
                     .separator(),
                     menuItem(String(localized: "Cut", comment: "Edit menu item"), #selector(NSText.cut(_:)), "x"),
                     menuItem(String(localized: "Copy", comment: "Edit menu item"), #selector(NSText.copy(_:)), "c"),
                     menuItem(String(localized: "Paste", comment: "Edit menu item"), #selector(NSText.paste(_:)), "v"),
                     menuItem(
+                        String(localized: "Delete", comment: "Edit menu item"), #selector(NSText.delete(_:)), ""),
+                    menuItem(
                         String(localized: "Select All", comment: "Edit menu item"), #selector(NSText.selectAll(_:)),
                         "a"),
                 ]))
+        main.addItem(submenu(String(localized: "View", comment: "Main menu title"), editorItems(.view)))
+        main.addItem(submenu(String(localized: "Image", comment: "Main menu title"), editorItems(.image)))
         main.addItem(
             submenu(
                 String(localized: "Window", comment: "Main menu title"),
@@ -45,6 +49,14 @@ enum MainMenu {
                         "w"),
                 ]))
         return main
+    }
+
+    /// Enabled only while an editor is key.
+    @MainActor
+    private static func editorItems(_ menu: EditorCommand.Menu) -> [NSMenuItem] {
+        EditorCommand.allCases.filter { $0.menu == menu }.flatMap { command in
+            command.endsGroup ? [command.menuItem(), .separator()] : [command.menuItem()]
+        }
     }
 
     private static func menuItem(_ title: String, _ action: Selector, _ key: String) -> NSMenuItem {

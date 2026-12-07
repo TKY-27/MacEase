@@ -51,9 +51,51 @@ Japanese follows macOS wording: 保存, 保存しない, キャンセル.
   like a pane toggle next to the inspector button. Japanese: 元の画像と比較,
   インスペクタを表示 and インスペクタを非表示.
 
+### Menus and shortcuts
+
+- MacEase is an agent (`LSUIElement`), so it had no visible menu bar and Edit ▸
+  Undo was greyed out while Command-Z worked through a key monitor. While an
+  editor window is open the app becomes a regular app (Dock icon, menu bar,
+  Command-Tab) and returns to an agent when the last editor closes.
+- Commands are one table, `EditorCommand`, read by the menu bar and the key
+  monitor. A responder inserted between the editor's hosting controller and
+  its window answers `undo:`, `redo:`, `delete:` and the View and Image items,
+  so text fields keep their own Undo and items enable, check and retitle with
+  the model.
+- Keys follow
+  [Keyboard shortcuts in Photos on Mac](https://support.apple.com/guide/photos/keyboard-shortcuts-and-gestures-pht9b4411b24/mac)
+  (read 2026-12-07) where it defines one:
+
+| Command | Key | Source |
+|---|---|---|
+| Adjust, Styles, Crop | A, S, C | Photos |
+| Compare with Original | hold M | Photos |
+| Actual Size (toggle with the previous level) | Z | Photos |
+| Zoom In, Zoom Out | Command-plus, Command-minus | Photos |
+| Zoom to Fit | Command-0 | kept from SPEC 8.1.1 |
+| Rotate Left, Rotate Right | Command-R, Option-Command-R | Photos |
+| Auto Enhance | Command-E | Photos |
+| Previous, Next Photo | Left, Right Arrow | Photos |
+| Show/Hide Inspector | Option-Command-I | this ADR |
+| Undo, Redo | Command-Z, Shift-Command-Z | Photos |
+
+- Collisions, resolved: Markup tools keep V, P, H, N, E, X, R and T, and no
+  plain command uses them. Photos' F (filters) and R (clean up) have no
+  counterpart and are not adopted. In video, C keeps selecting the segment
+  under the playhead, so the Crop item shows no key there. Arrows nudge a
+  selected Markup item and step frames in video, and Crop keeps them; only
+  otherwise do they step photos. Preview's Command-0 is Actual Size, but the
+  editor kept Command-0 for Zoom to Fit (SPEC 8.1.1) and gives Actual Size Z.
+- Single-key items are disabled while a text field has focus, and the monitor
+  ignores plain keys while a text field, the palette or another control has
+  focus.
+
 ## Consequences
 
 - `FeatureWindowHost` takes an optional editing session. Only the editor
   passes one; its decision is a pure function covered by tests.
 - The sheet's buttons, the edited dot and Escape are tested in the app test
   host with a real window. Quitting from the menu bar was not automated.
+- Menu enabling, titles, checkmarks and the responder chain are tested
+  directly; opening the real menu bar and choosing items with the pointer was
+  not automated. The Dock icon appears while an editor is open.

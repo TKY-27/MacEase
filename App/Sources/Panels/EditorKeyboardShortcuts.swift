@@ -38,6 +38,8 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
         var save: (() -> Void)?
         var saveFrame: (() -> Void)?
         private var monitor: Any?
+        /// M showed the original until release.
+        private var holdsOriginal = false
         private enum ArrowKey {
             static let left: UInt16 = 123
             static let right: UInt16 = 124
@@ -53,10 +55,20 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
             super.viewDidMoveToWindow()
             stopMonitoring()
             guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                let consumed = MainActor.assumeIsolated { self?.handleKeyDown(event) ?? false }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+                let consumed = MainActor.assumeIsolated {
+                    event.type == .keyUp ? self?.handleKeyUp(event) ?? false : self?.handleKeyDown(event) ?? false
+                }
                 return consumed ? nil : event
             }
+        }
+
+        private func handleKeyUp(_ event: NSEvent) -> Bool {
+            guard holdsOriginal, event.window === window, event.charactersIgnoringModifiers?.lowercased() == "m"
+            else { return false }
+            holdsOriginal = false
+            model?.original = false
+            return true
         }
 
         private func handleKeyDown(_ event: NSEvent) -> Bool {
@@ -82,14 +94,8 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
             if model.category == .markup, markupShortcut(event, modifiers: modifiers, model: model) {
                 return true
             }
-            if modifiers == [.option, .command], character == "i", model.inspectorAvailable {
-                model.inspectorShown.toggle()
-                return true
-            }
             if modifiers == .command, character == "b", model.isVideo { model.split(); return true }
             if modifiers == .option, character == "f", model.isVideo { model.insertFreezeFrame(); return true }
-            if modifiers == .command, character == "z" { model.undo(); return true }
-            if modifiers == [.command, .shift], character == "z" { model.redo(); return true }
             if modifiers == [.command, .shift], character == "s", model.canSaveFrame {
                 saveFrame?(); return true
             }
@@ -100,7 +106,24 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
                 }
                 if model.canSave { save?(); return true }
             }
-            if zoomShortcut(character, modifiers: modifiers, model: model) { return true }
+            if modifiers == .shift, character == "z", model.isVideo {
+                model.timelineZoom = 1
+                return true
+            }
+            // Photos shows the original while held.
+            if modifiers.isEmpty, character == "m" {
+                if !event.isARepeat, !model.original {
+                    model.original = true
+                    holdsOriginal = true
+                }
+                return true
+            }
+            if let command = EditorCommand.matching(character, modifiers: modifiers, in: model),
+                command.isEnabled(model)
+            {
+                command.perform(model)
+                return true
+            }
             guard modifiers.isEmpty else { return false }
             return plainShortcut(event, character: character, model: model)
         }
@@ -121,43 +144,10 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
             }
         }
 
-        private func zoomShortcut(
-            _ character: String?, modifiers: NSEvent.ModifierFlags, model: MediaEditorModel
-        ) -> Bool {
-            if modifiers == .shift, character == "z", model.isVideo {
-                model.timelineZoom = 1
-                return true
-            }
-            guard modifiers == .command || modifiers == [.command, .shift] else { return false }
-            switch character {
-            case "=", "+":
-                if model.isVideo {
-                    model.zoomTimeline(by: 2)
-                } else if model.category != .crop {
-                    model.setPhotoZoom(model.zoom * 2)
-                } else {
-                    return false
-                }
-            case "-" where modifiers == .command:
-                if model.isVideo {
-                    model.zoomTimeline(by: 0.5)
-                } else if model.category != .crop {
-                    model.setPhotoZoom(model.zoom / 2)
-                } else {
-                    return false
-                }
-            case "0" where modifiers == .command && !model.isVideo && model.category != .crop:
-                model.setPhotoZoomStep(.fit)
-            default: return false
-            }
-            return true
-        }
-
         private func plainShortcut(_ event: NSEvent, character: String?, model: MediaEditorModel) -> Bool {
             switch character {
             case "i" where model.isVideo: model.setTrimBoundaryAtPlayhead(start: true)
             case "o" where model.isVideo: model.setTrimBoundaryAtPlayhead(start: false)
-            case "m": model.original.toggle()
             case "c" where model.isVideo: model.selectSegmentAtPlayhead()
             case " " where model.isVideo: model.play()
             case "j" where model.isVideo: model.shuttle(-1)

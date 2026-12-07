@@ -103,6 +103,8 @@ final class MediaEditorModel {
     /// Remembered for this window only.
     var inspectorShown = true
     var photoZoom: PhotoZoomState = .fit
+    /// Where Z returns from 100%.
+    var zoomBeforeActualSize: PhotoZoomState?
     var zoom: Double {
         get {
             switch photoZoom {

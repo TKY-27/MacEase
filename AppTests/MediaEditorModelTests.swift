@@ -2651,12 +2651,13 @@ final class MediaEditorModelTests: XCTestCase {
     }
 
     func sendEditorKey(
-        _ characters: String, modifiers: NSEvent.ModifierFlags = [], window: NSWindow
+        _ characters: String, modifiers: NSEvent.ModifierFlags = [], window: NSWindow,
+        type: NSEvent.EventType = .keyDown
     ) throws {
         let unrelatedPhysicalKey: UInt16 = 0
         let event = try XCTUnwrap(
             NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                with: type, location: .zero, modifierFlags: modifiers, timestamp: 0,
                 windowNumber: window.windowNumber, context: nil, characters: characters,
                 charactersIgnoringModifiers: characters, isARepeat: false, keyCode: unrelatedPhysicalKey))
         NSApp.sendEvent(event)

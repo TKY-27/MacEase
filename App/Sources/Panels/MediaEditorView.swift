@@ -123,7 +123,7 @@ struct MediaEditorView: View {
                 Label("Compare with Original", systemImage: "circle.lefthalf.filled")
             }
             .toggleStyle(.button)
-            .help("Show Original (M)")
+            .help("Show Original (hold M)")
             .accessibilityValue(model.original ? Text("Original") : Text("Edited"))
             .disabled(!editable)
             ControlGroup {
@@ -572,19 +572,19 @@ struct MediaEditorView: View {
     private var cropControls: some View {
         Group {
             InspectorSection(String(localized: "Rotate and Flip")) {
-                HStack(spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
                     Button {
-                        model.change {
-                            let crop = $0.photo.geometry.crop
-                            $0.photo.geometry.quarterTurns = ($0.photo.geometry.quarterTurns + 1) % 4
-                            $0.photo.geometry.crop = EditCrop(
-                                x: 1 - crop.y - crop.height, y: crop.x,
-                                width: crop.height, height: crop.width)
-                        }
-                        model.synchronizeCropAspect()
+                        model.rotate(clockwise: false)
+                    } label: {
+                        Label("Rotate Left", systemImage: "rotate.left")
+                    }
+                    .help("Rotate Left (⌘R)")
+                    Button {
+                        model.rotate(clockwise: true)
                     } label: {
                         Label("Rotate Right", systemImage: "rotate.right")
                     }
+                    .help("Rotate Right (⌥⌘R)")
                     Button {
                         model.change { $0.photo.geometry.flipHorizontal.toggle() }
                     } label: {

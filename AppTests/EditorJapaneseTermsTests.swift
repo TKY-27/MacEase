@@ -39,7 +39,7 @@ extension MediaEditorModelTests {
         }
         let hints = [
             "Previous Frame (←)", "Next Frame (→)", "Play (Space)", "Pause (Space)", "Play Selection (Space)",
-            "Split at Playhead (⌘B)", "Delete Segment (⌫)", "Undo (⌘Z)", "Redo (⇧⌘Z)", "Show Original (M)",
+            "Split at Playhead (⌘B)", "Delete Segment (⌫)", "Undo (⌘Z)", "Redo (⇧⌘Z)", "Show Original (hold M)",
             "Fit Timeline (⇧Z)", "Zoom In (⌘+)", "Zoom Out (⌘−)", "Set In Point at Playhead (I)",
             "Set Out Point at Playhead (O)", "Insert a Freeze Frame at the Playhead (⌥F)",
             "Save Frame at Playhead as an Image (⇧⌘S)",
