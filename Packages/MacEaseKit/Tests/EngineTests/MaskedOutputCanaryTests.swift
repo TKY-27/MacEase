@@ -207,12 +207,12 @@ import UniformTypeIdentifiers
 
     // MARK: Videos
 
-    @Test(arguments: [Settings.OutputMode.newFile, .replace])
-    func videoKeepsNoCanary(mode: Settings.OutputMode) async throws {
+    @Test(arguments: [Settings.OutputMode.newFile, .replace], ["mp4", "mov"])
+    func videoKeepsNoCanary(mode: Settings.OutputMode, container: String) async throws {
         let canary = try Canary()
         let started = Date()
         let folder = mode == .replace ? try TestVolume.makeFolder() : try AudioSignals.temporaryFolder()
-        let source = try await Self.movie(canary, to: folder.appending(path: "canary.mp4"))
+        let source = try await Self.movie(canary, to: folder.appending(path: "canary.\(container)"))
         let engine = try ImageFixtures.engine(concurrency: 1)
         var settings = Settings()
         settings.outputMode = mode
@@ -222,7 +222,7 @@ import UniformTypeIdentifiers
         ) { _ in }
         let outputs = try Self.outputs(of: outcome, count: 1)
         for output in outputs {
-            try await Self.expectCleanMovie(output, canary: canary, label: "video \(mode)")
+            try await Self.expectCleanMovie(output, canary: canary, label: "video \(mode) \(container)")
             #expect(try await Self.title(of: output) == "Canary title")
         }
         #expect(ImageFixtures.warnings(of: outcome).contains(.maskedContentDropped))
@@ -360,15 +360,20 @@ import UniformTypeIdentifiers
     }
 
     static func movie(_ canary: Canary, to url: URL, tracks: Int = 1) async throws -> URL {
-        let writer = try AVAssetWriter(outputURL: url, fileType: url.pathExtension == "mov" ? .mov : .mp4)
+        let quickTime = url.pathExtension == "mov"
+        let writer = try AVAssetWriter(outputURL: url, fileType: quickTime ? .mov : .mp4)
         let artwork = AVMutableMetadataItem()
-        artwork.identifier = .iTunesMetadataCoverArt
+        artwork.identifier = quickTime ? .quickTimeMetadataArtwork : .iTunesMetadataCoverArt
         artwork.dataType = kCMMetadataBaseDataType_JPEG as String
         artwork.value = canary.jpeg as NSData
         let title = AVMutableMetadataItem()
-        title.identifier = .iTunesMetadataSongName
+        title.identifier = quickTime ? .quickTimeMetadataTitle : .iTunesMetadataSongName
         title.value = "Canary title" as NSString
-        writer.metadata = tracks == 1 ? [artwork, title] : []
+        // Links the clip to an unmasked still.
+        let pairing = AVMutableMetadataItem()
+        pairing.identifier = .quickTimeMetadataContentIdentifier
+        pairing.value = canary.hex as NSString
+        writer.metadata = tracks == 1 ? [artwork, title] + (quickTime ? [pairing] : []) : []
         let inputs = (0..<tracks).map { _ in
             AVAssetWriterInput(
                 mediaType: .video,
@@ -397,7 +402,10 @@ import UniformTypeIdentifiers
         try #require(writer.status == .completed, "\(String(describing: writer.error))")
         if tracks == 1 {
             let items = try await AVURLAsset(url: url).load(.metadata)
-            try #require(items.contains { $0.identifier == .iTunesMetadataCoverArt }, "cover art")
+            try #require(items.contains { $0.identifier == artwork.identifier }, "cover art")
+            if quickTime {
+                try #require(items.contains { $0.identifier == pairing.identifier }, "Live Photo pairing")
+            }
         }
         try canary.plantFileSystemChannels(on: url)
         return url

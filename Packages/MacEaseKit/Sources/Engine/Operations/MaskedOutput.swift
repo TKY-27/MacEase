@@ -44,7 +44,8 @@ enum MaskedOutput {
     /// Artwork and binary items may be pictures.
     static func items(_ items: [AVMetadataItem]) async throws -> [AVMetadataItem] {
         var kept: [AVMetadataItem] = []
-        for entry in items {
+        // Pairing would revive the unmasked still.
+        for entry in items where entry.identifier != .quickTimeMetadataContentIdentifier {
             let value = try await entry.load(.value)
             if value is NSString || value is NSNumber || value is NSDate { kept.append(entry) }
         }
