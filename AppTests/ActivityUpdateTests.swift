@@ -264,7 +264,7 @@ final class ActivityUpdateTests: XCTestCase {
         let failure = JobCenter.ActiveBatch(
             id: failureID, batchID: failed.batchID, operation: .folderAnalyze, fileNames: ["result.txt"])
         activity.started(failure)
-        activity.show()
+        activity.show(activating: false)
         XCTAssertTrue(activity.finished(failure, outcome: failed))
         let panel = try XCTUnwrap(NSApp.windows.first { $0.title == String(localized: "MacEase Activity") })
         XCTAssertTrue(panel.isVisible)
@@ -272,7 +272,7 @@ final class ActivityUpdateTests: XCTestCase {
         XCTAssertTrue(panel.isVisible)
         XCTAssertTrue(activity.windowShouldClose(panel) == false)
         XCTAssertFalse(panel.isVisible)
-        activity.show()
+        activity.show(activating: false)
         XCTAssertFalse(panel.isVisible)
         XCTAssertTrue(FileManager.default.fileExists(atPath: output.path))
         let records = await engine.history.records

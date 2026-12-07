@@ -204,6 +204,17 @@ import Testing
         #expect(throws: CancellationError.self) { try outcome.get() }
     }
 
+    @Test func announcedDownloadWaitOutlastsInactivityLimit() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        let script = "echo '[download] Sleeping 1.00 seconds as required by the site...'; sleep 1; echo done"
+        let result = try await MediaToolProcess().runTyped(
+            executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools,
+            noProgressTimeout: .milliseconds(300), watchdogReset: .transfer(folder))
+        #expect(String(decoding: result.stdout, as: UTF8.self).hasSuffix("done\n"))
+    }
+
     @Test func watchdogStopsWaitingForGrandchildHoldingOutput() async throws {
         let folder = try Self.makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

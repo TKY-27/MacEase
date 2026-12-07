@@ -8,6 +8,209 @@ import Testing
 @testable import Engine
 
 @Suite(TestTemporaryFolders()) struct MediaDownloadTests {
+    @Test(arguments: ["probe", "transfer", "rewrite"])
+    func healthyDownloadStagesFinish(stage: String) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let child: URL
+        let prelude: String
+        switch stage {
+        case "probe":
+            child = fixture.tools.ffprobe
+            prelude = "sleep 33"
+        case "transfer":
+            child = fixture.tools.python
+            prelude = "for i in 1 2 3 4; do echo extracting >&2; sleep 16; done"
+        default:
+            child = fixture.tools.ffmpeg
+            prelude = """
+                case "$*" in *converted.mp4*"-f null"*) ;; *converted.mp4*)
+                    for i in 1 2 3 4 5; do echo "$i" > converted.mp4; sleep 13; done;;
+                esac
+                """
+        }
+        let script = try String(contentsOf: child, encoding: .utf8)
+        try Data(script.replacingOccurrences(of: "#!/bin/sh", with: "#!/bin/sh\n" + prelude).utf8).write(to: child)
+        let format: MediaDownloadFormat = stage == "rewrite" ? .mp4 : .source
+        let request = MediaDownloadRequest(
+            destination: fixture.destination, selections: [.init(source: source, format: format)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let result = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded = result.outcomes.first else {
+            Issue.record("Healthy \(stage) stopped: \(result.outcomes)")
+            return
+        }
+    }
+
+    @Test(arguments: ["analysis", "transfer", "conversion", "verification"])
+    func stoppedDownloadStageTimesOut(stage: String) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let page = try #require(URL(string: "https://example.com/video"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let selection = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let remote = stage == "analysis" || stage == "transfer"
+        let child = remote ? fixture.tools.python : fixture.tools.ffmpeg
+        let existing = try String(contentsOf: child, encoding: .utf8)
+        let pattern =
+            switch stage {
+            case "analysis": "*--skip-download*"
+            case "transfer": "*--no-continue*"
+            case "conversion": "*converted.mp4*"
+            default: "*'-f null'*"
+            }
+        let stall = """
+            case "$*" in \(pattern))
+                echo started >> '\(fixture.root.path)/stalls'
+                echo MACEASE:fixture:5:10
+                echo out_time_us=1
+                sleep 65
+                exit 77;;
+            esac
+            """
+        try Data(existing.replacingOccurrences(of: "#!/bin/sh", with: "#!/bin/sh\n" + stall).utf8).write(to: child)
+        if stage == "analysis" {
+            let result = try await downloader.analyze(urls: [page])
+            #expect(result.failures.first?.message == MediaToolProcess.timedOutMessage)
+        } else {
+            let format: MediaDownloadFormat = stage == "conversion" ? .mp4 : .source
+            let count = stage == "transfer" ? 2 : 1
+            let request = MediaDownloadRequest(
+                destination: fixture.destination,
+                selections: Array(repeating: .init(source: selection, format: format), count: count))
+            let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+            let batch = try downloader.makeBatch(request)
+            async let outcome = engine.run(batch, settings: Settings()) { _ in }
+            if stage == "transfer" {
+                let marker = fixture.root.appending(path: "stalls")
+                let deadline = ContinuousClock.now + .seconds(15)
+                while (try? String(contentsOf: marker, encoding: .utf8)) != "started\nstarted\n" {
+                    try #require(ContinuousClock.now < deadline)
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                let queued = Batch(
+                    operation: .folderDownloadMedia,
+                    items: [WorkItem(inputs: [], lane: .download) { _ in .text("finished", .report) }])
+                let completed = await engine.run(queued, settings: Settings()) { _ in }
+                guard case .succeeded = completed.outcomes.first else {
+                    Issue.record("Queued download did not finish"); return
+                }
+            }
+            let outcomes = await outcome.outcomes
+            #expect(
+                outcomes
+                    == Array(repeating: .failed(.decodeFailed(MediaToolProcess.timedOutMessage)), count: count))
+            #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
+        }
+    }
+
+    @Test(arguments: [("0", false, true), ("0", true, false), ("2", false, false)])
+    func sectionBoundsDistinguishFullEpisodes(start: String, hasEnd: Bool, full: Bool) async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let end = hasEnd ? #","section_end":20"# : ""
+        let json = #"{"id":"episode","title":"Episode","section_start":\#(start)\#(end)}"#
+        try Data(json.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let page = try #require(URL(string: "https://example.com/video"))
+        let analysis = try await MediaDownloader(tools: fixture.tools).analyze(urls: [page])
+        #expect(analysis.sources.count == (full ? 1 : 0))
+        #expect(analysis.failures.count == (full ? 0 : 1))
+    }
+
+    @Test func nestedPlaylistSharesOneEntryBudget() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let branches = [0, 1].map { branch in
+            ["entries": (0..<300).map { ["id": "\(branch)-\($0)", "title": "Video"] }]
+        }
+        try JSONSerialization.data(withJSONObject: ["entries": branches]).write(
+            to: fixture.root.appending(path: "metadata"))
+        let result = try await MediaDownloader(tools: fixture.tools).analyze(urls: [
+            try #require(URL(string: "https://example.com/video"))
+        ])
+        #expect(result.sources.isEmpty)
+        #expect(result.failures.first?.message == "Playlist exceeds 512 entries")
+    }
+
+    @Test(arguments: [false, true])
+    func unrelatedSaveCompletesDuringDownloadVerification(replaceDestination: Bool) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let entered = fixture.root.appending(path: "entered")
+        let finished = fixture.root.appending(path: "finished")
+        let script = """
+            #!/bin/sh
+            touch '\(entered.path)'
+            for attempt in 1 2 3 4 5; do
+                [ -f '\(finished.path)' ] && exit 0
+                sleep 1
+            done
+            exit 90
+            """
+        try Data(script.utf8).write(to: fixture.tools.ffmpeg)
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let request = MediaDownloadRequest(destination: fixture.destination, selections: [.init(source: source)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 2)
+        let batch = try downloader.makeBatch(request)
+        async let media = engine.run(batch, settings: Settings()) { _ in }
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !FileManager.default.fileExists(atPath: entered.path) {
+            try #require(ContinuousClock.now < deadline)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        if replaceDestination {
+            try FileManager.default.moveItem(at: fixture.destination, to: fixture.root.appending(path: "moved"))
+            try FileManager.default.createDirectory(at: fixture.destination, withIntermediateDirectories: false)
+        }
+        let sibling = Batch(
+            operation: .folderDownloadMedia,
+            items: [
+                WorkItem(inputs: []) { _ in
+                    let source = fixture.root.appending(path: "small.txt")
+                    try Data("ok".utf8).write(to: source)
+                    return .created(
+                        in: fixture.root, outputs: [.init(url: source, name: "finished", check: .text(.utf8))])
+                }
+            ])
+        let small = await engine.run(sibling, settings: Settings()) { _ in }
+        #expect(small.outcomes.first == .succeeded(outputs: [finished], warnings: []))
+        let outcome = await media
+        if replaceDestination {
+            #expect(outcome.outcomes == [.skipped(.changedSinceScan)])
+            #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
+            return
+        }
+        guard case .succeeded = outcome.outcomes.first else {
+            Issue.record("Verification blocked the sibling save: \(outcome.outcomes)")
+            return
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func refusesChangedDownloadAtPublication(replace: Bool) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let source = fixture.root.appending(path: "verified.mp4")
+        try Data("first".utf8).write(to: source)
+        let output = StagedFile(url: source, name: "movie.mp4", check: .downloadedMedia(fixture.tools, duration: nil))
+        await #expect(throws: FileCommitter.Failure.changedSinceScan) {
+            _ = try await FileCommitter().create([output], in: fixture.destination) { phase in
+                if phase == .saving {
+                    #expect(throws: Never.self) {
+                        try Data((replace ? "other" : "changed").utf8).write(
+                            to: source, options: replace ? .atomic : [])
+                    }
+                }
+            }
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
+    }
+
     @Test func groupedMovesRollBackAtEveryMember() async throws {
         let seed: UInt64 = 2003
         var random = SeededRandom(seed: seed)
@@ -375,6 +578,36 @@ import Testing
         #expect(try String(contentsOf: first, encoding: .utf8) == "primary")
         #expect(try String(contentsOf: second, encoding: .utf8) == "subtitle")
         #expect(outcome.record == nil)
+    }
+
+    @Test(arguments: [true, false])
+    func eachStagedInputIsDecodedOnce(audioOnly: Bool) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        if audioOnly {
+            let json = #"{"streams":[{"codec_type":"audio","codec_name":"aac","nb_read_packets":"3"}]}"#
+            try Data("#!/bin/sh\necho '\(json)'\n".utf8).write(to: fixture.tools.ffprobe)
+        }
+        let invocations = fixture.root.appending(path: "ffmpeg-calls")
+        let converter = try String(contentsOf: fixture.tools.ffmpeg, encoding: .utf8)
+        try Data(
+            converter.replacingOccurrences(of: "#!/bin/sh", with: "#!/bin/sh\necho call >> '\(invocations.path)'").utf8
+        )
+        .write(to: fixture.tools.ffmpeg)
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let request = MediaDownloadRequest(
+            destination: fixture.destination,
+            selections: [.init(source: source, format: audioOnly ? .audio : .webm)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let result = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded = result.outcomes.first else {
+            Issue.record("Conversion failed: \(result.outcomes)")
+            return
+        }
+        #expect(
+            try String(contentsOf: invocations, encoding: .utf8).split(separator: "\n").count == (audioOnly ? 1 : 2))
     }
 
     @Test func compatibleMP4StreamsAreCopied() async throws {
@@ -860,7 +1093,7 @@ import Testing
         let source = try #require(analysis.sources.first)
         let selection = MediaDownloadSelection(source: source)
         let request = MediaDownloadRequest(
-            destination: fixture.destination, selections: [selection, selection, selection])
+            destination: fixture.destination, selections: Array(repeating: selection, count: 4))
         let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
         let outcome = await engine.run(
             Batch(
@@ -869,6 +1102,7 @@ import Testing
                     WorkItem(inputs: []) { _ in .text("done", .clipboard) },
                     WorkItem(inputs: []) { _ in throw EngineError.decodeFailed("network") },
                     WorkItem(inputs: []) { _ in throw EngineError.cancelled },
+                    WorkItem(inputs: []) { _ in throw EngineError.invalidInput(.unpreservedStreams([.audio])) },
                 ]), settings: Settings()
         ) { _ in }
         let retry = try #require(request.retryingFailed(outcome))
@@ -1074,7 +1308,7 @@ private struct DownloadFixture {
             echo call >> "$fixture/calls"
             case "$*" in
               *example.com/fail*) printf 'HTTP 403 https://private.example/?secret=private' >&2; exit 1;;
-              *--dump-single-json*)
+              *--skip-download*)
                 if [ -f "$fixture/changed" ]; then printf '{"id":"different","title":"Changed"}'; else cat "$fixture/metadata"; fi
                 if [ -f "$fixture/partial" ]; then echo "ERROR: [site] gone: Video unavailable" >&2; exit 1; fi
                 exit 0;;
@@ -1098,7 +1332,7 @@ private struct DownloadFixture {
             at: bin.appending(path: "ffprobe"))
         let converter = """
             #!/bin/sh
-            case "$*" in *"-f null"*) exit 0;; esac
+            case "$*" in *"-f null -") exit 0;; esac
             printf '%s\\n' "$@" > '\(self.root.path)/conversion-arguments'
             for argument in "$@"; do output="$argument"; done
             cp download.mp4 "$output"

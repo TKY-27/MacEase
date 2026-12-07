@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Engine
@@ -22,6 +23,98 @@ import Testing
             executable: tools.python, arguments: ["-I", "-B", "-c", code] + arguments, directory: folder,
             tools: tools)
         return String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    @Test func nativeAnalysisRefusesBoundedClipsAndKeepsStandaloneMedia() async throws {
+        let folder = try TestVolume.makeFolder()
+        let tools = try Self.wrappedTools(
+            Self.pinnedTools(), in: folder,
+            prefix: """
+                from yt_dlp.extractor.generic import GenericIE
+                from yt_dlp.extractor.youtube import YoutubeClipIE
+                def extract(self, url):
+                    result = {'id':'original', 'title':'Fixture','duration':100, 'url':'https://fixture.invalid/video.mp4', 'ext':'mp4'}
+                    if url.endswith('/clip'):
+                        clip = YoutubeClipIE()
+                        clip._match_id = lambda url: 'clip'
+                        node = {'loopCommand':{'startTimeMs':'29000','endTimeMs':'39700'}}
+                        for key in reversed(('engagementPanels',None,'engagementPanelSectionListRenderer','content','clipSectionRenderer',
+                                             'contents',None,'clipAttributionRenderer','onScrubExit','commandExecutorCommand','commands',None,
+                                             'openPopupAction','popup','notificationActionRenderer','actionButton','buttonRenderer','command',
+                                             'commandExecutorCommand','commands',None)):
+                            node = [node] if key is None else {key:node}
+                        node['currentVideoEndpoint'] = {'watchEndpoint':{'videoId':'abcdefghijk'}}
+                        clip._extract_webpage = lambda *args: (None,node)
+                        bounds = clip._real_extract(url)
+                        result.update(section_start=bounds['section_start'],section_end=bounds['section_end'])
+                    return result
+                GenericIE._real_extract = extract
+                """)
+        let clip = try #require(URL(string: "https://fixture.invalid/clip"))
+        let short = try #require(URL(string: "https://fixture.invalid/short"))
+        let result = try await MediaDownloader(tools: tools).analyze(urls: [clip, short])
+        #expect(result.sources.map(\.requestedPage) == [short])
+        #expect(result.failures.map(\.url) == [clip])
+        #expect(
+            result.failures.first?.message
+                == "This clip selects part of a longer video; downloading a time range is unsupported")
+    }
+
+    @Test func verbosePlaylistKeepsSelectionsWithinThePipeBudget() async throws {
+        let folder = try TestVolume.makeFolder()
+        let tools = try Self.wrappedTools(
+            Self.pinnedTools(), in: folder,
+            prefix: """
+                from yt_dlp.extractor.generic import GenericIE
+                def playlist(self, url):
+                    delivery = 'https://cdn.invalid/' + 'x' * 1100
+                    formats = [{'format_id':str(i), 'url':delivery + str(i), 'ext':'mp4','height':720,
+                                'vcodec':'h264','acodec':'aac'} for i in range(180)]
+                    captions = {'lang'+str(i):[{'url':delivery,'ext':'vtt'}] for i in range(120)}
+                    return {'_type':'playlist','id':'list','title':'List','entries':[
+                        {'id':str(i),'title':'Video '+str(i),'webpage_url':url+'/'+str(i),'formats':formats,
+                         'subtitles':captions} for i in range(128)]}
+                GenericIE._real_extract = playlist
+                """)
+        let page = try #require(URL(string: "https://fixture.invalid/list"))
+        let result = try await MediaDownloader(tools: tools).analyze(urls: [page])
+        try #require(result.sources.count == 128, "\(result.failures)")
+        #expect(result.sources.allSatisfy { $0.subtitles.count == 120 && $0.resolutions == [720] })
+    }
+
+    @Test func pinnedFragmentRetryRecoversAfterRateLimit() async throws {
+        let tools = try Self.pinnedTools()
+        let options = Array(MediaDownloader.toolArguments(tools).drop { $0 != "--ignore-config" })
+        let result = try await Self.python(
+            """
+            import http.server, threading, sys, yt_dlp
+            class Fragments(http.server.BaseHTTPRequestHandler):
+                attempts = 0
+                def do_GET(self):
+                    if self.path == '/one.ts':
+                        Fragments.attempts += 1
+                        if Fragments.attempts == 1:
+                            self.send_error(429)
+                            return
+                        body = b'fragment'
+                    else:
+                        body = b'#EXTM3U\\n#EXT-X-TARGETDURATION:1\\n#EXTINF:1,\\none.ts\\n#EXT-X-ENDLIST\\n'
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(body)
+                def log_message(self, *args): pass
+            with http.server.HTTPServer(('127.0.0.1', 0), Fragments) as server:
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                params = yt_dlp.parse_options(sys.argv[1:]).ydl_opts
+                assert not any(params.get(k) for k in ('sleep_interval_requests','sleep_interval','wait_for_video'))
+                assert not any(f(1) for f in params['retry_sleep_functions'].values())
+                params.update(outtmpl='result.ts', fixup='never', quiet=True, noprogress=True)
+                url = f'http://127.0.0.1:{server.server_port}/list.m3u8'
+                with yt_dlp.YoutubeDL(params) as ydl:
+                    ydl.process_ie_result(dict(id='one', title='One', url=url, protocol='m3u8_native', ext='ts'))
+                print(Fragments.attempts, open('result.ts','rb').read().decode())
+            """, options, tools: tools)
+        #expect(result.hasSuffix("2 fragment"))
     }
 
     @Test func pinnedYTDLPNeverFakesAGeographicOrigin() async throws {
@@ -311,6 +404,13 @@ import Testing
     }
 
     @Test(arguments: [
+        ("https://picarto.tv/USER/gallery", false),
+        ("https://picarto.tv/USER/gallery/chosen-post/", false),
+        ("https://artist.myportfolio.com/", false),
+        ("https://artist.myportfolio.com/project", true),
+        ("https://wallpapercave.com/", false),
+        ("https://wallpapercave.com/w/wp12345", true),
+        ("https://wallpapercave.com/w/uwp12345", false),
         ("https://www.flickr.com/photos/someone/12345678901/", true),
         ("https://www.flickr.com/photos/someone/albums/72157600000000000", true),
         ("https://www.flickr.com/photos/someone/", false),
@@ -349,7 +449,7 @@ import Testing
     }
 
     /// SHA-256 of the reviewed gallery-dl 1.32.20 routes.
-    private static let reviewedRoutes = "2cf38f99eef646b58399886f9e9d21d62cf491c51c2bcf88e1071f242106cad7"
+    private static let reviewedRoutes = "e9e00d7bccd896bc6f07233884eba6906024b93ba9d2ef4070364bdf7e6860ed"
 
     /// Registry changes fail until reviewed.
     @Test func galleryAllowTableMatchesThePinnedRegistry() async throws {
@@ -363,7 +463,8 @@ import Testing
             """, tools: tools)
         let registry = try JSONDecoder().decode([[String]].self, from: Data(listing.utf8))
         let routes = Set(registry.map { $0[0] })
-        let digest = SHA256.hash(data: Data(routes.sorted().joined(separator: "\n").utf8))
+        let reviewed = routes.sorted().map { (GalleryDownloader.allowedRoutes.contains($0) ? "+" : "-") + $0 }
+        let digest = SHA256.hash(data: Data(reviewed.joined(separator: "\n").utf8))
             .map { String(format: "%02x", $0) }.joined()
         #expect(digest == Self.reviewedRoutes, "gallery-dl routes changed; review GalleryDownloader.allowedRoutes")
         #expect(GalleryDownloader.allowedRoutes.subtracting(routes).isEmpty)
@@ -411,15 +512,47 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: remux.destination.path).isEmpty)
     }
 
+    @Test(arguments: [MediaDownloadFormat.mp4, .webm])
+    func conversionRequiresConsentForActualOmissions(format: MediaDownloadFormat) async throws {
+        let folder = try TestVolume.makeFolder()
+        let result = try await Self.remuxToMKV(
+            subtitles: ["mov_text"], in: folder, tools: Self.pinnedTools(), format: format, extraVideo: true)
+        #expect(
+            result.outcome.outcomes.first == .failed(.invalidInput(.unpreservedStreams([.video, .audio, .subtitle]))))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: result.destination.path).isEmpty)
+    }
+
+    @Test func consentAppliesOnlyToTheProbedDownload() async throws {
+        let folder = try TestVolume.makeFolder()
+        let tools = try Self.pinnedTools()
+        let result = try await Self.remuxToMKV(
+            subtitles: ["mov_text"], in: folder, tools: tools, format: .webm, extraVideo: true, approve: true)
+        guard case .succeeded(let outputs, let warnings) = result.outcome.outcomes.first, let output = outputs.first
+        else {
+            Issue.record("Approved conversion failed: \(result.outcome.outcomes)")
+            return
+        }
+        #expect(warnings == [.streamsOmitted([.video, .audio, .subtitle])])
+        let probe = try await MediaToolProcess().run(
+            executable: tools.ffprobe,
+            arguments: ["-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", output.path],
+            directory: folder, tools: tools)
+        #expect(String(decoding: probe.stdout, as: UTF8.self).split(separator: "\n") == ["video", "audio"])
+    }
+
     /// Two audio languages, then `subtitles`.
-    private static func remuxToMKV(subtitles: [String], in folder: URL, tools: MediaDownloadTools) async throws
+    private static func remuxToMKV(
+        subtitles: [String], in folder: URL, tools: MediaDownloadTools, format: MediaDownloadFormat = .mkv,
+        extraVideo: Bool = false, approve: Bool = false
+    ) async throws
         -> (outcome: BatchOutcome, destination: URL)
     {
         let captions = folder.appending(path: "captions.srt")
         try Data("1\n00:00:00,000 --> 00:00:01,000\nHello\n".utf8).write(to: captions)
         let source = folder.appending(path: "source.mp4")
         let inputs = subtitles.flatMap { _ in ["-i", captions.path] }
-        let maps = (0..<(3 + subtitles.count)).flatMap { ["-map", String($0)] }
+        let maps =
+            (0..<(3 + subtitles.count)).flatMap { ["-map", String($0)] } + (extraVideo ? ["-map", "0:v:0"] : [])
         let codecs = subtitles.enumerated().flatMap { ["-c:s:\($0.offset)", $0.element] }
         _ = try await MediaToolProcess().run(
             executable: tools.ffmpeg,
@@ -433,7 +566,7 @@ import Testing
         let bin = try Self.wrappedTools(tools, in: folder, prefix: "")
         let fake = """
             #!/bin/sh
-            case "$*" in *--dump-single-json*) printf '%s' '\(metadata)'; exit 0;; esac
+            case "$*" in *--skip-download*) printf '%s' '\(metadata)'; exit 0;; esac
             printf '%s' '\(metadata)' > selected.json
             cp '\(source.path)' download.mp4
             """
@@ -445,8 +578,19 @@ import Testing
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
         let engine = try JobEngine(supportDirectory: folder.appending(path: "support"), concurrency: 1)
         let request = MediaDownloadRequest(
-            destination: destination, selections: [MediaDownloadSelection(source: analyzed, format: .mkv)])
-        return (await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }, destination)
+            destination: destination, selections: [MediaDownloadSelection(source: analyzed, format: format)])
+        let pending = Mutex<WorkItem?>(nil)
+        let batch = try downloader.makeBatch(request) { index, work in
+            #expect(index == 0)
+            pending.withLock { $0 = work }
+        }
+        let outcome = await engine.run(batch, settings: Settings()) { _ in }
+        guard approve else { return (outcome, destination) }
+        #expect(outcome.outcomes == [.failed(.invalidInput(.unpreservedStreams([.video, .audio, .subtitle])))])
+        let work = try #require(pending.withLock { $0 })
+        try FileManager.default.removeItem(at: bin.python)
+        let resumed = Batch(operation: .folderDownloadMedia, items: [work])
+        return (await engine.run(resumed, settings: Settings()) { _ in }, destination)
     }
 
     /// Generated URLs: normalization is idempotent and case-blind.

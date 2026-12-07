@@ -69,6 +69,17 @@ public struct StagedFile: Sendable {
     /// Masked outputs inherit no file metadata.
     public let hidesSourceContent: Bool
 
+    private(set) var verifiedDownload: (file: FileStamp, destination: stat)?
+
+    mutating func verifyDownload(in directory: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+        if case .downloadedMedia(let tools, let duration) = check, verifiedDownload == nil {
+            let destination = try FileCommitter.directoryMetadata(of: directory)
+            let file = try await MediaDownloader.verify(
+                url, tools: tools, duration: duration, progress: progress)
+            verifiedDownload = (file, destination)
+        }
+    }
+
     public init(url: URL, name: String, check: OutputCheck, hidesSourceContent: Bool = false) {
         self.url = url
         self.name = name

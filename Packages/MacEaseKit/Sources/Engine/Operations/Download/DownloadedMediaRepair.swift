@@ -91,8 +91,10 @@ enum DownloadedMediaRepair {
                 "-nostdin", "-v", "error", "-n",
             ] + MediaInputPolicy.input(output) + [
                 "-map", "0", "-map_metadata", "0", "-map_chapters", "0",
-                "-c", "copy", "-bsf:v:0", "filter_units=remove_types=0", repaired.path,
-            ], directory: output.deletingLastPathComponent(), tools: tools, captureOutput: false)
+                "-c", "copy", "-bsf:v:0", "filter_units=remove_types=0", "-progress", "pipe:1", repaired.path,
+            ], directory: output.deletingLastPathComponent(), tools: tools, captureOutput: false,
+            noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout,
+            watchdogReset: .mediaTime(in: output.deletingLastPathComponent()))
         let replacement = try await packets(in: repaired, tools: tools)
         guard valid.allSatisfy({ $0.signature != nil }), replacement.allSatisfy({ $0.signature != nil }),
             Dictionary(grouping: valid, by: \.streamIndex).mapValues({ $0.compactMap(\.signature) })
@@ -111,7 +113,8 @@ enum DownloadedMediaRepair {
             arguments: [
                 "-v", "error", "-show_packets", "-show_data_hash", "sha256", "-show_entries",
                 "packet=stream_index,pts_time,dts_time,duration_time,size,pos,data_hash", "-of", "json",
-            ] + MediaInputPolicy.input(output), directory: output.deletingLastPathComponent(), tools: tools)
+            ] + MediaInputPolicy.input(output), directory: output.deletingLastPathComponent(), tools: tools,
+            noProgressTimeout: StagedMediaFallback.probeNoProgressTimeout, watchdogReset: .output)
         return try JSONDecoder().decode(PacketListing.self, from: result.stdout).packets
     }
 }

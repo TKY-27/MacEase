@@ -61,7 +61,7 @@ struct GalleryDownloader: Sendable {
         "myhentaigallery:gallery", "myportfolio:gallery", "naverblog:post", "naverwebtoon:episode",
         "newgrounds:image", "newgrounds:media", "nhentai:gallery", "nijie:image", "nitter:tweet", "nozomi:post",
         "nsfwalbum:album", "nsfwalbum:image", "nudostar:image", "okporn:gallery", "onlyhaven:post", "paheal:post",
-        "patreon:post", "pawchive:post", "pexels:image", "philomena:gallery", "philomena:post", "picarto:gallery",
+        "patreon:post", "pawchive:post", "pexels:image", "philomena:gallery", "philomena:post",
         "pictoa:album", "pictoa:image", "piczel:folder", "piczel:image", "pillowfort:post", "pinterest:pin",
         "pixeldrain:album", "pixeldrain:file", "pixiv:work", "pixnet:image", "pixnet:set", "plurk:post",
         "poipiku:post", "poringa:post", "pornhub:gallery", "pornpics:gallery", "pornstarstube:gallery",
@@ -99,7 +99,8 @@ struct GalleryDownloader: Sendable {
     static func routes(of pages: [String], tools: MediaDownloadTools, directory: URL) async throws -> [String] {
         let result = try await MediaToolProcess().run(
             executable: tools.python, arguments: ["-I", "-B", "-c", PublicNetwork.pythonGuard + routeScript] + pages,
-            directory: directory, tools: tools)
+            directory: directory, tools: tools, noProgressTimeout: StagedMediaFallback.probeNoProgressTimeout,
+            watchdogReset: .output)
         let routes = try JSONDecoder().decode([String].self, from: result.stdout)
         guard routes.count == pages.count else { throw EngineError.decodeFailed("Gallery route lookup failed") }
         return routes
@@ -107,9 +108,12 @@ struct GalleryDownloader: Sendable {
 
     static func isSingleGallery(route: String, page: URL) -> Bool {
         guard allowedRoutes.contains(route) else { return false }
+        let path = page.path(percentEncoded: true)
+        if route == "myportfolio:gallery" { return path.wholeMatch(of: #//[^/]+/?/#) != nil }
+        if route == "wallpapercave:image" { return path.wholeMatch(of: #//w/wp[0-9]+/?/#) != nil }
         // Without an ID it lists every album.
         guard route == "flickr:album" else { return true }
-        return page.path(percentEncoded: true).wholeMatch(of: #//photos/[^/]+/(?:album|set)s/\d+/?/#) != nil
+        return path.wholeMatch(of: #//photos/[^/]+/(?:album|set)s/\d+/?/#) != nil
     }
 
     static func source(from encoded: Data, page: URL) throws -> MediaSource {
@@ -148,6 +152,7 @@ struct GalleryDownloader: Sendable {
         case "ChallengeError": return MediaToolProcess.refusedMessage
         case "HttpError":
             switch message.prefixMatch(of: #/'(\d{3}) /#)?.1 {
+            case "401": return MediaToolProcess.loginMessage
             case "403", "429": return MediaToolProcess.refusedMessage
             case "404", "410": return missingGalleryMessage
             default: return MediaToolProcess.networkMessage
@@ -170,7 +175,7 @@ struct GalleryDownloader: Sendable {
                 "--directory", output.path, "--filename", "image.{extension}", "-o", "skip=enumerate",
                 "--child-filter", "False",
                 "--", source.webpageURL.absoluteString,
-            ], directory: staging, captureOutput: false)
+            ], directory: staging, captureOutput: false, watchdogReset: .transfer(staging))
         context.phase(.verifying)
         let images = try await Self.verifyImages(in: output, expectedCount: fresh.galleryCount ?? 0)
         let record = GalleryProvenance(
@@ -204,7 +209,10 @@ struct GalleryDownloader: Sendable {
         return files.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    private func invoke(_ arguments: [String], directory: URL, captureOutput: Bool = true) async throws
+    private func invoke(
+        _ arguments: [String], directory: URL, captureOutput: Bool = true,
+        watchdogReset: MediaToolProcess.WatchdogReset = .output
+    ) async throws
         -> MediaToolResult
     {
         let filter = "extension in (" + Self.imageExtensions.map { "'" + $0 + "'" }.joined(separator: ",") + ")"
@@ -218,7 +226,8 @@ struct GalleryDownloader: Sendable {
                 "--filter", filter, "--restrict-filenames", "windows", "-o", "downloader.ytdl.enabled=false",
                 "-o", "extractor.netrc=false", "-o", "extractor.proxy-env=false",
             ] + arguments,
-            directory: directory, tools: tools, captureOutput: captureOutput)
+            directory: directory, tools: tools, captureOutput: captureOutput,
+            noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout, watchdogReset: watchdogReset)
     }
 
     private struct Record: Decodable {

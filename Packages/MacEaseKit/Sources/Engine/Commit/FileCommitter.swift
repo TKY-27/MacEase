@@ -199,12 +199,17 @@ struct FileCommitter: Sendable {
         guard outputs.count == 1 || outputs.allSatisfy({ $0.name.hasPrefix(base + ".") }) else {
             throw EngineError.invalidInput(.malformed("Output group names do not match"))
         }
-        let directoryStat = try Self.entryMetadata(of: directory)
-        guard directoryStat.st_mode & S_IFMT == S_IFDIR else {
-            throw EngineError.invalidInput(.malformed("Creation destination is not a folder"))
-        }
+        let directoryStat = try primary.verifiedDownload?.destination ?? Self.directoryMetadata(of: directory)
         phase(.verifying)
-        for output in outputs { try await OutputVerifier.verify(output, progress: progress) }
+        var inspected = outputs
+        for index in inspected.indices {
+            if case .downloadedMedia = inspected[index].check {
+                try await inspected[index].verifyDownload(in: directory, progress: progress)
+            } else {
+                try await OutputVerifier.verify(inspected[index], progress: progress)
+            }
+        }
+        let verified = inspected
         phase(.saving)
         let cancellation = OSAllocatedUnfairLock(initialState: false)
         return try await withTaskCancellationHandler {
@@ -227,7 +232,7 @@ struct FileCommitter: Sendable {
                     if occupied { continue }
                     do {
                         return try coordinateCreation(
-                            outputs, destinations: destinations, directoryStat: directoryStat,
+                            verified, destinations: destinations, directoryStat: directoryStat,
                             cancellation: cancellation)
                     } catch Failure.destinationOccupied { continue }
                 }
@@ -251,7 +256,12 @@ struct FileCommitter: Sendable {
                     if cancellation.withLock({ $0 }) { throw CancellationError() }
                     var moved: [Committed] = []
                     do {
-                        for (source, target) in zip(sources, targets) {
+                        for (index, (source, target)) in zip(sources, targets).enumerated() {
+                            if let stamp = outputs[index].verifiedDownload?.file,
+                                !stamp.matchesIdentity(source.url.path)
+                            {
+                                throw Failure.changedSinceScan
+                            }
                             let parent = try Self.entryMetadata(of: target.url.deletingLastPathComponent())
                             guard parent.st_mode & S_IFMT == S_IFDIR,
                                 parent.st_dev == directoryStat.st_dev, parent.st_ino == directoryStat.st_ino
@@ -468,6 +478,14 @@ struct FileCommitter: Sendable {
         guard acl_set_file(copy.path, ACL_TYPE_EXTENDED, acl) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
+    }
+
+    static func directoryMetadata(of directory: URL) throws -> stat {
+        let directoryStat = try entryMetadata(of: directory)
+        guard directoryStat.st_mode & S_IFMT == S_IFDIR else {
+            throw EngineError.invalidInput(.malformed("Creation destination is not a folder"))
+        }
+        return directoryStat
     }
 
     private static func entryMetadata(of url: URL) throws -> stat {

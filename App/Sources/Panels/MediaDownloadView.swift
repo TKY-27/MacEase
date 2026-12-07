@@ -22,6 +22,7 @@ final class MediaDownloadModel {
         case queued
         case running(ItemPhase, fraction: Double?)
         case done([URL])
+        case decision
         case failed(String)
         case cancelled
     }
@@ -254,6 +255,7 @@ final class MediaDownloadModel {
         guard let position = downloads.firstIndex(where: { $0.id == id }),
             case .failed(let error) = outcome(of: downloads[position], progress: progress), error != .cancelled
         else { return }
+        if case .invalidInput(.unpreservedStreams) = error { return }
         let download = downloads[position]
         let request = MediaDownloadRequest(destination: download.destination, selections: [download.selection])
         guard let batchID = track(request, start) else { return }
@@ -295,6 +297,7 @@ final class MediaDownloadModel {
         let title = download.selection.source.title
         switch outcome(of: download, progress: progress) {
         case .succeeded(let outputs, _): return .done(outputs)
+        case .failed(.invalidInput(.unpreservedStreams)): return .decision
         case .failed(.cancelled): return .cancelled
         case .failed(let error): return .failed(UserMessages.describeDownloadFailure(error, title: title))
         case .skipped(let reason): return .failed(UserMessages.describe(reason, file: title))
@@ -509,6 +512,8 @@ struct MediaDownloadView: View {
                 case .done:
                     Text(String(localized: "Done.", comment: "Activity status"))
                         .font(.caption).foregroundStyle(.secondary)
+                case .decision:
+                    Text("Review download in Activity.").font(.caption).foregroundStyle(.secondary)
                 case .failed(let message):
                     Text(message).font(.caption).foregroundStyle(.red).lineLimit(1).truncationMode(.tail)
                         .help(message)
@@ -541,6 +546,7 @@ struct MediaDownloadView: View {
             case .queued: Image(systemName: "clock").foregroundStyle(.secondary)
             case .running: Image(systemName: "arrow.down.circle").foregroundStyle(.tint)
             case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            case .decision: Image(systemName: "questionmark.circle").foregroundStyle(.tint)
             case .failed: Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
             case .cancelled: Image(systemName: "minus.circle").foregroundStyle(.secondary)
             }
@@ -597,7 +603,7 @@ struct MediaDownloadView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(Array(model.failures.enumerated()), id: \.offset) { _, failure in
                             Text(
-                                "\(failure.url.host() ?? "") — \(String(localized: String.LocalizationValue(failure.message)))"
+                                "\(failure.url.host() ?? "") — \(UserMessages.downloadReason(failure.message))"
                             )
                             .textSelection(.enabled)
                         }
@@ -693,6 +699,11 @@ struct MediaDownloadView: View {
                                 localized:
                                     "Keeps the original quality without re-encoding.")
                     )
+                    if model.format == .mp4 || model.format == .webm {
+                        Text(
+                            "Only the first video and audio tracks are saved. Activity asks before leaving out extra tracks or embedded subtitles."
+                        )
+                    }
                     if !model.isAudioOnly, model.resolutionsDiffer {
                         Text("The selected items share no resolution, so each downloads at its best.")
                     }

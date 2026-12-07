@@ -113,6 +113,7 @@ public struct MediaDownloadRequest: Sendable {
             guard case .failed(let error) = outcome.outcomes[index], error != .cancelled,
                 outcome.details.indices.contains(index), outcome.details[index].outputStamps.isEmpty
             else { return nil }
+            if case .invalidInput(.unpreservedStreams) = error { return nil }
             return selections[index]
         }
         return failed.isEmpty ? nil : MediaDownloadRequest(destination: destination, selections: failed)

@@ -1,6 +1,86 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "If you decline, nothing is saved for the listed downloads.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "破棄すると、ここに表示された項目は保存されません。"
+          }
+        }
+      }
+    },
+    "Discard Download": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードを破棄"
+          }
+        }
+      }
+    },
+    "Nothing was saved for this download.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この項目は保存されませんでした。"
+          }
+        }
+      }
+    },
+    "Download decisions recorded.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードの確認が完了しました。"
+          }
+        }
+      }
+    },
+    "Review download in Activity.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクティビティでダウンロードを確認してください。"
+          }
+        }
+      }
+    },
+    "The download keeps the first audio track. Secondary audio tracks are left out.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初の音声トラックを保存します。2本目以降の音声トラックは含まれません。"
+          }
+        }
+      }
+    },
+    "The download keeps the first video track. Alternate video tracks are left out.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初の映像トラックを保存します。他の映像トラックは含まれません。"
+          }
+        }
+      }
+    },
+    "The downloaded file will not contain embedded subtitles.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存するファイルに埋め込み字幕は含まれません。"
+          }
+        }
+      }
+    },
     "Analyze Links (⌘R)": {
       "localizations": {
         "ja": {
@@ -17017,6 +17097,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "解析できませんでした。ログインが必要か、未対応のサイトの可能性があります。"
+          }
+        }
+      }
+    },
+    "The media was not found; it may have been removed": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メディアが見つかりません。削除された可能性があります。"
+          }
+        }
+      }
+    },
+    "Media tool failed (exit %lld)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メディアツールが終了コード %lld で失敗しました。"
+          }
+        }
+      }
+    },
+    "This clip selects part of a longer video; downloading a time range is unsupported": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このクリップは元の動画の一部です。時間範囲を指定したダウンロードには対応していません。"
+          }
+        }
+      }
+    },
+    "Only the first video and audio tracks are saved. Activity asks before leaving out extra tracks or embedded subtitles.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存するのは最初の映像・音声トラックです。ほかのトラックや埋め込み字幕がある場合は、省略してよいかアクティビティで確認します。"
           }
         }
       }

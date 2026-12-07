@@ -3543,6 +3543,26 @@ subtitle outputs before a coordinated no-overwrite commit. Collision numbering,
 crash cleanup, cancellation and durable history apply. Newly downloaded files
 must never replace existing user files, regardless of the transform output mode.
 
+Local conversion strictly decodes every source audio and video track in the same FFmpeg run that writes the converted file. Show decode progress, require packets in every audio and video stream, and apply the narrowly verified H.264 tail repair when eligible. Verify the resulting file independently before publication. A single audio stream kept in place needs only the final decode.
+
+Images refuses Picarto channel galleries. MyPortfolio needs one project path and WallpaperCave needs an individual wallpaper ID before enumeration.
+
+Audio Only’s Original Format saves lone Opus as Ogg Opus with the .opus extension, packet-copying from WebM or another container when necessary. A lone AAC or ALAC track in an MP4-family container gets .m4a. Other lone audio files keep their downloaded container and extension. For mixed inputs, copy the first audio stream into a compatible container without re-encoding.
+
+All audio-only conversions map the first audio stream. Its codec determines copy, encoder and bitrate settings regardless of another track’s default flag.
+
+Measure inactivity only while the Mac is awake. Analysis allows 60 seconds without output on either pipe; gallery route lookup and the streaming repair packet listing allow 30. Local packet counting reads the entire file before emitting JSON and has no inactivity deadline. Transfers allow 60 seconds without a tool line on either pipe or a change in the set, size or modification time of regular files anywhere in the item’s staging directory. A reported yt-dlp download sleep extends that deadline by the announced duration. Conversion, repair and full decode allow 60 seconds without either advancing FFmpeg output time or the same staged-file activity. A timeout fails only the stalled item. Cancellation remains available throughout.
+
+Explicit DRM errors, HTTP 401 and HTTP 404/410 report protection, required sign-in and missing media respectively. Activity and the panel use the same localized reason and selected title.
+
+Refuse items with a positive section start or any specified section end during analysis. A zero start without an end denotes the full episode. Native transfer does not acquire partial videos. Independently published short videos remain eligible.
+
+Before downloading MP4 or WebM, explain that only the first video and audio tracks are retained. The staged inventory determines actual omissions. When MP4 or WebM would discard secondary audio, alternate video, or embedded subtitles, stop the item and retain its downloaded files without occupying a download slot. Activity offers one decision per distinct set of omissions in the batch. Closing the window preserves the choices. Continuing resubmits the identity-checked files for conversion; declining discards those downloads without saving them. Report the omitted kinds on the resumed result. Requested sidecars remain independent.
+
+Analysis emits only the page fields, rendition fields and caption extensions used for selection. yt-dlp output templates project the page and format records. Each submitted root has one 512-slot budget shared across all nested lists, including unavailable entries. The 32 MiB subprocess limit remains in force.
+
+Strict download verification and repair run in the download lane before the shared history commit gate. Capture the destination directory identity before verification. Carry it and the verified staging file’s identity, size and modification stamp into coordinated publication and check them again immediately before its exclusive move. Section 3.5 otherwise applies unchanged.
+
 ### 22.3 Measured progress and updates
 
 Activity auto-appears after two seconds without taking Finder focus. Closing it
@@ -4472,6 +4492,30 @@ Staging is removed on completion, cancellation and the next launch.
 ## Changelog
 
 - 2026-12-08: Record two history limits: a crash between a published Replace and its record loses the Undo entry but no data, and two instances sharing a support folder can truncate history appends. Write-ahead recovery was tried twice and rejected in review.
+- 2026-12-07: Fuse download source verification with conversion, preserve conventional original audio extensions, accept full zero-start episodes and retain downloads for grouped omission decisions.
+
+- 2026-12-07: Exclude system sleep and local packet scans from download inactivity budgets. Count staged rewrites and transfer messages (ADR 0105).
+
+- 2026-12-07: Keep full download verification outside the shared save gate and refuse changed staged files at publication.
+
+- 2026-12-07: Compact download analysis metadata and count nested entries against one per-root budget.
+
+- 2026-12-07: MP4 and WebM downloads disclose stream mapping and request consent for actual omissions (ADR 0075).
+
+- 2026-12-07: Time-range clips report the native transfer limitation during analysis.
+
+- 2026-12-07: Classify download restrictions and localize terminal failures in the panel and Activity.
+
+- 2026-12-07: Bound download stalls by stage and release the lane on timeout.
+
+- 2026-12-07: Audio conversion maps the track used for codec planning.
+
+- 2026-12-07: Original Audio copies the selected stream, including PCM and AC-3.
+
+- 2026-12-07: Images rejects channel and portfolio indexes before any page request. The registry digest also pins admission decisions.
+
+- 2026-12-07: Download conversions enforce strict source and output verification.
+
 - 2026-12-07: Editor windows close through one check (idle, asking or saving; pending async edits wait up to two seconds): a close during a save is refused, never queued, and the sheet's Save closes only on success. Quit is answered at once and shows one AppKit-worded alert (Review Changes…, Cancel, Discard Changes, without Discard while a save runs); joined videos and prefilled ranges need saving until written; a running save can be cancelled from its progress (ADR 0104).
 - 2026-12-07: MacEase stays a regular app until the last editor window has finished closing and checks each activation-policy switch (ADR 0104).
 - 2026-12-07: The editor's close sheet's Save is the toolbar Save; unsaved edits compare what saving would write; rotation swaps flip axes and flips mirror the crop and straightening; Compare ends on focus loss and Escape keeps Redo; Edit and Image list video Split, Freeze Frame, Save Frame and Markup Tools; the close sheet uses AppKit's document wording; save progress and problems use the status area (ADR 0104).

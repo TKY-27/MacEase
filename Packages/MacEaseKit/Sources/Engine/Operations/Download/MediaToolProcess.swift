@@ -13,8 +13,24 @@ final class MediaToolProcess: Sendable {
         let tick: @Sendable () -> Void
     }
 
-    struct WatchdogReset: Sendable {
-        let matches: @Sendable (String) -> Bool
+    enum WatchdogReset: Sendable {
+        case output
+        case transfer(URL)
+        case line(@Sendable (String) -> Bool, directory: URL? = nil)
+
+        init(matches: @escaping @Sendable (String) -> Bool) { self = .line(matches) }
+
+        static func mediaTime(in directory: URL) -> Self {
+            .line(StagedMediaFallback.makeProgressWatchdogReset(), directory: directory)
+        }
+
+        var directory: URL? {
+            switch self {
+            case .transfer(let directory): directory
+            case .line(_, let directory): directory
+            case .output: nil
+            }
+        }
     }
 
     enum Failure: Error, Equatable, Sendable {
@@ -57,6 +73,36 @@ final class MediaToolProcess: Sendable {
         }
     }
 
+    private struct FileActivity: Equatable {
+        let size: Int64
+        let seconds: Int
+        let nanoseconds: Int
+
+        static func snapshot(in directory: URL) throws -> [URL: Self] {
+            var files: [URL: Self] = [:]
+            var directories = [directory]
+            while let current = directories.popLast() {
+                for name in try FileManager.default.contentsOfDirectory(atPath: current.path) {
+                    let url = current.appending(path: name)
+                    var metadata = stat()
+                    guard lstat(url.path, &metadata) == 0 else {
+                        if errno == ENOENT { continue }
+                        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                    }
+                    switch metadata.st_mode & S_IFMT {
+                    case S_IFDIR: directories.append(url)
+                    case S_IFREG:
+                        files[url] = Self(
+                            size: metadata.st_size, seconds: metadata.st_mtimespec.tv_sec,
+                            nanoseconds: metadata.st_mtimespec.tv_nsec)
+                    default: break
+                    }
+                }
+            }
+            return files
+        }
+    }
+
     private struct State {
         var leader: pid_t?
         var leadsGroup = false
@@ -68,7 +114,7 @@ final class MediaToolProcess: Sendable {
         var failure: (any Error)?
         var watchdog: (any DispatchSourceTimer)?
         // Nil while waiting on the caller.
-        var progressSince: ContinuousClock.Instant?
+        var progressSince: SuspendingClock.Instant?
         var channels: [DispatchIO] = []
 
         func stopTool() {
@@ -83,6 +129,7 @@ final class MediaToolProcess: Sendable {
     static let privateAddressMessage =
         "This link leads to a private or local network address; only public websites are supported"
     static let loginMessage = "This media requires login; only public media is supported"
+    static let missingMediaMessage = "The media was not found; it may have been removed"
     static let refusedMessage = "The website refused the request or applied a rate limit"
     static let networkMessage = "The network transfer failed; retry when the connection is available"
     static let regionMessage =
@@ -273,10 +320,29 @@ final class MediaToolProcess: Sendable {
             timer.schedule(
                 deadline: .now() + .milliseconds(intervalMilliseconds),
                 repeating: .milliseconds(intervalMilliseconds))
+            let previousFiles = Mutex([URL: FileActivity]())
             timer.setEventHandler { [weak self] in
                 guard let self else { return }
+                if let directory = watchdogReset?.directory {
+                    do {
+                        let snapshot = try FileActivity.snapshot(in: directory)
+                        let changed = previousFiles.withLock { previous in
+                            defer { previous = snapshot }
+                            return snapshot != previous
+                        }
+                        if changed {
+                            self.state.withLock { $0.progressSince = max($0.progressSince ?? .now, .now) }
+                        }
+                    } catch {
+                        self.state.withLock {
+                            $0.failure = error
+                            $0.stopTool()
+                        }
+                        return
+                    }
+                }
                 if let noProgressTimeout, let since = self.state.withLock({ $0.progressSince }),
-                    ContinuousClock.now - since >= noProgressTimeout
+                    SuspendingClock.now - since >= noProgressTimeout
                 {
                     self.timeout()
                     return
@@ -299,6 +365,7 @@ final class MediaToolProcess: Sendable {
                 let received = Mutex(0)
                 channel.read(offset: 0, length: Self.readLength, queue: queue) { done, bytes, error in
                     if let bytes, !bytes.isEmpty {
+                        if case .output = watchdogReset { self.state.withLock { $0.progressSince = .now } }
                         received.withLock { $0 += bytes.count }
                         let chunk = Data(bytes)
                         if captures && captureOutput {
@@ -321,7 +388,16 @@ final class MediaToolProcess: Sendable {
                             while let newline = pending.firstIndex(of: 10) {
                                 if newline <= Self.lineLimit {
                                     let text = String(decoding: pending[..<newline], as: UTF8.self)
-                                    if captures, let watchdogReset, watchdogReset.matches(text) {
+                                    if case .transfer = watchdogReset {
+                                        var since = SuspendingClock.now
+                                        if let wait = text.prefixMatch(
+                                            of: #/^\[download\] Sleeping ([0-9]{1,10}(?:\.[0-9]+)?) seconds /#),
+                                            let seconds = Double(wait.1)
+                                        {
+                                            since += .seconds(seconds)
+                                        }
+                                        self.state.withLock { $0.progressSince = since }
+                                    } else if captures, case .line(let matches, _) = watchdogReset, matches(text) {
                                         self.state.withLock { $0.progressSince = .now }
                                     }
                                     line(text)
@@ -370,6 +446,11 @@ final class MediaToolProcess: Sendable {
             return .permissionDenied("The destination or media tool is not accessible")
         }
         let terminal = lastError ?? lines.last { !$0.allSatisfy(\.isWhitespace) } ?? ""
+        let galleryStatus: Substring? =
+            if terminal.hasPrefix("[download][error] failed to download "), lines.count >= 2 {
+                lines[lines.count - 2].prefixMatch(of: #/\[downloader\.http\]\[warning\] '(\d{3}) /#)?.1
+            } else { nil }
+        let statusCode = terminal.firstMatch(of: #/\bhttp(?: error)?:? (\d{3})\b/#)?.1 ?? galleryStatus
         let reason: String
         if message.contains(PublicNetwork.refusal.lowercased()) {
             reason = privateAddressMessage
@@ -379,9 +460,15 @@ final class MediaToolProcess: Sendable {
             where: terminal.contains)
         {
             reason = regionMessage
-        } else if terminal.contains("sign in") || terminal.contains("login") || terminal.contains("private video") {
+        } else if terminal.contains("this video is drm protected") {
+            reason = "DRM-protected media is unsupported"
+        } else if statusCode == "401" || terminal.contains("sign in") || terminal.contains("login")
+            || terminal.contains("private video")
+        {
             reason = loginMessage
-        } else if terminal.contains(#/\bhttp(?: error)?:? (?:403|429)\b/#) {
+        } else if statusCode == "404" || statusCode == "410" {
+            reason = missingMediaMessage
+        } else if statusCode == "403" || statusCode == "429" {
             reason = refusedMessage
         } else if terminal.contains("unsupported url") {
             reason = "This website or URL is unsupported"
