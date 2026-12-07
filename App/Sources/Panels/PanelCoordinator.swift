@@ -359,7 +359,7 @@ final class PanelCoordinator {
         Task {
             let entries: [PageEntry]
             do {
-                entries = try await offMain { try PageEntry.entries(for: sorted, splitsPages: isPDF) }
+                entries = try await PageEntry.entries(for: sorted, splitsPages: isPDF)
             } catch {
                 showFailure(op, error, file: sorted[0])
                 return
@@ -387,7 +387,7 @@ final class PanelCoordinator {
         Task {
             let entries: [PageEntry]
             do {
-                entries = try await offMain { try PageEntry.entries(for: [file], splitsPages: true) }
+                entries = try await PageEntry.entries(for: [file], splitsPages: true)
             } catch {
                 showFailure(op, error, file: file)
                 return

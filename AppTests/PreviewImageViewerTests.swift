@@ -19,6 +19,50 @@ final class PreviewImageViewerTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    func testFirstFrameLatencyAtAnimationLimit() async throws {
+        let count = PreviewImageSource.maximumAnimationFrameCount
+        let url = try PreviewImageFixtures.manyFrameGIF(frameCount: count, in: directory)
+        for _ in 0..<5 {
+            let source = PreviewImageSource()
+            let start = ContinuousClock.now
+            let opened = try await source.open(url)
+            let seconds = (ContinuousClock.now - start) / .seconds(1)
+            XCTAssertEqual(opened.first.width, 1)
+            let timing = try await opened.animation?()
+            XCTAssertEqual(timing?.delays.count, count)
+            print("preview.firstFrame seconds=\(seconds)")
+        }
+    }
+
+    func testDeferredAnimationMatchesImageIOTimingAndFirstPixels() async throws {
+        let delays = (0..<131).map { UInt32(20 + ($0 * 37) % 900) }
+        let url = try PreviewImageFixtures.animatedWebP(loopCount: 3, delaysMs: delays, in: directory)
+        let reference = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let frame = try XCTUnwrap(
+            CGImageSourceCreateThumbnailAtIndex(
+                reference, 0,
+                [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceShouldCacheImmediately: true, kCGImageSourceDecodeRequest: kCGImageSourceDecodeToHDR,
+                    kCGImageSourceThumbnailMaxPixelSize: 1,
+                ] as CFDictionary))
+        let container = CGImageSourceCopyProperties(reference, nil) as? [CFString: Any] ?? [:]
+        let expected = PreviewImageTiming(
+            delays: (0..<CGImageSourceGetCount(reference)).map {
+                PreviewImageSource.delay(
+                    CGImageSourceCopyPropertiesAtIndex(reference, $0, nil) as? [CFString: Any] ?? [:])
+            }, plays: PreviewImageSource.plays(container))
+        let opened = try await PreviewImageSource().open(url)
+        let pixels = try XCTUnwrap(opened.first.dataProvider?.data as Data?)
+        XCTAssertEqual(pixels, try XCTUnwrap(frame.dataProvider?.data as Data?))
+        XCTAssertFalse(opened.offersFullResolution)
+        let timing = try await opened.animation?()
+        XCTAssertEqual(timing, expected)
+        XCTAssertEqual(timing?.plays, 3)
+        XCTAssertEqual(timing?.delays.count, delays.count)
+    }
+
     func testLoopCountsFollowEachFormat() async throws {
         let png = directory.appending(path: "loop.png")
         let frames = try (0..<3).map { try PreviewImageFixtures.solid(width: 8, height: 8, gray: CGFloat($0) / 2) }
@@ -28,24 +72,29 @@ final class PreviewImageViewerTests: XCTestCase {
             frame: [kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGDelayTime: 0.02]])
 
         let twoGif = try await PreviewImageSource().open(
-            PreviewImageFixtures.gif(frames: 3, loopCount: 2, in: directory, name: "two.gif"))
+            PreviewImageFixtures.gif(frames: 3, loopCount: 2, in: directory, name: "two.gif")
+        ).animation?()
         let onceGif = try await PreviewImageSource().open(
-            PreviewImageFixtures.gif(frames: 3, loopCount: nil, in: directory, name: "once.gif"))
+            PreviewImageFixtures.gif(frames: 3, loopCount: nil, in: directory, name: "once.gif")
+        ).animation?()
         let foreverGif = try await PreviewImageSource().open(
-            PreviewImageFixtures.gif(frames: 3, loopCount: 0, in: directory, name: "forever.gif"))
-        let apng = try await PreviewImageSource().open(png)
+            PreviewImageFixtures.gif(frames: 3, loopCount: 0, in: directory, name: "forever.gif")
+        ).animation?()
+        let apng = try await PreviewImageSource().open(png).animation?()
         let finiteWebP = try await PreviewImageSource().open(
-            PreviewImageFixtures.animatedWebP(loopCount: 2, delaysMs: [40, 80], in: directory, name: "two.webp"))
+            PreviewImageFixtures.animatedWebP(loopCount: 2, delaysMs: [40, 80], in: directory, name: "two.webp")
+        ).animation?()
         let foreverWebP = try await PreviewImageSource().open(
-            PreviewImageFixtures.animatedWebP(loopCount: 0, delaysMs: [50, 50], in: directory, name: "forever.webp"))
+            PreviewImageFixtures.animatedWebP(loopCount: 0, delaysMs: [50, 50], in: directory, name: "forever.webp")
+        ).animation?()
 
-        XCTAssertEqual(twoGif.animation?.plays, 2)
-        XCTAssertEqual(onceGif.animation?.plays, 1)
-        XCTAssertNil(foreverGif.animation?.plays)
-        XCTAssertEqual(apng.animation?.plays, 2)
-        XCTAssertEqual(finiteWebP.animation?.plays, 2)
-        XCTAssertEqual(finiteWebP.animation?.delays ?? [], [0.04, 0.08])
-        XCTAssertNil(foreverWebP.animation?.plays)
+        XCTAssertEqual(twoGif?.plays, 2)
+        XCTAssertEqual(onceGif?.plays, 1)
+        XCTAssertNil(foreverGif?.plays)
+        XCTAssertEqual(apng?.plays, 2)
+        XCTAssertEqual(finiteWebP?.plays, 2)
+        XCTAssertEqual(finiteWebP?.delays ?? [], [0.04, 0.08])
+        XCTAssertNil(foreverWebP?.plays)
         XCTAssertEqual(PreviewImageSource.plays([:]), 1)
     }
 
@@ -60,7 +109,8 @@ final class PreviewImageViewerTests: XCTestCase {
             frame: [kCGImagePropertyHEICSDictionary: [kCGImagePropertyHEICSUnclampedDelayTime: 0.04]])
 
         let opened = try await PreviewImageSource().open(url)
-        let timing = try XCTUnwrap(opened.animation)
+        let loaded = try await opened.animation?()
+        let timing = try XCTUnwrap(loaded)
         XCTAssertEqual(timing.delays.count, 3)
         for delay in timing.delays { XCTAssertEqual(delay, 0.04, accuracy: 0.005) }
     }
@@ -108,15 +158,15 @@ final class PreviewImageViewerTests: XCTestCase {
         let fiftyMsGIF = try PreviewImageFixtures.gif(
             frames: 2, loopCount: 0, delay: 0.05, in: directory, name: "fifty.gif")
 
-        let openedZero = try await PreviewImageSource().open(zeroGIF)
-        let openedTen = try await PreviewImageSource().open(tenMsGIF)
-        let openedTwenty = try await PreviewImageSource().open(twentyMsGIF)
-        let openedFifty = try await PreviewImageSource().open(fiftyMsGIF)
+        let openedZero = try await PreviewImageSource().open(zeroGIF).animation?()
+        let openedTen = try await PreviewImageSource().open(tenMsGIF).animation?()
+        let openedTwenty = try await PreviewImageSource().open(twentyMsGIF).animation?()
+        let openedFifty = try await PreviewImageSource().open(fiftyMsGIF).animation?()
 
-        XCTAssertEqual(openedZero.animation?.delays, [0.1, 0.1])
-        XCTAssertEqual(openedTen.animation?.delays, [0.1, 0.1])
-        XCTAssertEqual(openedTwenty.animation?.delays, [0.02, 0.02])
-        XCTAssertEqual(openedFifty.animation?.delays, [0.05, 0.05])
+        XCTAssertEqual(openedZero?.delays, [0.1, 0.1])
+        XCTAssertEqual(openedTen?.delays, [0.1, 0.1])
+        XCTAssertEqual(openedTwenty?.delays, [0.02, 0.02])
+        XCTAssertEqual(openedFifty?.delays, [0.05, 0.05])
         XCTAssertEqual(
             PreviewImageSource.clampedDelaySeconds(-0.05), PreviewImageSource.defaultFrameDelaySeconds)
     }
@@ -167,7 +217,8 @@ final class PreviewImageViewerTests: XCTestCase {
         let task = Task.detached {
             startedContinuation.yield()
             startedContinuation.finish()
-            return try await source.open(url)
+            let first = try await source.open(url)
+            return try await first.animation?()
         }
         for await _ in started { break }
         task.cancel()

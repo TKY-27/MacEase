@@ -85,20 +85,54 @@ public struct FolderAnalysis: Codable, Hashable, Sendable {
             return Root(
                 requested: requested, canonical: canonical, coveredBy: covering.map { canonicalRoots[$0] })
         }
-        let walked = try FolderWalk.regularFiles(
-            in: scanned, excluding: FolderFilter(settings: settings, scope: .analyze),
-            options: [.skipsPackageDescendants]
-        ).sorted { $0.url.path < $1.url.path }
+        let filter = FolderFilter(settings: settings, scope: .analyze)
+        var walked: [SizedFile] = []
+        var candidates: [SizedFile] = []
+        var directories: [(url: URL, parent: String)] = []
+        var occupied = Set<String>()
+        let keys = FolderWalk.keys + [.isHiddenKey]
+        for root in scanned where !filter.excludesFolderOrAncestor(root) {
+            var hiddenDepth: Int?
+            try FolderWalk.enumerate(root, excluding: filter, options: [.skipsPackageDescendants], keys: keys) {
+                url, values, isFolder, excluded, depth in
+                if let hidden = hiddenDepth, depth <= hidden { hiddenDepth = nil }
+                let parent = url.deletingLastPathComponent().path
+                if isFolder && !excluded {
+                    directories.append((url, parent))
+                    if hiddenDepth == nil, values.isHidden == true { hiddenDepth = depth }
+                    return
+                }
+                if excluded || values.isRegularFile != true || !settings.emptyIgnoresDSStore
+                    || url.lastPathComponent != EmptyFolderScanner.finderMetadataName
+                {
+                    occupied.insert(parent)
+                }
+                guard !excluded, values.isRegularFile == true else { return }
+                guard let size = values.fileSize else { throw EngineError.decodeFailed("file size") }
+                let file = SizedFile(url: url, bytes: Int64(size))
+                walked.append(file)
+                if !settings.duplicatesIgnoreHidden || (hiddenDepth == nil && values.isHidden != true) {
+                    candidates.append(file)
+                }
+            }
+        }
+        for directory in directories.reversed() where occupied.contains(directory.url.path) {
+            occupied.insert(directory.parent)
+        }
+        let rootPaths = Set(scanned.map(\.path))
+        let walkedEmpty = directories.filter {
+            !occupied.contains($0.url.path) && (rootPaths.contains($0.parent) || occupied.contains($0.parent))
+        }.map(\.url).sorted { $0.path < $1.path }
         var seen = Set<FileIdentity>()
         var files: [SizedFile] = []
-        for file in walked {
+        for file in walked.sorted(by: { $0.url.path < $1.url.path }) {
             try Task.checkCancellation()
             if try seen.insert(fileIdentity(of: file.url)).inserted { files.append(file) }
         }
         let byType = Dictionary(grouping: files) { $0.url.pathExtension.lowercased() }.map { pathExtension, files in
             TypeTotal(pathExtension: pathExtension, fileCount: files.count, bytes: files.reduce(0) { $0 + $1.bytes })
         }
-        let rawDuplicates = try DuplicateScanner.groups(in: scanned, settings: settings, scope: .analyze) {
+        let rawDuplicates = try DuplicateScanner.groups(files: candidates, settings: settings) {
             progress($0 * hashingShare)
         }
         var duplicates: [DuplicateGroup] = []
@@ -113,7 +147,6 @@ public struct FolderAnalysis: Codable, Hashable, Sendable {
                 duplicates.append(DuplicateGroup(bytesPerFile: group.bytesPerFile, files: distinct))
             }
         }
-        let walkedEmpty = try EmptyFolderScanner.folders(in: scanned, settings: settings, scope: .analyze) { _ in }
         var seenEmpty = Set<FileIdentity>()
         var empty: [URL] = []
         for url in walkedEmpty {

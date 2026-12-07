@@ -32,7 +32,7 @@ final class OrganizationController {
     @ObservationIgnored private let classifier = OrganizationClassifier()
     @ObservationIgnored private let saveRegistrations: ([OrganizationRegistration]) async throws -> Void
     @ObservationIgnored private let suggest: (URL, String, String) async throws -> [String]
-    @ObservationIgnored private var watchers: [UUID: OrganizationWatcher] = [:]
+    @ObservationIgnored private var watchers: [UUID: FileChangeWatcher] = [:]
     @ObservationIgnored private var checks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var trackers: [UUID: OrganizationStability] = [:]
     @ObservationIgnored private var loading: Task<Void, Never>?
@@ -395,7 +395,7 @@ final class OrganizationController {
                 throw EngineError.invalidInput(.malformed("The watched folder was replaced"))
             }
             if watchers[id] == nil {
-                watchers[id] = try OrganizationWatcher(root: URL(fileURLWithPath: registration.path)) { [weak self] in
+                watchers[id] = try FileChangeWatcher(root: URL(fileURLWithPath: registration.path)) { [weak self] in
                     self?.schedule(id, after: 0)
                 }
             }
