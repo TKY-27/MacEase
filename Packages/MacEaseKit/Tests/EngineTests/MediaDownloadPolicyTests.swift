@@ -59,6 +59,28 @@ import Testing
                 == "This clip selects part of a longer video; downloading a time range is unsupported")
     }
 
+    @Test func verbosePlaylistKeepsSelectionsWithinThePipeBudget() async throws {
+        let folder = try TestVolume.makeFolder()
+        let tools = try Self.wrappedTools(
+            Self.pinnedTools(), in: folder,
+            prefix: """
+                from yt_dlp.extractor.generic import GenericIE
+                def playlist(self, url):
+                    delivery = 'https://cdn.invalid/' + 'x' * 1100
+                    formats = [{'format_id':str(i), 'url':delivery + str(i), 'ext':'mp4','height':720,
+                                'vcodec':'h264','acodec':'aac'} for i in range(180)]
+                    captions = {'lang'+str(i):[{'url':delivery,'ext':'vtt'}] for i in range(120)}
+                    return {'_type':'playlist','id':'list','title':'List','entries':[
+                        {'id':str(i),'title':'Video '+str(i),'webpage_url':url+'/'+str(i),'formats':formats,
+                         'subtitles':captions} for i in range(128)]}
+                GenericIE._real_extract = playlist
+                """)
+        let page = try #require(URL(string: "https://fixture.invalid/list"))
+        let result = try await MediaDownloader(tools: tools).analyze(urls: [page])
+        try #require(result.sources.count == 128, "\(result.failures)")
+        #expect(result.sources.allSatisfy { $0.subtitles.count == 120 && $0.resolutions == [720] })
+    }
+
     @Test func pinnedYTDLPNeverFakesAGeographicOrigin() async throws {
         let tools = try Self.pinnedTools()
         let options = Array(MediaDownloader.toolArguments(tools).drop { $0 != "--ignore-config" })
@@ -512,7 +534,7 @@ import Testing
         let bin = try Self.wrappedTools(tools, in: folder, prefix: "")
         let fake = """
             #!/bin/sh
-            case "$*" in *--dump-single-json*) printf '%s' '\(metadata)'; exit 0;; esac
+            case "$*" in *--skip-download*) printf '%s' '\(metadata)'; exit 0;; esac
             printf '%s' '\(metadata)' > selected.json
             cp '\(source.path)' download.mp4
             """

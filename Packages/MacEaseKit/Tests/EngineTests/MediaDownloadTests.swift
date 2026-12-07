@@ -70,6 +70,21 @@ import Testing
         }
     }
 
+    @Test func nestedPlaylistSharesOneEntryBudget() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let branches = [0, 1].map { branch in
+            ["entries": (0..<300).map { ["id": "\(branch)-\($0)", "title": "Video"] }]
+        }
+        try JSONSerialization.data(withJSONObject: ["entries": branches]).write(
+            to: fixture.root.appending(path: "metadata"))
+        let result = try await MediaDownloader(tools: fixture.tools).analyze(urls: [
+            try #require(URL(string: "https://example.com/video"))
+        ])
+        #expect(result.sources.isEmpty)
+        #expect(result.failures.first?.message == "Playlist exceeds 512 entries")
+    }
+
     @Test func groupedMovesRollBackAtEveryMember() async throws {
         let seed: UInt64 = 2003
         var random = SeededRandom(seed: seed)
@@ -1136,7 +1151,7 @@ private struct DownloadFixture {
             echo call >> "$fixture/calls"
             case "$*" in
               *example.com/fail*) printf 'HTTP 403 https://private.example/?secret=private' >&2; exit 1;;
-              *--dump-single-json*)
+              *--skip-download*)
                 if [ -f "$fixture/changed" ]; then printf '{"id":"different","title":"Changed"}'; else cat "$fixture/metadata"; fi
                 if [ -f "$fixture/partial" ]; then echo "ERROR: [site] gone: Video unavailable" >&2; exit 1; fi
                 exit 0;;

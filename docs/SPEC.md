@@ -3554,6 +3554,8 @@ Refuse items with extractor-specified section bounds during analysis. Native tra
 
 Before downloading MP4 or WebM, explain that only the first video and audio tracks are retained. The staged inventory determines actual omissions. Ask in Activity using the existing omission offer before conversion, bind approval to the inspected file identity and stamp, and report the omitted kinds. Requested sidecars remain independent.
 
+Analysis emits only the page fields, rendition fields and caption extensions used for selection. yt-dlp output templates project the page and format records. Each submitted root has one 512-slot budget shared across all nested lists, including unavailable entries. The 32 MiB subprocess limit remains in force.
+
 ### 22.3 Measured progress and updates
 
 Activity auto-appears after two seconds without taking Finder focus. Closing it
@@ -4481,6 +4483,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Compact download analysis metadata and count nested entries against one per-root budget.
 
 - 2026-12-07: MP4 and WebM downloads disclose stream mapping and request consent for actual omissions (ADR 0075).
 

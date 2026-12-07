@@ -4,7 +4,7 @@ import MenuCatalog
 import Synchronization
 
 public struct MediaDownloader: Sendable {
-    private enum Limits {
+    enum Limits {
         static let urlBytes = 8_192
         static let inputURLs = 100
         static let selections = MediaDownloader.selectionLimit
@@ -124,7 +124,7 @@ public struct MediaDownloader: Sendable {
 
     static let analysisOptions = [
         // One extra entry reveals an unreported total.
-        "--dump-single-json", "--skip-download", "--no-flat-playlist", "--playlist-end",
+        "--quiet", "--simulate", "--skip-download", "--no-flat-playlist", "--playlist-end",
         String(Limits.selections + 1),
         // The chosen format overwrites the page's value.
         "--parse-metadata", "%(has_drm)j:(?P<macease_page_drm>.+)",
@@ -144,6 +144,7 @@ public struct MediaDownloader: Sendable {
         } catch {
             throw result.failure?.legacyEngineError ?? error
         }
+        if decoded.exceededLimit == true { throw EngineError.decodeFailed("Playlist exceeds 512 entries") }
         // An unavailable child leaves a null entry.
         if let failure = result.failure {
             guard ["playlist", "multi_video"].contains(decoded.type), let entries = decoded.entries,
@@ -577,15 +578,15 @@ public struct MediaDownloader: Sendable {
         watchdogReset: MediaToolProcess.WatchdogReset = .output, line: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> MediaToolResult {
         return try await MediaToolProcess().run(
-            executable: tools.python, arguments: Self.toolArguments(tools) + arguments,
+            executable: tools.python, arguments: Self.toolArguments(tools, metadata: keepsFailedOutput) + arguments,
             directory: directory, tools: tools, captureOutput: captureOutput,
             noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout,
             watchdogReset: watchdogReset, keepsFailedOutput: keepsFailedOutput,
             line: line)
     }
 
-    static func toolArguments(_ tools: MediaDownloadTools) -> [String] {
-        PublicNetwork.pythonArguments(module: "yt_dlp") + [
+    static func toolArguments(_ tools: MediaDownloadTools, metadata: Bool = false) -> [String] {
+        PublicNetwork.pythonArguments(module: "yt_dlp") + (metadata ? ["macease-metadata"] : []) + [
             "--ignore-config", "--no-plugin-dirs", "--no-update", "--no-cache-dir",
             "--no-remote-components", "--no-js-runtimes", "--js-runtimes", "quickjs:" + tools.quickJS.path,
             "--ffmpeg-location", tools.directory.path, "--socket-timeout", "30",
@@ -640,6 +641,7 @@ public struct MediaDownloader: Sendable {
     }
 
     private struct Metadata: Decodable {
+        let exceededLimit: Bool?
         let type: String?
         let id: String?
         let title: String?
@@ -667,6 +669,7 @@ public struct MediaDownloader: Sendable {
         let thumbnail: String?
         let extractorKey: String?
         enum CodingKeys: String, CodingKey {
+            case exceededLimit = "macease_playlist_limit"
             case type = "_type", id, title, duration, entries, formats, subtitles, height, width, ext, thumbnail
             case sectionStart = "section_start", sectionEnd = "section_end"
             case extractorKey = "extractor_key"
@@ -732,36 +735,42 @@ public struct MediaDownloader: Sendable {
         }
 
         func sources(fallback: URL) throws -> [MediaSource] {
-            let collected = try collect(fallback: fallback, requested: fallback, playlist: false, index: nil, depth: 0)
+            var remaining = Limits.selections
+            let collected = try collect(
+                fallback: fallback, requested: fallback, playlist: false, index: nil, depth: 0, remaining: &remaining)
             if collected.sources.isEmpty, let skipped = collected.skipped { throw skipped }
             return collected.sources
         }
 
         /// Skips ineligible leaves; keeps first reason.
-        private func collect(fallback: URL, requested: URL, playlist: Bool, index: Int?, depth: Int) throws -> (
+        private func collect(
+            fallback: URL, requested: URL, playlist: Bool, index: Int?, depth: Int, remaining: inout Int
+        ) throws -> (
             sources: [MediaSource], skipped: EngineError?
         ) {
             guard depth < Limits.playlistDepth else { throw EngineError.decodeFailed("Playlist nesting exceeds limit") }
             if let entries {
-                guard entries.count <= Limits.selections, (playlistCount ?? entries.count) <= Limits.selections else {
+                guard entries.count <= remaining, (playlistCount ?? entries.count) <= Limits.selections else {
                     throw EngineError.decodeFailed("Playlist exceeds 512 entries")
                 }
+                remaining -= entries.count
                 let parent = try MediaDownloader.validateURL(webpageURL ?? fallback.absoluteString)
                 let pages = entries.map {
                     $0.flatMap { try? MediaDownloader.validateURL($0.webpageURL ?? parent.absoluteString) }
                 }
+                let counts = pages.compactMap { $0 }.reduce(into: [URL: Int]()) { $0[$1, default: 0] += 1 }
                 var found: [MediaSource] = []
                 var skipped: EngineError?
                 for (offset, entry) in entries.enumerated() {
                     guard let entry else { continue }
                     // Shared pages need the tool's index.
                     let shared = pages[offset].map { page in
-                        page == parent || page == requested || pages.count { $0 == page } > 1
+                        page == parent || page == requested || counts[page, default: 0] > 1
                     }
                     let position = entry.playlistIndex.flatMap { $0 > 0 ? $0 : nil } ?? offset + 1
                     let child = try entry.collect(
                         fallback: parent, requested: requested, playlist: true,
-                        index: shared == true ? position : nil, depth: depth + 1)
+                        index: shared == true ? position : nil, depth: depth + 1, remaining: &remaining)
                     found += child.sources
                     skipped = skipped ?? child.skipped
                 }
