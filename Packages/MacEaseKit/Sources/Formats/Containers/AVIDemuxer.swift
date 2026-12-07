@@ -49,6 +49,9 @@ public struct AVIDemuxer: MediaDemuxer {
             try Task.checkCancellation()
             let id = try fourCC(at: offset)
             let size = Int64(try uint32(at: offset + 4))
+            if id == "RIFF", size != 0, size < 4 {
+                throw FormatError.corrupt(String(localized: "AVI chunk size out of range"))
+            }
             let form = try fourCC(at: offset + 8)
             guard id == "RIFF", form == "AVI " || form == "AVIX" else {
                 if offset == 0 { throw FormatError.corrupt("not an AVI file") }
@@ -110,8 +113,11 @@ public struct AVIDemuxer: MediaDemuxer {
                 try parseStream(offset + 12, min(offset + 8 + size, end))
             } else if id == "LIST", try fourCC(at: offset + 8) == "odml" {
                 let dmlh = offset + 12
-                if size >= 16, try fourCC(at: dmlh) == "dmlh" {
-                    totalFrames = Int64(try uint32(at: dmlh + 8))
+                if size >= 12, try fourCC(at: dmlh) == "dmlh" {
+                    let length = Int64(try uint32(at: dmlh + 4))
+                    if length >= 4, length + length % 2 <= size - 12 {
+                        totalFrames = Int64(try uint32(at: dmlh + 8))
+                    }
                 }
             }
             offset += 8 + size + size % 2
@@ -283,7 +289,11 @@ public struct AVIDemuxer: MediaDemuxer {
         }
         for (referenceNumber, reference) in indexReferences.enumerated() {
             if referenceNumber.isMultiple(of: Self.cancellationInterval) { try Task.checkCancellation() }
-            let chunk = try file.bytes(at: reference.offset + 8, count: reference.size - 8)
+            let length = Int(try uint32(at: reference.offset + 4))
+            guard length >= AVI.indexHeaderSize, length <= reference.size - 8 else {
+                throw FormatError.corrupt(String(localized: "AVI chunk size out of range"))
+            }
+            let chunk = try file.bytes(at: reference.offset + 8, count: length)
             let count = Int(UInt32(littleEndian: chunk, at: 4))
             guard count <= (chunk.count - AVI.indexHeaderSize) / AVI.standardIndexEntrySize else {
                 throw FormatError.corrupt("ix entry count exceeds its chunk")

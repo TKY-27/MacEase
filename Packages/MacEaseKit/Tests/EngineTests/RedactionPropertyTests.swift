@@ -29,6 +29,47 @@ import UniformTypeIdentifiers
 
     // MARK: Photos
 
+    @Test func fullFrameMaskRespectsTheRasterBudget() throws {
+        for (width, height, fits) in [(9_600, 9_600, false), (83_333_072, 1, true), (83_333_088, 1, false)] {
+            let region = CGRect(x: 0, y: 0, width: width, height: height)
+            let check = {
+                try ImagePixels.checkMaskBudget(
+                    sourceRowBytes: width * 4, convertedRowBytes: nil, height: height,
+                    renderedPixelBytes: 4, regions: [region])
+            }
+            if fits {
+                try check()
+            } else {
+                #expect(throws: FrameMemoryBudget.exceeded, performing: check)
+            }
+        }
+    }
+
+    @Test func maskBudgetIncludesConversionAndExpandedRGBScratch() throws {
+        let full = CGRect(x: 0, y: 0, width: 10_000, height: 10_000)
+        for (rowBytes, conversion) in [(10_000, 40_000 as Int?), (30_000, nil)] {
+            #expect(throws: FrameMemoryBudget.exceeded) {
+                try ImagePixels.checkMaskBudget(
+                    sourceRowBytes: rowBytes, convertedRowBytes: conversion, height: 10_000,
+                    renderedPixelBytes: 4, regions: [full])
+            }
+        }
+    }
+
+    @Test func fullFrameMaskSavesBlackPixels() async throws {
+        let folder = try AudioSignals.temporaryFolder()
+        let source = try ImageFixtures.write(
+            [ImageFixtures.photo(width: 8, height: 8)], as: .png, to: folder.appending(path: "photo.png"))
+        var edit = ImageEdit()
+        edit.sourceStamp = try MediaSourceStamp(url: source)
+        edit.overlays = [EditOverlay(mark: .redaction(rect: EditCrop(), style: .solid))]
+        let outputs = try await Self.export([PhotoEditInput(url: source, edit: edit)])
+        let image = try ImageFixtures.image(#require(outputs.first))
+        for y in 0..<8 {
+            for x in 0..<8 { #expect(try ImageFixtures.pixel(image, x: x, y: y) == [0, 0, 0, 255]) }
+        }
+    }
+
     @Test(arguments: Depth.allCases)
     func photoOutputIgnoresEverythingUnderSolidMasksAndPixelOrderInMosaicBlocks(depth: Depth) async throws {
         let seed: UInt64 = 10_101

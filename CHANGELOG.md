@@ -84,6 +84,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- AVI duration falls back to its main header when an OpenDML frame count is truncated.
+
+- Folder Access keeps saved folders independently removable when their stored identifiers collide.
+
+- Organize Files preserves category and instruction edits made while a new folder is saved or its suggestions are generated.
+
+- Masked exports discard impossible calendar dates and photo coordinates outside the correct axis range.
+
+- Join Images stops if a measured input is replaced before it is drawn.
+
+- Masking a large photo now reports the memory limit before allocating its working buffers.
+
+- Media Download shows the tool failure when every playlist entry is unavailable.
+
 - Redactions no longer let hidden pixels influence edges after rotation or straightening.
 
 - Pixels under a solid redaction no longer reach saved photos and videos

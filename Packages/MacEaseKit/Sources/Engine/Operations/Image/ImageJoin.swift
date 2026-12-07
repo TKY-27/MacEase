@@ -6,12 +6,14 @@ import UniformTypeIdentifiers
 
 enum ImageJoin {
     private struct Input {
+        let stamp: MediaSourceStamp
         let size: CGSize
         let wideGamut: Bool
         let hasGainMap: Bool
         let needsPNG: Bool
 
         init(_ url: URL) throws {
+            stamp = try MediaSourceStamp(url: url)
             let source = try ImageJoin.source(url)
             var budget = FrameMemoryBudget()
             try budget.reserve(source: source, index: 0)
@@ -94,8 +96,13 @@ enum ImageJoin {
                     kCGImageSourceThumbnailMaxPixelSize: Int(max(rectangle.width, rectangle.height)),
                     kCGImageSourceShouldCacheImmediately: true,
                 ]
-                guard let image = CGImageSourceCreateThumbnailAtIndex(try source(url), 0, options as CFDictionary)
+                let source = try source(url)
+                let stamp = inputs[index].stamp
+                let changed = String(localized: "the file changed while it was being processed")
+                try stamp.validate(url, message: changed)
+                guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
                 else { throw EngineError.decodeFailed(url.lastPathComponent) }
+                try stamp.validate(url, message: changed)
                 canvas.draw(
                     image,
                     in: CGRect(

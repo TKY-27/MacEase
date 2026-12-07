@@ -19,6 +19,18 @@ import Testing
         return chunk("strh", header) + chunk("strf", format)
     }
 
+    @Test func aviIgnoresEmptyOpenDMLFrameCountBeforeSibling() throws {
+        var mainHeader = Data(count: AVI.mainHeaderSize)
+        mainHeader[0] = 1
+        mainHeader[16] = 5
+        let stream = chunk("LIST", Data("strl".utf8) + aviStreamFields)
+        let odml = chunk("LIST", Data("odml".utf8) + chunk("dmlh", Data()) + chunk("JUNK", Data()))
+        let headers = chunk("LIST", Data("hdrl".utf8) + chunk("avih", mainHeader) + stream + odml)
+        let url = ContainerFixtures.temporaryURL("empty-dmlh.avi")
+        try chunk("RIFF", Data("AVI ".utf8) + headers + chunk("LIST", Data("movi".utf8))).write(to: url)
+        #expect(try AVIDemuxer(url: url).duration == 5_000)
+    }
+
     @Test func aviRejectsPayloadBeyondMovi() throws {
         let stream = chunk("LIST", Data("strl".utf8) + aviStreamFields)
         let headers = chunk("LIST", Data("hdrl".utf8) + stream)
@@ -112,6 +124,14 @@ import Testing
         let url = ContainerFixtures.temporaryURL("open-dml.avi")
         try chunk("RIFF", Data("AVI ".utf8) + headers + chunk("LIST", Data("movi".utf8))).write(to: url)
         #expect(try AVIDemuxer(url: url).duration == (availableBytes == 4 ? 9_000 : 5_000))
+    }
+
+    @Test func aviRejectsShortRIFFFormBeforeReadingItsType() throws {
+        let url = ContainerFixtures.temporaryURL("short-riff.avi")
+        try (Data("RIFF".utf8) + [2, 0, 0, 0] + Data("AVI ".utf8)).write(to: url)
+        #expect(throws: FormatError.corrupt(String(localized: "AVI chunk size out of range"))) {
+            try AVIDemuxer(url: url)
+        }
     }
 
     @Test func aviRejectsListTypeOutsideChunk() throws {
