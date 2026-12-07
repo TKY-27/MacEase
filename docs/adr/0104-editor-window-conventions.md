@@ -90,6 +90,25 @@ Japanese follows macOS wording: 保存, 保存しない, キャンセル.
   ignores plain keys while a text field, the palette or another control has
   focus.
 
+### Small fixes
+
+- Arrow keys move a selected Markup item by one output pixel (ten with
+  Shift) instead of 1% and 10% of the image, and key repeats of a held arrow
+  share one Undo step. Crop's own arrow keys are unchanged.
+- Palette tools respond on pointer-down: pressing scales to 96% at once and
+  springs back critically damped; hovering lifts a silhouette 2 points or
+  gives a symbol a 6% fill (15% with Increase Contrast). Reduce Motion
+  replaces the lift and scale with the fill and a dimmed press. The selected
+  tool that opens options on its next click shows a small upward chevron and
+  says so in its tooltip.
+- Crop handles use the system frame-resize pointers and the selection the
+  grab pointers; the thirds grid appears only while dragging, as in Photos.
+- The drawing limit and the reason a save makes a new file sit in a status
+  area at the leading end of the bar under the viewer (beside the video clock
+  for video) in secondary information style, not as red capsules over the
+  image. The limit reads "Drawing limit reached. Erase or delete a drawing to
+  draw more."
+
 ## Consequences
 
 - `FeatureWindowHost` takes an optional editing session. Only the editor

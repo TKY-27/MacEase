@@ -267,7 +267,12 @@ videos, up to 500 items, from a floating palette under the image with a colour
 well. Hold Shift to draw a straight line, or show the ruler (R) and draw along
 its edge; the eraser removes whole drawings shown at the current frame and
 leaves redactions alone. Select a redaction and click Redact to switch it
-between mosaic, blur and solid. Text is edited where it sits. Redactions stay on the covered content
+between mosaic, blur and solid. Text is edited where it sits. The arrow keys
+move a selected item by one pixel of the image (ten with Shift). A small
+chevron on the selected tool means another click opens its options, and
+notices such as the drawing limit appear under the image, not over it. Crop
+handles show resize pointers, and the thirds grid appears while you drag.
+Redactions stay on the covered content
 when you crop or rotate later; mosaic and blur can sometimes be partly reversed,
 solid cannot. A file saved with a redaction keeps only dates and time zones,
 pixel size and resolution, colour space, camera and lens, exposure settings and

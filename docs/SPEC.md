@@ -1329,7 +1329,9 @@ claim no compatibility with Apple's Photographic Styles. Photo Auto Enhance
 analyzes the original once per source and retains its correction before manual
 adjustments. Histograms and slider tick rows are not displayed or computed.
 
-Crop supports corner/edge drags, moving the selection, percentage fields,
+Crop supports corner/edge drags with the system resize pointers, moving the
+selection with the grab pointer, rule-of-thirds lines only while dragging,
+percentage fields,
 free/original aspect, 1:1, 4:3, 3:2, 4:5, 16:9 and portrait/landscape switching.
 Quarter turns, horizontal/vertical flips and ±45° straightening share the
 geometry model. Straightening fills the canvas without introducing corners.
@@ -1442,7 +1444,11 @@ tool and colour; clicking the pill restores it; the grabber is at least 20
 points tall. Pen, Marker, Pencil, Eraser and Ruler are tool silhouettes rising
 from the palette's lower edge, each ink with an outlined band in its colour;
 the selected tool or shown ruler rises further, Select and Redact are tinted,
-and with Reduce Motion nothing slides. Increase Contrast outlines the palette,
+and with Reduce Motion nothing slides. Hovering lifts a silhouette 2 points
+and gives Select and Redact a faint fill; pressing scales a tool to 96% at
+once; with Reduce Motion hovering only fills and pressing dims. A selected
+tool whose next click opens options shows a small upward chevron, and its
+tooltip says so ("Pen: click for thickness and opacity"). Increase Contrast outlines the palette,
 the tools and the ruler; Reduce Transparency makes the palette and the ruler
 opaque. Each ink keeps its own colour, thickness and opacity (10% to 100%); defaults are black pen, half-transparent yellow marker and dark grey
 pencil. Clicking the selected ink again opens its thickness and opacity.
@@ -1483,11 +1489,15 @@ viewer, dragging with Redact creates a region, clicking selects an item,
 dragging moves it, rectangles and ellipses have eight resize handles that keep
 their screen direction under flips, rotation and straightening, and lines and
 arrows have endpoint handles. Photo Markup hides the inspector so the viewer
-has the full width, and save progress, problems and the reason a save makes a
-new file (such as HDR becoming SDR) appear over the viewer.
+has the full width; save progress and problems appear over the viewer's
+corner, while the reason a save makes a new file (such as HDR becoming SDR)
+and the drawing limit ("Drawing limit reached. Erase or delete a drawing to
+draw more.") appear as information in the status area at the leading end of
+the bar under the viewer, never over the image, fading in and out.
 Video Markup keeps an inspector with the item list and the Visible Range.
-Delete removes the selected item, the arrow keys nudge it by 1% (10% with
-Shift) in screen directions, and Escape deselects, then hides the ruler, then
+Delete removes the selected item, the arrow keys nudge it by one image
+point (ten with Shift) in screen directions, a held arrow key is one Undo
+step, and Escape deselects, then hides the ruler, then
 returns to Select. While a palette or other control has keyboard focus, plain
 keys such as Space, Return, the arrows and tool letters go to that control
 rather than to playback or markup shortcuts; with keyboard navigation on, Tab
@@ -4388,6 +4398,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Markup arrow nudges move one image point (ten with Shift) and a held key is one Undo step; palette tools get hover and press feedback and a chevron on the selected tool with options; crop handles use resize pointers and show thirds only while dragging; the drawing limit and new-file notices move to the status area under the viewer as information (ADR 0104).
 - 2026-12-07: Editors bring MacEase's menu bar with Edit, View and Image commands that follow Photos for Mac (hold M, A/S/C, Z, Command-R and Option-Command-R, Command-E, arrows between photos), and Rotate Left joins Rotate Right (ADR 0104).
 - 2026-12-07: The editor inspector is the system inspector column with a toolbar toggle and Option-Command-I, remembered per window; photo Markup hides it with an animated canvas, and Compare with Original uses a half-filled circle (ADR 0104).
 - 2026-12-07: The editor shows the edited dot, asks Save, Don't Save or Cancel before closing or quitting with unsaved edits, and Escape cancels only the innermost tool state, never closing the window (ADR 0104).

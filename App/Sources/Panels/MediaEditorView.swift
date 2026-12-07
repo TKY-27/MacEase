@@ -225,10 +225,13 @@ struct MediaEditorView: View {
     }
 
     private var photoBar: some View {
-        PhotoZoomControl(model: model, pinch: pinch)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 16)
-            .frame(height: 44)
+        HStack(spacing: 12) {
+            EditorViewerStatus(model: model).frame(maxWidth: .infinity, alignment: .leading)
+            PhotoZoomControl(model: model, pinch: pinch).fixedSize()
+            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 44)
     }
 
     private var preview: some View {
@@ -303,14 +306,6 @@ struct MediaEditorView: View {
                                 .background(.regularMaterial, in: Capsule())
                         }
                         Spacer()
-                        if showsMarkupPalette, model.markupTool.ink != nil, let reason = model.inkUnavailableReason {
-                            ProblemLabel(text: reason)
-                                .font(.callout)
-                                .lineLimit(2)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(.regularMaterial, in: Capsule())
-                        }
                         if !showsInspector { markupStatus }
                         if showsPreparing {
                             HStack(spacing: 6) {
@@ -345,14 +340,6 @@ struct MediaEditorView: View {
                     .background(.regularMaterial, in: Capsule())
             } else if let failure = model.saveFailure ?? model.failure {
                 ProblemLabel(text: failure)
-                    .font(.callout)
-                    .lineLimit(2)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(.regularMaterial, in: Capsule())
-            }
-            if let reason = model.newFileReason {
-                Label(reason, systemImage: "info.circle")
                     .font(.callout)
                     .lineLimit(2)
                     .padding(.horizontal, 10)
@@ -675,6 +662,36 @@ struct MediaEditorView: View {
         }
     }
 
+}
+
+/// Notices beside the viewer, never over it.
+struct EditorViewerStatus: View {
+    @Bindable var model: MediaEditorModel
+
+    static func notice(_ model: MediaEditorModel) -> String? {
+        if model.category == .markup, !model.original, model.markupTool.ink != nil,
+            let reason = model.inkUnavailableReason
+        {
+            return reason
+        }
+        return model.inspectorShown && model.inspectorAvailable ? nil : model.newFileReason
+    }
+
+    var body: some View {
+        let notice = Self.notice(model)
+        return
+            ZStack(alignment: .leading) {
+                if let notice {
+                    Label(notice, systemImage: "info.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .help(notice)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: notice)
+    }
 }
 
 /// Original-photo thumbnail beside a file name.

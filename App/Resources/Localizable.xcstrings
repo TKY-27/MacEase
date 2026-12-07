@@ -23313,16 +23313,6 @@
         }
       }
     },
-    "This edit holds as much drawing as it can. Erase or delete a drawing to draw more.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "これ以上は描画できません。描画を消すか削除すると、続けて描けます。"
-          }
-        }
-      }
-    },
     "Download did not produce one media file": {
       "localizations": {
         "ja": {
@@ -23749,6 +23739,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "元の画像を表示（Mキーを長押し）"
+          }
+        }
+      }
+    },
+    "Drawing limit reached. Erase or delete a drawing to draw more.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "描画の上限に達しました。描画を消すか削除すると、続けて描けます。"
+          }
+        }
+      }
+    },
+    "%@: click for thickness and opacity": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：クリックすると太さと不透明度を選べます"
+          }
+        }
+      }
+    },
+    "%@: click for the redaction style": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：クリックするとマスクの種類を選べます"
           }
         }
       }

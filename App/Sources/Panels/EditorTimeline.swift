@@ -18,9 +18,12 @@ struct EditorTransportBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            TransportClock(position: model.position, duration: model.outputDuration, seek: model.seek)
-                .disabled(clockDisabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 12) {
+                TransportClock(position: model.position, duration: model.outputDuration, seek: model.seek)
+                    .disabled(clockDisabled)
+                EditorViewerStatus(model: model)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 18) {
                 Button {
                     model.stepFrame(-1)

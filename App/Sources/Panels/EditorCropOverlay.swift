@@ -70,6 +70,18 @@ struct EditorCropOverlay: View {
         var right: Bool { [.topRight, .right, .bottomRight].contains(self) }
         var top: Bool { [.topLeft, .top, .topRight].contains(self) }
         var bottom: Bool { [.bottomLeft, .bottom, .bottomRight].contains(self) }
+        var resizePosition: FrameResizePosition {
+            switch self {
+            case .topLeft: .topLeading
+            case .top: .top
+            case .topRight: .topTrailing
+            case .right: .trailing
+            case .bottomRight: .bottomTrailing
+            case .bottom: .bottom
+            case .bottomLeft: .bottomLeading
+            case .left: .leading
+            }
+        }
     }
 
     var body: some View {
@@ -85,6 +97,7 @@ struct EditorCropOverlay: View {
                 }.fill(.black.opacity(0.45), style: FillStyle(eoFill: true)).allowsHitTesting(false)
                 Rectangle().fill(.clear).contentShape(Rectangle())
                     .frame(width: rect.width, height: rect.height).position(x: rect.midX, y: rect.midY)
+                    .pointerStyle(dragStart == nil ? .grabIdle : .grabActive)
                     .gesture(drag(edge: nil, size: proxy.size))
                     .accessibilityLabel("Crop selection")
                     .accessibilityHint("Use arrow keys to move the selection.")
@@ -101,8 +114,10 @@ struct EditorCropOverlay: View {
                     .onKeyPress(.downArrow) {
                         move(x: 0, y: 0.01); return .handled
                     }
+                Path { path in path.addRect(rect) }.stroke(.white.opacity(0.85), lineWidth: 1)
+                    .allowsHitTesting(false)
+                // Photos shows thirds only while adjusting.
                 Path { path in
-                    path.addRect(rect)
                     for fraction in [1.0 / 3, 2.0 / 3] {
                         path.move(to: CGPoint(x: rect.minX + rect.width * fraction, y: rect.minY))
                         path.addLine(to: CGPoint(x: rect.minX + rect.width * fraction, y: rect.maxY))
@@ -110,6 +125,8 @@ struct EditorCropOverlay: View {
                         path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + rect.height * fraction))
                     }
                 }.stroke(.white.opacity(0.85), lineWidth: 1).allowsHitTesting(false)
+                    .opacity(dragStart == nil ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.15), value: dragStart == nil)
                 ForEach(Edge.allCases, id: \.self) { edge in
                     let x = edge.left ? rect.minX : edge.right ? rect.maxX : rect.midX
                     let y = edge.top ? rect.minY : edge.bottom ? rect.maxY : rect.midY
@@ -117,6 +134,7 @@ struct EditorCropOverlay: View {
                         .frame(width: edge.left || edge.right ? 5 : 22, height: edge.top || edge.bottom ? 5 : 22)
                         .shadow(color: .black.opacity(0.6), radius: 1)
                         .frame(width: 24, height: 24).contentShape(Rectangle())
+                        .pointerStyle(.frameResize(position: edge.resizePosition))
                         .position(x: x, y: y).gesture(drag(edge: edge, size: proxy.size))
                         .accessibilityHidden(true)
                 }

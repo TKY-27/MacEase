@@ -50,6 +50,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Crop, Z for 100%, Command-R and Option-Command-R to rotate, Command-E to
   auto-enhance and the arrow keys between photos. Rotate Left joins Rotate
   Right.
+- Markup arrow keys move a selected item by one image pixel (ten with Shift),
+  and holding an arrow key is one Undo step. Palette tools respond to hover
+  and press, and the selected tool shows a chevron when another click opens
+  its options. Crop handles show resize pointers and the thirds grid only
+  while dragging. The drawing-limit and HDR notices appear under the image as
+  information instead of red labels over it.
 
 - Photo and video **Markup** tools move into a floating palette under the
   image, with any colour from the system colour well, five sizes, ellipses,

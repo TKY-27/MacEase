@@ -40,11 +40,22 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
         private var monitor: Any?
         /// M showed the original until release.
         private var holdsOriginal = false
+        private var nudgeInteraction: EditorInteraction?
         private enum ArrowKey {
             static let left: UInt16 = 123
             static let right: UInt16 = 124
             static let down: UInt16 = 125
             static let up: UInt16 = 126
+        }
+
+        private func arrow(_ event: NSEvent) -> (dx: Double, dy: Double)? {
+            switch event.keyCode {
+            case ArrowKey.left: (-1, 0)
+            case ArrowKey.right: (1, 0)
+            case ArrowKey.up: (0, -1)
+            case ArrowKey.down: (0, 1)
+            default: nil
+            }
         }
 
         func stopMonitoring() {
@@ -64,6 +75,10 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
         }
 
         private func handleKeyUp(_ event: NSEvent) -> Bool {
+            if let token = nudgeInteraction, event.window === window, arrow(event) != nil {
+                nudgeInteraction = nil
+                model?.endInteraction(token)
+            }
             guard holdsOriginal, event.window === window, event.charactersIgnoringModifiers?.lowercased() == "m"
             else { return false }
             holdsOriginal = false
@@ -172,15 +187,16 @@ struct EditorKeyboardShortcuts: NSViewRepresentable {
             _ event: NSEvent, modifiers: NSEvent.ModifierFlags, model: MediaEditorModel
         ) -> Bool {
             let selected = model.values.selectedOverlayID
-            if modifiers.isEmpty || modifiers == .shift, let selected {
-                let step = modifiers == .shift ? MediaEditorModel.overlayLargeNudge : MediaEditorModel.overlayNudge
-                switch event.keyCode {
-                case ArrowKey.left: model.nudgeOverlay(selected, dx: -step, dy: 0); return true
-                case ArrowKey.right: model.nudgeOverlay(selected, dx: step, dy: 0); return true
-                case ArrowKey.up: model.nudgeOverlay(selected, dx: 0, dy: -step); return true
-                case ArrowKey.down: model.nudgeOverlay(selected, dx: 0, dy: step); return true
-                default: break
-                }
+            if modifiers.isEmpty || modifiers == .shift, let selected, let direction = arrow(event) {
+                let step = modifiers == .shift ? MediaEditorModel.largeNudgeImagePoints : 1
+                // A held key is one Undo step.
+                let token =
+                    event.isARepeat && model.isActiveInteraction(nudgeInteraction)
+                    ? nudgeInteraction : model.beginInteraction()
+                nudgeInteraction = token
+                model.nudgeOverlay(
+                    selected, imagePointsX: direction.dx * step, imagePointsY: direction.dy * step, in: token)
+                return true
             }
             let character = event.charactersIgnoringModifiers?.lowercased()
             if modifiers == [.option, .command], character == "p" {
