@@ -79,6 +79,29 @@ editing improvements this ADR records, after those ADR 0104 shipped.
   items or the stroke point budget shows the existing "Up to 500 items." or
   drawing-limit text in the status area.
 
+### Style previews
+
+- Styles are a two-column grid of thumbnails, as Photos shows its filters.
+  `PhotoEditorSource.thumbnail` renders a still of at most 1,024 pixels (the
+  editor asks for 320) through the preview pipeline with the crop, rotation,
+  Auto Enhance and redactions but without adjustments or drawings, always in
+  SDR. It shrinks the preview's cached downscaled source when one is large
+  enough and keeps its own small source, so the main preview's caches are not
+  evicted. The app then applies the current adjustments with each style at
+  full intensity in a `@concurrent` function with its own `CIContext`; video
+  uses the selected segment's first timeline frame the same way.
+- The subject of the tiles is the photo URL and its edit with style and
+  intensity set aside (or the segment, its frame and adjustments), so choosing
+  a style or intensity renders nothing. The last four subjects are cached
+  (six 320×240 RGBA8 tiles are about 1.8 MB), and `task(id:)` cancels a render
+  whose subject changes. A failed render is logged and leaves plain tiles.
+- Measured on this Mac (Debug test host, 4000×3000 JPEG): 24–25 ms from
+  opening Styles to all six tiles once the preview has rendered, 41 ms for the
+  thumbnail from a freshly opened source, 10 ms after an adjustment; the main
+  actor never waited more than 3.1 ms during the render. The process
+  footprint did not grow (decode buffers were released during the run), so
+  the cache bound above is the memory cost.
+
 ## Consequences
 
 - The test host shows as a `UIElement` in `lsappinfo` for the whole run and

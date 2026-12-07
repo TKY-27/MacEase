@@ -1395,7 +1395,17 @@ Both media types offer exposure, brightness, contrast, highlights, shadows,
 saturation, vibrance, warmth and tint. Photos also offer black point, sharpness,
 noise reduction and vignette. Styles are Original, Vivid, Warm, Cool, Dramatic
 and Monochrome with adjustable intensity; these are independent presets and
-claim no compatibility with Apple's Photographic Styles. Photo Auto Enhance
+claim no compatibility with Apple's Photographic Styles. The Styles inspector
+shows them as a two-column grid of 4:3 tiles, each the current photo (or the
+first frame of the selected video segment) with that style at full intensity
+over the current adjustments, crop, rotation and redactions, without drawings,
+named underneath; the selected style has a 3-point accent ring. Tiles render
+off the main actor from a 320-pixel still taken from the preview's downscaled
+source, are cached for the last four photos or frames and their edits (style
+and intensity excluded), and SwiftUI cancels a render when the photo, segment
+or edit changes; until a tile arrives its place is a plain fill. A 12 MP photo
+shows all six in about 25 ms after the preview, 41 ms from a cold source, with
+no main-thread stall over 3.1 ms (ADR 0106). Photo Auto Enhance
 analyzes the original once per source and retains its correction before manual
 adjustments. Histograms and slider tick rows are not displayed or computed.
 
@@ -4499,6 +4509,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Styles show a grid of live thumbnails of the current photo or segment frame in each style, rendered off the main actor and cached per photo (ADR 0106).
 - 2026-12-07: Markup items can be multi-selected (Shift- or Command-click, Select All) and cut, copied, pasted between editors through a private pasteboard type, duplicated (Command-D, Option-drag) and arranged (Keynote's Arrange keys); Shift squares new redactions, keeps proportions while resizing and snaps endpoints to 45°, each as one Undo step within the existing limits (ADR 0106).
 - 2026-12-07: The app test host never becomes a regular app, never activates and keeps its windows behind the desktop, so running tests no longer adds Dock icons or takes focus (ADR 0106).
 - 2026-12-07: Editor windows close through one check (idle, asking or saving; pending async edits wait up to two seconds): a close during a save is refused, never queued, and the sheet's Save closes only on success. Quit is answered at once and shows one AppKit-worded alert (Review Changes…, Cancel, Discard Changes, without Discard while a save runs); joined videos and prefilled ranges need saving until written; a running save can be cancelled from its progress (ADR 0104).

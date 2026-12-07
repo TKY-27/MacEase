@@ -22,6 +22,7 @@ public actor PhotoEditorSource {
     private var previewSource: (dimension: Int, sdr: Bool, redactions: [EditOverlay], image: CGImage)?
     private var interactiveSource: (dimension: Int, sdr: Bool, redactions: [EditOverlay], image: CGImage)?
     private var renderedPreview: (edit: ImageEdit, dimension: Int, crop: Bool, allowsSDR: Bool, image: CGImage)?
+    private var thumbnailSource: (dimension: Int, redactions: [EditOverlay], image: CGImage)?
 
     public static func open(_ url: URL) async throws -> PhotoEditorSource {
         let stamp = try MediaSourceStamp(url: url)
@@ -65,16 +66,7 @@ public actor PhotoEditorSource {
             reference = document
         }
         let redactions = edit.overlays.filter { !$0.isAnnotation }
-        var filters: [CIFilter] = []
-        if edit.autoEnhance {
-            if let automaticFilters, automaticFilters.sdr == usesSDR, automaticFilters.redactions == redactions {
-                filters = automaticFilters.filters
-            } else {
-                filters = try PhotoEditing.automaticFilters(
-                    for: masked(reference.first, isSDR: usesSDR, redactions: redactions))
-                automaticFilters = (usesSDR, redactions, filters)
-            }
-        }
+        let filters = try automaticFilters(edit, reference: reference, isSDR: usesSDR, redactions: redactions)
         let dimensions = CGSize(width: reference.first.width, height: reference.first.height)
         let output = cropPreview ? edit.geometry.canvasSize(dimensions) : edit.geometry.outputSize(dimensions)
         let sourceScale = min(1, Double(maximumDimension) / max(output.width, output.height))
@@ -98,6 +90,70 @@ public actor PhotoEditorSource {
         try Task.checkCancellation()
         renderedPreview = (edit, maximumDimension, cropPreview, allowsSDR, rendered)
         return rendered
+    }
+
+    /// SDR, cropped, before adjustments; previews stay cached.
+    public func thumbnail(_ edit: ImageEdit, maximumDimension: Int) throws -> CGImage {
+        try Task.checkCancellation()
+        try edit.validate()
+        guard maximumDimension > 0, maximumDimension <= 1024 else {
+            throw EngineError.invalidInput(.invalidNumericParameter)
+        }
+        if document.containsHDR, sdr == nil { sdr = try document.toneMappedToSDR() }
+        let reference = document.containsHDR ? sdr : document
+        guard let reference else { throw EngineError.hdrConversionUnsupported }
+        let redactions = edit.overlays.filter { !$0.isAnnotation }
+        let filters = try automaticFilters(
+            edit, reference: reference, isSDR: document.containsHDR, redactions: redactions)
+        let dimensions = CGSize(width: reference.first.width, height: reference.first.height)
+        let output = edit.geometry.outputSize(dimensions)
+        let scale = min(1, Double(maximumDimension) / max(output.width, output.height))
+        let sourceDimension = max(1, Int(ceil(max(dimensions.width, dimensions.height) * scale)))
+        let source: CGImage
+        if let thumbnailSource, thumbnailSource.dimension == sourceDimension,
+            thumbnailSource.redactions == redactions
+        {
+            source = thumbnailSource.image
+        } else {
+            // The preview's smaller source shrinks faster.
+            let cached = previewSource.flatMap { cached in
+                cached.sdr == document.containsHDR && cached.redactions == redactions
+                    && cached.dimension >= sourceDimension ? cached.image : nil
+            }
+            let larger = try cached ?? masked(reference.first, isSDR: document.containsHDR, redactions: redactions)
+            let shrink = min(1, Double(sourceDimension) / Double(max(larger.width, larger.height)))
+            source =
+                shrink == 1
+                ? larger
+                : try ImagePixels.scaled(
+                    larger, width: max(1, Int(Double(larger.width) * shrink)),
+                    height: max(1, Int(Double(larger.height) * shrink)))
+            thumbnailSource = (sourceDimension, redactions, source)
+        }
+        var plain = edit
+        plain.adjustments = MediaAdjustments()
+        plain.overlays = []
+        let image = try PhotoEditing.image(
+            source, edit: plain, automaticFilters: filters, maximumDimension: maximumDimension)
+        guard
+            let rendered = context.createCGImage(
+                image, from: image.extent.integral, format: .RGBA8,
+                colorSpace: ImagePixels.workingSpace(of: reference.first))
+        else { throw EngineError.encodeFailed("editor thumbnail") }
+        return rendered
+    }
+
+    private func automaticFilters(
+        _ edit: ImageEdit, reference: ImageDocument, isSDR: Bool, redactions: [EditOverlay]
+    ) throws -> [CIFilter] {
+        guard edit.autoEnhance else { return [] }
+        if let automaticFilters, automaticFilters.sdr == isSDR, automaticFilters.redactions == redactions {
+            return automaticFilters.filters
+        }
+        let filters = try PhotoEditing.automaticFilters(
+            for: masked(reference.first, isSDR: isSDR, redactions: redactions))
+        automaticFilters = (isSDR, redactions, filters)
+        return filters
     }
 
     private func previewImage(

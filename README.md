@@ -262,7 +262,8 @@ Adjust, Styles and Crop, **Z** toggles 100%, **Command-R** and
 **Option-Command-R** rotate left and right, **Command-E** auto-enhances and the
 arrow keys move between photos. Photos add
 black point, sharpness, noise reduction, vignette and automatic correction.
-Styles are independent presets, not Apple's Photographic Styles. Photo zoom
+Styles are independent presets, not Apple's Photographic Styles, shown as
+small previews of your photo or the selected video segment. Photo zoom
 offers **Fit**, **100%**, **200%** and **400%**, where 100% shows one image
 pixel per screen pixel, and shows the current level.
 **Markup** adds pen, marker and pencil drawing, mosaic, blur or solid

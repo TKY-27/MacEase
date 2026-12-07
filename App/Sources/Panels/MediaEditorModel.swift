@@ -198,7 +198,9 @@ final class MediaEditorModel {
     private var waveformTask: Task<Void, Never>?
     var playerReady = false
     var muted = false
-    private var photoSource: PhotoEditorSource?
+    private(set) var photoSource: PhotoEditorSource?
+    /// Recent subjects, oldest first.
+    var styleThumbnailCache: [(subject: StyleThumbnailSubject, images: [MediaStyle: CGImage])] = []
     private var photoDetails: [URL: PhotoEditorDetails] = [:]
     var videoSource: VideoEditorSource?
     var videoSources: [URL: VideoEditorSource] = [:]
