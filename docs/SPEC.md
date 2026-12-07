@@ -3983,7 +3983,9 @@ default app's icon, tooltip "Open with App", absent for folders), then the "n
 of m" stepper (multiple selections only) and the close button. These are plain
 toolbar-style buttons in the non-activating panel, so clicking them never takes
 keyboard focus from Finder; Open asks the system to open the file and logs a
-failure. The stepper collapses from "12 of 48" to "12/48" to arrows only before
+failure. The name always belongs to the selected file; while the next file
+loads and the previous one still shows dimmed below, Edit and Open stay
+disabled, so they never act on a file other than the one shown. The stepper collapses from "12 of 48" to "12/48" to arrows only before
 the name shrinks below its minimum; VoiceOver still reads "12 of 48". Below it,
 one 52-point bar, aligned with Finder's toolbar, holds the viewer's controls
 across its full width (ADR 0106). Viewer controls drop secondary text and

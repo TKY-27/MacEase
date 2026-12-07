@@ -50,7 +50,7 @@ struct FinderPreviewHeader: View {
                     .help(url.lastPathComponent)
                     .accessibilityAddTraits(.isHeader)
                 if let actions, actions.url == url {
-                    fileButtons(actions)
+                    fileButtons(actions).disabled(state.actionURL != url)
                 }
             } else {
                 Spacer(minLength: 0)

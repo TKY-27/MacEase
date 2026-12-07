@@ -36,6 +36,30 @@ final class FinderPreviewViewTests: XCTestCase {
         XCTAssertEqual(state.shown?.generation, 2)
     }
 
+    func testHeaderActionsTargetOnlyTheFileWhoseContentIsShown() {
+        let state = FinderPreviewState()
+        state.urls = [first, second]
+        state.generation = 1
+        state.trust = trust
+        state.kind = .image
+        XCTAssertEqual(state.actionURL, first)
+
+        state.generation = 2
+        state.selectedIndex = 1
+        state.kind = nil
+        state.trust = nil
+        XCTAssertEqual(state.selectedURL, second, "the header names the file being loaded")
+        XCTAssertEqual(state.shown?.url, first)
+        XCTAssertNil(state.actionURL, "its buttons wait while the first file's content still shows")
+
+        state.trust = trust
+        state.kind = .text
+        XCTAssertEqual(state.actionURL, second)
+        XCTAssertEqual(state.actionURL, state.shown?.url)
+        state.fileFailure = "This file could not be read."
+        XCTAssertEqual(state.actionURL, second, "a file that failed to preview can still be opened")
+    }
+
     func testClearingOrFailingDropsThePreviousContent() {
         let state = FinderPreviewState()
         state.urls = [first]

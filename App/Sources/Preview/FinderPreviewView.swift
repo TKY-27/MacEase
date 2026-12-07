@@ -52,6 +52,9 @@ final class FinderPreviewState {
 
     var isLoading: Bool { selectedURL != nil && (kind == nil || trust == nil) && fileFailure == nil }
 
+    /// Nil while the previous file still shows.
+    var actionURL: URL? { isLoading ? nil : selectedURL }
+
     var showsLoadingIndicator: Bool { isLoading && loadingIndicatorGeneration == generation }
 
     // Per generation, so late delays can't flash.

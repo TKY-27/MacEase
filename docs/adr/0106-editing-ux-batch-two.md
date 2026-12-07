@@ -133,6 +133,14 @@ editing improvements this ADR records, after those ADR 0104 shipped.
   folders, which are already open in Finder. Default app, kind and editor are
   read off the main actor per selected file; a file that vanished keeps its
   name with no actions and the reason is logged.
+- Stepping to a file that loads slowly once named the new file and enabled
+  its buttons while the old file's content still showed. The name now follows
+  the selection at once, as the body's dimmed content and spinner already say
+  "loading", and Edit and Open stay disabled until the selected file's
+  content or failure message shows (`FinderPreviewState.actionURL`). Keeping
+  the old name until the new file is ready was rejected: Apple's guidance is
+  to answer input immediately, and the stepper's count has already moved, so
+  an old name would disagree with it.
 - The buttons are plain SwiftUI buttons in the existing non-activating panel
   (`becomesKeyOnlyIfNeeded`), so a click acts without making the panel key;
   only Close keeps its resting fill, as before.
