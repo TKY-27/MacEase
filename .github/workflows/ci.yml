@@ -49,6 +49,16 @@ jobs:
           path: Vendor/build
           key: deps-${{ matrix.name }}-${{ hashFiles('Vendor/*.lock', 'Vendor/patches/**', 'scripts/build-*', 'scripts/sign-bundled-code.sh', 'scripts/verify-signing.py', 'scripts/entitlements/*') }}
 
+      - name: Fetch the pinned API asset with the workflow token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Shared runners exhaust the anonymous API limit.
+          mkdir -p Vendor/src/ai-audio
+          url="$(jq -r '.assets[] | select(.name == "gtcrn-grant.json") | .url' Vendor/ai-audio.lock)"
+          [[ "$url" == https://api.github.com/* ]]
+          curl -fsS -A 'Python-urllib/3.11' -H "Authorization: Bearer $GH_TOKEN" -o Vendor/src/ai-audio/gtcrn-grant.json "$url"
+
       - name: Build dependencies and bundled runtimes
         run: make bootstrap
 
