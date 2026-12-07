@@ -433,8 +433,9 @@ rule, and the host tells the user the final name when it changed.
 **Preservation.** These rules apply to both output modes unless explicitly limited.
 
 - Creation date, modification date, Finder tags and Finder comment are copied
-  to the output. Masked output keeps no Finder comment, and its inherited
-  metadata follows the masked output rules of section 8.1.2 (ADR 0103).
+  to the output. Masked output keeps neither Finder tags nor the Finder
+  comment, and its inherited metadata follows the masked output rules of
+  section 8.1.2 (ADR 0103).
 - EXIF, XMP, IPTC and the ICC profile are copied when the output format can hold
   them. Unsupported metadata must never disappear silently. Replace refuses a
   target that cannot preserve it. Derived conversions report each unsupported
@@ -1476,7 +1477,10 @@ values (ADR 0101). A photo export copies every other source byte unchanged, so
 without auto-enhance or a local adjustment, pixels of an SDR photo saved as PNG
 or TIFF farther from a redaction than resampling reaches are byte-identical
 with and without it for 8-bit, 16-bit and floating-point RGB and grayscale
-sources. Auto-enhance analyses the masked photo, so adding a redaction can
+sources when the exports are rendered one at a time. Two exports rendered
+concurrently can differ in the last unit of a few 16-bit or floating-point
+samples; the cause is not established and no shared state was found.
+Auto-enhance analyses the masked photo, so adding a redaction can
 change its corrections and every pixel with them; highlights, shadows, noise
 reduction and sharpness read masked pixels within their radius; an HDR photo
 is masked before it is tone-mapped by the masked pixels' own headroom; and
@@ -1496,27 +1500,43 @@ before masking, using the stream's HDR metadata.
 
 **Masked output.** A photo, video, joined video or frame still saved from an
 edit with any redaction is masked output, decided by one predicate (ADR 0103).
-Its inherited image metadata passes an allow-list: TIFF, EXIF with GPS,
-EXIF-EX, aux, Dublin Core, Photoshop and IPTC Core properties and the XMP basic
-dates, creator tool, rating and label. XMP thumbnails, other schemas, maker
-notes, gain maps and auxiliary images are not kept, and the output is
-encoded without an embedded thumbnail. A masked video keeps only text, number
-and date metadata items, without cover art, other binary items or the Live
-Photo content identifier; files with a second video or audio track are
-refused, and other streams are only ever left out. Masked outputs inherit
-creation and modification dates and Finder tags, not the Finder comment, and
+Its inherited metadata is a closed list of named fields, each parsed and
+written again from its parsed value: capture and modification dates, time
+zones and subseconds; orientation as applied, pixel dimensions and resolution;
+colour space and the colour profile's name; camera make and model, lens make
+and model; exposure time, f-number, ISO, focal length, flash, metering, white
+balance, exposure bias and program; and GPS position, altitude, time and
+error, which unmasked editor saves also keep. A masked video keeps one
+creation date, make, model and ISO 6709 location item per identifier, at file
+and track level. Text fields hold at most 128 Unicode scalars of plain text
+and never a path or URL; dates, numbers and places must parse. Everything else
+is dropped: every free-text field (comments, user comment, descriptions,
+captions, titles, keywords, IPTC), unknown keys in any namespace, structured
+and binary values, document history, ancestry and identifiers, file names,
+paths, URLs, maker notes, XMP thumbnails and extended XMP, PNG text and other
+ancillary chunks, HEIF item properties, gain maps and auxiliary images, cover
+art, QuickTime user data other than the listed items, iTunes and unknown
+`mdta` items, the Live Photo content identifier, and Matroska tags and
+attachments. The output is encoded without an embedded thumbnail; files with
+a second video or audio track are refused, and other streams are only ever
+left out. Masked outputs inherit the creation and modification dates of the
+file but not its Finder tags or Finder comment, which can hold any text, and
 Replace commits them with new file metadata only, so no extended attribute,
-resource fork or custom icon of the original carries over. When a mask drops
-an XMP tag, a gain map or a video item, the item warns once: "Previews, cover
-art and other embedded data not kept: masks hide content." The guarantee does
-not cover the original, which Replace moves to the Trash until it is emptied;
-user-written captions and titles, which are kept; frames outside a redaction's
-time range; mosaic and blur, which keep block means and blurred values; or
-audio. The reversed-segment and fallback intermediates are unmasked copies in
+resource fork or custom icon of the original carries over. When a mask drops a
+metadata field, a gain map or a video item, the item warns once: "Descriptive
+metadata, previews, cover art and other embedded data not kept: masks hide
+content." The guarantee does not cover the original, which Replace moves to
+the Trash until it is emptied; the listed fields, each bounded but chosen by
+whoever wrote the original; frames outside a redaction's time range; mosaic
+and blur, which keep block means and blurred values; or audio, which masks do
+not cover. The reversed-segment and fallback intermediates are unmasked copies in
 MacEase's staging, removed when the segment is unreversed, the editor or job
-ends, or at next launch. Canary tests plant random data in every channel a test
-can write and check that no saved byte, decodable image, attribute or leftover
-staging file holds it. Mosaic divides the
+ends, or at next launch. Canary tests plant random data, its Base64 and hex
+text and the source's path in every channel a test can write, prove each one
+was planted, and check that no saved byte, decoded text run, inflated stream,
+metadata string, decodable image, track sample, attribute, Finder tag or
+leftover staging file holds it; a property test checks generated metadata
+against the list. Mosaic divides the
 region into blocks starting at its bottom-left corner and replaces each block
 with the mean of the pixels it covers; blocks at the region's edges and regions
 narrower than one block average only the pixels inside the region. Pixels
@@ -4320,6 +4340,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: Masked output inherits a closed list of named, validated and re-serialised metadata fields; captions, titles, every other free-text, unknown or binary field and Finder tags are dropped, superseding the earlier choice to keep captions and titles. The byte-identity statement holds for exports rendered one at a time (ADR 0103).
 
 - 2026-12-07: An edit with a redaction saves masked output: allow-listed metadata only, no XMP thumbnails, maker notes, gain maps, cover art, binary video items, Live Photo pairing or Finder comment, and Replace without the original's extended attributes. HDR photos are tone-mapped by their masked pixels, and the byte-identity statement now names auto-enhance, local adjustments, HDR and lossy encoders (ADR 0103).
 

@@ -14,6 +14,15 @@ tone-mapped by a headroom measured on unmasked pixels, so changing only covered
 pixels changed 24,576 bytes elsewhere in the SDR output. Reviewing one leak at a
 time had not converged.
 
+A fourth review then recovered the original from text fields of a fully masked
+output. The first allow-list kept whole namespaces and every text, number or
+date video item, so a Base64 JPEG in `exif:UserComment` or
+`photoshop:UnknownOriginal`, the original's path in
+`photoshop:DocumentAncestors`, an MP4 iTunes comment, an unknown `mdta` key and
+a MOV's file URL survived to JPEG, PNG, TIFF, HEIC, MP4 and MOV outputs. Any
+field that accepts free text can carry a picture, and so can a Finder tag: a
+tag name held 4,000 Base64 characters.
+
 ## Decision
 
 An edit whose overlays contain a redaction (solid, mosaic or blur) is saved as
@@ -22,13 +31,29 @@ joined video and frame-still saves ask it and mark their staged files, and the
 committer reads the mark. Masked output inherits only what is listed below as
 kept. Everything else is dropped or regenerated from the masked pixels.
 
-Inherited image metadata passes an allow-list into a fresh metadata object: the
-TIFF, EXIF (with GPS), EXIF-EX, aux, Dublin Core, Photoshop and IPTC Core
-schemas, and the creation, modification and metadata dates, creator tool,
-rating and label of the XMP basic schema. A fresh object also leaves maker
-notes behind. Video keeps only text, number and date items at file and track
-level, except the Live Photo content identifier. The commit uses new file
-metadata only.
+Inherited metadata is a closed list of named fields, kept as data in
+`MaskedOutput` (a table of field to validator) and enforced in one place per
+container family: `MaskedOutput.metadata` for every photo format and
+`MaskedOutput.items` for file-level and track-level video items. Each kept
+value is parsed and written again from the parsed parts, never copied as raw
+bytes; anything unknown, structured beyond the listed shapes, too long or
+invalid is dropped.
+
+| Field | Validator |
+|---|---|
+| Capture and modification dates: `tiff:DateTime`, `exif:DateTimeOriginal`, `exif:DateTimeDigitized`, `xmp:CreateDate`, `xmp:ModifyDate`, `photoshop:DateCreated`, `exif:GPSTimeStamp` | ISO 8601 at any precision or EXIF `YYYY:MM:DD hh:mm:ss`, fields in range |
+| Time zones and subseconds: `exif:OffsetTime*`, `exif:SubsecTime*` | `±hh:mm` up to 14 hours; one to nine digits |
+| Orientation, pixel size, resolution: `tiff:Orientation`, `ImageWidth`, `ImageLength`, `XResolution`, `YResolution`, `ResolutionUnit`, `exif:PixelXDimension`, `PixelYDimension` | Whole numbers in range; resolutions as ratios. The encoder writes orientation 1, as applied |
+| Colour: `exif:ColorSpace`, `photoshop:ICCProfile` (name) | Whole number; short text. The profile itself comes from the pixels |
+| Camera and lens: `tiff:Make`, `tiff:Model`, `exifEX:LensMake`, `exifEX:LensModel` | Short text |
+| Exposure: `exif:ExposureTime`, `FNumber`, `ISOSpeedRatings`, `exifEX:PhotographicSensitivity`, `exif:FocalLength`, `FocalLenIn35mmFilm`, `Flash`, `MeteringMode`, `WhiteBalance`, `ExposureBiasValue`, `ExposureProgram` | Ratios, whole numbers in range, at most four ISO values, flash as its five known parts |
+| GPS: latitude, longitude and their references, altitude and its reference, horizontal error | XMP coordinates and ratios. Kept because unmasked editor saves keep GPS and no setting removes it there |
+| Video: creation date, make, model and ISO 6709 location as common, `mdta` and named `udta` items | One item per identifier; dates as above, short text, location re-serialised without its CRS |
+
+Short text is 1 to 128 Unicode scalars with no control, format, private-use or
+unassigned characters, and is never a path or URL (a leading `/` or `~`, a
+backslash, `://` or `file:`). Software items are never inherited: the encoder
+writes its own. The table is closed; a field joins it only by a new decision.
 
 | Channel | Verdict | Enforced in | Test |
 |---|---|---|---|
@@ -38,27 +63,32 @@ metadata only.
 | Local adjustments (highlights, shadows, noise reduction, sharpness) | Regenerated from masked pixels within their radius | ADR 0101 stage | RedactionPropertyTests |
 | White balance, colour sliders, styles | Cannot carry picture content: user values, fixed filters | — | — |
 | Crop suggestions, Vision requests | Cannot carry: no save path of the editor runs them | — | — |
+| Listed metadata fields | Kept, re-serialised and bounded | `MaskedOutput`, `InheritedValue` | canary photo and video, MaskedMetadataPropertyTests |
+| Free text: comments, user comment, descriptions, captions, titles, keywords, IPTC | Dropped when a mask exists | `MaskedOutput.metadata` | canary photo, MaskedMetadataPropertyTests |
+| Unknown keys in any namespace, structured and binary values | Dropped when a mask exists | `MaskedOutput.metadata` | canary `photoshop:UnknownOriginal`, `canary:*` |
+| Document history, ancestry, identifiers, file names, paths, URLs | Dropped when a mask exists | `MaskedOutput.metadata`, `InheritedValue` | canary path and URL needles |
 | EXIF IFD1 and JFIF thumbnails, Photoshop IRB thumbnail, MPF images | Cannot carry: outputs are encoded from pixels and a metadata object, with no thumbnail | `ImageEncoder` | canary EXIF thumbnail, gain map |
-| MakerNote previews | Dropped when a mask exists | `MaskedOutput.metadata` | canary photo |
-| XMP thumbnails, `xmpGImg`, GImage and GDepth data, unknown schemas | Dropped when a mask exists | `MaskedOutput.metadata` | canary photo |
-| HEIF thumbnail items | Cannot carry: never written | `ImageEncoder` | canary HEIC |
+| MakerNote | Dropped when a mask exists: a fresh metadata object has none | `MaskedOutput.metadata` | canary Apple maker note |
+| XMP thumbnails, `xmpGImg`, GImage and GDepth data, extended XMP | Dropped when a mask exists | `MaskedOutput.metadata` | canary photo, 96 KB extended XMP |
+| PNG text and ancillary chunks | Cannot carry: PNGs are encoded from pixels and the listed metadata only | `ImageEncoder` | canary tEXt, zTXt, compressed iTXt, private chunk |
+| HEIF item properties and thumbnail items | Cannot carry: never written | `ImageEncoder` | canary HEIC; arbitrary properties cannot be planted through ImageIO |
 | Gain maps | Dropped when a mask exists; output is SDR | `ImageDocument.masked` | canary JPEG and HEIC |
 | Depth, disparity, portrait and semantic mattes | Cannot carry: never read | — | canary HEIC matte |
 | Live Photo pairing | Dropped: maker notes and the video content identifier | `MaskedOutput` | canary MOV |
-| Captions, titles, keywords, comments in metadata | Kept: written by people; MacEase writes none from pixels | `MaskedOutput.metadata` | canary video title |
-| Video cover art and any binary item | Dropped when a mask exists | `MaskedOutput.items` | canary MP4, MOV, joined |
+| Video cover art, iTunes and unknown `mdta` items, other QuickTime user data, at file and track level | Dropped when a mask exists | `MaskedOutput.items` | canary MP4, MOV, joined |
 | Poster frame | Cannot carry: a time, not written by MacEase | — | — |
 | Second, alternate, disabled and thumbnail video tracks | Cannot carry: files with more than one video or audio track are refused | `MediaInput` | `secondVideoTrackIsRefusedWithoutOutput` |
-| Timed metadata, chapters and their images, Matroska attachments, subtitle and caption tracks (PGS, VobSub), data tracks | Dropped: never written, left out only with consent, never burned in | `requirePreservableStreams`, `Transcoder` | ActivitySessionTests consent cases |
+| Matroska tags | Dropped: the native reader ignores them, a fallback intermediate's items pass `MaskedOutput.items`, and the Matroska muxer writes none | `VideoMetadata`, `MaskedOutput.items` | canary Matroska |
+| Timed metadata, chapters and their images, Matroska attachments, subtitle and caption tracks (PGS, VobSub), data tracks | Dropped: never written, left out only with consent, never burned in | `requirePreservableStreams`, `Transcoder` | canary Matroska, ActivitySessionTests consent cases |
 | Timecode track | Cannot carry picture content; edits do not carry it | `NativeTimecodePlan` | — |
-| Audio | Out of scope: masks are visual | — | — |
+| Audio | Not covered by masks: masks are visual | — | — |
 | Compressed sample copy | Cannot carry: a masked edit always has segments and re-encodes every frame | `VideoEdits.segmented` | canary decodes every frame |
 | Frames outside a redaction's time range | Documented limit: the redaction covers only its range | `VideoTimeline` | — |
 | Reversed-segment intermediate | Documented limit: an unmasked HEVC copy in the editor's staging, removed on unreverse, close or next launch | `VideoSegmentReverser`, `StagingArea` | — |
 | Fallback intermediate of non-native containers | Documented limit: an unmasked copy in staging, removed at the end of the job or editor, or next launch | `StagedMediaFallback` | — |
 | Extended attributes: resource fork, Finder info and custom icon, quarantine, `com.apple.metadata` | Dropped when a mask exists | `FileCommitter` (`.usingNewMetadataOnly`) | canary replace |
-| Finder comment | Dropped when a mask exists | `FinderAttributes` | canary all paths |
-| Finder tags, creation and modification dates | Kept: not content | `FinderAttributes` | canary photo |
+| Finder comment and tags | Dropped when a mask exists: both hold free text | `FinderAttributes` | canary all paths |
+| Creation and modification dates of the file | Kept: not content | `FinderAttributes` | — |
 | Staging and scratch files | Removed when the job ends; stale ones at next launch | `StagingArea` | canary leftover scan |
 | History and undo records | Cannot carry: paths, sizes, dates and identities | `HistoryStore` | canary leftover scan |
 | Quick Look thumbnails | MacEase writes none; system caches are outside it | — | — |
@@ -66,26 +96,40 @@ metadata only.
 | Original in Replace mode | Documented limit: in the Trash until emptied; Undo restores it | ADR 0007 | canary replace undo |
 | Copy Edits | Same save path for each photo | `MediaEditing.photos` | canary two-photo batch |
 
-The canary tests are the oracle. They plant random bytes and a random-noise
-JPEG in every channel the platform lets a test write, save with a solid
-redaction over the whole frame through every output path, then require that no
-output byte range, decodable image, thumbnail, auxiliary image, metadata
-picture, video frame, extended attribute or leftover staging, scratch or
-history file holds them. They do not need to know where a channel is.
+The canary tests are the oracle. They plant random bytes, a random-noise JPEG,
+its Base64 and hex text, and the source's path and file URL in every channel
+the platform lets a test write, read each one back through its own API before
+saving, and require the oracle to report each planted channel in the source.
+After a save with a solid redaction over the whole frame through every output
+path, no output may hold a canary as raw bytes, in a Base64 or hex run decoded
+anywhere in the file or in any metadata string, inside any inflated zlib
+stream or PNG chunk, as a decodable embedded picture, in any image, thumbnail
+or auxiliary image, in any track's samples read to the end with every video
+frame decoded, or in extended attributes, Finder tags or leftover staging,
+scratch or history files. `MaskedMetadataPropertyTests` adds generated keys in
+listed, dropped and unknown namespaces with short, long, binary, structured,
+numeric and date values, and requires every surviving field to be listed,
+canonical under its validator and within 8 KiB of XMP for photos or 4 KiB of
+item text for videos.
 
-When a mask drops an XMP tag, a gain map or a video item, the item warns once
-that previews, cover art and other embedded data were not kept.
+When a mask drops a metadata field, a gain map or a video item, the item warns
+once that descriptive metadata, previews, cover art and other embedded data
+were not kept.
 
 ## Consequences
 
 A masked file is clean of the inventory above, not of everything: the
 guarantees of ADR 0101 still stop at decoding, mosaic and blur keep block means
-and blurred values, and the original stays in the Trash after Replace. Video
-HDR is tone-mapped by the decoder before masking, with the stream's HDR
-metadata, which the camera computed from whole frames. The editor's HDR photo
-preview is tone-mapped by the unmasked photo's headroom; it is never saved.
+and blurred values, and the original stays in the Trash after Replace. Listed
+short-text fields can each still carry 128 scalars chosen by whoever wrote the
+original; the bound, not the content, is what the list guarantees. Video HDR is
+tone-mapped by the decoder before masking, with the stream's HDR metadata,
+which the camera computed from whole frames. The editor's HDR photo preview is
+tone-mapped by the unmasked photo's headroom; it is never saved.
 
-Replace with a mask no longer keeps the original's extended attributes,
-including quarantine and download origin. A masked HDR photo is masked in its
-HDR encoding before tone mapping, so a blur or mosaic is computed in that
-encoding.
+Masked saves lose captions, titles, keywords, ratings, labels, creator tool,
+copyright and Finder tags that unmasked saves keep, since any of them can
+describe or contain what the mask hides. Replace with a mask no longer keeps
+the original's extended attributes, including quarantine and download origin.
+A masked HDR photo is masked in its HDR encoding before tone mapping, so a blur
+or mosaic is computed in that encoding.

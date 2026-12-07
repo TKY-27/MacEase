@@ -93,10 +93,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Mosaic blocks are true averages of the pixels they cover.
 
-- Photos and videos saved with a redaction no longer keep the original in an
-  XMP thumbnail, maker notes, cover art, a Live Photo pairing or the Finder
-  comment, and Replace no longer carries the original's extended attributes.
-  A notice says when previews, cover art or other embedded data were left
+- Photos and videos saved with a redaction keep only dates and time zones,
+  pixel size and resolution, colour space, camera and lens, exposure settings
+  and location from the original. Captions, titles, comments, unknown or
+  binary metadata, paths, maker notes, XMP thumbnails, cover art, a Live Photo
+  pairing, Finder tags and the Finder comment are left out, and Replace no
+  longer carries the original's extended attributes. A notice says when
+  descriptive metadata, previews, cover art or other embedded data were left
   out. HDR photos are tone-mapped from the masked pixels, so covered pixels no
   longer change the rest of the SDR file.
 

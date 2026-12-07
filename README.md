@@ -258,9 +258,12 @@ its edge; the eraser removes whole drawings shown at the current frame and
 leaves redactions alone. Select a redaction and click Redact to switch it
 between mosaic, blur and solid. Text is edited where it sits. Redactions stay on the covered content
 when you crop or rotate later; mosaic and blur can sometimes be partly reversed,
-solid cannot. A file saved with a redaction keeps no embedded preview, cover
-art, gain map, Finder comment or other inherited data that could show what is
-covered; captions and titles you wrote stay, and audio is unchanged. With
+solid cannot. A file saved with a redaction keeps only dates and time zones,
+pixel size and resolution, colour space, camera and lens, exposure settings and
+location from the original (for videos: creation date, make, model and
+location). Captions, titles, keywords, comments, Finder tags and comment,
+embedded previews, cover art, gain maps and all other inherited data are left
+out. Audio is not covered by masks. With
 Replace Original, the original stays in the Trash until you empty it. Lossy
 sources such as compressed video can carry traces of covered content into
 nearby pixels, so cover it with a margin. Markup on HDR media saves a new SDR file.
