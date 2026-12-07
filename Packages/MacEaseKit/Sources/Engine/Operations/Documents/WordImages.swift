@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 /// AppKit's Word importer drops pictures (ADR 0109).
 enum WordImages {
+    static let mediaFolder = "word/media/"
     private static let defaultPixelsPerInch: CGFloat = 96
     private static let pointsPerInch: CGFloat = 72
     private static let pixelsPerPoint: CGFloat = 2

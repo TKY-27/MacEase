@@ -33,6 +33,8 @@ struct WordPackage {
     var pictures: [Picture] = []
     var declaresMainPart = true
     var media: [String: Data] = [:]
+    /// Replaces a whole part by path.
+    var overrides: [String: String] = [:]
 
     static func text(_ words: String) -> String {
         #"<w:r><w:t xml:space="preserve">\#(words)</w:t></w:r>"#
@@ -119,6 +121,7 @@ struct WordPackage {
             ),
         ]
         if !declaresMainPart { parts.removeAll { $0.0 == "_rels/.rels" } }
+        parts = parts.map { path, contents in (path, overrides[path].map { Data($0.utf8) } ?? contents) }
         parts += media.sorted { $0.key < $1.key }.map { ("word/" + $0.key, $0.value) }
 
         let writer = try #require(archive_write_new())
@@ -468,6 +471,62 @@ struct RenderedPage: CustomStringConvertible {
             #expect(omitted == 0)
             let quartz = try quartz(pdf)
             #expect(imageCount(quartz) == 0)
+        }
+    }
+
+    /// AppKit imports each of these probes.
+    nonisolated static let unreadablePackages: [(part: String, contents: String)] = [
+        ("word/_rels/document.xml.rels", "<Relationships><broken"),
+        (
+            "_rels/.rels",
+            """
+            <?xml version="1.0" encoding="UTF-8"?><Relationships \
+            xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" \
+            Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" \
+            Target="word/document.xml"/></Relationships>junk<<
+            """
+        ),
+        (
+            "word/document.xml",
+            """
+            <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE w:document [<!ENTITY greeting "Hi">]>\
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>\
+            <w:p><w:r><w:t>Probe words &greeting;</w:t></w:r></w:p></w:body></w:document>
+            """
+        ),
+        (
+            "_rels/.rels",
+            """
+            <?xml version="1.0" encoding="UTF-8"?><Relationships \
+            xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" \
+            Type="http://example.com/custom/officeDocument" Target="word/missing.xml"/></Relationships>
+            """
+        ),
+    ]
+
+    @Test(arguments: unreadablePackages)
+    func pictureProblemsNeverFailAConversion(part: String, contents: String) throws {
+        try withFolder { folder in
+            for mediaCount in [0, 2] {
+                var package = WordPackage()
+                package.body = [WordPackage.paragraph(WordPackage.text("Probe words"))]
+                for index in 0..<mediaCount {
+                    package.pictures.append(.init(id: "rId\(index)", target: "media/p\(index).png"))
+                    package.media["media/p\(index).png"] = try WordPackage.picture(
+                        CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), width: 8, height: 8, type: .png)
+                    package.body.append(WordPackage.paragraph(WordPackage.drawing("rId\(index)", width: 8, height: 8)))
+                }
+                package.overrides[part] = contents
+                let url = folder.appending(path: "probe\(mediaCount).docx")
+                try package.write(to: url)
+
+                let text = String(decoding: try AttributedDocument.convert(url, toPDF: false).bytes, as: UTF8.self)
+                #expect(text.contains("Probe words"))
+                let (pdf, omitted) = try AttributedDocument.convert(url, toPDF: true)
+                #expect(omitted == mediaCount, "\(part) with \(mediaCount) media")
+                #expect(
+                    PDFDocument(data: pdf)?.string?.filter { !$0.isWhitespace } == text.filter { !$0.isWhitespace })
+            }
         }
     }
 

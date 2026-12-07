@@ -50,9 +50,17 @@ enum AttributedDocument {
         }
         if !toPDF { return (Data(document.string.utf8), 0) }
         guard extensionName == "docx" else { return (try pdf(for: document), 0) }
-        let restored = NSMutableAttributedString(attributedString: document)
-        let omitted = try WordImages.restore(into: restored, from: parts, fitting: contentBox.size)
-        return (try pdf(for: restored), omitted)
+        do {
+            let restored = NSMutableAttributedString(attributedString: document)
+            let omitted = try WordImages.restore(into: restored, from: parts, fitting: contentBox.size)
+            return (try pdf(for: restored), omitted)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // Pictures must never fail the text.
+            let media = parts.keys.filter { $0.hasPrefix(WordImages.mediaFolder) }.count
+            return (try pdf(for: document), media)
+        }
     }
 
     private static func validatedPackage(at url: URL) throws -> FileWrapper {

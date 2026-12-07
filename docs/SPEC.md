@@ -2396,7 +2396,10 @@ not kept when their relationship is missing, external or not an image
 relationship, the target leaves the package, the part is absent, ImageIO
 cannot decode it (EMF and WMF), it exceeds the frame memory budget, or it
 follows the first 1,024 pictures; the result then carries a warning with
-that count and the conversion still succeeds. External targets are never
+that count and the conversion still succeeds. Restoring pictures never fails
+a conversion: on any other error, such as unreadable package XML or a
+missing main part, the PDF is written from the plain import and every entry
+under `word/media/` is counted as not kept. External targets are never
 fetched. Pictures in headers, footers, charts and SmartArt are not kept and
 not counted, because AppKit omits those parts entirely. TXT and documents
 without pictures are unchanged. ODT `draw:image` and RTF `\pict` pictures
