@@ -74,4 +74,46 @@ extension MediaEditorModelTests {
         await model.loadStyleThumbnails()
         XCTAssertEqual(Set(model.styleThumbnails.keys), Set(MediaStyle.allCases))
     }
+
+    /// One red second, then one green.
+    private func redThenGreenVideo() throws -> URL {
+        let output = try workspace().appending(path: "red-green.mp4")
+        let encoding = Process()
+        encoding.executableURL = try XCTUnwrap(Bundle.main.resourceURL).appending(path: "media-tools/bin/ffmpeg")
+        encoding.arguments = [
+            "-nostdin", "-y", "-v", "error",
+            "-f", "lavfi", "-i", "color=c=red:s=160x120:r=30:d=1",
+            "-f", "lavfi", "-i", "color=c=lime:s=160x120:r=30:d=1",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]", "-map", "2:a",
+            "-ac", "2", "-c:v", "h264_videotoolbox", "-b:v", "400k", "-c:a", "aac", output.path,
+        ]
+        try encoding.run()
+        encoding.waitUntilExit()
+        XCTAssertEqual(encoding.terminationStatus, 0)
+        return output
+    }
+
+    func testVideoStylesShowTheSelectedSegmentThroughItsMasks() async throws {
+        let model = try await videoModel(fixture: try redThenGreenVideo())
+        model.seek(1.5)
+        try await styleEventually { model.canSplit }
+        model.split()
+        try await styleEventually { model.values.segments.count == 2 }
+        model.selectSegment(model.values.segments[1].id)
+        model.category = .styles
+        try await styleEventually { model.styleThumbnailSubject != nil }
+        await model.loadStyleThumbnails()
+        let later = try centre(try XCTUnwrap(model.styleThumbnails[.original]))
+        XCTAssertGreaterThan(later[1] - later[0], 0.5, "the selected later segment is green")
+
+        model.category = .markup
+        _ = try XCTUnwrap(
+            model.addOverlay(.redaction(rect: EditCrop(x: 0, y: 0, width: 1, height: 1), style: .solid)))
+        model.category = .styles
+        XCTAssertTrue(model.styleThumbnails.isEmpty, "a new mask shows no stale tiles")
+        await model.loadStyleThumbnails()
+        let masked = try centre(try XCTUnwrap(model.styleThumbnails[.vivid]))
+        XCTAssertLessThan(try XCTUnwrap(masked.max()), 0.05, "a solid mask hides the picture in every tile")
+    }
 }

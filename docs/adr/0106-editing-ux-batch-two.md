@@ -94,13 +94,23 @@ editing improvements this ADR records, after those ADR 0104 shipped.
   SDR. It shrinks the preview's cached downscaled source when one is large
   enough and keeps its own small source, so the main preview's caches are not
   evicted. The app then applies the current adjustments with each style at
-  full intensity in a `@concurrent` function with its own `CIContext`; video
-  uses the selected segment's first timeline frame the same way.
+  full intensity in a `@concurrent` function with its own `CIContext`. Video
+  takes the first frame of the selected segment, 320 pixels wide, from
+  `VideoEditorSource.frames(at:width:edit:segmentID:)`, the renderer that
+  applies redactions before anything else (ADR 0101), with the crop, rotation
+  and redactions but no adjustments or drawings. The timeline strip's frames
+  were used at first; they are unedited and sampled across the whole source,
+  so a later segment showed the source's start and a fully redacted video
+  showed its original picture.
 - The subject of the tiles is the photo URL and its edit with style and
-  intensity set aside (or the segment, its frame and adjustments), so choosing
-  a style or intensity renders nothing. The last four subjects are cached
-  (six 320×240 RGBA8 tiles are about 1.8 MB), and `task(id:)` cancels a render
-  whose subject changes. A failed render is logged and leaves plain tiles.
+  intensity set aside, or the segment, the video edit without drawings or
+  adjustments and the segment's adjustments with style set aside, so choosing
+  a style or intensity renders nothing and adding, moving or deleting a
+  redaction renders again. The last four subjects are cached (six 320×240
+  RGBA8 tiles are about 1.8 MB), and `task(id:)` cancels a render whose
+  subject changes. A failed render is logged and leaves plain tiles.
+- When the subject changes, the old tiles disappear at once and the new ones
+  fade in, so another picture's tiles never show, even during a fade.
 - Measured on this Mac (Debug test host, 4000×3000 JPEG): 24–25 ms from
   opening Styles to all six tiles once the preview has rendered, 41 ms for the
   thumbnail from a freshly opened source, 10 ms after an adjustment; the main

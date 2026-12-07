@@ -6,7 +6,7 @@ import os
 /// What the style tiles show, styles aside.
 enum StyleThumbnailSubject: Hashable {
     case photo(URL, ImageEdit)
-    case frame(UUID, ObjectIdentifier, MediaAdjustments)
+    case frame(UUID, VideoEdit, MediaAdjustments)
 }
 
 extension MediaEditorModel {
@@ -18,8 +18,16 @@ extension MediaEditorModel {
     var styleThumbnailSubject: StyleThumbnailSubject? {
         guard ready else { return nil }
         if isVideo {
-            guard let segment = selectedSegment, let frame = thumbnails(for: segment).first else { return nil }
-            return .frame(segment.id, ObjectIdentifier(frame), Self.unstyled(segment.adjustments))
+            guard let segment = selectedSegment else { return nil }
+            var edit = values.video
+            edit.overlays.removeAll { $0.overlay.mark.isAnnotation }
+            // The tiles apply adjustments themselves.
+            edit.segments = edit.segments?.map { segment in
+                var plain = segment
+                plain.adjustments = MediaAdjustments()
+                return plain
+            }
+            return .frame(segment.id, edit, Self.unstyled(segment.adjustments))
         }
         guard !loadingPhoto, photoSource != nil else { return nil }
         var edit = values.photo
@@ -52,8 +60,12 @@ extension MediaEditorModel {
                 guard let photoSource else { return }
                 base = try await photoSource.thumbnail(edit, maximumDimension: Self.styleThumbnailPixels)
                 adjustments = edit.adjustments
-            case .frame(_, _, let frameAdjustments):
-                guard let segment = selectedSegment, let frame = thumbnails(for: segment).first else { return }
+            case .frame(let segmentID, let edit, let frameAdjustments):
+                guard let videoSource, let segment = edit.segments?.first(where: { $0.id == segmentID }) else { return }
+                let frames = try await videoSource.frames(
+                    at: [segment.start], width: Self.styleThumbnailPixels, edit: edit, segmentID: segmentID,
+                    omissions: consents)
+                guard let frame = frames.first else { throw EngineError.decodeFailed("style thumbnail frame") }
                 base = frame
                 adjustments = frameAdjustments
             }
@@ -115,7 +127,8 @@ struct EditorStyleGrid: View {
                             Image(decorative: image, scale: 1)
                                 .resizable()
                                 .aspectRatio(contentMode: .fill)
-                                .transition(.opacity)
+                                // Another picture's tiles never linger.
+                                .transition(.asymmetric(insertion: .opacity, removal: .identity))
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 6))
