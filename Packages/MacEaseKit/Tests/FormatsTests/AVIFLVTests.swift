@@ -31,6 +31,14 @@ private typealias Fixture = ContainerFixtures
         let offset =
             UInt64(UInt32(littleEndian: bytes, at: firstEntry))
             | UInt64(UInt32(littleEndian: bytes, at: firstEntry + 4)) << 32
+        var shortIndex = original
+        let lengthOffset = Int(offset) + 4
+        shortIndex.replaceSubrange(lengthOffset..<(lengthOffset + 4), with: [0, 0, 0, 0])
+        try shortIndex.write(to: url)
+        #expect(throws: FormatError.corrupt(String(localized: "AVI chunk size out of range"))) {
+            try AVIDemuxer(url: url)
+        }
+
         for delta in [UInt64(0), 1] {
             var malformed = original
             malformed.replaceSubrange(

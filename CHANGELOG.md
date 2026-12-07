@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- AVI duration falls back to its main header when an OpenDML frame count is truncated.
+
 - Folder Access keeps saved folders independently removable when their stored identifiers collide.
 
 - Organize Files preserves category and instruction edits made while a new folder is saved or its suggestions are generated.
