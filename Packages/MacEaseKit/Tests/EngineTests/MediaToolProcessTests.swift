@@ -8,8 +8,13 @@ struct MediaToolProcessTests {
     // Well beyond Dispatch's 64-thread soft limit.
     private static let childCount = 200
     private static let deadline = Duration.seconds(60)
+    private static let hangDeadline = Duration.seconds(10)
     // Exceeds one 64 KiB pipe buffer.
     private static let fill = "printf '%0100000d\\n' 0"
+    private static let shell = URL(fileURLWithPath: "/bin/sh")
+    // Pipe buffer plus one read.
+    private static let stalledMebibyteLimit = 4
+    private static let descriptorRuns = 300
 
     private static func tools(in folder: URL) throws -> MediaDownloadTools {
         for name in ["python3", "qjs", "ffmpeg", "ffprobe"] {
@@ -19,16 +24,43 @@ struct MediaToolProcessTests {
         return try MediaDownloadTools(directory: folder)
     }
 
-    private static func waitUntil(_ count: borrowing Mutex<Int>, reaches target: Int) async throws {
-        let end = ContinuousClock.now + deadline
-        while count.withLock({ $0 }) < target, ContinuousClock.now < end {
-            try await Task.sleep(for: .milliseconds(50))
+    private static func makeFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "MediaToolProcess-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    private static func waitUntil(within limit: Duration = deadline, _ condition: () -> Bool) async throws {
+        let end = ContinuousClock.now + limit
+        while !condition(), ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private static func outcome<Success: Sendable>(
+        of run: Task<Success, any Error>, within limit: Duration = hangDeadline
+    ) async throws -> Result<Success, any Error>? {
+        let finished = Mutex<Result<Success, any Error>?>(nil)
+        Task {
+            let result = await run.result
+            finished.withLock { $0 = result }
+        }
+        try await waitUntil(within: limit) { finished.withLock { $0 != nil } }
+        return finished.withLock { $0 }
+    }
+
+    private static func isAlive(_ identifier: Int32) -> Bool {
+        kill(identifier, 0) == 0
+    }
+
+    private static func killSurvivors(_ identifiers: borrowing Mutex<[Int32]>) {
+        for identifier in identifiers.withLock({ $0 }) where isAlive(identifier) {
+            kill(identifier, SIGKILL)
         }
     }
 
     @Test func manyChildrenFillingBothPipesAllFinish() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "MediaToolProcess-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try Self.makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let tools = try Self.tools(in: folder)
         let script = "\(Self.fill) >&2; \(Self.fill); \(Self.fill) >&2"
@@ -38,8 +70,7 @@ struct MediaToolProcessTests {
                 for _ in 0..<Self.childCount {
                     group.addTask {
                         let result = try await MediaToolProcess().run(
-                            executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script],
-                            directory: folder, tools: tools)
+                            executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools)
                         finished.withLock { $0 += 1 }
                         return result.stdout
                     }
@@ -47,7 +78,7 @@ struct MediaToolProcessTests {
                 return try await group.reduce(into: [Data]()) { $0.append($1) }
             }
         }
-        try await Self.waitUntil(finished, reaches: Self.childCount)
+        try await Self.waitUntil { finished.withLock { $0 } == Self.childCount }
         guard finished.withLock({ $0 }) == Self.childCount else {
             runs.cancel()
             Issue.record("Only \(finished.withLock { $0 }) of \(Self.childCount) children finished")
@@ -58,8 +89,7 @@ struct MediaToolProcessTests {
     }
 
     @Test func cancellationReapsManyChildrenIgnoringTermination() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "MediaToolProcess-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try Self.makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let tools = try Self.tools(in: folder)
         let script = "trap '' TERM; \(Self.fill) >&2; echo started; \(Self.fill); exec /bin/sleep 600"
@@ -71,8 +101,7 @@ struct MediaToolProcessTests {
                     group.addTask {
                         do {
                             _ = try await MediaToolProcess().run(
-                                executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script],
-                                directory: folder, tools: tools
+                                executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools
                             ) { line in
                                 if line == "started" { started.withLock { $0 += 1 } }
                             }
@@ -85,10 +114,60 @@ struct MediaToolProcessTests {
                 }
             }
         }
-        try await Self.waitUntil(started, reaches: Self.childCount)
+        try await Self.waitUntil { started.withLock { $0 } == Self.childCount }
         #expect(started.withLock { $0 } == Self.childCount)
         runs.cancel()
-        try await Self.waitUntil(cancelled, reaches: Self.childCount)
+        try await Self.waitUntil { cancelled.withLock { $0 } == Self.childCount }
         #expect(cancelled.withLock { $0 } == Self.childCount)
+    }
+
+    @Test func stalledLineCallbackHoldsBackOutputAndKeepsCap() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        let counter = folder.appending(path: "written")
+        // Twice the capture cap, counted per MiB.
+        let script =
+            "echo $$; i=0; while [ $i -lt 64 ]; do /bin/dd if=/dev/zero bs=1048576 count=1 2>/dev/null; "
+            + "i=$((i+1)); echo $i > written; done"
+        let children = Mutex<[Int32]>([])
+        let writtenDuringStall = Mutex<Int?>(nil)
+        defer { Self.killSurvivors(children) }
+        let run = Task {
+            try await MediaToolProcess().runTyped(
+                executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools
+            ) { line in
+                guard let child = Int32(line) else { return }
+                children.withLock { $0.append(child) }
+                Thread.sleep(forTimeInterval: 1)
+                let written = FileManager.default.contents(atPath: counter.path).map {
+                    String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                writtenDuringStall.withLock { $0 = Int(written ?? "0") }
+            }
+        }
+        guard let outcome = try await Self.outcome(of: run) else {
+            run.cancel()
+            Issue.record("The runner did not return")
+            return
+        }
+        let written = try #require(writtenDuringStall.withLock { $0 })
+        #expect(written < Self.stalledMebibyteLimit)
+        #expect(throws: MediaToolProcess.Failure.outputLimitExceeded) { try outcome.get() }
+    }
+
+    @Test func repeatedRunsLeaveNoDescriptorsOpen() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        let before = try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count
+        for _ in 0..<Self.descriptorRuns {
+            _ = try await MediaToolProcess().run(
+                executable: Self.shell, arguments: ["-c", "echo out; echo err >&2"], directory: folder,
+                tools: tools, noProgressTimeout: .seconds(30))
+        }
+        let after = try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count
+        // Slack for suites running in parallel.
+        #expect(after - before < Self.descriptorRuns / 10)
     }
 }

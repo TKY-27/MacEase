@@ -77,6 +77,7 @@ final class MediaToolProcess: Sendable {
         "This media is only offered in a streaming format MacEase does not download, such as RTMP"
     private static let captureLimit = 32 * 1_024 * 1_024
     private static let lineLimit = 65_536
+    private static let readLength = 65_536
     private static let minimumMonitorInterval = Duration.milliseconds(50)
     private static let timeoutCheckDivisor: Int64 = 4
 
@@ -267,50 +268,61 @@ final class MediaToolProcess: Sendable {
                 withExtendedLifetime(handle) {}
             }
             channel.setLimit(lowWater: 1)
-            channel.read(offset: 0, length: Int.max, queue: queue) { done, bytes, error in
-                if let bytes, !bytes.isEmpty {
-                    let chunk = Data(bytes)
-                    if captures && captureOutput {
-                        capture.withLock {
-                            if $0.count + chunk.count <= Self.captureLimit {
-                                $0.append(chunk)
-                            } else {
-                                overflow.withLock { $0 = true }
-                                Self.stop(child)
-                            }
-                        }
-                    }
-                    if !captures {
-                        // The terminal cause comes last.
-                        diagnostics.withLock {
-                            $0.append(chunk)
-                            if $0.count > Self.lineLimit { $0.removeFirst($0.count - Self.lineLimit) }
-                        }
-                    }
-                    pending.withLock { pending in
-                        pending.append(chunk)
-                        while let newline = pending.firstIndex(of: 10) {
-                            if newline <= Self.lineLimit {
-                                let text = String(decoding: pending[..<newline], as: UTF8.self)
-                                if captures, let watchdogReset, watchdogReset.matches(text) {
-                                    lastActivity.withLock { $0 = ContinuousClock.now }
+            // Bounded reads keep pipe back-pressure.
+            @Sendable func readNext() {
+                let received = Mutex(0)
+                channel.read(offset: 0, length: Self.readLength, queue: queue) { done, bytes, error in
+                    if let bytes, !bytes.isEmpty {
+                        received.withLock { $0 += bytes.count }
+                        let chunk = Data(bytes)
+                        if captures && captureOutput {
+                            capture.withLock {
+                                if $0.count + chunk.count <= Self.captureLimit {
+                                    $0.append(chunk)
+                                } else {
+                                    overflow.withLock { $0 = true }
+                                    Self.stop(child)
                                 }
-                                line(text)
                             }
-                            pending.removeSubrange(...newline)
                         }
-                        if pending.count > Self.lineLimit { pending.removeAll(keepingCapacity: true) }
+                        if !captures {
+                            // The terminal cause comes last.
+                            diagnostics.withLock {
+                                $0.append(chunk)
+                                if $0.count > Self.lineLimit { $0.removeFirst($0.count - Self.lineLimit) }
+                            }
+                        }
+                        pending.withLock { pending in
+                            pending.append(chunk)
+                            while let newline = pending.firstIndex(of: 10) {
+                                if newline <= Self.lineLimit {
+                                    let text = String(decoding: pending[..<newline], as: UTF8.self)
+                                    if captures, let watchdogReset, watchdogReset.matches(text) {
+                                        lastActivity.withLock { $0 = ContinuousClock.now }
+                                    }
+                                    line(text)
+                                }
+                                pending.removeSubrange(...newline)
+                            }
+                            if pending.count > Self.lineLimit { pending.removeAll(keepingCapacity: true) }
+                        }
                     }
-                }
-                guard done else { return }
-                channel.close()
-                if error != 0 {
-                    self.state.withLock {
-                        $0.failure = $0.failure ?? NSError(domain: NSPOSIXErrorDomain, code: Int(error))
+                    guard done else { return }
+                    // Only an empty read is end-of-file.
+                    if error == 0, received.withLock({ $0 }) > 0 {
+                        readNext()
+                        return
                     }
+                    channel.close()
+                    if error != 0 {
+                        self.state.withLock {
+                            $0.failure = $0.failure ?? NSError(domain: NSPOSIXErrorDomain, code: Int(error))
+                        }
+                    }
+                    finish()
                 }
-                finish()
             }
+            readNext()
         }
     }
 
