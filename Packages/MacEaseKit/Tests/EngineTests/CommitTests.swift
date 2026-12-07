@@ -966,6 +966,20 @@ private actor StagingProbe {
 }
 
 @Suite struct LaneGateTests {
+    @Test func zeroConcurrencyStartsTheFirstCPUJob() async throws {
+        let folder = try TestVolume.makeFolder()
+        let engine = try JobEngine(supportDirectory: folder, concurrency: 0)
+        let destination = folder.appending(path: "result.txt")
+        let saving = Task { await engine.saveReport("result", to: destination, operation: .audioTrim) }
+        let deadline = Task {
+            try await Task.sleep(for: .seconds(5))
+            saving.cancel()
+        }
+        defer { deadline.cancel() }
+        let outcome = await saving.value
+        #expect(outcome.outcomes == [.succeeded(outputs: [destination], warnings: [])])
+    }
+
     @Test func neverExceedsItsWidth() async throws {
         let gate = LaneGate(width: 3)
         let counter = ConcurrencyCounter()

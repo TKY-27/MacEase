@@ -51,7 +51,7 @@ struct FrameMemoryBudget {
             width: rotated ? height : width, height: rotated ? width : height, bytesPerPixel: 4 * componentBytes)
     }
 
-    private mutating func reserve(bytesPerRow: Int64, height: Int, frameCount: Int64) throws {
+    mutating func reserve(bytesPerRow: Int64, height: Int, frameCount: Int64 = 1) throws {
         guard bytesPerRow > 0, height > 0, frameCount >= 0,
             Int64(height) <= (Self.maximumBytes - Self.frameOverhead) / bytesPerRow
         else { throw Self.exceeded }

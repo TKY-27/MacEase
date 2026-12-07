@@ -74,6 +74,34 @@ import UniformTypeIdentifiers
         #expect(survivors > 100, "survivors \(survivors)")
     }
 
+    @Test func maskedMetadataKeepsOnlyPossibleDatesAndCoordinates() throws {
+        let cases: [(String, [String], [String])] = [
+            (
+                "DateTimeOriginal", ["2000-02-29", "2024:02:29 23:59:59", "2026-12"],
+                [
+                    "1900-02-29", "2025-02-29", "2024-04-31", "2025:02:29 12:00:00", "2025-01-01T24:00",
+                    "2025-02-28T10:15:61",
+                ]
+            ),
+            ("GPSLatitude", ["90,0N", "89,59,59S"], ["95,0N", "12,0E", "90,0.1S", "1,60N"]),
+            ("GPSLongitude", ["180,0,0W", "179,59.9E"], ["181,0E", "12,0N", "180,0,1W", "1,0,60E"]),
+        ]
+        for (name, valid, invalid) in cases {
+            for value in valid + invalid {
+                let metadata = CGImageMetadataCreateMutable()
+                let path = "exif:\(name)" as CFString
+                let tag = try #require(
+                    CGImageMetadataTagCreate(
+                        kCGImageMetadataNamespaceExif, "exif" as CFString, name as CFString, .string, value as CFString)
+                )
+                try #require(CGImageMetadataSetTagWithPath(metadata, nil, path, tag))
+                let output = try #require(MaskedOutput.metadata(metadata))
+                let kept = CGImageMetadataCopyStringValueWithPath(output, nil, path) as String?
+                #expect(kept == (valid.contains(value) ? value : nil), "\(name) \(value)")
+            }
+        }
+    }
+
     @Test func maskedSavesKeepOnlyListedMetadata() async throws {
         var random = SeededRandom(seed: Self.seed &+ 1)
         let folder = try AudioSignals.temporaryFolder()
@@ -229,6 +257,7 @@ import UniformTypeIdentifiers
                 "\(Int.random(in: 0...500, using: &random))/\(Int.random(in: 0...500, using: &random))",
                 "2.8", "99999999999999999999", "2024-05-01T10:00:00.12+09:00", "2024:05:01 10:00:00",
                 "2024-13-45T99:00", "+09:00", "+25:00", "35,30.5N", "200,99X", "True", "N",
+                "2025-02-29", "2025:04:31 12:00:00", "95,0N", "180,0,1E",
                 "+35.5000+139.7000+010.000/", "+95.0+139.7/", "Display P3", "Canon", "EOS 5D Mark IV",
                 String(repeating: "\u{1D400}", count: Int.random(in: 1...128, using: &random)),
             ] + Self.notNames
