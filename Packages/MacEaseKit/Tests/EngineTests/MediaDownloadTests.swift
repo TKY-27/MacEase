@@ -558,6 +558,7 @@ import Testing
 
     /// Failed runs keep only whole playlists.
     @Test(arguments: [
+        (#""_type":"playlist","playlist_count":1,"entries":[null]"#, false),
         (#""_type":"playlist","playlist_count":3,"entries":[null,\#(child(2)),\#(child(3))]"#, true),
         (#""_type":"playlist","entries":[null,\#(child(2))]"#, true),
         (#""_type":"playlist","playlist_count":3,"entries":[null,\#(child(2))]"#, false),

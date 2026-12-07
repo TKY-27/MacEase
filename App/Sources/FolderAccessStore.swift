@@ -27,7 +27,7 @@ final class FolderAccessStore {
     }
 
     private struct SavedLocation: Codable {
-        let id: String
+        var id: String
         var bookmark: Data
         var path: String
     }
@@ -102,7 +102,12 @@ final class FolderAccessStore {
         }
         var updated = saved
         var changed = false
+        var identifiers = Set(folders.map { $0.0 })
         for index in updated.indices {
+            if !identifiers.insert(updated[index].id).inserted {
+                repeat { updated[index].id = UUID().uuidString } while !identifiers.insert(updated[index].id).inserted
+                changed = true
+            }
             do {
                 var stale = false
                 let url = try URL(

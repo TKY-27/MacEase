@@ -5,6 +5,46 @@ import XCTest
 
 @MainActor
 final class OrganizationControllerTests: XCTestCase {
+    func testSuggestionPreservesSameFolderEditsDuringFirstSaveOrSuggestion() async throws {
+        for editDuringSave in [true, false] {
+            let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            let folder = root.appending(path: "folder")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            addTeardownBlock { try FileManager.default.removeItem(at: root) }
+            let support = root.appending(path: "support")
+            let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+            let engine = try JobEngine(supportDirectory: support, concurrency: 1)
+            let jobs = JobCenter(engine: engine, settings: settings, notifier: BatchNotifier(settings: settings))
+            let entered = expectation(description: "Initial registration or suggestion suspended")
+            var resume: CheckedContinuation<Void, Never>?
+            var firstSave = true
+            let controller = OrganizationController(
+                jobs: jobs, store: settings, supportDirectory: support,
+                save: { _ in
+                    if firstSave && editDuringSave {
+                        firstSave = false
+                        entered.fulfill()
+                        await withCheckedContinuation { resume = $0 }
+                    }
+                },
+                suggest: { _, _, _ in
+                    if !editDuringSave {
+                        entered.fulfill()
+                        await withCheckedContinuation { resume = $0 }
+                    }
+                    return ["Suggested"]
+                })
+            let addition = Task { await controller.add(folder) }
+            await fulfillment(of: [entered], timeout: 10)
+            controller.categoriesText = "Hand-picked"
+            controller.policy.instructions = "Keep these categories"
+            resume?.resume()
+            await addition.value
+            XCTAssertEqual(controller.categoriesText, "Hand-picked")
+            XCTAssertEqual(controller.policy.instructions, "Keep these categories")
+        }
+    }
+
     func testAddingFolderKeepsOtherFolderPolicyAndDraft() async throws {
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: UUID().uuidString)
         let first = root.appending(path: "first")

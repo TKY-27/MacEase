@@ -31,7 +31,7 @@ enum MaskedOutput {
                 "FocalLenIn35mmFilm": .whole(0...65_535), "Flash": .flash, "MeteringMode": .whole(0...255),
                 "WhiteBalance": .whole(0...1), "ExposureBiasValue": .signedRatio, "ExposureProgram": .whole(0...8),
                 // Unmasked editor saves keep GPS too.
-                "GPSLatitude": .coordinate, "GPSLongitude": .coordinate, "GPSLatitudeRef": .choice(["N", "S"]),
+                "GPSLatitude": .latitude, "GPSLongitude": .longitude, "GPSLatitudeRef": .choice(["N", "S"]),
                 "GPSLongitudeRef": .choice(["E", "W"]), "GPSAltitude": .ratio, "GPSAltitudeRef": .whole(0...1),
                 "GPSTimeStamp": .date, "GPSHPositioningError": .ratio,
             ]),
