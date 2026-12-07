@@ -105,6 +105,7 @@ struct FileCommitter: Sendable {
     private func replaceKeepingName(original: URL, output: StagedFile, cloneDirectory: URL) throws -> Trashed {
         let clone = cloneDirectory.appending(path: original.lastPathComponent)
         try cloneOrCopy(original, to: clone)
+        try Self.copyAccess(from: original, to: clone)
         let trashed: Trashed
         do {
             trashed = try trashForHistory(clone)
@@ -436,23 +437,32 @@ struct FileCommitter: Sendable {
         }
     }
 
-    /// Masked swaps would drop the original's access.
-    private static func copyAccess(from original: URL, to staged: URL) throws {
+    /// Masked swaps and clones drop original access.
+    private static func copyAccess(from original: URL, to copy: URL) throws {
         let metadata = try entryMetadata(of: original)
-        if try entryMetadata(of: staged).st_gid != metadata.st_gid {
-            guard chown(staged.path, uid_t.max, metadata.st_gid) == 0 else {
+        if try entryMetadata(of: copy).st_gid != metadata.st_gid {
+            guard chown(copy.path, uid_t.max, metadata.st_gid) == 0 else {
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             }
         }
-        guard chmod(staged.path, metadata.st_mode & 0o7777) == 0 else {
+        guard chmod(copy.path, metadata.st_mode & 0o7777) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
-        guard let acl = acl_get_file(original.path, ACL_TYPE_EXTENDED) else {
+        let acl: acl_t
+        if let originalACL = acl_get_file(original.path, ACL_TYPE_EXTENDED) {
+            acl = originalACL
+        } else {
             guard errno == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-            return
+            guard let acquired = acl_get_file(copy.path, ACL_TYPE_EXTENDED) else {
+                guard errno == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                return
+            }
+            acl_free(UnsafeMutableRawPointer(acquired))
+            guard let empty = acl_init(0) else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .ENOMEM) }
+            acl = empty
         }
         defer { acl_free(UnsafeMutableRawPointer(acl)) }
-        guard acl_set_file(staged.path, ACL_TYPE_EXTENDED, acl) == 0 else {
+        guard acl_set_file(copy.path, ACL_TYPE_EXTENDED, acl) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }

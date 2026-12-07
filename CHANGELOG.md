@@ -106,6 +106,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   language and each camera field once, and camera and lens names must look
   like names, so a saved file inherits at most a few hundred bytes of text.
 
+- Undo after a same-name Replace restores the original's group, permissions
+  and every access control entry, including inherited ones.
+
 - PCM trims preserve exact sample boundaries when copying and decoding audio.
 
 - Reverse keeps every frame when a GOP starts between whole nanoseconds.

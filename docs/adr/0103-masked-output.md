@@ -126,7 +126,7 @@ source's primaries, or Display P3 when none does, and that profile is embedded.
 | Finder comment and tags | Dropped when a mask exists: both hold free text | `FinderAttributes` | canary all paths |
 | Creation and modification dates of the file | Kept: not content | `FinderAttributes` | — |
 | File permissions and group | Kept on same-name Replace, set on the staged file before the swap; new files get the default mode, as unmasked ones do | `FileCommitter.copyAccess` | `maskedReplaceKeepsTheOriginalsPermissionsAndACL`, `maskedNewFileGetsTheSamePermissionsAsAnUnmaskedOne` |
-| ACL | Kept on same-name Replace, set before the swap; the Trash copy keeps it for Undo | `FileCommitter.copyAccess`, `CLONE_ACL` | `maskedReplaceKeepsTheOriginalsPermissionsAndACL` |
+| ACL | Kept on same-name Replace, set before the swap. The Trash copy for Undo gets the original's group, mode and whole ACL, inherited entries included, before the original is touched | `FileCommitter.copyAccess` | `maskedReplaceKeepsTheOriginalsPermissionsAndACL`, `undoRestoresTheOriginalsGroupModeAndWholeACL` |
 | Staging and scratch files | Removed when the job ends; stale ones at next launch | `StagingArea` | canary leftover scan |
 | History and undo records | Cannot carry: paths, sizes, dates and identities | `HistoryStore` | canary leftover scan |
 | Quick Look thumbnails | MacEase writes none; system caches are outside it | — | — |

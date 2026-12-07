@@ -409,6 +409,65 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         #expect(getxattr(original.path, canary, nil, 0, 0, 0) == 6)
     }
 
+    @Test(arguments: [false, true])
+    func undoRestoresTheOriginalsGroupModeAndWholeACL(masked: Bool) async throws {
+        let folder = try TestVolume.makeFolder()
+        let shared = folder.appending(path: "shared.txt")
+        let bare = folder.appending(path: "bare.txt")
+        var folderStat = stat()
+        guard lstat(folder.path, &folderStat) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        var groups = [gid_t](repeating: 0, count: Int(NGROUPS_MAX))
+        let groupCount = Int(getgroups(Int32(groups.count), &groups))
+        let otherGroup = try #require(groups.prefix(max(groupCount, 0)).first { $0 != folderStat.st_gid })
+        for url in [shared, bare] {
+            try write("old", to: url)
+            guard chown(url.path, uid_t.max, otherGroup) == 0, chmod(url.path, 0o640) == 0 else {
+                throw POSIXError(.init(rawValue: errno) ?? .EIO)
+            }
+        }
+        try setACL(
+            """
+            !#acl 1
+            group:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:deny:writeextattr
+            group:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:deny,inherited:chown
+            """, on: shared)
+        let sharedACL = try #require(try aclText(of: shared))
+        #expect(sharedACL.contains("inherited"))
+        let committer = FileCommitter()
+
+        for url in [shared, bare] {
+            let label: Comment = "\(url.lastPathComponent) masked \(masked)"
+            let before = try FileManager.default.attributesOfItem(atPath: url.path)
+            let expectedACL = try aclText(of: url)
+            let cloneDirectory = folder.appending(path: "clones-\(url.lastPathComponent)")
+            try FileManager.default.createDirectory(at: cloneDirectory, withIntermediateDirectories: false)
+            try setACL(
+                "!#acl 1\ngroup:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:allow,file_inherit:read",
+                on: cloneDirectory)
+            let staged = folder.appending(path: "staged-\(url.lastPathComponent)")
+            try write("new", to: staged)
+
+            let replaced = try await committer.replace(
+                original: url,
+                with: StagedFile(
+                    url: staged, name: url.lastPathComponent, check: .text(.utf8), hidesSourceContent: masked),
+                cloneDirectory: cloneDirectory, expectedStamp: FileStamp(of: url))
+            let trashed = try #require(replaced.trashed)
+            let undone = await committer.undo(
+                .replaced(
+                    original: url.path, trashed: trashed.url.path, output: replaced.output.path,
+                    stamp: replaced.stamp, trashStamp: trashed.stamp))
+
+            #expect(undone == .restored, label)
+            #expect(try read(url) == "old", label)
+            let restored = try FileManager.default.attributesOfItem(atPath: url.path)
+            #expect(restored[.posixPermissions] as? Int == 0o640, label)
+            #expect(restored[.ownerAccountID] as? Int == before[.ownerAccountID] as? Int, label)
+            #expect(restored[.groupOwnerAccountID] as? Int == Int(otherGroup), label)
+            #expect(try aclText(of: url) == expectedACL, label)
+        }
+    }
+
     @Test func maskedNewFileGetsTheSamePermissionsAsAnUnmaskedOne() async throws {
         let folder = try TestTemporaryFolders.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }

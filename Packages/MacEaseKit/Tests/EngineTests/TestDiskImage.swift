@@ -127,8 +127,10 @@ final class TestDiskImage: Sendable {
     func attach(readOnly: Bool = false) throws {
         try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
         let options = readOnly ? ["-readonly"] : []
+        // Group and ACL tests need real ownership.
         _ = try Self.run(
-            ["attach", "-nobrowse", "-noautoopen"] + options + ["-mountpoint", mount.path, image.path], in: directory)
+            ["attach", "-nobrowse", "-noautoopen", "-owners", "on"] + options
+                + ["-mountpoint", mount.path, image.path], in: directory)
     }
 
     func unmount() throws {
