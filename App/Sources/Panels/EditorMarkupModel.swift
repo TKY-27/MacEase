@@ -294,6 +294,8 @@ extension MediaEditorModel {
     var selectedOverlay: EditOverlay? { markupOverlays.first { $0.id == values.selectedOverlayID } }
     /// Back to front.
     var selectedOverlays: [EditOverlay] { markupOverlays.filter { values.selectedOverlayIDs.contains($0.id) } }
+    /// Selected items the current tool may change.
+    var editableSelection: [EditOverlay] { selectedOverlays.filter(toolReaches) }
     var selectedTimedOverlay: TimedOverlay? { values.overlays.first { $0.id == values.selectedOverlayID } }
     var canAddOverlay: Bool {
         !editingLocked && markupOverlays.count < EditOverlay.maximumCount && (!isVideo || timeline != nil)
@@ -704,7 +706,14 @@ extension MediaEditorModel {
 
     func deleteOverlay(_ id: UUID) { deleteOverlays([id]) }
 
-    func deleteOverlays(_ ids: Set<UUID>) {
+    /// Drawing tools never change masks.
+    func toolReaches(_ overlay: EditOverlay) -> Bool {
+        overlay.mark.isAnnotation || markupTool == .select || markupTool == .redact
+    }
+
+    func deleteOverlays(_ requested: Set<UUID>) {
+        let ids = Set(markupOverlays.filter { requested.contains($0.id) && toolReaches($0) }.map(\.id))
+        guard !ids.isEmpty else { return }
         markupLimitNotice = nil
         change { values in
             values.overlays.removeAll { ids.contains($0.id) }
@@ -727,14 +736,14 @@ extension MediaEditorModel {
 
     /// Nudges in screen directions.
     func nudgeOverlay(_ id: UUID, dx: Double, dy: Double, in interaction: EditorInteraction? = nil) {
-        guard let overlay = markupOverlays.first(where: { $0.id == id }) else { return }
+        guard let overlay = markupOverlays.first(where: { $0.id == id }), toolReaches(overlay) else { return }
         let origin = canvasPoint(CGPoint(x: 0.5, y: 0.5), clamped: false)
         let moved = canvasPoint(CGPoint(x: 0.5 + dx, y: 0.5 + dy), clamped: false)
         updateOverlay(id, overlay.mark.translated(dx: moved.x - origin.x, dy: moved.y - origin.y), in: interaction)
     }
 
     func scaleOverlay(_ id: UUID, by factor: Double) {
-        guard let overlay = markupOverlays.first(where: { $0.id == id }) else { return }
+        guard let overlay = markupOverlays.first(where: { $0.id == id }), toolReaches(overlay) else { return }
         updateOverlay(id, overlay.mark.scaled(by: factor))
     }
 

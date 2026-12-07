@@ -1612,8 +1612,11 @@ cover one, the other way at the edge), so a paste into a different image lands
 at the same place. Option-dragging a selected item copies it once the pointer
 travels three points and moves the copy; video copies made by Duplicate or
 Option-drag keep the original's Visible Range, while pasted items get the
-range of new items. A copied redaction is a redaction, and only the Select and
-Redact tools move or copy items. Arrange reorders within drawings and within
+range of new items. A copied redaction is a redaction. A redaction is moved,
+resized, cut, copied, duplicated, arranged, nudged or deleted only while the
+Select or Redact tool is active; with a drawing tool or the eraser, every
+command, key and accessibility action applies to the selected drawings and
+leaves selected redactions untouched, though they stay selected. Arrange reorders within drawings and within
 redactions, because redactions always render under drawings; an item already
 in place leaves its command disabled. Holding Shift while dragging out a
 redaction makes it square in image pixels, while dragging a resize handle
@@ -4550,7 +4553,7 @@ Staging is removed on completion, cancellation and the next launch.
 - 2026-12-07: The Markup palette's colour control is the standard colour well with the last eight colours of the session and an eyedropper; Pick Color from Screen and Copy as confirm with a banner naming the format (ADR 0106).
 - 2026-12-07: Finder Preview gets a header with the file's middle-truncated name, Edit in MacEase for photos and videos and Open with the default app, beside the stepper and close button; in overlap mode it can collapse to a tab on Finder's edge for the session (ADR 0106).
 - 2026-12-07: Styles show a grid of live thumbnails of the current photo or segment frame in each style, rendered off the main actor and cached per photo (ADR 0106).
-- 2026-12-07: Markup items can be multi-selected (Shift- or Command-click, Select All) and cut, copied, pasted between editors through a private pasteboard type, duplicated (Command-D, Option-drag) and arranged (Keynote's Arrange keys); Shift squares new redactions, keeps proportions while resizing and snaps endpoints to 45°, each as one Undo step within the existing limits (ADR 0106).
+- 2026-12-07: Markup items can be multi-selected (Shift- or Command-click, Select All) and cut, copied, pasted between editors through a private pasteboard type, duplicated (Command-D, Option-drag) and arranged (Keynote's Arrange keys), redactions only under the Select or Redact tool; Shift squares new redactions, keeps proportions while resizing and snaps endpoints to 45°, each as one Undo step within the existing limits (ADR 0106).
 - 2026-12-07: The app test host never becomes a regular app, never activates and keeps its windows behind the desktop, so running tests no longer adds Dock icons or takes focus (ADR 0106).
 - 2026-12-07: Editor windows close through one check (idle, asking or saving; pending async edits wait up to two seconds): a close during a save is refused, never queued, and the sheet's Save closes only on success. Quit is answered at once and shows one AppKit-worded alert (Review Changes…, Cancel, Discard Changes, without Discard while a save runs); joined videos and prefilled ranges need saving until written; a running save can be cancelled from its progress (ADR 0104).
 - 2026-12-07: MacEase stays a regular app until the last editor window has finished closing and checks each activation-policy switch (ADR 0104).

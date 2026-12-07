@@ -57,8 +57,14 @@ editing improvements this ADR records, after those ADR 0104 shipped.
   cascade.
 - Option-drag copies only after three points of travel, so an Option-click
   copies nothing; the copy and the move are one pointer drag and one Undo
-  step. Only the Select and Redact tools reach items, so drawing tools never
-  move or copy redactions, and a copied redaction stays a redaction.
+  step. A copied redaction stays a redaction.
+- A redaction may be moved, resized, cut, copied, duplicated, arranged,
+  nudged or deleted only while the Select or Redact tool is active. With a
+  drawing tool or the eraser, commands apply to the selection's other items;
+  Select All and a click still select redactions and show them selected. The
+  pen is for drawing, so Select All then Delete with it must not unmask a
+  picture. The rule lives in the model (`toolReaches`), so menus, keys, the
+  context menu, the inspector's delete button and VoiceOver actions follow it.
 - Arrange keeps redactions under drawings, as rendering already does (ADR
   0101), by reordering drawings and redactions separately; Bring Forward and
   Send Backward pass the next item of the same kind. Keys come from

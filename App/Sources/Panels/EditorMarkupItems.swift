@@ -76,7 +76,7 @@ extension MediaEditorModel {
     private static let maximumCopySteps = 50
 
     var canEditMarkupItems: Bool { ready && !editingLocked && category == .markup && !original }
-    var canCopyMarkup: Bool { canEditMarkupItems && !values.selectedOverlayIDs.isEmpty }
+    var canCopyMarkup: Bool { canEditMarkupItems && !editableSelection.isEmpty }
     var canSelectAllMarkup: Bool { canEditMarkupItems && !visibleOverlayIDs.isSubset(of: values.selectedOverlayIDs) }
 
     func canPasteMarkup(from pasteboard: NSPasteboard = .general) -> Bool {
@@ -88,7 +88,7 @@ extension MediaEditorModel {
     func copyMarkup(to pasteboard: NSPasteboard = .general) -> Bool {
         guard canCopyMarkup else { return false }
         do {
-            let encoded = try JSONEncoder().encode(selectedOverlays.map(\.mark))
+            let encoded = try JSONEncoder().encode(editableSelection.map(\.mark))
             pasteboard.clearContents()
             pasteboard.setData(encoded, forType: Self.markupPasteboardType)
             return true
@@ -100,7 +100,7 @@ extension MediaEditorModel {
 
     func cutMarkup(to pasteboard: NSPasteboard = .general) {
         guard copyMarkup(to: pasteboard) else { return }
-        deleteOverlays(values.selectedOverlayIDs)
+        deleteOverlays(Set(editableSelection.map(\.id)))
     }
 
     func pasteMarkup(from pasteboard: NSPasteboard = .general) {
@@ -118,7 +118,7 @@ extension MediaEditorModel {
 
     /// Command-D; video copies keep their range.
     func duplicateMarkup() {
-        let originals = selectedOverlays
+        let originals = editableSelection
         guard canEditMarkupItems, !originals.isEmpty else { return }
         addOverlays(placedCopies(of: originals.map(\.mark)), timedLike: originals.map(\.id))
     }
@@ -208,7 +208,7 @@ extension MediaEditorModel {
 
     func canArrange(_ arrangement: MarkupArrangement) -> Bool {
         guard canCopyMarkup else { return false }
-        let selected = values.selectedOverlayIDs
+        let selected = Set(editableSelection.map(\.id))
         let current = markupOverlays
         return arrangement.arranged(current, mark: \.mark, selected: { selected.contains($0.id) }).map(\.id)
             != current.map(\.id)
@@ -216,7 +216,7 @@ extension MediaEditorModel {
 
     func arrange(_ arrangement: MarkupArrangement) {
         guard canArrange(arrangement) else { return }
-        let selected = values.selectedOverlayIDs
+        let selected = Set(editableSelection.map(\.id))
         change { values in
             values.overlays = arrangement.arranged(
                 values.overlays, mark: \.overlay.mark, selected: { selected.contains($0.id) })
@@ -234,7 +234,7 @@ extension MediaEditorModel {
         let origin = canvasPoint(CGPoint(x: 0.5, y: 0.5), clamped: false)
         let moved = canvasPoint(
             CGPoint(x: 0.5 + imagePointsX / size.width, y: 0.5 + imagePointsY / size.height), clamped: false)
-        let overlays = markupOverlays.filter { ids.contains($0.id) }
+        let overlays = markupOverlays.filter { ids.contains($0.id) && toolReaches($0) }
         let marks = overlays.map(\.mark).translated(dx: moved.x - origin.x, dy: moved.y - origin.y)
         updateOverlays(Array(zip(overlays.map(\.id), marks)), in: interaction)
     }

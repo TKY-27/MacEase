@@ -352,7 +352,7 @@ extension MediaEditorModel {
     }
 
     var canDeleteSelectedItem: Bool {
-        category == .markup ? !values.selectedOverlayIDs.isEmpty : isVideo && hasSelection
+        category == .markup ? !editableSelection.isEmpty : isVideo && hasSelection
     }
 
     func deleteSelectedItem() {

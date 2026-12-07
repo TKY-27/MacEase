@@ -115,6 +115,7 @@ struct EditorMarkupInspector: View {
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
+            .disabled(!model.toolReaches(overlay))
             .help("Delete (⌫)")
         }
         .padding(.horizontal, 10)
