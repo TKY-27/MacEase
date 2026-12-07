@@ -62,7 +62,10 @@ struct FileCommitter: Sendable {
                         try Task.checkCancellation()
                         try attributes.apply(to: output.url)
                         if keepsName || changesCase {
-                            if output.hidesSourceContent { try Self.copyAccess(from: target, to: output.url) }
+                            if output.hidesSourceContent {
+                                // Edited content gets no special bits.
+                                try Self.copyAccess(from: target, to: output.url, modeBits: 0o777)
+                            }
                             let kept = try replaceKeepingName(
                                 original: target, output: output, cloneDirectory: cloneDirectory)
                             if changesCase {
@@ -105,7 +108,7 @@ struct FileCommitter: Sendable {
     private func replaceKeepingName(original: URL, output: StagedFile, cloneDirectory: URL) throws -> Trashed {
         let clone = cloneDirectory.appending(path: original.lastPathComponent)
         try cloneOrCopy(original, to: clone)
-        try Self.copyAccess(from: original, to: clone)
+        try Self.copyAccess(from: original, to: clone, modeBits: 0o7777)
         let trashed: Trashed
         do {
             trashed = try trashForHistory(clone)
@@ -438,14 +441,14 @@ struct FileCommitter: Sendable {
     }
 
     /// Masked swaps and clones drop original access.
-    private static func copyAccess(from original: URL, to copy: URL) throws {
+    private static func copyAccess(from original: URL, to copy: URL, modeBits: mode_t) throws {
         let metadata = try entryMetadata(of: original)
         if try entryMetadata(of: copy).st_gid != metadata.st_gid {
             guard chown(copy.path, uid_t.max, metadata.st_gid) == 0 else {
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             }
         }
-        guard chmod(copy.path, metadata.st_mode & 0o7777) == 0 else {
+        guard chmod(copy.path, metadata.st_mode & modeBits) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         let acl: acl_t

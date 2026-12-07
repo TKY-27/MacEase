@@ -367,7 +367,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         #expect(!FileManager.default.fileExists(atPath: trashed))
     }
 
-    @Test(arguments: [0o600, 0o640] as [mode_t])
+    @Test(arguments: [0o600, 0o640, 0o4755, 0o2755] as [mode_t])
     func maskedReplaceKeepsTheOriginalsPermissionsAndACL(mode: mode_t) async throws {
         let folder = try TestVolume.makeFolder()
         let original = folder.appending(path: "private.txt")
@@ -395,7 +395,7 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         #expect(outcome.outcomes == [.succeeded(outputs: [original], warnings: [])])
         #expect(try read(original) == "masked")
         let after = try FileManager.default.attributesOfItem(atPath: original.path)
-        #expect(after[.posixPermissions] as? Int == Int(mode))
+        #expect(after[.posixPermissions] as? Int == Int(mode & 0o777))
         #expect(after[.ownerAccountID] as? Int == before[.ownerAccountID] as? Int)
         #expect(after[.groupOwnerAccountID] as? Int == before[.groupOwnerAccountID] as? Int)
         #expect(try aclText(of: original) == originalACL)

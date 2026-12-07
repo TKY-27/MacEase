@@ -337,7 +337,8 @@ is skipped as `changedSinceScan`.
    `FileManager.replaceItemAt(original, withItemAt: output)` (ADR 0007). Masked
    output uses `.usingNewMetadataOnly`, so the original's extended attributes
    stay with the original in the Trash; before the swap, the staged output
-   takes the original's group, permission bits and ACL, so the published file
+   takes the original's group, permission bits without setuid, setgid or
+   sticky, and ACL, so the published file
    is never more permissive than the original (ADR 0103). Before it goes to the
    Trash, the clone takes the original's group, mode and whole ACL, inherited
    entries included, and loses any ACL it acquired when the original has none,
@@ -4358,6 +4359,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Masked edited content takes only the original's permission bits, never setuid, setgid or sticky; Undo restores those as far as the system allows (ADR 0103).
 - 2026-12-07: The Trash copy made by a same-name Replace takes the original's group, mode and whole ACL, inherited entries included, before the original is touched, so Undo restores its access (ADR 0103).
 - 2026-12-07: A masked Replace keeps the original's group, permission bits and ACL, set on the staged file before the swap; the Trash copy keeps the ACL for Undo (ADR 0103).
 - 2026-12-07: Masked photos embed a system colour profile instead of one the system did not make, converting their pixels; masked videos drop extended language tags and inherit each listed field once across scopes and aliases; make, model and lens names must look like names and share 256 bytes, bounding inherited text at 873 bytes for photos and 338 for videos (ADR 0103).
