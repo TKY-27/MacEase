@@ -202,6 +202,7 @@ enum PhotoEditing {
         try edit.validate()
         try edit.sourceStamp?.validate(url)
         guard !edit.isIdentity else { return .skipped(.alreadyDone) }
+        if edit.masksContent { context.requirePrivateStaging() }
         let opened = try await ImageDocument.load(url)
         try requireStill(opened)
         // Tone mapping and analysis skip covered pixels.

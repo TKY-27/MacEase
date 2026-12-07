@@ -36,6 +36,7 @@ enum VideoEdits {
         plan = try await VideoProperties.prepare(
             plan, input: input, context: context, warnsVariableFrameRate: !requestsFrameRateChange(operation))
         let name = url.deletingPathExtension().lastPathComponent + "." + plan.container.fileExtension
+        if plan.masksContent { context.requirePrivateStaging() }
         let output = try context.stagingURL(for: url, name: name)
         context.phase(.encoding)
         plan.carriesTimecode = carryPlan.carriesTimecode
@@ -192,6 +193,7 @@ enum VideoEdits {
             metadataPlans.append(try await VideoProperties.prepareMetadata(plan, input: input, context: context))
         }
         let name = url.deletingPathExtension().lastPathComponent + "_edited.mp4"
+        if plan.masksContent { context.requirePrivateStaging() }
         let output = try context.stagingURL(for: url, name: name)
         context.phase(.encoding)
         try await Transcoder.run(first, plan: plan, to: output) { context.progress($0) }

@@ -142,6 +142,7 @@ enum VideoStills {
         let type: UTType = format == .png ? .png : .jpeg
         let stem = url.deletingPathExtension().lastPathComponent
         let name = "\(stem)_frame_\(frameTimestamp(outputSeconds)).\(format.rawValue)"
+        if timeline.masksContent { context.requirePrivateStaging() }
         let output = try context.stagingURL(for: url, name: name)
         try ImageFiles.write([try CGImage.make(from: buffer)], type: type, to: output)
         let saved = ItemResult.derived(nextTo: url, outputs: [StagedFile(url: output, name: name, check: .image)])

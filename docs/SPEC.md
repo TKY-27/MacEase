@@ -314,7 +314,10 @@ cancel. Stale staging directories from a crash are removed at host launch.
 Failed removals remain registered for later sweeps and launches; only successful
 removal or confirmed absence clears a staging path. Sweeps never remove live staging.
 An unreadable registry blocks new staging until it can be loaded, preserving
-existing recovery records.
+existing recovery records. Before a save with a redaction writes into a staging
+directory, the engine checks that the directory belongs to the user, grants no
+group or other access and has no ACL allow entry, and fails the item otherwise
+(ADR 0103).
 
 **Verification before commit.** The output must be non-empty and must open with
 the decoder for its type (ImageIO source with at least one image, AVAsset with
@@ -4359,6 +4362,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: A masked save checks that its staging directory is owner-only, with no group, other or ACL access, before writing into it, and fails the item otherwise; on volumes that do not record permissions this isolation depends on how the volume is mounted (ADR 0103).
 - 2026-12-07: Masked edited content takes only the original's permission bits, never setuid, setgid or sticky; Undo restores those as far as the system allows (ADR 0103).
 - 2026-12-07: The Trash copy made by a same-name Replace takes the original's group, mode and whole ACL, inherited entries included, before the original is touched, so Undo restores its access (ADR 0103).
 - 2026-12-07: A masked Replace keeps the original's group, permission bits and ACL, set on the staged file before the swap; the Trash copy keeps the ACL for Undo (ADR 0103).

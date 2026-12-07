@@ -98,6 +98,30 @@ public final class StagingArea: Sendable {
         paths.registryLoaded = true
     }
 
+    /// Masked output relies on owner-only staging.
+    static func isPrivate(owner: uid_t, mode: mode_t, acl: acl_t?, user: uid_t) -> Bool {
+        guard owner == user, mode & 0o077 == 0 else { return false }
+        guard let acl else { return true }
+        var entry: acl_entry_t?
+        var position = ACL_FIRST_ENTRY.rawValue
+        while acl_get_entry(acl, position, &entry) == 0 {
+            position = ACL_NEXT_ENTRY.rawValue
+            var tag = ACL_UNDEFINED_TAG
+            // Any grant may reach someone else.
+            guard let entry, acl_get_tag_type(entry, &tag) == 0, tag != ACL_EXTENDED_ALLOW else { return false }
+        }
+        return true
+    }
+
+    static func isPrivate(_ directory: URL) throws -> Bool {
+        var metadata = stat()
+        guard lstat(directory.path, &metadata) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let acl = acl_get_file(directory.path, ACL_TYPE_EXTENDED)
+        if acl == nil, errno != ENOENT { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { if let acl { acl_free(UnsafeMutableRawPointer(acl)) } }
+        return isPrivate(owner: metadata.st_uid, mode: metadata.st_mode, acl: acl, user: geteuid())
+    }
+
     static func isItemReplacementDirectory(_ url: URL) -> Bool {
         url.lastPathComponent.hasPrefix("NSIRD_")
             && url.deletingLastPathComponent().lastPathComponent == "TemporaryItems"

@@ -193,6 +193,7 @@ public final class ItemContext: Sendable {
         var omittedStreams: Set<UnpreservedStream> = []
         var beganEncoding = false
         var directories: [URL] = []
+        var requiresPrivateStaging = false
         var warnings: [ItemWarning] = []
         var details = ItemDetails()
         var usedFallbackInput = false
@@ -291,8 +292,19 @@ public final class ItemContext: Sendable {
     // Automatic omission consent ends when staging starts.
     public func stagingDirectory(for original: URL) throws -> URL {
         let directory = try staging.makeDirectory(for: original)
-        state.withLock { $0.directories.append(directory) }
+        let requiresPrivate = state.withLock {
+            $0.directories.append(directory)
+            return $0.requiresPrivateStaging
+        }
+        if requiresPrivate, try !StagingArea.isPrivate(directory) {
+            throw EngineError.commitFailed("The staging folder is accessible to other users")
+        }
         return directory
+    }
+
+    /// Call before staging masked output.
+    func requirePrivateStaging() {
+        state.withLock { $0.requiresPrivateStaging = true }
     }
 
     func stagingFolder(for original: URL) throws -> URL {
