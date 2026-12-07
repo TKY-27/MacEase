@@ -218,7 +218,14 @@ extension ItemResult {
             .derived(nextTo: original, outputs: outputs.map(\.hidingSourceContent))
         case .groupedDerived(let destination, let sources, let output):
             .groupedDerived(destination: destination, sources: sources, output: output.hidingSourceContent)
-        default:
+        case .created(let directory, let outputs):
+            .created(in: directory, outputs: outputs.map(\.hidingSourceContent))
+        case .exported(let source, let stamp, let destination, let outputs, let preservingAttributes):
+            .exported(
+                from: source, stamp: stamp, to: destination, outputs: outputs.map(\.hidingSourceContent),
+                preservingAttributes: preservingAttributes)
+        // No staged output to mark.
+        case .organize, .hatchExtraction, .rename, .text, .trash, .trashDuplicates, .skipped:
             self
         }
     }
