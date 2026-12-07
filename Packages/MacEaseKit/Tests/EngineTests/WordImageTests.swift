@@ -809,6 +809,26 @@ struct RenderedPage: CustomStringConvertible {
         }
     }
 
+    @Test func smallJPEGsAreEmbeddedAsTheyAre() throws {
+        try withFolder { folder in
+            let jpeg = try WordPackage.picture(
+                CGColor(srgbRed: 0.8, green: 0.3, blue: 0.1, alpha: 1), width: 100, height: 50, type: .jpeg)
+            var package = WordPackage()
+            package.pictures = [.init(id: "rId1", target: "media/small.jpeg")]
+            package.media["media/small.jpeg"] = jpeg
+            package.body = [
+                WordPackage.paragraph(WordPackage.drawing("rId1", width: 50, height: 25)),
+                WordPackage.paragraph(
+                    WordPackage.drawing("rId1", width: 50, height: 25, transform: #" rot="5400000""#)),
+            ]
+            let url = folder.appending(path: "small.docx")
+            try package.write(to: url)
+            let (pdf, omitted) = try AttributedDocument.convert(url, toPDF: true)
+            #expect(omitted == 0)
+            #expect(imageStreams(try quartz(pdf)) == [jpeg])
+        }
+    }
+
     private func wordBounds(_ text: String, in document: PDFDocument) throws -> CGRect {
         let selection = try #require(document.findString(text, withOptions: []).first)
         let bounds = selection.bounds(for: try #require(document.page(at: 0)))
@@ -842,8 +862,10 @@ struct RenderedPage: CustomStringConvertible {
         return try #require(CGPDFDocument(provider))
     }
 
+    private func imageCount(_ document: CGPDFDocument) -> Int { imageStreams(document).count }
+
     /// AppKit may nest images inside forms.
-    private func imageCount(_ document: CGPDFDocument) -> Int {
+    private func imageStreams(_ document: CGPDFDocument) -> Set<Data> {
         var images = Set<Data>()
         func visit(_ resources: CGPDFDictionaryRef) {
             var objects: CGPDFDictionaryRef?
@@ -876,7 +898,7 @@ struct RenderedPage: CustomStringConvertible {
                 visit(resources)
             }
         }
-        return images.count
+        return images
     }
 
     private func withFolder(_ body: (URL) throws -> Void) throws {

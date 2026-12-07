@@ -796,10 +796,12 @@ without scanning folders for media.
 <summary><b>Limits and safeguards</b></summary>
 
 Document export uses basic rich-text reflow and can change Office layouts.
-DOCX pictures appear in the PDF at their Word size, inline where they occur;
-floating pictures are placed inline too. Headers and footers are left out.
-EMF and WMF drawings, linked pictures and missing files cannot be shown, and
-the result says how many pictures were left out. ODT and RTF pictures are
+DOCX pictures appear in the PDF at their Word size, inline where they occur,
+with their cropping and rotation; floating pictures are placed inline too.
+DOCX files may be up to 64 MiB, other documents 8 MiB. Headers, footers,
+charts and SmartArt are left out, and alt text is not kept. EMF and WMF
+drawings, linked or missing pictures and pictures beyond the size or page
+limits are left out, and the result says how many. ODT and RTF pictures are
 not included.
 HTML rendering blocks scripts and external resources and exports one continuous
 PDF page. Markdown omits raw HTML and unsafe links. Structured conversions can

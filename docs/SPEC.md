@@ -2402,8 +2402,12 @@ the line reserves the turned picture's bounding box, which is also what
 must fit 504 × 684 pt. Pictures in a Word group (`wpg:wgp`) each take their
 own `a:ext`, scaled by the group's `wp:extent` over its `a:chExt`, and are
 placed inline one after another in document order; the group's own
-rotation and the children's offsets are not applied. Opaque
-JPEG and HEIC become JPEG; other formats become PNG. ImageIO decodes PNG,
+rotation and the children's offsets are not applied. Pictures are drawn
+at two pixels per point (144 ppi) or their source resolution if lower. An
+opaque JPEG that needs no crop, EXIF turn or downsampling is embedded
+unchanged; other opaque JPEG and HEIC pictures are re-encoded as JPEG at
+quality 0.85 and other formats as PNG. Alt text (`wp:docPr` `descr`) is not
+carried and the PDF is untagged. ImageIO decodes PNG,
 JPEG, GIF, TIFF, BMP and HEIC; only the first frame is kept. Pictures are
 not kept when their relationship is missing, external or not an image
 relationship, the target leaves the package, the part is absent, ImageIO
@@ -4642,6 +4646,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-07: DOCX to PDF applies picture crops, turns and flips, sizes each picture in a Word group, and never fails a conversion because of its pictures: on any picture error the plain import is written and the package's media are counted as not kept. Kept pictures share one memory budget and one decoded copy per target and size, and stop once the 256-page limit is certain. DOCX files may be 64 MiB with 96 MiB of media, read one at a time; other document types keep 8 MiB and 32 MiB (ADR 0109).
 
 - 2026-12-07: DOCX to PDF keeps embedded pictures, which AppKit's importer dropped. Pictures are read from the package, placed inline in reading order at their Word size and downsampled; pictures that cannot be shown are counted in a warning. ODT and RTF pictures remain a known limit (ADR 0109).
 - 2026-12-07: Positive Tint renders more magenta and negative Tint greener, matching the green-to-magenta Tint in Photos; both were reversed before. Photos, video previews and video exports that use Tint now render with the opposite colour cast to earlier versions; no style uses Tint and no stored value needs migrating (ADR 0108).

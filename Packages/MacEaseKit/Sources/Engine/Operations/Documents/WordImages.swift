@@ -244,6 +244,13 @@ enum WordImages {
                 width: Int((visible.width * reduction).rounded(.up)),
                 height: Int((visible.height * reduction).rounded(.up)))) != nil
         else { return nil }
+        let opaque = properties[kCGImagePropertyHasAlpha] as? Bool != true
+        // Quartz embeds untouched JPEG data verbatim.
+        if opaque, type == UTType.jpeg.identifier, orientation == .up, crop == Geometry.uncropped, reduction == 1,
+            let original = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        {
+            return PictureAttachment(picture: original, size: shown, turn: geometry.turn)
+        }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -259,8 +266,7 @@ enum WordImages {
             width: crop.width * CGFloat(thumbnail.width), height: crop.height * CGFloat(thumbnail.height)
         ).integral
         guard let image = thumbnail.cropping(to: region) else { return nil }
-        // Quartz embeds JPEG data without recompressing.
-        let lossy = properties[kCGImagePropertyHasAlpha] as? Bool != true && lossyTypes.contains(type)
+        let lossy = opaque && lossyTypes.contains(type)
         let encoded = NSMutableData()
         guard
             let destination = CGImageDestinationCreateWithData(
