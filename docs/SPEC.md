@@ -53,6 +53,12 @@ scope below. Windows backend behavior is not an acceptance criterion.
 | License | MIT |
 | UI languages | English and Japanese |
 
+Japanese follows macOS's own terms where macOS has one: Audio is **オーディオ**
+(音声 only in speech terms such as 音声認識 and spoken language), Redact and
+redaction are **墨消し**, and a colour control or colour choice is **カラー**
+(画面からカラーを取得, カスタムカラー); established compounds such as 背景色, 色温度,
+色合い and counts such as 8色 keep 色. A test lists the replaced variants (ADR 0106).
+
 APIs that exist only in the macOS 27 SDK live in one file per feature, wrapped in
 `#if compiler(>=6.4)` and `#available(macOS 27, *)`, so the project builds with
 Xcode 26 and runs on macOS 26.
@@ -4539,6 +4545,7 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: Japanese uses macOS's terms: オーディオ for audio, 墨消し for redaction and カラー for colour controls, across the app and README.ja.md, guarded by a test of forbidden variants (ADR 0106).
 - 2026-12-07: Save panels for exports that keep existing files refuse a taken name with Foundation's message instead of asking to replace it; numbering stays for names taken after the panel closes (ADR 0106).
 - 2026-12-07: The Markup palette's colour control is the standard colour well with the last eight colours of the session and an eyedropper; Pick Color from Screen and Copy as confirm with a banner naming the format (ADR 0106).
 - 2026-12-07: Finder Preview gets a header with the file's middle-truncated name, Edit in MacEase for photos and videos and Open with the default app, beside the stepper and close button; in overlap mode it can collapse to a tab on Finder's edge for the session (ADR 0106).

@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Japanese now uses macOS's own terms throughout: オーディオ for audio, 墨消し
+  for redaction and カラー for colour controls.
 - The photo and video editor no longer loses edits silently. Its close button
   shows a dot while edits are unsaved, and closing, Cancel or Command-W asks
   Save, Don't Save or Cancel; the window closes after Save only once the save

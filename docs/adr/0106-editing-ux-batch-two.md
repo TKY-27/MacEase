@@ -173,6 +173,34 @@ editing improvements this ADR records, after those ADR 0104 shipped.
 - The engine's available-name rule stays for names taken between the panel
   and publication, with the existing "Saved as" message.
 
+### Japanese terms
+
+The audit found オーディオ and 音声 used for the same thing, マスク for redaction
+and both 色 and カラー for colour controls. Each now follows the term macOS
+itself uses most, counted on this Mac (macOS 27.2, 2026-12-07) over 3,864
+`.loctable` files in `/System/Library/Frameworks`, `PrivateFrameworks`,
+`/System/Applications` and `CoreServices` by exact English string:
+
+| English | macOS Japanese (count) | MacEase |
+|---|---|---|
+| Audio | オーディオ (56), 音声 (2) | オーディオ |
+| No Audio, Remove Audio, Audio Track | オーディオなし, オーディオを削除, オーディオトラック | オーディオ |
+| Redact, Redaction | 墨消し (3, 1), as in Preview's Markup | 墨消し |
+| Mask | マスク (2), a different concept | not used |
+| Color | カラー (54) | カラー |
+| Custom Color, Show Colors | カスタムカラー, カラーパネルを表示 | カスタムカラー |
+| Background Color | 背景色 (3), 背景カラー (2) | 背景色 kept |
+
+- 音声 stays only for speech (音声認識, the spoken-language setting and Clean
+  Speech), where macOS also says 音声認識. A video's "sound" is its audio
+  track, so "This video has no sound." becomes 「この動画にはオーディオがありません。」.
+- 色 stays in compounds and counts (背景色, 色温度, 色合い, 寒色, 暖色, 減色, 色数,
+  8色) and in prose about colour, where カラー would read as a control.
+- The existing Japanese-terms test now scans every Japanese catalog value and
+  README.ja.md for 音声 outside speech, マスク, and the colour-label variants
+  that were replaced (指定した色, 画面から色, 最後の色, 最近使った色, バックの色,
+  余白の色, 任意の色).
+
 ## Consequences
 
 - The test host shows as a `UIElement` in `lsappinfo` for the whole run and
