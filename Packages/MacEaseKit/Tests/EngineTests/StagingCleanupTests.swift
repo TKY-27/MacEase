@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct StagingCleanupTests {
+@Suite(TestTemporaryFolders(), .serialized) struct StagingCleanupTests {
     @Test func failedRemovalSurvivesNewStagingAndRepeatedSweeps() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "StagingCleanup-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

@@ -5,7 +5,7 @@ import Testing
 
 @testable import Formats
 
-@Suite struct MP3OutputTests {
+@Suite(TestTemporaryFolders()) struct MP3OutputTests {
     private func encode(
         _ samples: [Float], sampleRate: Int = 44_100, channels: Int = 2, kilobits: Int = 192, quality: Int? = nil
     ) async throws -> URL {

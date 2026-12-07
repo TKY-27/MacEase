@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct FolderInventoryTests {
+@Suite(TestTemporaryFolders()) struct FolderInventoryTests {
     @Test func sharedWalkMatchesSeparateScans() throws {
         let root = try TestTemporaryFolders.makeFolder().standardizedFileURL.resolvingSymlinksInPath()
         var random = SeededRandom(seed: 0xF01D)

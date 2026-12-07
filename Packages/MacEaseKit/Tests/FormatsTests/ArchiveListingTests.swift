@@ -3,7 +3,7 @@ import Testing
 
 @testable import Formats
 
-@Suite struct ArchiveListingTests {
+@Suite(TestTemporaryFolders()) struct ArchiveListingTests {
     @Test func acceptsARealZipAndRejectsGarbage() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "archive-\(UUID().uuidString)")
         TestTemporaryFolders.register(folder)

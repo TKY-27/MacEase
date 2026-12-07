@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 @testable import Engine
 @testable import Formats
 
-@Suite(.serialized) struct MediaConversionTests {
+@Suite(TestTemporaryFolders(), .serialized) struct MediaConversionTests {
     @Test func pcmVideoAudioExtractsAsALACM4A() async throws {
         let folder = try AudioSignals.temporaryFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }

@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct TextClassificationTests {
+@Suite(TestTemporaryFolders(), .serialized) struct TextClassificationTests {
     private func folder() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: "MacEaseTextInput-\(UUID().uuidString)")
         TestTemporaryFolders.register(url)

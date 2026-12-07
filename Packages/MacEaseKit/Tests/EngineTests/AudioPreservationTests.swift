@@ -6,7 +6,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct AudioPreservationTests {
+@Suite(TestTemporaryFolders()) struct AudioPreservationTests {
     @Test(arguments: [AudioFormat.wav, .aiff, .aac, .cafPCM, .cafALAC])
     func replacementRefusesTagLossBeforeStaging(format: AudioFormat) async throws {
         let folder = try AudioSignals.temporaryFolder()

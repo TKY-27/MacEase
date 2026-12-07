@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct JSONNaturalComparisonTests {
+@Suite(TestTemporaryFolders()) struct JSONNaturalComparisonTests {
     private struct CancellationObservation {
         var polls = 0
         var sawSpilledFile = false

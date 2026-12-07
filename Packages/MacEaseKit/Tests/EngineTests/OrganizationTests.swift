@@ -6,7 +6,7 @@ import Testing
 
 @testable import Engine
 
-struct OrganizationTests {
+@Suite(TestTemporaryFolders()) struct OrganizationTests {
     private func workspace() throws -> URL {
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(
             path: "MacEaseOrganization-\(UUID())")

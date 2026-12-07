@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 @testable import Engine
 @testable import Formats
 
-@Suite(.serialized) struct StillImageMemoryTests {
+@Suite(TestTemporaryFolders(), .serialized) struct StillImageMemoryTests {
     @Test(arguments: ["percent-50", "jpeg", "png", "compress"])
     func ordinaryCameraImageWorks(_ preset: String) async throws {
         let folder = try TestVolume.makeFolder()

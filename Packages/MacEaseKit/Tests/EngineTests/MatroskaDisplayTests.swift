@@ -7,7 +7,7 @@ import Testing
 @testable import Engine
 @testable import Formats
 
-@Suite(.serialized) struct MatroskaDisplayTests {
+@Suite(TestTemporaryFolders(), .serialized) struct MatroskaDisplayTests {
     private static let displayWidthID: UInt32 = 0x54B0
     private static let displayHeightID: UInt32 = 0x54BA
     private static let displayUnitID: UInt32 = 0x54B2

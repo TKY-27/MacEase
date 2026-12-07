@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized, .enabled("Requires disk-image creation", { try TestDiskImage.probe() }))
+@Suite(TestTemporaryFolders(), .serialized, .enabled("Requires disk-image creation", { try TestDiskImage.probe() }))
 struct MoveDiskImageTests {
     @Test(arguments: ["ExFAT", "MS-DOS FAT32"])
     func exclusiveRenameCapabilityIsMeasured(filesystem: String) throws {

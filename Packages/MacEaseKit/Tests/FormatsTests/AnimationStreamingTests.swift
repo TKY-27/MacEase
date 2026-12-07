@@ -5,7 +5,7 @@ import Testing
 
 @testable import Formats
 
-@Suite struct AnimationStreamingTests {
+@Suite(TestTemporaryFolders()) struct AnimationStreamingTests {
     private static let side = 8
     private static let frameCount = 40
     private static let framesPerSecond = 15.0

@@ -72,6 +72,14 @@ private enum PageContent {
     case noise
 }
 
+private extension PDFDocument {
+    // PDFKit leaves backups across volumes.
+    func writeFixture(to url: URL, withOptions options: [PDFDocumentWriteOption: Any] = [:]) throws {
+        let bytes = try #require(dataRepresentation(options: options))
+        try bytes.write(to: url, options: .atomic)
+    }
+}
+
 private func makePDF(_ name: String, pages: [PageContent], in folder: URL? = nil) throws -> URL {
     let url = try (folder ?? TestVolume.makeFolder()).appending(path: name)
     var box = pageBox
@@ -124,7 +132,7 @@ extension OutputModeTests {
     }
 }
 
-@Suite(.serialized) struct PDFTests {
+@Suite(TestTemporaryFolders(), .serialized) struct PDFTests {
     @Test func presetsMapToOperations() {
         let settings = Settings()
         #expect(OperationPlanner.options(for: .pdfMerge, preset: nil, settings: settings) == .pdf(.merge(pages: nil)))
@@ -179,7 +187,7 @@ extension OutputModeTests {
         let url = try makePDF("deck.pdf", pages: [.text("one"), .text("two")])
         let rotated = try #require(PDFDocument(url: url))
         rotated.page(at: 1)?.rotation = 90
-        #expect(rotated.write(to: url))
+        try rotated.writeFixture(to: url)
 
         let png = try await runPDF(.toImages(.png, dpi: 144), op: .pdfToImages, on: [url])
         let folder = url.deletingPathExtension()
@@ -318,7 +326,7 @@ extension OutputModeTests {
         let folder = try TestVolume.makeFolder()
         let url = try makePDF("owner.pdf", pages: [.text("First"), .text("Second")], in: folder)
         let companion = try makePDF("companion.pdf", pages: [.text("Third")], in: folder)
-        #expect(try #require(PDFDocument(url: url)).write(to: url, withOptions: [.ownerPasswordOption: "owner"]))
+        try #require(PDFDocument(url: url)).writeFixture(to: url, withOptions: [.ownerPasswordOption: "owner"])
         let source = try #require(PDFDocument(url: url))
         #expect(source.isEncrypted && !source.isLocked && source.allowsCopying && source.allowsPrinting)
         let original = try Data(contentsOf: url)
@@ -351,20 +359,18 @@ extension OutputModeTests {
         let folder = try TestVolume.makeFolder()
         let printOnly = try makePDF("print.pdf", pages: [.text("Printable")], in: folder)
         let copyOnly = try makePDF("copy.pdf", pages: [.text("Copyable")], in: folder)
-        #expect(
-            try #require(PDFDocument(url: printOnly)).write(
-                to: printOnly,
-                withOptions: [
-                    .ownerPasswordOption: "owner",
-                    .accessPermissionsOption: PDFAccessPermissions.allowsLowQualityPrinting.rawValue,
-                ]))
-        #expect(
-            try #require(PDFDocument(url: copyOnly)).write(
-                to: copyOnly,
-                withOptions: [
-                    .ownerPasswordOption: "owner",
-                    .accessPermissionsOption: PDFAccessPermissions.allowsContentCopying.rawValue,
-                ]))
+        try #require(PDFDocument(url: printOnly)).writeFixture(
+            to: printOnly,
+            withOptions: [
+                .ownerPasswordOption: "owner",
+                .accessPermissionsOption: PDFAccessPermissions.allowsLowQualityPrinting.rawValue,
+            ])
+        try #require(PDFDocument(url: copyOnly)).writeFixture(
+            to: copyOnly,
+            withOptions: [
+                .ownerPasswordOption: "owner",
+                .accessPermissionsOption: PDFAccessPermissions.allowsContentCopying.rawValue,
+            ])
         let printable = try #require(PDFDocument(url: printOnly))
         let copyable = try #require(PDFDocument(url: copyOnly))
         #expect(!printable.isLocked && !printable.allowsCopying && printable.allowsPrinting)
@@ -391,11 +397,10 @@ extension OutputModeTests {
     @Test func encryptedPDFsFailClearly() async throws {
         let url = try makePDF("locked.pdf", pages: [.text("secret")])
         let document = try #require(PDFDocument(url: url))
-        #expect(document.write(to: url, withOptions: [.ownerPasswordOption: "owner", .userPasswordOption: "user"]))
+        try document.writeFixture(to: url, withOptions: [.ownerPasswordOption: "owner", .userPasswordOption: "user"])
         let ownerOnly = try makePDF("restricted.pdf", pages: [.text("restricted")])
-        #expect(
-            try #require(PDFDocument(url: ownerOnly)).write(to: ownerOnly, withOptions: [.ownerPasswordOption: "owner"])
-        )
+        try #require(PDFDocument(url: ownerOnly)).writeFixture(
+            to: ownerOnly, withOptions: [.ownerPasswordOption: "owner"])
         let lockedBytes = try Data(contentsOf: url)
 
         let outcome = try await runPDF(.rotate(degrees: 90), op: .pdfRotate, on: [url, ownerOnly])
@@ -442,7 +447,7 @@ private func navigationFixture(rotatedCrop: Bool = false) throws -> URL {
     return source
 }
 
-@Suite(.serialized) struct PDFPageEditTests {
+@Suite(TestTemporaryFolders(), .serialized) struct PDFPageEditTests {
     private func request(_ source: URL, order: [Int], stamp: FileStamp) -> OperationRequest {
         OperationRequest(
             op: .pdfEditPages, options: .pdf(.editPages(order: order, sourceStamp: stamp)), inputs: [source])
@@ -559,15 +564,15 @@ private func navigationFixture(rotatedCrop: Bool = false) throws -> URL {
     @Test func refusesProtectedPDFsAtEditorOpening() throws {
         let source = try makePDF("protected.pdf", pages: [.text("One"), .text("Two")])
         let document = try #require(PDFDocument(url: source))
-        #expect(document.write(to: source, withOptions: [.ownerPasswordOption: "owner"]))
+        try document.writeFixture(to: source, withOptions: [.ownerPasswordOption: "owner"])
         #expect(throws: EngineError.invalidInput(.encrypted)) { try PDFPageEditSession.open(source) }
-        #expect(
-            document.write(to: source, withOptions: [.ownerPasswordOption: "owner", .userPasswordOption: "reader"]))
+        try document.writeFixture(
+            to: source, withOptions: [.ownerPasswordOption: "owner", .userPasswordOption: "reader"])
         #expect(throws: EngineError.invalidInput(.encrypted)) { try PDFPageEditSession.open(source) }
     }
 }
 
-@Suite(.serialized) struct PDFModificationTests {
+@Suite(TestTemporaryFolders(), .serialized) struct PDFModificationTests {
     @Test(arguments: [Settings.OutputMode.newFile, .replace])
     func addsAndRemovesAPasswordWithoutLosingPDFContent(mode: Settings.OutputMode) async throws {
         let source = try navigationFixture()
@@ -700,12 +705,10 @@ private func navigationFixture(rotatedCrop: Bool = false) throws -> URL {
     @Test func stampingRejectsLockedAndPermissionRestrictedPDFs() async throws {
         let locked = try navigationFixture()
         let restricted = try navigationFixture()
-        try #require(
-            try #require(PDFDocument(url: locked)).write(
-                to: locked, withOptions: [.ownerPasswordOption: "owner", .userPasswordOption: "reader"]))
-        try #require(
-            try #require(PDFDocument(url: restricted)).write(
-                to: restricted, withOptions: [.ownerPasswordOption: "owner", .accessPermissionsOption: 0]))
+        try #require(PDFDocument(url: locked)).writeFixture(
+            to: locked, withOptions: [.ownerPasswordOption: "owner", .userPasswordOption: "reader"])
+        try #require(PDFDocument(url: restricted)).writeFixture(
+            to: restricted, withOptions: [.ownerPasswordOption: "owner", .accessPermissionsOption: 0])
         let watermark = try await runPDF(.watermark(text: "Draft"), op: .pdfWatermark, on: [locked, restricted])
         let numbers = try await runPDF(
             .pageNumbers(position: .bottomRight), op: .pdfPageNumbers, on: [locked, restricted])

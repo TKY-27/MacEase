@@ -5,7 +5,7 @@ import Testing
 @testable import Engine
 
 /// Pinned tools, run offline.
-@Suite struct MediaDownloadPolicyTests {
+@Suite(TestTemporaryFolders()) struct MediaDownloadPolicyTests {
     static func pinnedTools() throws -> MediaDownloadTools {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

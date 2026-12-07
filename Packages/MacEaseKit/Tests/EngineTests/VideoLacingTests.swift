@@ -5,7 +5,7 @@ import Testing
 @testable import Engine
 @testable import Formats
 
-@Suite(.serialized) struct VideoLacingTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoLacingTests {
     @Test func generatedLacesKeepEveryAudibleSampleAndGap() async throws {
         let seed: UInt64 = 9001
         var random = SeededRandom(seed: seed)

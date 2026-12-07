@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct FinderPathsTests {
+@Suite(TestTemporaryFolders()) struct FinderPathsTests {
     private func runShell(_ command: String) throws -> String {
         let shell = Process()
         shell.executableURL = URL(fileURLWithPath: "/bin/sh")

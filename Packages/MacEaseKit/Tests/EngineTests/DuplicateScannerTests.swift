@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct DuplicateScannerTests {
+@Suite(TestTemporaryFolders()) struct DuplicateScannerTests {
     @Test func largeEmptyGroupKeepsEveryPathInOrder() throws {
         let root = try TestVolume.makeFolder()
         let files = (0..<1_024).map { root.appending(path: "copy-\($0)") }

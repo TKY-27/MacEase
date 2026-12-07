@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-struct BatchProgressTests {
+@Suite(TestTemporaryFolders()) struct BatchProgressTests {
     @Test func activityDeliversTheSameSnapshotsAsFilteringEveryUpdate() async throws {
         let folder = try TestVolume.makeFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }

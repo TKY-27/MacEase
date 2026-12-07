@@ -6,7 +6,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct ArchiveBrowserSessionTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ArchiveBrowserSessionTests {
     private func fixture() throws -> (URL, URL, JobEngine) {
         let root = FileManager.default.temporaryDirectory.appending(path: "archive-session-\(UUID().uuidString)")
         TestTemporaryFolders.register(root)

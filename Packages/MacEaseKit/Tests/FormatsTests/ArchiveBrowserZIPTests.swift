@@ -4,7 +4,7 @@ import Testing
 
 @testable import Formats
 
-@Suite(.serialized) struct ArchiveBrowserZIPTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ArchiveBrowserZIPTests {
     private struct Member {
         let name: String
         let payload: [UInt8]

@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct HatchExtractionTests {
+@Suite(TestTemporaryFolders(), .serialized) struct HatchExtractionTests {
     private var executable: URL {
         URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

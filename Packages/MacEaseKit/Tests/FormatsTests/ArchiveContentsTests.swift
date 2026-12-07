@@ -3,7 +3,7 @@ import Testing
 
 @testable import Formats
 
-@Suite(.serialized) struct ArchiveContentsTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ArchiveContentsTests {
     private func folder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appending(path: "archive-contents-\(UUID().uuidString)")
         TestTemporaryFolders.register(folder)

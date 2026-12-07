@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct AudioReviewTests {
+@Suite(TestTemporaryFolders()) struct AudioReviewTests {
     @Test func extractedPCMRetainsSilenceAcrossTimestampGap() async throws {
         let folder = try AudioSignals.temporaryFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }

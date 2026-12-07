@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct ParityIntegrationTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ParityIntegrationTests {
     @Test func treePlannerReadsFoldersOnlySetting() async throws {
         let folder = try TestVolume.makeFolder()
         let root = folder.appending(path: "root", directoryHint: .isDirectory)

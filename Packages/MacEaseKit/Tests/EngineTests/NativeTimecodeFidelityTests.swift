@@ -8,7 +8,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct NativeTimecodeFidelityTests {
+@Suite(TestTemporaryFolders(), .serialized) struct NativeTimecodeFidelityTests {
     private func encodedSource(rate: String = "24", frames: Int = 10) async throws -> URL {
         let folder = try TestVolume.makeFolder()
         let source = folder.appending(path: "timecoded.mov")

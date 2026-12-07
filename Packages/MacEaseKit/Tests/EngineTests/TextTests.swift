@@ -52,7 +52,7 @@ private func utf16WithBOM(_ text: String, bigEndian: Bool = false) -> [UInt8] {
 
 private let japanese = "日本語のテキストです。\n二行目"
 
-@Suite(.serialized) struct TextComparisonTests {
+@Suite(TestTemporaryFolders(), .serialized) struct TextComparisonTests {
     @Test(arguments: [
         ("", "added\n"), ("removed\n", ""), ("old", "new"), ("same\nlast", "changed\nsame\nlast"),
         ("same\nlast\n", "same\nlast"), ("a\r\nb\r\n", "a\r\nc\r\n"), ("a\r\nb\r\n", "a\nb\n"),
@@ -122,7 +122,7 @@ private let japanese = "日本語のテキストです。\n二行目"
     }
 }
 
-@Suite(.serialized) struct TextEncodingTests {
+@Suite(TestTemporaryFolders(), .serialized) struct TextEncodingTests {
     @Test func presetsMapToOperations() {
         let settings = Settings()
         #expect(
@@ -230,7 +230,7 @@ private let japanese = "日本語のテキストです。\n二行目"
     }
 }
 
-@Suite(.serialized) struct LineEndingTests {
+@Suite(TestTemporaryFolders(), .serialized) struct LineEndingTests {
     @Test func mixedEndingsAreNormalized() async throws {
         let toLF = try file("lf.txt", text: "a\r\nb\rc\nd")
         let toCRLF = try file("crlf.txt", bytes: try cp932("一\r\n二\r三\n"))
@@ -262,7 +262,7 @@ private let japanese = "日本語のテキストです。\n二行目"
     }
 }
 
-@Suite(.serialized) struct LineOperationTests {
+@Suite(TestTemporaryFolders(), .serialized) struct LineOperationTests {
     @Test func presetsPreserveEncodingBOMEndingsAndFinalNewline() async throws {
         for operation in LineOperation.allCases {
             let input: String
@@ -331,7 +331,7 @@ private let japanese = "日本語のテキストです。\n二行目"
     }
 }
 
-@Suite(.serialized) struct TextConvertTests {
+@Suite(TestTemporaryFolders(), .serialized) struct TextConvertTests {
     private static let csv = "name,quote,count\r\n\"Smith, J\",\"He said \"\"hi\"\"\",3\r\nLee,\"line1\nline2\",x\r\n"
 
     private func convert(
@@ -716,7 +716,7 @@ private let japanese = "日本語のテキストです。\n二行目"
     }
 }
 
-@Suite(.serialized) struct JSONFormattingTests {
+@Suite(TestTemporaryFolders(), .serialized) struct JSONFormattingTests {
     private static let source = #"{"b":{"z":1,"B":[{"y":1.0,"a":1e3}]},"é":"\u00e9\t","A":null}"#
 
     private func formatted(_ formatting: JSONFormatting, settings: Settings = Settings()) async throws -> String {

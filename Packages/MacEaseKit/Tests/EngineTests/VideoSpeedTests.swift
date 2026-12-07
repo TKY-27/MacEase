@@ -7,7 +7,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct VideoSpeedTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoSpeedTests {
     private static let sampleRate = 48_000.0
     private static let duration = 4.0
     private static let markers = [0.5, 1.75, 3.0]

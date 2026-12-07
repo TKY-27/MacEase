@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 @testable import Engine
 
-@Suite(.serialized) struct ImageJoinTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ImageJoinTests {
     private typealias Fixture = ImageFixtures
 
     private func solid(_ width: Int, _ height: Int, _ color: CGColor) throws -> CGImage {

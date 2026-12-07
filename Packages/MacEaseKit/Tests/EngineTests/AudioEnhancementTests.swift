@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized)
+@Suite(TestTemporaryFolders(), .serialized)
 struct AudioEnhancementTests {
     private var repository: URL {
         URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

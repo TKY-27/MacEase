@@ -40,7 +40,7 @@ func listing(_ folder: URL) throws -> [String] {
     try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
 }
 
-@Suite struct FolderPlanningTests {
+@Suite(TestTemporaryFolders()) struct FolderPlanningTests {
     @Test func everyMenuPresetMapsAndPanelsReturnNil() throws {
         let settings = Settings()
         for op in OperationID.allCases where op.kind == .folder || op.kind == .archive {
@@ -64,7 +64,7 @@ func listing(_ folder: URL) throws -> [String] {
     }
 }
 
-@Suite(.serialized) struct FolderTests {
+@Suite(TestTemporaryFolders(), .serialized) struct FolderTests {
     @Test func duplicatesAreGroupedExactly() throws {
         let root = try TestVolume.makeFolder()
         try makeTree(

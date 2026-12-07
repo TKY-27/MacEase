@@ -7,7 +7,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct VideoIntelligenceTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoIntelligenceTests {
     private func fixture(_ name: String) throws -> URL {
         let source = try #require(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Resources"))
         let copy = try TestVolume.makeFolder().appending(path: name)

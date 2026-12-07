@@ -7,7 +7,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct VideoEditorEfficiencyTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoEditorEfficiencyTests {
     @Test(arguments: ["preview-23976.mp4", "reverse-late-gop.mkv"])
     func manySegmentsWithRedactionShareOneTimingIndex(_ name: String) async throws {
         let source = try fixture(name)

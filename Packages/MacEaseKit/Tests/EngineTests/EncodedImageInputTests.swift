@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct EncodedImageInputTests {
+@Suite(TestTemporaryFolders()) struct EncodedImageInputTests {
     @Test func oversizedIconFailsBeforeReadingPayload() async throws {
         let folder = try AudioSignals.temporaryFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }

@@ -13,7 +13,7 @@ private let canAllocateVideoFrames: Bool = {
     return status == kCVReturnSuccess && image != nil
 }()
 
-@Suite struct FrameBufferReviewTests {
+@Suite(TestTemporaryFolders()) struct FrameBufferReviewTests {
     @Test func rejectsLargeFrameSetsAndOverflowBeforeAllocation() throws {
         var budget = FrameMemoryBudget()
         #expect(throws: EngineError.invalidInput(.frameMemoryExceeded)) {

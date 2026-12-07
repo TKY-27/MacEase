@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 
 @testable import Engine
 
-struct ActivitySessionTests {
+@Suite(TestTemporaryFolders()) struct ActivitySessionTests {
     @Test(arguments: [false, true])
     func confirmedIdentitySurvivesThroughCommit(replacesOriginal: Bool) async throws {
         let folder = try AudioSignals.temporaryFolder()

@@ -45,7 +45,7 @@ extension Fixtures {
     }
 }
 
-@Suite struct GIFEncoderTests {
+@Suite(TestTemporaryFolders()) struct GIFEncoderTests {
     @Test func streamedGradientMeetsQualityAndBeatsImageIO() async throws {
         let video = FileManager.default.temporaryDirectory.appending(path: "gradient-\(UUID().uuidString).mp4")
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: video) } }

@@ -11,10 +11,9 @@ final class PreviewMarkdownRendererTests: XCTestCase {
     ])
 
     func testEmbedsSameFolderAndSubdirectoryImagesIncludingEncodedNames() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = try makeTemporaryFolder()
         let nested = root.appendingPathComponent("assets")
         try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
 
         let direct = root.appendingPathComponent("diagram.png")
         let spaced = root.appendingPathComponent("my photo.jpg")
@@ -46,9 +45,7 @@ final class PreviewMarkdownRendererTests: XCTestCase {
     }
 
     func testRestrictedModeDisablesAllImageEmbedding() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let root = try makeTemporaryFolder()
 
         try Self.minimalPNG.write(to: root.appendingPathComponent("pic.png"))
         let markdownURL = root.appendingPathComponent("readme.md")
@@ -60,12 +57,11 @@ final class PreviewMarkdownRendererTests: XCTestCase {
     }
 
     func testBlocksTraversalAbsolutePathsSymlinkEscapesAndNonImages() throws {
-        let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let parent = try makeTemporaryFolder()
         let folder = parent.appendingPathComponent("doc")
         let sibling = parent.appendingPathComponent("doc2")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: parent) }
 
         let outside = parent.appendingPathComponent("outside.png")
         let siblingImage = sibling.appendingPathComponent("sibling.png")
@@ -96,9 +92,7 @@ final class PreviewMarkdownRendererTests: XCTestCase {
     }
 
     func testEnforcesPerImage8MiBAndTotal32MiBLimitsAndSafeMarkdownLimits() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let root = try makeTemporaryFolder()
 
         var oversized = Self.minimalPNG
         oversized.append(Data(repeating: 0, count: PreviewMarkdownRenderer.maximumImageBytes + 1 - oversized.count))

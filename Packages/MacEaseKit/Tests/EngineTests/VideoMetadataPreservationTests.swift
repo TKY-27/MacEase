@@ -6,7 +6,7 @@ import Testing
 @testable import Engine
 @testable import Formats
 
-@Suite(.serialized) struct VideoMetadataPreservationTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoMetadataPreservationTests {
     private static let tagNameID: UInt32 = 0x45A3
     private static let tagStringID: UInt32 = 0x4487
     private static let title = "A preserved title"

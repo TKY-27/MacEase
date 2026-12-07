@@ -7,10 +7,9 @@ import XCTest
 final class OrganizationControllerTests: XCTestCase {
     func testSuggestionPreservesSameFolderEditsDuringFirstSaveOrSuggestion() async throws {
         for editDuringSave in [true, false] {
-            let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            let root = try makeTemporaryFolder()
             let folder = root.appending(path: "folder")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            addTeardownBlock { try FileManager.default.removeItem(at: root) }
             let support = root.appending(path: "support")
             let settings = SettingsStore(defaults: try makeIsolatedDefaults())
             let engine = try JobEngine(supportDirectory: support, concurrency: 1)
@@ -46,12 +45,11 @@ final class OrganizationControllerTests: XCTestCase {
     }
 
     func testAddingFolderKeepsOtherFolderPolicyAndDraft() async throws {
-        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: UUID().uuidString)
+        let root = try makeTemporaryFolder().resolvingSymlinksInPath()
         let first = root.appending(path: "first")
         let second = root.appending(path: "second")
         try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
-        addTeardownBlock { try FileManager.default.removeItem(at: root) }
         let support = root.appending(path: "support")
         let persistence = OrganizationStore(supportDirectory: support)
         let original = try OrganizationRegistration(root: first, policy: OrganizationPolicy(categories: ["Custom"]))

@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 @testable import Engine
 
-@Suite(.serialized) struct ImageEnhancementTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ImageEnhancementTests {
     private static var modelURL: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()

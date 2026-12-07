@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct AudioNumericBoundaryTests {
+@Suite(TestTemporaryFolders()) struct AudioNumericBoundaryTests {
     @Test func mp3BitratesRoundDownAcrossEveryInterval() throws {
         for requested in [Int.min] + Array(0...321) + [Int.max] {
             let expected =

@@ -6,7 +6,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct TranscoderTests {
+@Suite(TestTemporaryFolders()) struct TranscoderTests {
     private static let frameDuration = Nanoseconds.perSecond / 24
     private static let formatsResources = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../FormatsTests/Resources")
@@ -16,7 +16,9 @@ import Testing
     }
 
     private func temporaryURL(_ name: String) -> URL {
-        FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-\(name)")
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-\(name)")
+        TestTemporaryFolders.register(url)
+        return url
     }
 
     private func transcode(_ source: URL, _ plan: TranscodePlan) async throws -> URL {

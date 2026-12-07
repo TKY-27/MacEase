@@ -29,7 +29,7 @@ private func animatedGIF(in folder: URL, frames: Int = 4) throws -> URL {
         properties: [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]], frameProperties: gifFrame)
 }
 
-@Suite struct ImagePlanningTests {
+@Suite(TestTemporaryFolders()) struct ImagePlanningTests {
     private let operations: [OperationID] = [
         .imageResize, .imageCompress, .imageConvert, .imageRotate, .imageFlip, .imageBackground,
         .imageBackdrop, .imageStripMetadata, .imageOCR, .imageIconSet,
@@ -78,7 +78,7 @@ private func animatedGIF(in folder: URL, frames: Int = 4) throws -> URL {
     }
 }
 
-@Suite(.serialized) struct ImageEditTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ImageEditTests {
     @Test func resizeHalvesKeepsNameMetadataAndTrashesOriginal() async throws {
         let folder = try TestVolume.makeFolder()
         let input = try Fixture.write(
@@ -322,7 +322,7 @@ private func animatedGIF(in folder: URL, frames: Int = 4) throws -> URL {
     }
 }
 
-@Suite(.serialized) struct ImageMetadataTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ImageMetadataTests {
     @Test func stripAllFromJPEGKeepsCompressedPixels() async throws {
         let folder = try TestVolume.makeFolder()
         let input = try Fixture.write(

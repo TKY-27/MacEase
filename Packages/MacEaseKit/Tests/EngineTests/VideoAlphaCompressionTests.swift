@@ -7,7 +7,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct VideoAlphaCompressionTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoAlphaCompressionTests {
     private static let width = 64
     private static let height = 48
     private static let frameCount = 12

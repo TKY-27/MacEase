@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-struct FallbackPreviewSourceTests {
+@Suite(TestTemporaryFolders()) struct FallbackPreviewSourceTests {
     @Test func concurrentFallbackPreviewsLeaveNoStagingAfterClose() async throws {
         let input = try #require(
             Bundle.module.url(forResource: "ffmpeg-h264-aac.mp4", withExtension: nil, subdirectory: "Resources"))

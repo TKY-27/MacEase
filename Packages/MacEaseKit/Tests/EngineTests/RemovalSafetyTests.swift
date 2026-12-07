@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct RemovalSafetyTests {
+@Suite(TestTemporaryFolders()) struct RemovalSafetyTests {
     private func makeFolder() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appending(path: "MacEaseRemoval-\(UUID().uuidString)")
         TestTemporaryFolders.register(root)

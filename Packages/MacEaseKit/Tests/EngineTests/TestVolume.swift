@@ -9,8 +9,6 @@ enum TestVolume {
     static var root: URL { volume.mount }
 
     static func makeFolder() throws -> URL {
-        let folder = root.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
+        try TestTemporaryFolders.makeFolder(in: root)
     }
 }

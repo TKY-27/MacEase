@@ -26,7 +26,7 @@ private enum MirroredExif: UInt32, CaseIterable {
     }
 }
 
-@Suite(.serialized) struct ImageDisplayTransformTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ImageDisplayTransformTests {
     private static let width = 64
     private static let height = 32
     private static let channelTolerance = 40

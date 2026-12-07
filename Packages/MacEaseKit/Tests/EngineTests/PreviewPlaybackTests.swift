@@ -6,7 +6,7 @@ import Testing
 @testable import Engine
 @testable import Formats
 
-@Suite(.serialized) struct PreviewPlaybackTests {
+@Suite(TestTemporaryFolders(), .serialized) struct PreviewPlaybackTests {
     private func fixture() throws -> URL {
         let source = try #require(
             Bundle.module.url(forResource: "ffmpeg-h264-aac.mp4", withExtension: nil, subdirectory: "Resources"))

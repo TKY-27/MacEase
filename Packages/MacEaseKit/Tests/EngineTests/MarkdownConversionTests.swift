@@ -5,7 +5,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct MarkdownConversionTests {
+@Suite(TestTemporaryFolders(), .serialized) struct MarkdownConversionTests {
     @Test func rendersGitHubFlavoredMarkdown() throws {
         let markdown = """
             # Title & more

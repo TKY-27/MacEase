@@ -5,7 +5,7 @@ import Testing
 @testable import Engine
 @testable import Formats
 
-@Suite struct AudioStreamOmissionTests {
+@Suite(TestTemporaryFolders()) struct AudioStreamOmissionTests {
     @Test func generatedConsentRefusesExactlyTheMissingStreamKinds() async throws {
         let seed: UInt64 = 12003
         var random = SeededRandom(seed: seed)

@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct MenuValueTests {
+@Suite(TestTemporaryFolders()) struct MenuValueTests {
     @Test func editedSlotsPersistAndReset() throws {
         var settings = Settings()
         let slotID = "image.resize/percent-50"

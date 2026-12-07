@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 @testable import Engine
 @testable import Formats
 
-@Suite(.serialized) struct VideoAudioTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoAudioTests {
     private func fixture(_ name: String = "ffmpeg-h264-aac.mp4") throws -> URL {
         let source = try #require(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Resources"))
         let copy = try TestVolume.makeFolder().appending(path: name)

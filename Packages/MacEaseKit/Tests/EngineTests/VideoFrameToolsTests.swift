@@ -32,7 +32,7 @@ private final class TaskHolder: Sendable {
     }
 }
 
-@Suite(.serialized) struct VideoFrameToolsTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoFrameToolsTests {
     private static let frameRate = 30
     private static let clipDuration = 2.0
     private static let frameWidth = 320

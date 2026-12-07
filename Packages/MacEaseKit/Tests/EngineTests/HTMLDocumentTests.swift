@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) @MainActor struct HTMLDocumentTests {
+@Suite(TestTemporaryFolders(), .serialized) @MainActor struct HTMLDocumentTests {
     @Test func pageScriptsCannotChangeText() async throws {
         let source = URL(fileURLWithPath: "/private/tmp/source.html")
         let html =

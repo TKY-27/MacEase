@@ -4,7 +4,7 @@ import Testing
 
 @testable import Formats
 
-@Suite struct ArchiveWriterTests {
+@Suite(TestTemporaryFolders()) struct ArchiveWriterTests {
     private static let sourceBytes = 2 * 1024 * 1024
 
     private func temporaryFolder() throws -> URL {

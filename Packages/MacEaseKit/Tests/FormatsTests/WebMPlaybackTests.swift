@@ -5,7 +5,7 @@ import WebKit
 
 @testable import Formats
 
-@Suite struct WebMPlaybackTests {
+@Suite(TestTemporaryFolders()) struct WebMPlaybackTests {
     private func makeWebM() throws -> URL {
         let frames = Fixtures.gradientFrames(count: 45, width: 320, height: 180)
         let frameDuration = Nanoseconds.perSecond / 15

@@ -19,7 +19,7 @@ private final class OnceFlag: Sendable {
     }
 }
 
-@Suite(.serialized) struct VideoBackgroundMusicTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoBackgroundMusicTests {
     private static let sampleRate = 48_000.0
     private static let frameRate = 30
     private static let frameWidth = 128

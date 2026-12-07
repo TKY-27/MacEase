@@ -68,6 +68,7 @@ final class TestDiskImage: Sendable {
         image = directory.appending(path: "volume.sparseimage")
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        TestTemporaryFolders.expectRemoval(directory)
         Self.register(directory)
         do {
             let descriptor = open(lockURL.path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)

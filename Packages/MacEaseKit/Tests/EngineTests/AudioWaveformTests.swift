@@ -3,7 +3,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct AudioWaveformTests {
+@Suite(TestTemporaryFolders()) struct AudioWaveformTests {
     @Test func peaksKeepQuietIntervalsAndBothChannels() async throws {
         let folder = try AudioSignals.temporaryFolder()
         let url = folder.appending(path: "wave.wav")

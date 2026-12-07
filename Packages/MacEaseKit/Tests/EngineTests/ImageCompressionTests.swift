@@ -35,7 +35,7 @@ private func expectTargetHit(for format: ImageFormat, minimumShare: Double = acc
     #expect(try Fixture.image(output).width == 800)
 }
 
-@Suite(.serialized) struct ImageCompressionTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ImageCompressionTests {
     @Test func generatedJPEGTargetsBoundTheWrittenFileOrReportTheMinimum() async throws {
         let seed: UInt64 = 7004
         var random = SeededRandom(seed: seed)

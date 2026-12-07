@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 @testable import Engine
 
-@Suite(.serialized) struct ImageSDRTests {
+@Suite(TestTemporaryFolders(), .serialized) struct ImageSDRTests {
     enum GainMapRetryOperation: CaseIterable {
         case resize, convert, compress
     }

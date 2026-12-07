@@ -6,7 +6,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct EditOverlaysTests {
+@Suite(TestTemporaryFolders()) struct EditOverlaysTests {
     @Test func overlayModelRoundTripsAndOldImageEditsDecode() throws {
         let legacy = Data(
             #"{"geometry":{"quarterTurns":1,"straighten":0,"flipHorizontal":false,"flipVertical":false,"crop":{"x":0,"y":0,"width":1,"height":1}},"adjustments":{"style":"original","styleIntensity":1,"values":{}},"autoEnhance":false}"#

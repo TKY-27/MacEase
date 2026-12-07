@@ -8,7 +8,7 @@ import Testing
 
 @testable import Engine
 
-@Suite(.serialized) struct VideoAnimationTests {
+@Suite(TestTemporaryFolders(), .serialized) struct VideoAnimationTests {
     private static let clipWidth = 480
     private static let clipHeight = 270
     private static let clipFPS: Int32 = 15

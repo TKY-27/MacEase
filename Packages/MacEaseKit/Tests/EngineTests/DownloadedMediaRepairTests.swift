@@ -4,7 +4,7 @@ import Testing
 
 @testable import Engine
 
-@Suite struct DownloadedMediaRepairTests {
+@Suite(TestTemporaryFolders()) struct DownloadedMediaRepairTests {
     private func tools() throws -> MediaDownloadTools {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

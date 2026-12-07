@@ -8,7 +8,7 @@ import Testing
 @testable import Engine
 
 @MainActor
-struct AttributedDocumentTests {
+@Suite(TestTemporaryFolders()) struct AttributedDocumentTests {
     @Test func importsRichDocumentsToTextAndPDF() throws {
         try withFolder { folder in
             let sample = NSAttributedString(string: "A distinctive document sentence")
