@@ -134,11 +134,27 @@ public enum ImageSDR {
         var budget = retained
         try budget.reserve(source: source, index: index)
         try budget.reserve(width: width, height: height, bytesPerPixel: decodeBytesPerPixel)
-        let decoded = try toneMappingInput(source, index: index)
+        return try rendered(toneMappingInput(source, index: index), orientation: orientation, retaining: retained)
+    }
+
+    /// Headroom comes from these pixels alone.
+    static func toneMapped(_ image: CGImage) throws -> CGImage {
+        let headroom = image.calculatedContentHeadroom
+        guard headroom.isFinite, headroom >= standardHeadroom,
+            let calibrated = CGImageCreateCopyWithContentHeadroom(headroom, image)
+        else { throw EngineError.hdrConversionUnsupported }
+        return try rendered(calibrated, orientation: .up)
+    }
+
+    private static func rendered(
+        _ decoded: CGImage, orientation: CGImagePropertyOrientation,
+        retaining retained: FrameMemoryBudget = FrameMemoryBudget()
+    ) throws -> CGImage {
         var rendering = retained
         try rendering.reserve(decoded)
         try rendering.reserve(
-            width: orientation.swapsAxes ? height : width, height: orientation.swapsAxes ? width : height,
+            width: orientation.swapsAxes ? decoded.height : decoded.width,
+            height: orientation.swapsAxes ? decoded.width : decoded.height,
             bytesPerPixel: decoded.bitsPerComponent > 8 ? 8 : 4, frameCount: 2)
         guard let sourceSpace = decoded.colorSpace,
             let outputSpace = CGColorSpace(
@@ -159,7 +175,7 @@ public enum ImageSDR {
         canvas.translateBy(x: 0, y: geometry.source.height)
         canvas.scaleBy(x: 1, y: -1)
         let bounds = CGRect(origin: .zero, size: geometry.source)
-        if CGColorSpaceUsesITUR_2100TF(sourceSpace) {
+        if CGColorSpaceUsesITUR_2100TF(sourceSpace) || hasHDRPixels(decoded) {
             guard canvas.draw(decoded, in: bounds, by: .referenceWhiteBased, options: nil)
             else { throw EngineError.hdrConversionUnsupported }
         } else {

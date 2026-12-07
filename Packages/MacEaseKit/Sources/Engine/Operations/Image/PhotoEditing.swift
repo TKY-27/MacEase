@@ -202,8 +202,12 @@ enum PhotoEditing {
         try edit.validate()
         try edit.sourceStamp?.validate(url)
         guard !edit.isIdentity else { return .skipped(.alreadyDone) }
-        let loaded = try await ImageDocument.load(url)
-        try requireStill(loaded)
+        let opened = try await ImageDocument.load(url)
+        try requireStill(opened)
+        // Tone mapping and analysis skip covered pixels.
+        let loaded = edit.masksContent ? try opened.masked(by: edit.overlays) : opened
+        var drawn = edit
+        drawn.overlays.removeAll { !$0.isAnnotation }
         let forceNew = loaded.containsHDR && edit.changesColor
         let prepared = try ImageOutput.prepared(
             loaded, as: loaded.writableFormat, context: context,
@@ -224,7 +228,7 @@ enum PhotoEditing {
                     transform: transform, swapsAxes: !edit.geometry.quarterTurns.isMultiple(of: 2))
             }
         ) { source in
-            try ImagePixels.render(image(source, edit: edit), like: source)
+            try ImagePixels.render(image(source, edit: drawn), like: source)
         }
         try edit.sourceStamp?.validate(url)
         if forceNew, case .replace(_, let staged) = result {

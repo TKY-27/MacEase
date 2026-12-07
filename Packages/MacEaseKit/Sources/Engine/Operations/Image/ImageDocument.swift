@@ -95,7 +95,7 @@ struct ImageDocument {
     }
 
     func toneMappedToSDR() throws -> ImageDocument {
-        guard let imageSource else { throw EngineError.hdrConversionUnsupported }
+        guard let imageSource else { return try toneMappedInMemory() }
         var retained = FrameMemoryBudget()
         for frame in frames { try retained.reserve(frame.image) }
         let converted = try sourceIndices.map { index in
@@ -111,6 +111,29 @@ struct ImageDocument {
             metadata: try ImageSDR.metadataForSDR(metadata, image: converted[0].image),
             pixelsPerInch: pixelsPerInch, animationSource: animationSource, imageSource: imageSource,
             sourceIndices: sourceIndices, toneMapsHDR: true)
+    }
+
+    /// Masked documents have no source to re-decode.
+    private func toneMappedInMemory() throws -> ImageDocument {
+        let converted = try frames.map { frame in
+            let image = containsHDRPixels ? try ImageSDR.toneMapped(frame.image) : frame.image
+            return ImageFrame(
+                image: image, duration: frame.duration,
+                metadata: try ImageSDR.metadataForSDR(frame.metadata, image: image))
+        }
+        return ImageDocument(
+            url: url, contentType: contentType, frames: converted, isAnimated: isAnimated, loopCount: loopCount,
+            metadata: try ImageSDR.metadataForSDR(metadata, image: converted[0].image),
+            pixelsPerInch: pixelsPerInch, toneMapsHDR: true)
+    }
+
+    /// Everything later reads only the masked pixels.
+    func masked(by overlays: [EditOverlay]) throws -> ImageDocument {
+        var frame = frames[0]
+        frame.image = try ImagePixels.masked(frame.image, by: overlays)
+        return ImageDocument(
+            url: url, contentType: contentType, frames: [frame], metadata: metadata, pixelsPerInch: pixelsPerInch,
+            containsHDR: containsHDR, containsHDRPixels: containsHDRPixels)
     }
 
     func frameDuration(at index: Int) throws -> Double {

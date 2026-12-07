@@ -137,6 +137,49 @@ import UniformTypeIdentifiers
         }
     }
 
+    @Test func hdrPhotosDifferingOnlyUnderSolidMasksSaveIdenticalSDR() async throws {
+        let seed: UInt64 = 10_105
+        var random = SeededRandom(seed: seed)
+        let folder = try AudioSignals.temporaryFolder()
+        var photos: [PhotoEditInput] = []
+        var labels: [String] = []
+        for index in 0..<4 {
+            let width = Int.random(in: 48...128, using: &random)
+            let height = Int.random(in: 48...128, using: &random)
+            let coveredColumns = Int.random(in: width / 4...width * 3 / 4, using: &random)
+            var edit = ImageEdit()
+            edit.overlays = [
+                EditOverlay(
+                    mark: .redaction(
+                        rect: EditCrop(width: Double(coveredColumns) / Double(width)), style: .solid))
+            ]
+            // One variant alone peaks under the mask.
+            let outside = (0..<width * height * 3).map { _ in UInt16.random(in: 8_000...45_000, using: &random) }
+            for variant in 0..<2 {
+                var levels = outside
+                for row in 0..<height {
+                    for column in 0..<coveredColumns {
+                        for channel in 0..<3 {
+                            levels[(row * width + column) * 3 + channel] =
+                                variant == 0 ? UInt16.max : UInt16.random(in: 0...45_000, using: &random)
+                        }
+                    }
+                }
+                let url = try Self.writePQ(
+                    levels, width: width, height: height, to: folder.appending(path: "\(index)\(variant).tiff"))
+                var stamped = edit
+                stamped.sourceStamp = try MediaSourceStamp(url: url)
+                photos.append(PhotoEditInput(url: url, edit: stamped))
+            }
+            labels.append("seed \(seed) case \(index) \(width)x\(height) covering \(coveredColumns) columns")
+        }
+        let outputs = try await Self.export(photos)
+        for (pair, label) in zip(stride(from: 0, to: outputs.count, by: 2), labels) {
+            #expect(try ImageSDR.classification(outputs[pair]) == .sdr, "\(label)")
+            #expect(try Data(contentsOf: outputs[pair]) == Data(contentsOf: outputs[pair + 1]), "\(label)")
+        }
+    }
+
     // MARK: Video frames
 
     @Test func videoFramesIgnoreEverythingUnderSolidMasks() throws {
@@ -547,6 +590,26 @@ import UniformTypeIdentifiers
         }
         let image = try #require(context.makeImage())
         return try ImageFixtures.write([image], as: depth.type, to: url)
+    }
+
+    /// 16-bit RGB in the PQ transfer function.
+    static func writePQ(_ levels: [UInt16], width: Int, height: Int, to url: URL) throws -> URL {
+        let space = try #require(CGColorSpace(name: CGColorSpace.itur_2100_PQ))
+        let context = try #require(
+            CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 16, bytesPerRow: 0, space: space,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue))
+        let base = try #require(context.data)
+        for row in 0..<height {
+            for column in 0..<width {
+                for channel in 0..<3 {
+                    base.storeBytes(
+                        of: levels[(row * width + column) * 3 + channel],
+                        toByteOffset: row * context.bytesPerRow + column * 8 + channel * 2, as: UInt16.self)
+                }
+            }
+        }
+        return try ImageFixtures.write([try #require(context.makeImage())], as: .tiff, to: url)
     }
 
     static func export(_ photos: [PhotoEditInput]) async throws -> [URL] {

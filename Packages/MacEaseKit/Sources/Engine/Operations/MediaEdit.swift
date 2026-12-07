@@ -303,6 +303,7 @@ public struct ImageEdit: Codable, Hashable, Sendable {
 
     public var changesColor: Bool { autoEnhance || !adjustments.isIdentity || !overlays.isEmpty }
     public var isIdentity: Bool { geometry.isIdentity && !changesColor }
+    var masksContent: Bool { overlays.contains { !$0.isAnnotation } }
 
     public func validate() throws {
         try geometry.validate()
