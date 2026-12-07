@@ -62,6 +62,10 @@ struct FileCommitter: Sendable {
                         try Task.checkCancellation()
                         try attributes.apply(to: output.url)
                         if keepsName || changesCase {
+                            if output.hidesSourceContent {
+                                // Edited content gets no special bits.
+                                try Self.copyAccess(from: target, to: output.url, modeBits: 0o777)
+                            }
                             let kept = try replaceKeepingName(
                                 original: target, output: output, cloneDirectory: cloneDirectory)
                             if changesCase {
@@ -104,6 +108,7 @@ struct FileCommitter: Sendable {
     private func replaceKeepingName(original: URL, output: StagedFile, cloneDirectory: URL) throws -> Trashed {
         let clone = cloneDirectory.appending(path: original.lastPathComponent)
         try cloneOrCopy(original, to: clone)
+        try Self.copyAccess(from: original, to: clone, modeBits: 0o7777)
         let trashed: Trashed
         do {
             trashed = try trashForHistory(clone)
@@ -432,6 +437,36 @@ struct FileCommitter: Sendable {
                     moving: url, to: directory.appending(path: newName), includingIdentity: true)
             }
             return try coordinatedMove(url, toAvailableNameIn: directory, named: newName, includingIdentity: true)
+        }
+    }
+
+    /// Masked swaps and clones drop original access.
+    private static func copyAccess(from original: URL, to copy: URL, modeBits: mode_t) throws {
+        let metadata = try entryMetadata(of: original)
+        if try entryMetadata(of: copy).st_gid != metadata.st_gid {
+            guard chown(copy.path, uid_t.max, metadata.st_gid) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        }
+        guard chmod(copy.path, metadata.st_mode & modeBits) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        let acl: acl_t
+        if let originalACL = acl_get_file(original.path, ACL_TYPE_EXTENDED) {
+            acl = originalACL
+        } else {
+            guard errno == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            guard let acquired = acl_get_file(copy.path, ACL_TYPE_EXTENDED) else {
+                guard errno == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                return
+            }
+            acl_free(UnsafeMutableRawPointer(acquired))
+            guard let empty = acl_init(0) else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .ENOMEM) }
+            acl = empty
+        }
+        defer { acl_free(UnsafeMutableRawPointer(acl)) }
+        guard acl_set_file(copy.path, ACL_TYPE_EXTENDED, acl) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
 
@@ -805,7 +840,7 @@ struct FileCommitter: Sendable {
     }
 
     private func cloneOrCopy(_ source: URL, to destination: URL) throws {
-        if clonefile(source.path, destination.path, 0) == 0 { return }
+        if clonefile(source.path, destination.path, UInt32(CLONE_ACL)) == 0 { return }
         guard errno == ENOTSUP || errno == EXDEV else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }

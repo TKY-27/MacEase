@@ -58,7 +58,10 @@ final class MediaToolProcess: Sendable {
     }
 
     private struct State {
-        var child: Process?
+        var leader: pid_t?
+        var leadsGroup = false
+        /// Afterwards its numbers may name others.
+        var reaped = false
         var cancelled = false
         var timedOut = false
         var overflowed = false
@@ -67,6 +70,13 @@ final class MediaToolProcess: Sendable {
         // Nil while waiting on the caller.
         var progressSince: ContinuousClock.Instant?
         var channels: [DispatchIO] = []
+
+        func stopTool() {
+            guard !reaped, let leader else { return }
+            precondition(leader > 1 && leader != getpgrp(), "Refusing to signal process group \(leader)")
+            if leadsGroup { kill(-leader, SIGKILL) }
+            kill(leader, SIGKILL)
+        }
     }
     private let state = Mutex(State())
     static let timedOutMessage = "Media tool timed out without progress"
@@ -151,18 +161,10 @@ final class MediaToolProcess: Sendable {
     private func halt(_ reason: WritableKeyPath<State, Bool>) {
         state.withLock {
             $0[keyPath: reason] = true
-            if let child = $0.child, child.isRunning {
-                Self.stop(child)
-            }
-            // Grandchildren may still hold the pipes.
+            $0.stopTool()
+            // A reaped tool's descendants may hold pipes.
             for channel in $0.channels { channel.close(flags: .stop) }
         }
-    }
-
-    private static func stop(_ child: Process) {
-        let identifier = child.processIdentifier
-        if getpgid(identifier) == identifier { kill(-identifier, SIGKILL) }
-        kill(identifier, SIGKILL)
     }
 
     private static func timerInterval(timeout: Duration?, monitor: Duration?) -> Duration {
@@ -230,15 +232,21 @@ final class MediaToolProcess: Sendable {
                     return MediaToolResult(stdout: capture.withLock { $0 })
                 })
         }
+        // Process reaps the tool before calling this.
         child.terminationHandler = { _ in
+            self.state.withLock { $0.reaped = true }
             queue.async { finish() }
         }
         defer { try? input?.close() }
         do {
             try state.withLock {
                 guard !$0.cancelled else { throw CancellationError() }
-                $0.child = child
                 try child.run()
+                let identifier = child.processIdentifier
+                $0.leader = identifier
+                // Process starts the tool as group leader.
+                let group = getpgid(identifier)
+                $0.leadsGroup = group == identifier || (group == -1 && errno == ESRCH)
                 // A fed child idles until a write.
                 if input == nil || $0.progressSince != nil { $0.progressSince = .now }
             }
@@ -250,8 +258,10 @@ final class MediaToolProcess: Sendable {
             try input?.close()
         } catch {
             // Report after the running child is reaped.
-            state.withLock { $0.failure = error }
-            Self.stop(child)
+            state.withLock {
+                $0.failure = error
+                $0.stopTool()
+            }
         }
         if noProgressTimeout != nil || monitor != nil {
             let interval = Self.timerInterval(timeout: noProgressTimeout, monitor: monitor?.interval)
@@ -277,11 +287,11 @@ final class MediaToolProcess: Sendable {
             timer.resume()
         }
         for (pipe, captures) in [(standardOutput, true), (standardError, false)] {
-            let handle = pipe.fileHandleForReading
+            let reader = pipe.fileHandleForReading
             let pending = Mutex(Data())
-            let channel = DispatchIO(type: .stream, fileDescriptor: handle.fileDescriptor, queue: queue) { _ in
-                // The handle owns the descriptor.
-                withExtendedLifetime(handle) {}
+            let channel = DispatchIO(type: .stream, fileDescriptor: reader.fileDescriptor, queue: queue) { _ in
+                // The file handle owns the descriptor.
+                withExtendedLifetime(reader) {}
             }
             channel.setLimit(lowWater: 1)
             // Bounded reads keep pipe back-pressure.
@@ -348,18 +358,18 @@ final class MediaToolProcess: Sendable {
 
     // Match errno suffixes only; never filenames.
     static func classifyExitFailure(diagnostics: String, status: Int32) -> Failure {
-        let reasons = errorLineReasons(in: diagnostics)
+        let message = diagnostics.lowercased()
+        // Earlier warnings and later advice may mislead.
+        let lines = message.split(whereSeparator: \.isNewline)
+        let lastError = lines.last { $0.hasPrefix("error:") }
+        let reasons = errorLineReasons(in: lastError.map(String.init) ?? diagnostics)
         if reasons.contains(where: { isDiskFullReason($0) }) {
             return .diskFull("There is not enough disk space for this operation")
         }
         if reasons.contains(where: { isPermissionDeniedReason($0) }) {
             return .permissionDenied("The destination or media tool is not accessible")
         }
-        let message = diagnostics.lowercased()
-        // Earlier warnings and later advice may mislead.
-        let lines = message.split(whereSeparator: \.isNewline)
-        let terminal =
-            lines.last { $0.hasPrefix("error:") } ?? lines.last { !$0.allSatisfy(\.isWhitespace) } ?? ""
+        let terminal = lastError ?? lines.last { !$0.allSatisfy(\.isWhitespace) } ?? ""
         let reason: String
         if message.contains(PublicNetwork.refusal.lowercased()) {
             reason = privateAddressMessage

@@ -99,11 +99,11 @@ final class ColorSampling {
         }
         let submenu = NSMenu()
         for (format, text) in [("HEX", color.hex), ("RGB", color.rgb), ("HSL", color.hsl)] {
-            let item = ClosureMenuItem(
+            let copyFormat = ClosureMenuItem(
                 title: String(localized: "Copy as \(format)", comment: "Menu bar color format")
             ) { [weak self] in self?.copy(text) }
-            item.toolTip = text
-            submenu.addItem(item)
+            copyFormat.toolTip = text
+            submenu.addItem(copyFormat)
         }
         row.submenu = submenu
         items.append(row)

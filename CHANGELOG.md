@@ -112,13 +112,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and location from the original. Captions, titles, comments, unknown or
   binary metadata, paths, maker notes, XMP thumbnails, cover art, a Live Photo
   pairing, Finder tags and the Finder comment are left out, and Replace no
-  longer carries the original's extended attributes. A notice says when
+  longer carries the original's extended attributes but keeps its permissions. A notice says when
   descriptive metadata, previews, cover art or other embedded data were left
   out. HDR photos are tone-mapped from the masked pixels, so covered pixels no
   longer change the rest of the SDR file. A custom colour profile is replaced
   by sRGB, Display P3 or Adobe RGB, videos keep only a three-letter track
   language and each camera field once, and camera and lens names must look
   like names, so a saved file inherits at most a few hundred bytes of text.
+
+- Undo after a same-name Replace restores the original's group, permissions
+  and every access control entry, including inherited ones.
 
 - PCM trims preserve exact sample boundaries when copying and decoding audio.
 
@@ -128,7 +131,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Many downloads, conversions, audio jobs and archive extractions running at
   once no longer freeze MacEase; cancelling them stops their helper tools
-  promptly, even when a helper left another program running.
+  promptly.
 - MP3 export fails with a timeout instead of waiting forever when the encoder
   stops accepting audio.
 - A stream download with a missing part always says so, instead of sometimes
@@ -154,7 +157,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   RTMP-only video downloads that audio, SAMPLE-AES HLS is refused with a
   reason instead of failing mid-transfer, and region restrictions keep their
   reason when yt-dlp adds advice after the error.
+- Cancelling a download, or one that stalls, stops the media tool and every
+  program it started while the tool is still running. Once the tool itself
+  has exited, cancelling returns at once without signalling anything, and a
+  program it left behind ends on its own when it next writes output.
 - Ogg files with damaged bytes between pages can yield audio after the gap.
+- Category suggestions for a newly added organization folder go to that folder
+  and no longer overwrite the settings of the folder selected meanwhile.
+- **Add Videos…** in the video editor accepts every video type MacEase opens,
+  including MKV.
+- **Find Related Files…** clears earlier results when you choose another
+  folder, so results from the old folder no longer appear.
+- A Finder menu command acts on the items or the folder background it was
+  opened for, even after another kind of menu opened in between.
+- The **Download Media…** note in Finder menu settings says it appears for one
+  selected folder or the folder background.
+- The Advanced concurrency picker keeps a saved value above this Mac's
+  processor count instead of showing it blank.
 
 - Reject malformed Base64 padding without creating a decoded file.
 - Refuse incomplete media container reads when a source is truncated.

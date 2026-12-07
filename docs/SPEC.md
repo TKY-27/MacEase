@@ -314,7 +314,10 @@ cancel. Stale staging directories from a crash are removed at host launch.
 Failed removals remain registered for later sweeps and launches; only successful
 removal or confirmed absence clears a staging path. Sweeps never remove live staging.
 An unreadable registry blocks new staging until it can be loaded, preserving
-existing recovery records.
+existing recovery records. Before a save with a redaction writes into a staging
+directory, the engine checks that the directory belongs to the user, grants no
+group or other access and has no ACL allow entry, and fails the item otherwise
+(ADR 0103).
 
 **Verification before commit.** The output must be non-empty and must open with
 the decoder for its type (ImageIO source with at least one image, AVAsset with
@@ -336,7 +339,14 @@ is skipped as `changedSinceScan`.
    `trashItem` and record the resulting URL, then
    `FileManager.replaceItemAt(original, withItemAt: output)` (ADR 0007). Masked
    output uses `.usingNewMetadataOnly`, so the original's extended attributes
-   stay with the original in the Trash (ADR 0103).
+   stay with the original in the Trash; before the swap, the staged output
+   takes the original's group, permission bits without setuid, setgid or
+   sticky, and ACL, so the published file
+   is never more permissive than the original (ADR 0103). Before it goes to the
+   Trash, the clone takes the original's group, mode and whole ACL, inherited
+   entries included, and loses any ACL it acquired when the original has none,
+   so Undo restores the original's access; if they cannot be applied, the
+   commit fails before the original is touched.
 2. If the output name differs (extension changes): move the output to its final
    name next to the original, then move the original to the Trash and record the
    resulting URL. A crash between the steps leaves both files, never neither.
@@ -4352,6 +4362,10 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-07: A masked save checks that its staging directory is owner-only, with no group, other or ACL access, before writing into it, and fails the item otherwise; on volumes that do not record permissions this isolation depends on how the volume is mounted (ADR 0103).
+- 2026-12-07: Masked edited content takes only the original's permission bits, never setuid, setgid or sticky; Undo restores those as far as the system allows (ADR 0103).
+- 2026-12-07: The Trash copy made by a same-name Replace takes the original's group, mode and whole ACL, inherited entries included, before the original is touched, so Undo restores its access (ADR 0103).
+- 2026-12-07: A masked Replace keeps the original's group, permission bits and ACL, set on the staged file before the swap; the Trash copy keeps the ACL for Undo (ADR 0103).
 - 2026-12-07: Masked photos embed a system colour profile instead of one the system did not make, converting their pixels; masked videos drop extended language tags and inherit each listed field once across scopes and aliases; make, model and lens names must look like names and share 256 bytes, bounding inherited text at 873 bytes for photos and 338 for videos (ADR 0103).
 - 2026-12-07: Masked output inherits a closed list of named, validated and re-serialised metadata fields; captions, titles, every other free-text, unknown or binary field and Finder tags are dropped, superseding the earlier choice to keep captions and titles. The byte-identity statement holds for exports rendered one at a time (ADR 0103).
 

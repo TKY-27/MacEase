@@ -19,19 +19,13 @@ final class PreviewImageViewerTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    func testFirstFrameLatencyAtAnimationLimit() async throws {
+    func testAnimationAtTheFrameLimitOpensWithEveryFrameDelay() async throws {
         let count = PreviewImageSource.maximumAnimationFrameCount
         let url = try PreviewImageFixtures.manyFrameGIF(frameCount: count, in: directory)
-        for _ in 0..<5 {
-            let source = PreviewImageSource()
-            let start = ContinuousClock.now
-            let opened = try await source.open(url)
-            let seconds = (ContinuousClock.now - start) / .seconds(1)
-            XCTAssertEqual(opened.first.width, 1)
-            let timing = try await opened.animation?()
-            XCTAssertEqual(timing?.delays.count, count)
-            print("preview.firstFrame seconds=\(seconds)")
-        }
+        let opened = try await PreviewImageSource().open(url)
+        XCTAssertEqual(opened.first.width, 1)
+        let timing = try await opened.animation?()
+        XCTAssertEqual(timing?.delays.count, count)
     }
 
     func testDeferredAnimationMatchesImageIOTimingAndFirstPixels() async throws {
@@ -737,12 +731,18 @@ final class PreviewImageViewerTests: XCTestCase {
         model.stop()
     }
 
-    private func requireLiveText() async throws {
-        try XCTSkipUnless(ImageAnalyzer.isSupported, "Live Text is not supported on this Mac")
-        let reason = try await TextRecognitionProbe.unavailableReason { image in
+    /// A hung recogniser costs one wait.
+    private static let liveTextUnavailableReason = Task {
+        try await TextRecognitionProbe.unavailableReason { image in
             try await ImageAnalyzer().analyze(image, orientation: .up, configuration: .init(.text)).transcript
         }
-        if let reason { throw XCTSkip("Live Text unavailable: \(reason)") }
+    }
+
+    private func requireLiveText() async throws {
+        try XCTSkipUnless(ImageAnalyzer.isSupported, "Live Text is not supported on this Mac")
+        if let reason = try await Self.liveTextUnavailableReason.value {
+            throw XCTSkip("Live Text unavailable: \(reason)")
+        }
     }
 
     private func waitForLiveText(_ model: PreviewImageModel) async throws {

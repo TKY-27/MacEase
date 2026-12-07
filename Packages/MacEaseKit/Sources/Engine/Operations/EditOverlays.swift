@@ -185,9 +185,7 @@ public enum EditMark: Codable, Hashable, Sendable {
             try color.validate()
             try from.validate()
             try to.validate()
-            guard
-                hypot(to.x - from.x, to.y - from.y) > EditOverlay.minimumArrowLength + EditOverlay.arrowLengthTolerance
-            else {
+            guard EditOverlay.isLongEnough(from: from, to: to) else {
                 throw EngineError.invalidInput(.invalidNumericParameter)
             }
         case .text(let raw, let at, let color, _):
@@ -213,6 +211,10 @@ public struct EditOverlay: Codable, Hashable, Sendable, Identifiable {
 
     static let mosaicBlockFraction = 1.0 / 32.0
     static let arrowLengthTolerance = 1e-12
+
+    public static func isLongEnough(from: EditPoint, to: EditPoint) -> Bool {
+        hypot(to.x - from.x, to.y - from.y) > minimumArrowLength + arrowLengthTolerance
+    }
     static let blurRadiusFraction = 0.035
     static let minimumBlurRadius = 12.0
     static let maximumBlurFraction = 0.05

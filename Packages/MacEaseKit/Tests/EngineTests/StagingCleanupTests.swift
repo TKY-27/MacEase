@@ -162,6 +162,73 @@ import Testing
         #expect(try registeredPaths(registry).isEmpty)
     }
 
+    @Test func privateStagingAllowsOnlyTheOwner() throws {
+        let user = geteuid()
+        let grant = "group:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:allow:read"
+        let refusal = "group:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:deny:read"
+        let cases: [(owner: uid_t, mode: mode_t, acl: String?, isPrivate: Bool)] = [
+            (user, S_IFDIR | 0o700, nil, true),
+            (user, S_IFDIR | 0o500, nil, true),
+            (user, S_IFDIR | 0o750, nil, false),
+            (user, S_IFDIR | 0o710, nil, false),
+            (user, S_IFDIR | 0o701, nil, false),
+            (user, S_IFDIR | 0o777, nil, false),
+            (user &+ 1, S_IFDIR | 0o700, nil, false),
+            (user, S_IFDIR | 0o700, refusal, true),
+            (user, S_IFDIR | 0o700, grant, false),
+            (user, S_IFDIR | 0o700, refusal + "\n" + grant, false),
+        ]
+        for entry in cases {
+            let acl = try entry.acl.map { text in
+                guard let acl = acl_from_text("!#acl 1\n" + text) else {
+                    throw POSIXError(.init(rawValue: errno) ?? .EINVAL)
+                }
+                return acl
+            }
+            defer { if let acl { acl_free(UnsafeMutableRawPointer(acl)) } }
+            #expect(
+                StagingArea.isPrivate(owner: entry.owner, mode: entry.mode, acl: acl, user: user) == entry.isPrivate,
+                "\(entry)")
+        }
+    }
+
+    @Test func maskedStagingRefusesAFolderOthersCanReach() throws {
+        let folder = try TestVolume.makeFolder()
+        let source = folder.appending(path: "source.txt")
+        try Data("source".utf8).write(to: source)
+        let context = ItemContext(
+            settings: Settings(), staging: StagingArea(supportDirectory: folder), progress: { _ in })
+        defer { context.removeStaging() }
+
+        let first = try context.stagingDirectory(for: source)
+        #expect(try StagingArea.isPrivate(first))
+        context.requirePrivateStaging()
+        #expect(try StagingArea.isPrivate(context.stagingDirectory(for: source)))
+
+        let shared = first.deletingLastPathComponent()
+        guard
+            let acl = acl_from_text(
+                "!#acl 1\ngroup:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:allow,directory_inherit:read")
+        else { throw POSIXError(.init(rawValue: errno) ?? .EINVAL) }
+        defer { acl_free(UnsafeMutableRawPointer(acl)) }
+        guard acl_set_file(shared.path, ACL_TYPE_EXTENDED, acl) == 0 else {
+            throw POSIXError(.init(rawValue: errno) ?? .EIO)
+        }
+        defer {
+            #expect(throws: Never.self) {
+                guard let empty = acl_init(0) else { throw POSIXError(.init(rawValue: errno) ?? .ENOMEM) }
+                defer { acl_free(UnsafeMutableRawPointer(empty)) }
+                guard acl_set_file(shared.path, ACL_TYPE_EXTENDED, empty) == 0 else {
+                    throw POSIXError(.init(rawValue: errno) ?? .EIO)
+                }
+            }
+        }
+        #expect(throws: EngineError.self) { try context.stagingDirectory(for: source) }
+
+        guard chmod(first.path, 0o750) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        #expect(try !StagingArea.isPrivate(first))
+    }
+
     private func registeredPaths(_ registry: URL) throws -> Set<String> {
         Set(try JSONDecoder().decode([String].self, from: Data(contentsOf: registry)))
     }
