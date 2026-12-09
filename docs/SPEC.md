@@ -1,10 +1,35 @@
 # MacEase Specification
 
-This document is the single source of truth for MacEase. It describes the
-finished product, including the v2 additions in section 20 and v3 in sections 24 and 25. When code and this
-document disagree, this document wins;
-when a decision changes, update this document, its Changelog, and add an ADR
-under `docs/adr/`.
+This document is the single source of truth for MacEase across versions 1 through 5 (including the milestone additions in sections 20–25). When code and this document disagree, this document wins; when a decision changes, update this document, its `## Changelog`, and add an ADR under [`docs/adr/`](adr/README.md).
+
+## Contents
+
+1. [Overview](#1-overview)
+2. [Platform and tooling](#2-platform-and-tooling)
+3. [Architecture](#3-architecture) — [Components](#31-components) · [Repository layout](#32-repository-layout) · [Extension & host protocol](#33-extension-and-host-protocol) · [Job engine](#34-job-engine) · [File commit model](#35-file-commit-model) · [History & undo](#36-history-and-undo) · [Native dependencies](#37-native-dependencies) · [Format implementations](#38-format-implementations)
+4. [Finder menu](#4-finder-menu) — [Scope & selection](#41-scope-and-selection) · [Structure & pruning](#42-structure-and-pruning) · [Classification](#43-classification) · [Menu groups & defaults](#44-menu-groups-and-defaults) · [Finder commands](#45-finder-commands)
+5. [Panels](#5-panels)
+6. [Progress and feedback](#6-progress-and-feedback)
+7. [Settings](#7-settings)
+8. [Operations](#8-operations) — [Images](#81-images) · [Photo & video editor](#811-photo-and-video-editor) · [Editor markup, frame & sound tools](#812-editor-markup-frame-and-sound-tools) · [Videos](#82-videos) · [Audio](#83-audio) · [Folders](#84-folders) · [Archives](#85-archives) · [PDFs](#86-pdfs) · [Text & documents](#87-text) · [All files](#89-all-files) · [Target-size compression](#810-target-size-compression) · [Video background removal](#811-video-background-removal) · [HDR & SDR conversion](#812-hdr-and-sdr-conversion) · [Target conversion matrix](#813-target-conversion-matrix) · [ZIP browsing](#814-zip-browsing)
+9. [Presets](#9-presets)
+10. [Apple Intelligence](#10-apple-intelligence)
+11. [Onboarding and first launch](#11-onboarding-and-first-launch)
+12. [Updates](#12-updates)
+13. [Error handling](#13-error-handling)
+14. [Security and privacy](#14-security-and-privacy)
+15. [Localization](#15-localization)
+16. [Non-functional requirements](#16-non-functional-requirements)
+17. [Testing](#17-testing)
+18. [Build, CI, signing and release](#18-build-ci-signing-and-release)
+19. [Out of scope for v1](#19-out-of-scope-for-v1)
+20. [Version 2.0 (Organization & batch editing)](#20-version-20)
+21. [Version 2.1 stabilization (Compression, comparison & retry)](#21-version-21-stabilization)
+22. [Version 2.2 media downloads](#22-version-22-media-downloads)
+23. [Audio preservation and timeline stabilization](#23-audio-preservation-and-timeline-stabilization)
+24. [Version 3.0 (Gallery downloads, QR sharing, AI enhancement & encryption)](#24-version-30)
+25. [Version 3.1+ (Finder Preview, storage bar & media decode fallback)](#25-version-31)
+- [Changelog](#changelog)
 
 ## 1. Overview
 
@@ -33,9 +58,9 @@ Principles:
   encoder, and in-house Swift implementations where no permissive library
   exists.
 
-This specification defines the target finished v1, including the product
-direction accepted on 2026-10-21. It is not a statement of current implementation
-status. Flect is the interaction and functional reference within the explicit
+Sections 1–19 define the core architecture and initial v1 scope adopted on
+2026-10-21; sections 20–25 and later inline updates extend and supersede
+earlier restrictions where noted. Flect is the interaction and functional reference within the explicit
 scope below. Windows backend behavior is not an acceptance criterion.
 
 ## 2. Platform and tooling
@@ -44,12 +69,12 @@ scope below. Windows backend behavior is not an acceptance criterion.
 | --- | --- |
 | OS | macOS 26.0 or later |
 | Hardware | Apple Silicon only (arm64) |
-| Language | Swift 6 language mode, strict concurrency |
+| Language | Swift 6 language mode (`Package.swift` tools-version 6.2), strict concurrency |
 | UI | SwiftUI for panels and settings, AppKit for app lifecycle, menu bar and Finder Sync |
 | Xcode | Xcode 27 for release builds (macOS 27 SDK); the code must also build with Xcode 26.x |
 | Project | XcodeGen `project.yml` committed; `.xcodeproj` is generated and ignored |
 | Core logic | Local Swift package `Packages/MacEaseKit`, tested with `swift test` |
-| Formatting and lint | `swift format` (bundled with the toolchain) with the committed `.swift-format`; warnings are errors |
+| Formatting and lint | `swift format` (bundled with the toolchain) with `.swift-format`, plus `scripts/check-comments.py` (`< 8 words`); warnings are errors |
 | License | MIT |
 | UI languages | English and Japanese |
 
@@ -75,28 +100,41 @@ Xcode 26 and runs on macOS 26.
 Debug builds use the bundle ID suffix `.dev`, the display name `MacEase Dev`,
 the URL scheme `macease-dev` and the support folder `MacEase Dev`, so a
 development build and an installed release never register duplicate menus.
+App-hosted tests (`MacEaseAppTests`) use a third `DebugTests` configuration
+(`.tests`, `MacEase Tests`, `macease-tests`, `MACEASE_INTERACTIVE=NO`; section
+18). Bundled isolated helpers and runtime resources (`macease-hatchzip`,
+`macease-age`, `ai-audio/`, `upscaler/` and `media-tools/`) ship inside
+`MacEase.app/Contents/Resources/` (sections 3.7 and 22–25).
 
 `Packages/MacEaseKit` targets:
 
 | Target | Linked by | Contents |
 | --- | --- | --- |
-| `MenuCatalog` | App, extension | File kind classification by extension, operation and preset identifiers, menu file model (Codable), entry index encoding. No AppKit, no file I/O beyond reading the menu file. |
-| `Formats` | Engine | In-house encoders, decoders and containers (section 3.8). Pure Swift plus the native libraries. |
-| `Engine` | App | Operations, job queue, file commit, history, presets, settings model, Apple framework integration. |
-| Native binary targets | Formats, Engine | xcframeworks built by `scripts/build-deps.sh` (section 3.7). |
+| `MenuCatalog` | App, extension, Engine, Benchmarks | File kind classification by extension, operation and preset identifiers, menu file model (Codable), entry index encoding. No AppKit, no file I/O beyond reading the menu file. |
+| `CNative` & `NativeShims` | Formats, Engine | Static C libraries packaged by `scripts/build-deps.sh` into `Packages/MacEaseKit/Native/CNative.xcframework` (section 3.7) plus C interoperability shims. |
+| `TOMLBridge` | Engine | Owned C++17 bridge around the vendored single-header `toml++` parser/emitter (sections 3.7 and 8.7). |
+| `Formats` | Engine | In-house encoders, decoders and containers (section 3.8). Pure Swift plus `CNative`. |
+| `Engine` | App, Benchmarks | Operations, job queue, file commit, history, presets, settings model, Apple framework and helper process integration. |
+| `Benchmarks` | CLI (`scripts/bench.sh`) | Release-mode performance and memory benchmark harness (section 16). |
+| `MenuCatalogTests`, `FormatsTests`, `EngineTests` | `swift test` | Package unit, format-fidelity and integration test suites (section 17). |
 
 ### 3.2 Repository layout
 
 ```
 App/                      Host app sources, assets, Info.plist, entitlements, String Catalogs
-FinderSync/               Finder Sync extension sources, assets, Info.plist, entitlements, String Catalog
-Packages/MacEaseKit/      Swift package (MenuCatalog, Formats, Engine) and its tests
-Vendor/deps.lock          Pinned native dependency versions, URLs and SHA-256
-Vendor/patches/           Patches applied to native dependency sources, if any
-scripts/                  build-deps.sh, make-dmg.sh, create-signing-identity.sh,
-                          generate-notices.sh, bench.sh
-docs/                     SPEC.md, adr/, spikes.md
-project.yml               XcodeGen project
+AppTests/                 App-hosted unit and UI-model tests (DebugTests configuration)
+FinderSync/               Finder Sync extension sources, assets, Info.plist, entitlements
+Native/HatchZip/          Rust helper crate (macease-hatchzip) wrapping pinned hatchzip-core
+Packages/MacEaseKit/      Swift package (MenuCatalog, CNative, NativeShims, TOMLBridge, Formats, Engine, Benchmarks) and tests
+Tests/                    Standalone harnesses (FeedbackFixture, JavaScriptIsolation, MediaIntegration)
+Vendor/*.lock             Pinned versions, URLs and SHA-256 manifests (deps, media-tools, ai-audio, upscaler)
+Vendor/AgeBridge/         Go passphrase-encryption helper (macease-age) and module licenses
+Vendor/JSONCompare/       Disk-backed ICU natural-order JSON comparison bridge
+Vendor/licenses/          Verified license texts for pinned Swift packages and vendored headers
+Vendor/patches/           Patches applied to pinned third-party sources
+scripts/                  Build, signing, verification, dev/release install, DMG packaging and benchmark scripts
+docs/                     guide.md, SPEC.md, adr/, spikes.md, subsystem docs and validation records
+project.yml               XcodeGen project specification
 Makefile                  Developer entry points (see CONTRIBUTING.md)
 ```
 
@@ -608,17 +646,19 @@ ordinary Derived behavior. See section 8.5 and ADRs 0040 and 0083.
 
 The isolated download runtime includes MIT-licensed QuickJS-NG 0.18.0, built
 from source with a solver-only CLI and pinned by SHA-256 in
-`Vendor/media-tools.lock` (section 22). Its patch, CLI source and license accompany
+`Vendor/media-tools.lock` (section 22), alongside CPython 3.14.10, OpenSSL
+3.5.10, FFmpeg 9.0.3, LAME 3.100, libvpx 1.17.0, dav1d 1.5.5 and Opus 1.6.1.
+Its patch, CLI source and license accompany
 the source distribution. The same manifest pins the Unlicense yt-dlp 2026.11.23
 source distribution and the matching EJS 0.8.0 package.
 
 Libraries linked into MacEase are permissively licensed and compatible with MIT
-distribution. Sections 22–24 permit separately licensed isolated tools and
+distribution. Sections 22–25 permit separately licensed isolated tools and
 models; these are not linked-library license exceptions. Versions are
 the latest stable release at implementation time, pinned by version, source URL
 and SHA-256 in `Vendor/deps.lock`. `scripts/build-deps.sh` downloads, verifies,
 builds arm64 static libraries with deployment target 26.0 and packages them as
-xcframeworks into `Vendor/build/` (ignored by git, cached in CI).
+`Packages/MacEaseKit/Native/CNative.xcframework` (ignored by git, with build intermediates under `Vendor/build/`, cached in CI).
 `Package.swift` fails with a message pointing to the script when they are missing.
 The exception is toml++ 3.5.1, whose single header is committed in the
 `TOMLBridge` target and compiled by SwiftPM as C++17. Its exact source URL and
@@ -626,17 +666,21 @@ SHA-256 are pinned in `Vendor/deps.lock`; it needs no download or xcframework.
 
 | Library | License | Purpose | Build notes |
 | --- | --- | --- | --- |
-| libwebp (+ libsharpyuv, demux, mux) | BSD-3-Clause | WebP and animated WebP encode and decode, ICC via WebPMux | CMake |
-| libavif | BSD-2-Clause | AVIF encode and decode | CMake, with dav1d and libaom |
+| libwebp 1.6.0 (+ libsharpyuv, demux, mux) | BSD-3-Clause | WebP and animated WebP encode and decode, ICC via WebPMux | CMake |
+| libavif 1.4.2 | BSD-2-Clause | AVIF encode and decode | CMake, with dav1d and libaom |
 | libaom 3.15.3 | BSD-2-Clause + AOM Patent License 1.0 | AV1 encoding for AVIF stills | CMake |
 | dav1d 1.5.5 | BSD-2-Clause | AV1 decoding (AVIF fallback, AV1 video on chips without hardware AV1) | Meson and Ninja |
 | libjxl 0.13.0 (+ Highway, Brotli 1.2.1, skcms) | BSD-3-Clause, Apache-2.0 (Highway), MIT (Brotli), BSD-3-Clause (skcms) | JPEG XL encoding | CMake, bundled third_party at the commits libjxl pins |
-| libvpx | BSD-3-Clause + patents | VP8 and VP9 encode and decode, including alpha | configure with an explicit `--target=arm64-darwin*-gcc` |
-| libopus | BSD-3-Clause | Opus encode and decode | CMake |
-| libogg, libvorbis | BSD-3-Clause | Ogg paging, Vorbis encode and decode | CMake |
-| libFLAC | BSD-3-Clause | FLAC encode | CMake, library only (the command line tools are GPL and are not built) |
+| libvpx 1.17.0 | BSD-3-Clause + patents | VP8 and VP9 encode and decode, including alpha | configure with an explicit `--target=arm64-darwin*-gcc` |
+| libopus 1.6.1 | BSD-3-Clause | Opus encode and decode | CMake |
+| libogg 1.3.6, libvorbis 1.3.7 | BSD-3-Clause | Ogg paging, Vorbis encode and decode | CMake |
+| libFLAC 1.5.0 | BSD-3-Clause | FLAC encode | CMake, library only (the command line tools are GPL and are not built) |
 | libarchive 3.8.11 | BSD-2-Clause | Archive read and write | CMake with zlib and bzip2 from the SDK, plus xz and zstd. iconv, libxml2, expat and OpenSSL off |
-| xz (liblzma), zstd 1.6.0 | 0BSD, BSD-3-Clause | libarchive codecs | CMake |
+| xz (liblzma) 5.8.4, zstd 1.6.0 | 0BSD, BSD-3-Clause | libarchive codecs | CMake |
+| libdeflate 1.26 | MIT | Optimized DEFLATE for PNG and ZIP | CMake |
+| toml++ 3.5.1 | MIT | TOML parsing and emitting | Official single-header release, C++17 behind an owned C bridge |
+| ICU 78.3, Apple ICU 76 data | Unicode-3.0 | Bounded natural JSON comparison across known macOS collation generations | Filtered static data and adapted disk-backed iterators (ADR 0032) |
+| Swift CoreFoundation comparison shell (`28249ced`) | Apache-2.0 with Swift Runtime Library Exception | Preserve Foundation natural-order semantics | Adapted behind the JSON comparison C bridge; source revision pinned |
 
 Archive readers register decompression filters explicitly, and every
 registration must return `ARCHIVE_OK` before a source opens (ADR 0083).
@@ -645,10 +689,6 @@ validation enables none. No reader enables program filters or a filter that
 can fall back to an external executable, so no archive operation starts a
 decompressor process. ZIP's own compression methods belong to the ZIP format
 reader and need no outer filter.
-| libdeflate | MIT | Optimized DEFLATE for PNG and ZIP | CMake |
-| toml++ 3.5.1 | MIT | TOML parsing and emitting | Official single-header release, C++17 behind an owned C bridge |
-| ICU 78.3, Apple ICU 76 data | Unicode-3.0 | Bounded natural JSON comparison across known macOS collation generations | Filtered static data and adapted disk-backed iterators (ADR 0032) |
-| Swift CoreFoundation comparison shell | Apache-2.0 with Swift Runtime Library Exception | Preserve Foundation natural-order semantics | Adapted behind the JSON comparison C bridge; source revision pinned |
 
 Swift packages are pinned with `exact:` in `Packages/MacEaseKit/Package.swift`
 and recorded in the committed `Package.resolved`. Their license texts, checked
@@ -828,7 +868,8 @@ runs at launch. Cluster separators between operations are kept while a section
 retains its default order and dropped once the user reorders it. Reset All
 clears the arrangement.
 
-Only image/video Resize and image/video/audio Compress have **Custom Size…**.
+Only image/video Resize and image/video/audio Compress have **Custom Size…**,
+and video Playback Speed has **Custom Speed…**.
 Flip leaves share Rotate. Video animation leaves share Convert. JSON commands
 are flat operation-level leaves. Separators divide preset groups.
 There are no category headers inside homogeneous menus, redundant option forms,
@@ -858,14 +899,14 @@ Selection rules:
 
 | Kind | Extensions |
 | --- | --- |
-| image | jpg, jpeg, jpe, png, apng, heic, heif, hif, avif, jxl, webp, gif, tif, tiff, bmp, tga, psd, ico, icns, svg, dng, cr2, cr3, nef, arw, raf, orf, rw2 |
-| video | mp4, m4v, mov, mkv, webm, avi, flv |
-| audio | mp3, m4a, aac, wav, aif, aiff, aifc, flac, ogg, oga, opus, caf |
+| image | jpg, jpeg, jpe, png, apng, heic, heics, heif, hif, avif, jxl, webp, gif, tif, tiff, bmp, tga, psd, ico, icns, svg, dng, cr2, cr3, nef, arw, raf, orf, rw2 |
+| video | mp4, m4v, mov, mkv, webm, avi, flv; plus fallback-decoded inputs wmv, asf, mpg, mpeg, m2ts, mts, vob, rm, rmvb, 3gp, 3g2, mxf, dv, ogv (section 25.3) |
+| audio | mp3, m4a, aac, wav, aif, aiff, aifc, flac, ogg, oga, opus, caf; plus fallback-decoded inputs wma, ac3, dts, mp2, wv, ape, tta, amr, ra, mka (section 25.3) |
 | pdf | pdf |
 | document | docx, odt, rtf, rtfd (including directory packages) |
 | plist | plist (binary or XML) |
 | text | txt, text, md, markdown, log, csv, tsv, ini, cfg, conf, json, xml, yaml, yml, toml, html, htm, css, js, mjs, cjs, ts, tsx, jsx, c, h, cpp, hpp, cc, hh, cs, java, kt, py, rb, go, rs, php, pl, lua, sh, bash, bat, cmd, ps1, psm1, sql, srt, vtt, asc, tex, rst, env, props, properties, gradle, cmake, m, mm, swift, vb, r, jl |
-| archive | zip, 7z, tar, gz, tgz, bz2, xz, rar, including compound tar.gz names |
+| archive | zip, 7z, tar, gz, tgz, bz2, xz, rar, including compound `tar.gz` names and `.zip.NNN`, `.7z.NNN`, `.tar.gz.NNN` split volumes (section 8.5) |
 | folder | Directories. Packages such as `.app` are files with only All Files operations. |
 
 M4A remains Audio. Flect's classification of M4A as Video is not adopted.
@@ -881,7 +922,7 @@ installs. Single leaves and count constraints follow section 4.2.
 
 | Kind | Primary groups, in order | More groups |
 | --- | --- | --- |
-| Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Add Backdrop; Make PDF; Make GIF; Make Icon; Extract Frames; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
+| Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Add Backdrop; Make PDF; Make GIF; Join Images; Make Icon; Extract Frames; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
 | Videos | Edit Video…; Convert; Compress; Resolution; Extract Audio; Thumbnail; Subtitles | Rotate; Playback Speed; Remove Audio; Frame Rate; Background; Extract Frames |
 | Audio | Trim…; Enhance Audio…; Convert; Compress; Normalize Loudness; Subtitles | — |
 | PDFs | Edit Pages…; Merge…; Export as Images; Export as Text; Compress; Rotate; Extract Pages…; Split into Pages | Rename with Apple Intelligence…; Add or Remove Password…; Watermark…; Page Numbers |
@@ -918,11 +959,11 @@ visibility keys are discarded; a hidden `video.trim/` migrates once to
 | Background | Remove, Green Screen, Blue Screen, Custom Color, Blur; Color Key for images only |
 | Add Backdrop | Light, Dark, Blue Gray, Sand |
 | Remove Metadata / Recognize Text | All, Location Only, Selected Fields / Copy Text, Save as .txt, Show |
-| Make Icon | macOS Icon (.icns), iOS AppIcon Set, Windows Icon (.ico) |
+| Make GIF / Join Images / Make Icon | 10 fps, 5 fps, 1 fps / Vertical, Horizontal, Grid / macOS Icon (.icns), iOS AppIcon Set, Windows Icon (.ico) |
 | Video Resize | 50%; 2160p (4K) (hidden), 1080p, 720p, 480p, 360p; Custom Size… |
+| Video Playback Speed | 0.5×, 0.75×, 1.25×, 1.5×, 2×, 4×; Custom Speed… |
 | Video Thumbnail | First Frame, Middle Frame; Choose Frame… |
 | Video Extract Frames | Every Second, Every 5 Seconds, Every 10 Seconds |
-| Make GIF | 10 fps, 5 fps, 1 fps |
 | Audio and video Subtitles | SRT, WebVTT, Plain Text; Translated SRT |
 | Video Compress | Discord (20 MB), X, Instagram Reels, LINE, Email (18 MB); 10 MB, 25 MB, 50 MB, 100 MB (hidden); High Quality, Medium Quality, Low Quality; Custom Size… |
 | Video Convert | MP4, MOV, M4V (hidden), MKV, WebM, AVI (hidden), FLV (hidden); GIF, GIF for X (15 MB), Animated WebP, APNG (hidden); SDR when applicable |
@@ -930,7 +971,7 @@ visibility keys are discarded; a hidden `video.trim/` migrates once to
 | Audio Convert | MP3, M4A (AAC), M4A (ALAC), AAC, WAV, AIFF, FLAC, OGG (Vorbis), Opus, CAF (PCM), CAF (ALAC) |
 | Audio Compress | 192 kbps, 128 kbps, 96 kbps, 64 kbps; Custom Size… |
 | Normalize Loudness / Frame Rate | −14 LUFS, −16 LUFS, −23 LUFS / 24 fps, 30 fps, 60 fps |
-| PDF Page Numbers | Bottom Center, Bottom Right |
+| PDF Export as Images / Rotate / Page Numbers | PNG, JPEG, TIFF / 90° Right, 90° Left, 180° / Bottom Center, Bottom Right |
 | Encoding / Line Endings / Lines | UTF-8, UTF-8 with BOM, UTF-16, Shift_JIS / LF (macOS, Linux), CRLF (Windows) / Sort, Remove Duplicates, Remove Empty Lines, Trim Trailing Whitespace |
 | Folder Compress / Folder Tree | ZIP, 7z, TAR, tar.gz / Copy, Save as .txt, Save as .md |
 | Checksum | SHA-256, MD5, SHA-1 (hidden), SHA-512 (hidden) |
@@ -997,15 +1038,22 @@ system behavior. Values are remembered only for retained panels.
 | --- | --- | --- |
 | Size | Image/video Resize > Custom Size… | Width and Height in pixels, live result for the first file. One blank dimension preserves proportions; both fit inside the box. Images have Allow enlarging. No mode picker. |
 | Target size | Image/video/audio Compress > Custom Size… | One decimal size field, largest-selected-file hint and live byte equivalent. Image requests expose Allow downscaling; other processing options remain in Settings. No quality/platform picker. |
-| Photo / video editor | Images or videos; over-limit LINE clips with a preselected range | Resizable dark workspace: unified toolbar with centred tool tabs, large viewer with centred transport, sectioned right inspector; video timeline below. Section 8.1.1. |
+| Photo / video editor | Images or videos; over-limit LINE clips with a preselected range | Resizable dark workspace: unified toolbar with centred tool tabs, large viewer with centred transport, sectioned right inspector; video timeline below. Sections 8.1.1–8.1.2. |
 | Speed | One or more videos, Custom Speed… | Numeric playback speed, presets, current save policy. |
 | Trim | Audio trim | Resizable dark window with a full-width waveform timeline, centred transport and Start/End/Length timecodes (section 23.2). |
 | Frame picker | Single video Choose Frame… | Preview and timestamp. |
-| Page order | PDF Merge, Make PDF with multiple images | Thumbnails, reorder/remove, Move Up and Move Down. |
-| Page select | Single PDF Extract Pages… | Page ranges and thumbnails. |
+| PDF page editor | Single PDF Edit Pages… | Page grid, native preview, ordered selection, reorder/delete and session Undo/Redo (section 20.2). |
+| Page order / Page select | PDF Merge, Make PDF with multiple images / Single PDF Extract Pages… | Thumbnails, reorder/remove, Move Up and Move Down / Page ranges and thumbnails. |
+| PDF password / Watermark | Single PDF Add or Remove Password… / PDF Watermark… | Current/new password with confirmation and RC4 disclosure / One-line diagonal text input (section 8.6). |
 | Rename / AI rename | Rename requests | Prefix, suffix, find/replace, numbering (start, step, digits), creation/EXIF date, live preview table; AI suggestions remain editable and require confirmation. |
+| Organize | Folder Organize… | Proposed categories, custom instructions, file-move preview and optional background watching toggle (section 20.1). |
 | Duplicates | Ask every time, the default keep policy | Opens after the scan finishes in Activity. Verified groups with keep-one choices, oldest/newest proposals, reclaimable bytes, Move to Trash. Permanent deletion requires an additional alert. |
 | Analyze | Selected folder roots | Opens after the scan finishes in Activity. One combined report, named roots, totals, largest 50 files, size by type, duplicate and empty summaries, and Export… with a format pop-up (CSV, JSON, HTML, Plain Text, Markdown) that starts at the Settings default. |
+| Browse Contents | Single ZIP Browse Contents… | Searchable hierarchy, read-only member preview and selective export (section 8.14). |
+| Media download | Folder or background yt-dlp… | URL input, Analyze, Video / Audio Only / Images mode, format/resolution/subtitles, destination picker and live per-item progress/retry (sections 22.1 and 24.1). |
+| Upscale / Enhance Audio | Single image Upscale Photo… / Single audio Enhance Audio… | Input dimensions/limits and local Swin2SR confirmation / Clean Speech vs Vocals & Instrumental mode and downmix disclosure (section 24.3). |
+| Local share / File protection / Related files | Share with QR Code… / Encrypt or Decrypt… / Find Related Files… | Private-LAN interface picker, QR code, 15-minute timer and Stop Sharing / Passphrase entry & confirmation / Folder scope picker, exact and similar-image matches with Reveal in Finder (sections 24.2 and 24.4). |
+| Update | Update Available / menu bar / notification | Available vs installed version, manual upgrade steps, Open Extension Settings and Download from Official Site (section 12). |
 | Text result | OCR Show, multi-file checksum, report details | Read-only text, Copy and Save. |
 | Password / Encoding | Engine requests | Secure archive password field remembered only for the batch, or ambiguous source text encoding. |
 | Panel failure | Failed panel preparation | Actionable failure and retry or close. |
@@ -1101,14 +1149,14 @@ notifications are on (ADR 0106). Until quit, a
 sRGB and nothing is saved. With the status item hidden the command is
 unavailable; the editor's eyedropper, colour well and the system colour
 panel's eyedropper remain. Finder Preview shows a checkmark while the saved preview setting is on
-and toggles the same setting as the Finder command. **Show Progress** appears while jobs run. The
+and toggles the same setting as the Finder command. **Show Activity** appears while jobs run. The
 status item uses the Context Page template glyph (ADR 0027). While busy, its
 highlighted row steps through three frames every 0.4 s; with Reduce Motion on,
 a static busy frame shows instead. An attention badge appears when the latest
 batch has failures other than cancellation, or when Finder Sync is disabled
 after onboarding. Opening the menu or a later successful batch clears it.
 The status item retains the native labels **MacEase**, **MacEase, processing**,
-and **MacEase, needs attention**.
+**MacEase, needs attention**, and **MacEase, update available**.
 
 `UserNotifications` sends at most one completion banner per batch, with counts,
 the first problem, Undo, and Show in Finder. Fully successful batches show only
@@ -1149,15 +1197,16 @@ or OK buttons. Language changes ask before relaunch because active jobs stop.
 | Page | Settings and defaults |
 | --- | --- |
 | General | Language (System, English, Japanese), Open at login (on), notifications, Check for updates automatically (on). Saving Results: Save results — Save as new file (default) / Replace original (move original to Trash, Undo); If some content can’t be kept — Ask (default) / Save without it (applies only to results saved as new files; Replace always asks; section 8.2). Show Activity automatically (on); Close automatically After success (on), After cancellation (on), After failure (off). Menu Bar: Show in menu bar (on), Show recent operations (on, disabled while the status item is hidden). Allow permanent deletion (off). Show Welcome Window… |
-| Folder Access | Locations: standard and additional folders with access-check status, Add Folder…, Remove from List, Check Access, Show in Finder. Access and Availability: Extension Settings…, Files & Folders…, Full Disk Access…, Refresh. |
 | Finder Menu | One organizer per scope, chosen with **Menu for** (Commands, then each kind and All Files). One list shows MacEase Menu, More and Hidden, plus Finder Menu for Commands, with drag reordering within and across sections and multiple selection, Move Up / Move Down (Option-Command-Up/Down), Move To, a context menu, expandable leaf checkboxes with "n of m items", capability and fixed-item notes, VoiceOver position values, and per-scope Restore Defaults… with confirmation. The last checked leaf of a group cannot be unchecked ("Hide it instead to remove it from the menu."). Options… sheets hold Images/Videos Resolution slots, Videos Compress MB slots and platform presets, Images Compress platform presets, Images/Videos Rotate extra angle (45°), Videos Frame Rate values and Audio Normalize Loudness values, each with one Reset for the sheet. In Commands, Open Terminal Here ▸ Options… chooses the app (Terminal by default; iTerm, Ghostty, Warp, WezTerm and kitty when installed, found by bundle identifier without launching them; Other… opens an application panel); a saved app that no longer exists shows "“name” can’t be found. Choose another application." New File ▸ Options… has Text, Markdown, Rich Text and Word template checkboxes, all on; with none checked New File is left out of menu.json and its row reads "No templates selected". |
 | Finder Windows | Finder Preview: Show Finder Preview beside Finder windows (off). Storage Bar: Show storage bar in Finder windows (on), with the hint "To see it, choose View > Show Status Bar in Finder." while Finder's status bar is hidden. Permissions: Accessibility and Automation status, read without prompting, with Open Settings… when not allowed. File Types: Source code and text, HTML, Markdown, SVG, PDF, Fonts, Images, Video, Audio, Archives (all on; off uses the macOS preview). Text: code font (System Monospaced or an installed monospaced family), code font size (12, 9–24), wrap long lines (on). Fonts: sample text (empty uses the built-in sample). Trusted Folders: Add Folder… and Remove. Section 25. |
+| Folder Access | Locations: standard and additional folders with access-check status, Add Folder…, Remove from List, Check Access, Show in Finder. Access and Availability: Extension Settings…, Files & Folders…, Full Disk Access…, Refresh. |
 | Images | Default Quality per format, Optimize PNG files when converting, Target-Size Compression (Allow lower resolution, Allow lower frame rate), GIF dithering, Remove Metadata fields (EXIF, GPS, maker notes, comments, XMP, IPTC), platform GPS policy, Background: Subject to keep (Subject default, or Person), Green Screen color (#00B140), Blue Screen color (#0047BB), Custom Color and blur radius, Color key and its tolerance, Corner color for rotation (transparent when possible or a chosen color), SVG Method (Trace shapes or Embed PNG) and Colors (1–8). |
 | Video | Codec for re-encoding (Auto, H.264, HEVC), Priority (speed or quality), Allow lower resolution and Allow lower frame rate, Corner color, editable frame-rate values, animated-image width/fps/colors/dithering/loop/range defaults for GIF/WebP/APNG, thumbnail format/quality/maximum width, Subject to keep (Person default), transparent-video format. Frame-rate menu values are in Finder Menu > Videos > Frame Rate > Options…. |
 | Audio | Default Bitrate per format, MP3 mode (CBR/VBR) and VBR quality, extracted-audio bitrate (Automatic (keep original when possible) copies the stream, explicit rates re-encode). Loudness menu values are in Finder Menu > Audio > Normalize Loudness > Options…. |
-| Folders | Verified duplicate matching, minimum bytes (0), ignore empty files (on), optional name/time match (off), Ignore hidden files, copy to keep (Ask every time default, Keep oldest, Keep newest), excluded folder names plus an Exclusion Rules sheet for folder, file, and extension patterns per scope (all folder scans, Remove Duplicates, Remove Empty Folders, Folder Tree, Analyze, Rename), folders-only Tree (off), empty-folder definition, rename defaults, archive defaults including exclusion of `.DS_Store`, `__MACOSX`, and AppleDouble files from new archives, Analyze default export format (CSV). |
 | Text & PDF | Characters Shift_JIS cannot encode (fail default, ?, numeric references, or validated custom substitute), JSON indent (2, 4, tab), Sort keys comparison (ordinal default, case-insensitive, natural), ascending/descending (ascending), recursive/root-only (recursive), Keys to put first (empty), primitive-array sorting (off), CSV type inference (off). PDF section: page image resolution (144 dpi), layout (pages folder default, loose files optional). |
+| Folders | Verified duplicate matching, minimum bytes (0), ignore empty files (on), optional name/time match (off), Ignore hidden files, copy to keep (Ask every time default, Keep oldest, Keep newest), excluded folder names plus an Exclusion Rules sheet for folder, file, and extension patterns per scope (all folder scans, Remove Duplicates, Remove Empty Folders, Folder Tree, Analyze, Rename), folders-only Tree (off), empty-folder definition, rename defaults, archive defaults including exclusion of `.DS_Store`, `__MACOSX`, and AppleDouble files from new archives, Analyze default export format (CSV). |
 | Text Recognition & AI | OCR languages and output default (clipboard), OCR file encoding (UTF-8 default, UTF-8 BOM, UTF-16 LE BOM, Shift_JIS), spoken language, subtitle format and translation target, Use Apple Intelligence. Audio and video share subtitle settings. |
+| Organization | Approved folder policies, category and instruction editor, per-folder background watching and pause/resume controls, Recent Organization list with old-name search, category correction and batch Undo (section 20.1). |
 | Advanced | Concurrency, Security: Create New Token, History: Clear History…, Reset All Settings… with confirmation, Troubleshooting: Logs (Open Console), Copy Diagnostics. Full Disk Access stays on Folder Access. Reset preserves history and preset overrides unless explicitly selected. |
 | About | Version, links, MIT license, third-party notices. |
 
@@ -1189,7 +1238,7 @@ The arbitrary-angle dial is replaced by one editable extra-angle leaf.
 Columns: **ID** is the stable operation identifier. **Mode** is the commit mode
 from section 3.5. Transform resolves through the output-mode switch. Presets
 are menu leaves with groups and visibility from section 4. Only Resize and
-Compress offer Custom Size…. Essential input windows are listed in section 5.
+Compress offer Custom Size…, and video Playback Speed offers Custom Speed…. Essential input windows are listed in section 5.
 
 ### 8.1 Images
 
@@ -1199,7 +1248,8 @@ network load, plus ICO and ICNS via the in-house readers when ImageIO fails.
 
 | ID | Presets | Mode | Behavior and acceptance |
 | --- | --- | --- | --- |
-| `image.edit` | — (editor) | Transform | One decoded still image: geometry, color, styles, automatic correction, comparison and session Undo. HDR color edits and RAW outputs always keep the original. Section 8.1.1. |
+| `image.edit` | — (editor) | Transform | One or more decoded still images: geometry, color, styles, automatic correction, markup, comparison and session Undo. HDR color/markup edits and RAW outputs always keep the original. Sections 8.1.1–8.1.2 and 20.2. |
+| `image.enhance` | — (panel) | Derived | Local Swin2SR Core ML 2× upscaling for one opaque, 8-bit SDR still up to 1,000,000 pixels; writes `<stem>-2x.png`. Section 24.3. |
 | `image.resize` | 25%, 50%, 75%, long edge 360, 480, 720, 1080, 1920, 2560, 3840 | Transform | Lanczos via Core Image; keeps format, metadata and every animation frame; never upscales unless Allow enlarging is enabled in the Size panel or saved resize settings |
 | `image.compress` | Discord, X, Instagram, Email, Web, High, Medium, Low quality | Transform | Size targets per section 8.10; quality presets map to per-format quality values; PNG uses lossy quantization; keeps format unless the preset requires another (Instagram requires JPEG) |
 | `image.convert` | PNG, JPEG, HEIC, WebP, AVIF, JPEG XL, GIF, TIFF, BMP, TGA, ICO, ICNS, SVG, PDF | Transform (always Derived for RAW/DNG/PSD inputs and PDF output) | Animated inputs retain all frames and timing in GIF, APNG, or animated WebP; incompatible targets fail before writing. Multi-page TIFF to PDF keeps all pages; other targets must preserve all pages or fail; SVG uses Trace or Embedded PNG per Settings; embedded output retains raster appearance and never claims vector tracing |
@@ -1308,7 +1358,7 @@ size, video duration, save progress and validation or save problems. Photo
 lists offer Copy Edits to Selected and Copy Edits to All Photos. Unchanged or
 invalid edits disable Save.
 
-Clicking Save or pressing Return always saves a new file and preserves the original.
+**Save, close and quit.** Clicking Save or pressing Return always saves a new file and preserves the original.
 The editor stays open and disabled while its batch runs, showing JobCenter
 progress and a Cancel Saving button (an x in a circle) in the foot, or in the
 viewer's status area while the inspector is hidden. Success closes it. Failure
@@ -1368,7 +1418,7 @@ history from before it,
 deselects the Markup item, hides the ruler, returns to Select, and otherwise
 does nothing (ADR 0104).
 
-While an editor is open, MacEase shows its menu bar: it becomes a regular app
+**Menu bar and keyboard shortcuts.** While an editor is open, MacEase shows its menu bar: it becomes a regular app
 (Dock icon, menu bar, Command-Tab) when the first editor window opens and
 returns to an agent only after the last editor window has finished closing,
 so a vetoed close or an editor opening as another closes never flips it, and
@@ -1604,7 +1654,7 @@ problems, the reason a save makes a new file (such as HDR becoming SDR) and
 the drawing limit ("Drawing limit reached. Erase or delete a drawing to draw
 more.") appear in the status area at the leading end of the bar under the
 viewer (section 8.1.1), never over the image, fading in and out.
-Video Markup keeps an inspector with the item list and the Visible Range.
+**Selection, clipboard and layering.** Video Markup keeps an inspector with the item list and the Visible Range.
 Shift-click or Command-click adds or removes an item from the selection, and
 Select All selects every item shown at the viewed frame; dragging any selected
 item moves the selection as one, stopping the whole group at the image edge.
@@ -1645,7 +1695,7 @@ keys such as Space, Return, the arrows and tool letters go to that control
 rather than to playback or markup shortcuts; with keyboard navigation on, Tab
 reaches every palette control in order.
 
-Markup is stored in the oriented source canvas, before crop, rotation and
+**Masked source pixel stage.** Markup is stored in the oriented source canvas, before crop, rotation and
 flips, in normalized top-left coordinates (ADR 0070). Redactions are rendered
 into the source pixels before geometry and colour adjustments, so they stay on
 the covered content after a later crop or rotation; a rectangle drawn on a
@@ -2102,6 +2152,7 @@ Undo remains available. Internal trimming used by VideoEdits is retained.
 | `audio.compress` | 64, 96, 128, 192 kbps | Transform | Re-encodes in the same lossy format, or AAC in M4A for lossless sources and for MP3 below 128 kbps (ADR 0010) |
 | `audio.normalize` | −14 LUFS, −16 LUFS, −23 LUFS | Transform | ITU-R BS.1770-4 integrated loudness; gain only, capped so the 4× oversampled true peak stays at or below −1 dBTP; the notification reports when the cap stopped short of the target |
 | `audio.trim` | — (panel) | Transform | Sample-accurate for PCM and lossless; frame-accurate re-encode for lossy; optional linear fade in/out within the kept range |
+| `audio.enhance` | — (panel) | Derived | Offline sherpa-onnx CPU speech cleanup (GTCRN, up to 600 s, 16 kHz mono WAV) or stem separation (Spleeter, up to 300 s, two 44.1 kHz stereo WAVs). Section 24.3. |
 | `audio.subtitles` | SRT, VTT, TXT, Translated SRT | Derived | Same on-device transcription, translation, settings, and cue rules as video subtitles; no video track required |
 
 Inputs: MP3, AAC, M4A, ALAC, WAV, AIFF/AIFF-C, CAF, FLAC, Ogg Vorbis, Opus
@@ -2163,6 +2214,8 @@ their channel count.
 | `folder.aiRename` | — | Rename | Section 10 |
 | `folder.analyze` | — | Report | One combined report with named roots, aggregate totals, largest files, duplicate/reclaimable and empty summaries. CSV, JSON, HTML, TXT, and Markdown exports are always Derived |
 | `folder.compress` | ZIP, 7z, TAR, tar.gz | Derived | libarchive; one archive per selected folder, or one archive for a multi-item selection named after the parent folder |
+| `folder.organize` | — (panel) | Rename / Move | Local content-based categorization of loose files with policy approval, optional background watching and batch Undo. Section 20.1. |
+| `folder.downloadMedia` | — (panel) | Derived | Download public HTTP(S) video, audio or image galleries into the selected folder via bundled `yt-dlp` / `gallery-dl`. Sections 22.1 and 24.1. |
 
 **Folder filters and exclusions.** Duplicate filters include minimum bytes,
 ignore-empty, optional filename match, and optional modification-time match.
@@ -2198,6 +2251,7 @@ taken name in the save panel (section 3.5) and remain undoable.
 
 | ID | Presets | Mode | Behavior and acceptance |
 | --- | --- | --- | --- |
+| `archive.hatchExtract` | — | Durable in-place (Derived for CP932) | Progressive in-place extraction of local ZIP, 7z, TAR, `tar.gz`/`tgz` and `.NNN` split volumes via `macease-hatchzip` with Pause/Resume and no Undo; CP932 archives route to native Derived extraction (below). |
 | `archive.extract` | — | Derived | The Finder menu is RAR-only; legacy internal requests retain their existing decoder coverage. RAR (read only) uses libarchive into a fresh collision-safe folder named after the archive stem, including when the archive has a single top-level folder; extraction flags `SECURE_NODOTDOT` and `SECURE_SYMLINKS`, absolute and `..` entry names refused before writing, `__MACOSX` skipped, quarantine copied from the archive, output capped at the larger of 1 GiB and 1000× the archive (ADR 0010); encrypted entries open the Password panel |
 | `archive.browse` | — | Report / Derived export | One ZIP; hierarchical listing, name/path search, selected-file preview and explicit selective save; section 8.14 |
 
@@ -2310,6 +2364,7 @@ unchanged.
 
 | ID | Presets | Mode | Behavior and acceptance |
 | --- | --- | --- | --- |
+| `pdf.editPages` | — (panel, one PDF) | Transform | Reorder and delete pages with native preview, session Undo/Redo and surviving annotation/form/outline/link verification (section 20.2). |
 | `pdf.merge` | — (Page order panel when needed) | Derived | One PDF, initially in natural filename order, with page ordering before processing |
 | `pdf.toImages` | PNG, JPEG, TIFF | Derived | 144 dpi from Settings; pages-folder layout by default, optional loose pages with section 3.5 names. Whole output is staged and verified before commit; loose outputs commit without overwrites and retain per-file Undo after partial commit or cancellation |
 | `pdf.toText` | — | Derived | `PDFDocument.string`, pages separated by form feed; scanned PDFs fall back to Vision OCR per page |
@@ -2379,7 +2434,7 @@ rich-text reflow, not Office layout reproduction. Original page breaks, fields,
 revisions, comments, and complex tables can differ. TXT contains only the
 imported string. Every document export reports these fidelity limits.
 
-AppKit's DOCX import drops every picture, so DOCX to PDF restores them from
+**DOCX pictures.** AppKit's DOCX import drops every picture, so DOCX to PDF restores them from
 the package (ADR 0109). The main part is found through `_rels/.rels`, or is
 `word/document.xml` when undeclared, as AppKit assumes; body
 pictures are DrawingML `a:blip` (`r:embed`) and VML `v:imagedata`, with
@@ -2574,6 +2629,9 @@ a visible reason. Audio/video subtitle outputs use `stem.srt`, `.vtt`, or `.txt`
 
 | ID | Presets | Mode | Behavior and acceptance |
 | --- | --- | --- | --- |
+| `any.share` | — (panel, 1–20 files) | Read-only session | Temporary 15-minute private-LAN HTTP server with a 32-byte random token and QR code; section 24.2. |
+| `any.findRelated` | — (panel, one file) | Report | Read-only folder scan for byte-exact matches and visually similar images (Vision distance ≤ 0.5); section 24.4. |
+| `any.protect` | — (panel, one file) | Derived | Standard `age` v1 scrypt passphrase encryption or decryption via `macease-age`, verified before commit; section 24.4. |
 | `any.checksum` | SHA-256, MD5, SHA-1, SHA-512 | Clipboard and Report | One line per file `hash  name`; Text result panel for more than one file |
 | `any.base64` | Encode, Decode | Derived | Encode appends `.b64`; decode removes a trailing `.b64` or `.base64`, otherwise appends `.decoded`; ASCII whitespace is ignored while decoding; malformed input fails without an output; decode never replaces its source |
 
@@ -2837,8 +2895,9 @@ Any unsupported mapping fails with an offending path rather than dropping values
 | Analyze | CSV, JSON, HTML, TXT, Markdown, from one combined multi-root report. |
 | Folder Tree | Clipboard, TXT, Markdown; optional folders-only. |
 
-**Evaluated and deferred.** WMA decode/encode and extraction need a maintainable
-permissive ASF/WMA backend. AV1 video encoding needs timed-video rate control,
+**Evaluated and deferred.** WMA encoding remains deferred pending a maintainable
+permissive ASF/WMA encoder (WMA decoding and audio extraction use the staged
+fallback in section 25.3). AV1 video encoding needs timed-video rate control,
 container integration, quality, performance, cancellation, and target-size proof;
 libaom AVIF still support does not establish those capabilities. AVI MPEG-4
 Part 2/MP3 encoding parity remains deferred; native MJPEG/PCM is the v1 target.
@@ -2975,8 +3034,7 @@ availability changes.
 ## 11. Onboarding and first launch
 
 One **Welcome** window replaces the multi-page wizard. It shows the app icon,
-**Set Up MacEase**, one sentence describing the Finder workflow, and a
-static MacEase screenshot of Resize > 50%, with descriptive alternative text.
+**Set Up MacEase**, and one sentence describing the Finder workflow.
 No Flect tagline, illustration, or asset is reused.
 
 The checklist holds only what can be finished in the window: the Finder
@@ -3172,7 +3230,7 @@ ignored until the next check.
 | Request transport | 5,000 paths in one request | Automated host test of URL parsing; manual end-to-end check |
 | Image conversion | 12 MP HEIC to JPEG ≤ 0.5 s on M1 | `scripts/bench.sh`, manual |
 | Video compression | 60 s 1080p30 H.264 15 Mbps with AAC to 20 MB ≤ 30 s on M1 | `scripts/bench.sh`, manual |
-| Memory | Peak resident memory ≤ 1.5 GB for any single item except 8K video | Actual Release app: Instruments or Darwin kernel resident high-water mark |
+| Memory | Peak resident memory ≤ 1.5 GB for any single item except 8K video (and ~1.56 GB accepted for large PNG target-size compression in section 21.1 / ADR 0048) | Actual Release app: Instruments or Darwin kernel resident high-water mark |
 | Large batches | 1,000 images processed without UI stalls; menu bar stays responsive | Manual |
 | Idle | Host idle CPU ≈ 0%, resident memory ≤ 80 MB | Manual |
 
@@ -3237,7 +3295,7 @@ that bound. Earlier whole-key results remain historical evidence in
   single-input limits, every scheduled conversion pair, and explicit deferred
   capabilities. Menu presence alone does not prove a conversion works.
 - Real-Mac acceptance exercises Finder invocation, retained panels, Activity's
-  0.8-second delay and focus behavior, notification deduplication, Settings,
+  2-second delay and focus behavior (section 6), notification deduplication, Settings,
   Welcome/reopen/open routing, larger text, light/dark appearance,
   Reduce Motion, Reduce Transparency, and Increase Contrast.
 - Both output modes require device checks of actual final names and formats,
@@ -3257,17 +3315,29 @@ that bound. Earlier whole-key results remain historical evidence in
   unavailable in the owner's environment. Both remain unverified, not passed.
   Existing physical-machine checks and earlier VM results remain evidence;
   all other required checks remain publication gates (ADRs 0036, 0038 and 0042).
+  From v2.1 onward, actual VoiceOver support and verification are excluded
+  across future releases while native labels are preserved (section 21.3, ADRs
+  0047 and 0048).
 
 ## 18. Build, CI, signing and release
 
-- `make bootstrap` installs XcodeGen, CMake, Meson, Ninja, pkg-config and Rust/Cargo with
-  Homebrew, runs `scripts/build-deps.sh`, and generates the Xcode project.
+- `make bootstrap` installs XcodeGen, CMake, Meson, Ninja, pkg-config, Rust/Cargo,
+  Go and Python 3.11 with Homebrew when missing, builds `media-tools`, the v3
+  `toolkit` (`macease-age`, `ai-audio`, `upscaler`) and `CNative.xcframework` /
+  `macease-hatchzip` (`scripts/build-deps.sh`), and generates the Xcode project.
+  `make install-dev` installs and opens `MacEase Dev.app` in `/Applications`
+  signed with a persistent local development identity so TCC grants survive
+  rebuilds.
 - **CI (`.github/workflows/ci.yml`)** on pushes and pull requests to `main`:
-  - `lint` on `macos-26`: `swift format lint --strict --recursive`.
-  - `build-26` on `macos-26` with the newest installed Xcode 26: build native
-    dependencies and bundled runtimes with `make bootstrap` (cached by their pins and build scripts),
-    `swift test`, and `xcodebuild build` of the app in Debug.
-  - `build-27` on the `xcode-27` image (generally available since
+  - `lint` on `macos-26`: `make lint` (`swift format lint --strict --recursive`
+    plus `scripts/check-comments.py`).
+  - `build-xcode-26` on `macos-26` with the newest stable Xcode 26: restore or
+    build cached native dependencies and bundled runtimes (`make bootstrap`,
+    prefetching the pinned GitHub API asset with the workflow token), run
+    `make test` (script regressions, QuickJS isolation, Go `age` bridge and
+    sequential Swift package tests), and run `make build` (Debug build plus
+    `scripts/verify-signing.py`).
+  - `build-xcode-27` on the `xcode-27` image (generally available since
     2026-10-15) with Xcode 27: the same steps.
 - **Signing.** Releases are signed with a self-signed code-signing certificate
   ("MacEase Release"), not notarized. A stable certificate keeps macOS privacy
@@ -3301,15 +3371,16 @@ that bound. Earlier whole-key results remain historical evidence in
   self-signed release identity is inferred from its absent Apple Team ID;
   that identity was not used in the recorded validation.
 - **Release (`.github/workflows/release.yml`)** on tags `v*` on the `xcode-27`
-  image: build native dependencies, regenerate third-party notices, archive
-  Release, sign the helper, app and
+  image: build native dependencies and bundled runtimes, regenerate third-party
+  notices, archive Release for arm64, sign nested helpers, app and
   extension (extension with its sandbox entitlements) with the release identity,
   build `MacEase-<version>.dmg` with an Applications symlink and the install
   window below via `scripts/make-dmg.sh`, sign and verify the DMG container with
-  the same identity,
-  compute SHA-256, create the GitHub Release with the DMG
-  and checksum, and use the matching CHANGELOG section as release notes. The
-  workflow fails when the signing secrets are missing.
+  the same identity, compute SHA-256 checksums for the DMG and corresponding
+  `MacEase-<version>-media-tools-sources.tar.xz` archive, stamp and detached-sign
+  `dist/install.sh` (`dist/install.sh.sig`), verify the installer signature, and
+  publish the GitHub Release with all six assets and the matching `CHANGELOG.md`
+  section as release notes. The workflow fails when the signing secrets are missing.
 - For v1.1.0 through v1.4.0, GitHub Actions remains disabled by owner instruction. Build the
   signed DMG locally from the tag commit and publish it with its SHA-256 and
   release notes. Verify anonymous downloads and `releases/latest`; do not
@@ -3354,17 +3425,19 @@ that bound. Earlier whole-key results remain historical evidence in
 
 ## 19. Out of scope for v1
 
+*(Baseline v1 exclusions; items later superseded are cross-referenced inline.)*
+
 - Intel Macs and macOS earlier than 26.
 - Mac App Store, notarization, automatic update installation.
-- Evaluated but deferred: AV1 video encoding, WMA read/write, AVI MPEG-4
+- Evaluated but deferred: AV1 video encoding, WMA encoding, AVI MPEG-4
   Part 2/MP3 encoding, and alternative transcription backends (section 8.13).
-- WMV decoding, RAR creation, DRM-protected media.
+- WMV decoding *(added in section 25.3 via staged fallback)*, RAR creation, DRM-protected media.
 - SDR-to-HDR conversion of any kind (owner decision, 2026-10-21).
 - Recursive media processing of folder contents (media operations act on
   selected files only).
-- Cloud upload, sharing, accounts, telemetry, crash reporting services.
+- Cloud upload, sharing *(temporary private-LAN QR sharing added in section 24.2)*, accounts, telemetry, crash reporting services.
 - A main document window or drag-and-drop UI.
-- PDF preview (Quick Look covers it).
+- Standalone PDF preview operation *(Quick Look covers it; docked Finder Preview added in section 25.1)*.
 - Windows and Linux.
 
 ## 20. Version 2.0

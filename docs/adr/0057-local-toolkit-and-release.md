@@ -1,10 +1,7 @@
 # ADR 0057: Local toolkit and v3.0 release
 
 Date: 2026-11-05
-
-## Status
-
-Accepted; implementation and release verification are tracked separately.
+Status: Accepted; implementation and release verification are tracked separately.
 
 ## Context
 

@@ -1,156 +1,127 @@
 # Contributing to MacEase
 
-Thanks for your interest in MacEase. This guide explains how to propose changes
-and what reviews look for.
+Thanks for taking the time to contribute! This guide walks through local setup, everyday commands, and what reviews look for so you can ship changes smoothly.
 
-## Ground rules
+## Ground Rules
 
-- Be respectful. See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-- **Never lose a user's file.** Any change that touches file handling must keep
-  the commit model in [docs/SPEC.md](docs/SPEC.md) section 3.5 intact.
-- **Source policy.** GPL, LGPL and AGPL sources may be read to study architecture
-  and algorithms. Never copy, translate, adapt or incorporate their code into
-  MacEase. Implement independently. Bundled dependencies must be permissively
-  licensed, pinned and attributed. See [ADR 0013](docs/adr/0013-flect-style-menu-first-direction.md).
-- AI-assisted contributions are welcome, but you must understand, test and stand
-  behind every line you submit.
+- **Be kind and constructive.** See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- **Never lose a user's file.** Anything touching file output, replacement, or Undo must preserve the commit sequence in [docs/SPEC.md](docs/SPEC.md) section 3.5.
+- **Keep licensing boundaries clean.** You may read GPL, LGPL, or AGPL projects (such as FFmpeg, LAME, gifski, pngquant, or Clop) to understand ideas, **never** to copy, translate, or adapt code into MacEase ([ADR 0013](docs/adr/0013-flect-style-menu-first-direction.md)). Bundled libraries must be permissively licensed, pinned in `Vendor/*.lock`, and covered by generated notices; isolated helper binaries are limited to the exceptions in `SPEC.md` sections 22–25.
+- **Own what you submit.** AI-assisted work is welcome as long as you understand, verify, and stand behind every line.
 
-## Before you start
+## Before Writing Code
 
-- **Bugs:** search existing issues, then open one with the bug template.
-- **Features:** open a feature request first. MacEase keeps its Finder menu
-  short, so new menu items need discussion before code.
-- **Small fixes** (typos, translations, obvious regressions) can go straight to
-  a pull request.
+- **Bugs**: Search existing issues first, then open one with the bug template.
+- **New features**: Start with a feature request. MacEase keeps its Finder menu focused, so new menu entries benefit from quick design alignment before implementation.
+- **Small fixes** (typos, localization tweaks, clear regressions): Feel free to open a pull request directly.
 
-## Development setup
+## Local Setup
 
-Requirements: a Mac with Apple Silicon, macOS 26 or later, Xcode 26 or later
-(Xcode 27 for macOS 27 features), and Homebrew.
+You'll need an **Apple Silicon Mac** running **macOS 26+** with **Xcode 26+** (Xcode 27 for macOS 27 SDK features) and **[Homebrew](https://brew.sh)**.
+
+`make bootstrap` installs missing build tools (`xcodegen`, `cmake`, `meson`, `ninja`, `pkg-config`, **Rust 1.93+**, **Go 1.26.5+**, and **Python 3.11**) and compiles the pinned native libraries and bundled runtimes:
 
 ```sh
 git clone https://github.com/TKY-27/MacEase.git
 cd MacEase
-make bootstrap   # tools, native dependencies, Xcode project
-make build
-make test
+make bootstrap     # tools, pinned native dependencies, Xcode project
+make build         # Debug build + Mach-O signature/entitlement check
+make test          # build-script, JS isolation, Go bridge, and Swift package tests
 ```
 
-Debug builds are named "MacEase Dev" with their own bundle ID, so they can run
-next to an installed release. Onboarding cannot continue while the app is
-outside `/Applications` or `~/Applications`, so install it before first launch:
+### Running a Development Build
+
+Debug builds use the name **MacEase Dev** and a separate bundle ID (`.dev`), so they coexist safely with an installed release. Because onboarding requires the app to live in `/Applications` or `~/Applications`, install it with:
 
 ```sh
 make install-dev
 ```
 
-This builds, copies the app to `/Applications/MacEase Dev.app`, signs it with a
-local identity kept in `~/Library/Application Support/MacEase Dev Signing` and
-opens it. Xcode’s ad hoc signature changes with every build, which makes macOS
-drop Accessibility and Automation grants; the local identity keeps them.
-The new build is signed and verified beside the installed app before it
-replaces it, so a failed install leaves the installed app running.
+`install-dev` stages and signs **MacEase Dev.app** using a stable local identity in `~/Library/Application Support/MacEase Dev Signing` before swapping it into `/Applications` and launching it. Using a stable local certificate keeps your macOS Accessibility and Automation permissions intact across rebuilds (unlike Xcode's changing ad-hoc signature), and staging beside the destination leaves your running copy untouched if a build fails.
 
-Then enable the "MacEase Dev" Finder extension in onboarding, or open System
-Settings > General > Login Items & Extensions and enable it under Finder
-Extensions.
+Once launched, click **Turn On** in the Welcome window (or enable **MacEase Dev** under **System Settings > General > Login Items & Extensions > Finder**).
 
-## Commands
+## Command Reference
 
-Run from the repository root.
+Run commands from the repository root. Builds treat all warnings as errors.
 
-| Purpose | Command |
+### Daily Workflow
+
+| Command | What it does |
 | --- | --- |
-| Install tools, build native dependencies, generate the Xcode project | `make bootstrap` |
-| Build the age helper and local AI resources | `make toolkit` |
-| Rebuild native dependencies only | `scripts/build-deps.sh` |
-| Generate the Xcode project | `xcodegen generate` |
-| Build the app (Debug) | `make build` |
-| Unit tests (build scripts, bridge, package) | `make test` (checks dependency scripts and JS isolation, then runs Go bridge and sequential Swift package tests) |
-| Build and dev install script regression tests only | `make test-build` (audio fixtures use `MACEASE_AI_BUILD_PYTHON`, default `python3.11`; `scripts/test-install-dev.sh` injects install failures in a disposable directory) |
-| Encryption bridge tests only | `make test-age` (uses the installed Go toolchain and pinned module dependencies) |
-| Activity defaults and release-link migration in an isolated app | `make test-feedback` |
-| Download integration against a controlled HTTP fixture | `make test-media-integration FIXTURE_URL=… FIXTURES=…` (add `CAPACITY=--capacity` for the disk-space check) |
-| Compare release SVG conversion and measure selective ZIP preview | `make bench-features BASELINE=… CANDIDATE=… FIXTURES=… RESULTS=…` |
-| App-hosted editor regression tests | `make test-app` |
-| Full tests on a real Mac, including capability-gated and app-hosted tests | `make test-device` |
-| Lint | `make lint` (runs `swift format lint --strict --recursive App AppTests FinderSync Packages`, then checks comment length) |
-| Format | `make format` (runs `swift format format --in-place --recursive App AppTests FinderSync Packages`) |
-| Create the release signing identity (into `build/signing/`) | `scripts/create-signing-identity.sh [--set-secrets] [dir]` |
-| Release DMG locally (identity from an unlocked keychain file) | `MACEASE_SIGNING_KEYCHAIN=<path> make dmg` |
-| Ad-hoc signed DMG for local testing | `MACEASE_ALLOW_ADHOC=1 make dmg` |
-| Benchmarks | `scripts/bench.sh` |
-| Regenerate the app icon and template glyph assets | `swift scripts/make-app-icon.swift` |
-| Regenerate the DMG window background | `swift scripts/make-dmg-window.swift background` |
+| `make build` | Re-signs bundled helpers, regenerates `MacEase.xcodeproj`, builds Debug, and verifies Mach-O signatures/entitlements |
+| `make install-dev` | Builds, signs with your persistent local dev identity, installs into `/Applications/MacEase Dev.app`, and opens it |
+| `make lint` | Runs `swift format lint --strict` across `App AppTests FinderSync Packages` and checks the `< 8 words` comment rule |
+| `make format` | Formats all Swift sources in place with `swift format` |
+| `make project` | Ad-hoc signs bundled helpers under `Vendor/build/` and regenerates `MacEase.xcodeproj` from `project.yml` |
+| `xcodegen generate` | Regenerates `MacEase.xcodeproj` directly from `project.yml` |
 
-For the feature benchmark, generate the inputs with
-`scripts/bench.sh feature.fixtures "$FIXTURES"`. Supply the two release
-Benchmarks executables and a fresh results directory.
+### Testing & Benchmarks
 
-The media integration fixture serves `source.mp4`, DASH `manifest.mpd`, HLS
-`playlist.m3u8` and an `index.html` video with English VTT subtitles.
-Its `slow.mp4` route throttles the transfer and `disconnected.mp4` drops it
-until the harness creates `recovery.enabled` in the fixture directory.
-Use a disposable fixture directory shared with the server.
+| Command | What it does |
+| --- | --- |
+| `make test` | Runs `test-build`, QuickJS isolation probe, Go `age` bridge tests, and sequential `MacEaseKit` Swift tests |
+| `make test-app` | Runs app-hosted tests (`MacEaseAppTests`) under the non-activating `DebugTests` host |
+| `make test-device` | Full real-Mac gate: `build` + `test` with `MACEASE_DEVICE_TESTS=1` (missing capabilities fail instead of skipping) + `test-app` |
+| `make test-build` | Regression tests for dependency/media/AI-audio build scripts and `install-dev.sh` (`MACEASE_AI_BUILD_PYTHON` defaults to `python3.11`) |
+| `make test-age` | Runs Go unit tests in `Vendor/AgeBridge` |
+| `make test-feedback` | Verifies Activity auto-show defaults and release-URL migration in an isolated app fixture |
+| `make test-media-integration FIXTURE_URL=… FIXTURES=…` | Runs download integration against a controlled HTTP fixture (`CAPACITY=--capacity` adds the low-disk check) |
+| `scripts/bench.sh` | Runs release-optimized `Benchmarks` (`Packages/MacEaseKit`) |
+| `make bench-features BASELINE=… CANDIDATE=… FIXTURES=… RESULTS=…` | Compares SVG conversion and selective ZIP preview across two release `Benchmarks` binaries (prepare inputs with `scripts/bench.sh feature.fixtures "$FIXTURES"`) |
 
-Builds treat warnings as errors. Keep these commands working; if one changes,
-update this table and README.md in the same commit.
+<details>
+<summary>Notes on the media integration fixture</summary>
 
-## Code style
+The HTTP fixture serves `source.mp4`, DASH `manifest.mpd`, HLS `playlist.m3u8`, and an `index.html` video with English VTT subtitles. Its `slow.mp4` route throttles throughput, and `disconnected.mp4` drops connections until the harness writes `recovery.enabled` into the shared disposable fixture directory.
 
-- Swift API Design Guidelines and the repository's `.swift-format`.
-- `make lint` must pass with zero warnings; builds treat warnings as errors.
-- Comments explain why, never what, and stay short.
-- No force unwraps, no dead code, no debug prints.
+</details>
 
-The binding rules are in [AGENTS.md](AGENTS.md) and apply to human
-contributors too.
+### Dependencies & Assets
 
-## Tests
+| Command | What it does |
+| --- | --- |
+| `make bootstrap` | Installs missing Homebrew tools, builds all native libraries and bundled runtimes, and generates the Xcode project |
+| `make deps` | Rebuilds `media-tools` and `CNative.xcframework` / `macease-hatchzip` (`scripts/build-deps.sh`) |
+| `make media-tools` | Rebuilds only the isolated Python / `yt-dlp` / `gallery-dl` / QuickJS-NG / FFmpeg runtime |
+| `make toolkit` | Builds `macease-age`, offline `ai-audio` runtime & models, and the Core ML `Swin2SR` upscaler |
+| `scripts/build-upscaler.sh` | Rebuilds only the Core ML upscaler in its pinned build-only Python environment |
+| `swift scripts/make-app-icon.swift` | Regenerates the app icon and menu template glyphs |
+| `swift scripts/make-dmg-window.swift background` | Regenerates `scripts/dmg-background.tiff` |
 
-- `make test` and `make test-device` run the Go bridge suite before the Swift package tests.
-- Add or update tests for every behavior change.
-- Tests that need hardware encoders, Apple Intelligence or downloadable OS
-  assets must probe the capability and skip only when it is missing.
-- Never weaken or delete a test to make it pass.
-- When the pinned gallery-dl changes, `galleryAllowTableMatchesThePinnedRegistry`
-  fails until you review `GalleryDownloader.allowedRoutes` against the new
-  registry, then update the test's `reviewedRoutes` digest.
+### Packaging & Release Signing
 
-## Pull requests
+| Command | What it does |
+| --- | --- |
+| `scripts/create-signing-identity.sh [--set-secrets] [dir]` | Creates the self-signed release identity in `build/signing/` (never run for routine releases) |
+| `MACEASE_SIGNING_KEYCHAIN=<path> make dmg` | Archives Release and packages a signed DMG, stamped `install.sh` + `.sig`, and media-tools source archive into `dist/` |
+| `MACEASE_ALLOW_ADHOC=1 make dmg` | Builds an ad-hoc signed DMG for local packaging tests only (never publish) |
 
-- One logical change per pull request.
-- Conventional Commit messages in English (`feat(image): add AVIF quality setting`).
-- Fill in the pull request template, including how you verified the change.
-- Update `docs/SPEC.md` (with its Changelog and an ADR) if behavior or a decision
-  changes, and `CHANGELOG.md` for user-visible changes.
-- User-facing strings need English and Japanese entries in the String Catalogs.
+## Code Style & Testing Guidelines
+
+The binding engineering rules live in [AGENTS.md](AGENTS.md) and apply to human and AI contributors alike:
+
+- Follow Swift API Design Guidelines and `.swift-format`. `make lint` must pass with zero warnings.
+- Write comments **only** to explain *why* (intent, constraint, trade-off, or surprise), in **fewer than eight words** (`scripts/check-comments.py` enforces this). Never leave TODOs or commented-out code.
+- No force unwraps, unsafe casts, swallowed errors, silent fallbacks, debug prints, or speculative single-caller abstractions.
+- Add or update tests for every behavior change, and never weaken or delete a test to make it pass. Capability-dependent tests (hardware encoders, Apple Intelligence, Speech/Translation assets) must probe the capability and skip only when unavailable.
+- When updating the pinned `gallery-dl` version, `galleryAllowTableMatchesThePinnedRegistry` will fail until you review `GalleryDownloader.allowedRoutes` against the new extractor registry and update its `reviewedRoutes` digest.
+
+## Pull Requests
+
+- Keep each pull request focused on one logical change, using imperative English Conventional Commits (`feat(video): add target-size planner`).
+- Complete the pull request checklist, including how you verified the change.
+- If a product behavior or architectural decision changes, update [docs/SPEC.md](docs/SPEC.md) (including its `## Changelog`) and add the next ADR under [docs/adr/](docs/adr/README.md).
+- Keep [README.md](README.md), [README.ja.md](README.ja.md), [docs/guide.md](docs/guide.md), and [CHANGELOG.md](CHANGELOG.md) (`## [Unreleased]`) in sync with user-visible changes, and localize new UI strings in both English and Japanese String Catalogs.
 
 ## Releasing
 
-1. Set `MARKETING_VERSION` in `project.yml` and prepare the matching changelog
-   section. Keep unreleased work under `Unreleased` until ready to publish.
-2. Run `make lint` and `make test-device`. Resolve failures before tagging.
-3. Package with `MACEASE_SIGNING_KEYCHAIN=<unlocked-keychain> make dmg`, using
-   the existing **MacEase Release** identity. Never recreate an existing identity
-   for a routine release. Inspect the DMG, signatures, Finder entitlements,
-   bundled resources and notices, and verify its `.sha256` file. The installer check
-   `scripts/test-install-release.sh <version> <signed-dmg> <sha256>` uses a disposable
-   directory.
-4. Complete the [manual release checklist](docs/spikes.md#manual-release-checklist)
-   on the supported macOS versions and audit the repository before public
-   disclosure. Push the reviewed commit to `main` and review available CI results.
-   If hosted CI is unavailable or waived by the maintainer, record successful
-   local build, test, lint, and packaging checks for the release sources.
-5. Create and push `v<version>`. The release workflow requires the
-   `MACEASE_CERT_P12_BASE64` and `MACEASE_CERT_PASSWORD` repository
-   secrets. It publishes the signed DMG, matching media-tools source archive,
-   both checksums, the stamped `dist/install.sh`, its detached signature
-   `dist/install.sh.sig`, and matching changelog notes.
-   When Actions is disabled, keep it disabled and use `gh release create` with
-   `--verify-tag`, the locally verified DMG and source archive, both checksums,
-   `dist/install.sh`, `dist/install.sh.sig`, and matching notes.
-   Verify the installer before publishing manually:
+1. Bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION` if needed) in `project.yml`, and move `CHANGELOG.md`'s `Unreleased` notes under `## [<version>] - YYYY-MM-DD`.
+2. Run `make lint` and `make test-device` on a physical Apple Silicon Mac and resolve any failures.
+3. Package locally with `MACEASE_SIGNING_KEYCHAIN=<unlocked-keychain> make dmg` using the existing **MacEase Release** identity. Verify the DMG, Mach-O signatures, Finder Sync sandbox entitlements, bundled notices, `.sha256` checksums, and installer (`scripts/test-install-release.sh <version> <signed-dmg> <sha256>`).
+4. Complete the [manual release checklist](docs/spikes.md#manual-release-checklist) across supported macOS versions, push the reviewed commit to `main`, and confirm CI passes (or record full local build, lint, test, and packaging verification if hosted runners are unavailable).
+5. Tag and push `v<version>`. `.github/workflows/release.yml` (using `MACEASE_CERT_P12_BASE64` and `MACEASE_CERT_PASSWORD`) builds and publishes the six release assets (`MacEase-<version>.dmg`, `.dmg.sha256`, `MacEase-<version>-media-tools-sources.tar.xz`, `.tar.xz.sha256`, `dist/install.sh`, and `dist/install.sh.sig`) with notes extracted from `CHANGELOG.md`.
+   If Actions is disabled, publish those locally verified assets from the tagged commit with `gh release create --verify-tag` after checking the installer signature:
 
    ```sh
    scripts/stamp-installer.sh "$version" "$dmg_sha256" | cmp - dist/install.sh
@@ -158,16 +129,9 @@ contributors too.
      -R='identifier "io.github.tky27.MacEase.install" and certificate leaf = H"9082dc4834d061b107dee9605c0c7fbabb5ca3c7"' dist/install.sh
    ```
 
-   Use the tagged version and the verified DMG's SHA-256 for these variables.
-   Build those assets from the tagged commit. Never run automatic and manual
-   publication for the same tag.
-6. Download the published assets, verify the checksum, and confirm the public
-   `releases/latest` API returns the expected tag and release page.
-
-Never publish an ad-hoc test DMG or retag a published version. If a required
-check is unavailable, retain a local release candidate and report the blocker.
+   Never trigger automatic and manual publication for the same tag, and never retag a published version.
+6. Download the published assets anonymously, verify their checksums and installer signature, and confirm `releases/latest` resolves to `v<version>`.
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the
-[MIT License](LICENSE).
+By contributing to MacEase, you agree that your contributions are licensed under the [MIT License](LICENSE).

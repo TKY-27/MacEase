@@ -1,5 +1,18 @@
 # Spikes and Manual Verification
 
+This log records measured macOS framework behavior, memory and latency experiments, and the manual release checklist. When a platform quirk comes up in code review or implementation, add fresh measurements here rather than re-arguing settled findings without new evidence.
+
+**Quick links**
+
+- **Release gate**: [Manual release checklist](#manual-release-checklist) · [Gatekeeper & installer checks](#gatekeeper-and-finder-setup-for-release-400-2026-12-03) · [Hardened Runtime](#hardened-runtime-2026-11-24)
+- **Finder & Preview**: [Finder Sync spike](#finder-sync-spike-2026-10-20) · [Finder Services](#finder-services-and-playback-speed-timing-2026-10-28) · [Docked host panel](#finder-docked-host-panel-2026-11-17) · [Motion sampling](#finder-pane-motion-sampling-2026-12-03) · [Real Finder docking](#docking-against-real-finder-2026-12-03) · [Live Text latency](#finder-preview-live-text-latency-2026-12-07)
+- **File safety & archives**: [Exclusive publication on exFAT/FAT32](#2026-11-24-exclusive-publication-on-exfat-and-fat32) · [Low-space HatchZip extraction](#segment-editing-and-low-space-extraction-2026-10-30) · [Selective ZIP reads & SVG](#svg-preparation-and-selective-zip-reads-2026-10-26) · [Base64 padding](#foundation-base64-padding-2026-12-03)
+- **Images & editor**: [HDR auxiliary images](#hdr-auxiliary-images-2026-10-21) · [PNG buffer reclamation](#png-work-buffer-reclamation-2026-11-02) · [Join Images memory](#join-images-encoding-memory-2026-12-07) · [PencilKit ink & screen color sampler](#pencilkit-ink-rasterization-and-the-screen-colour-sampler-2026-12-07) · [Redaction stage & chroma](#redaction-stage-decoded-chroma-and-drag-cost-2026-12-07) · [Metal shader cache repeatability](#photo-export-and-the-metal-shader-cache-2026-12-07)
+- **Video, audio & downloads**: [Native timecode](#native-timecode-output-support-2026-11-24) · [Editor reverse & GOP timing](#editor-reverse-and-overlay-frame-timing-2026-11-24) · [Audio packet copy & HE-AAC / Matroska priming](#audio-copy-and-mp3-gapless-output-2026-11-05) · [Download latency](#media-analysis-and-download-latency-2026-12-03) · [MP4 faststart in-place writes](#2026-12-07--mp4-faststart-writes-in-place)
+- **Documents, text & AI runtimes**: [Photo-sized DOCX to PDF](#photo-sized-docx-to-pdf-2026-12-07) · [Word picture import](#word-picture-import-2026-12-07) · [Streaming text & JSON memory](#v100-candidate-verification-2026-10-23) · [TOML ownership](#toml-ownership-2026-10-21) · [ONNX Runtime document provenance](#onnx-runtime-document-availability-2026-11-24)
+
+---
+
 ## Photo-sized DOCX to PDF (2026-12-07)
 
 On an Apple M5 running macOS 27.2.1 (26B131), a debug build converted a
@@ -57,6 +70,7 @@ On macOS 27.2.1 (26B131), Darwin Foundation's `Data(base64Encoded:)`
 returned 1, 2 and 1 bytes for `====`, `AA=A` and `AA======`, respectively.
 The Base64 file operation checks the padding suffix across read boundaries
 before passing complete quanta to Foundation.
+
 ## Gatekeeper and Finder setup for release 4.0.0 (2026-12-03)
 
 On macOS 27.2.1 (26B131), the GitHub DMG matched the published SHA-256
@@ -215,31 +229,16 @@ existing APFS-cloned build outputs; GUI, DMG and macOS 26 checks were not run.
 
 ## Manual release checklist
 
-Run against the release candidate on both macOS 26 and macOS 27, as required
-by SPEC section 17. Record the commit, OS, hardware, and observed results in
-the release review. Historical spikes below do not replace these checks.
-For v1.0.0, the owner approved M5/macOS 27 physical acceptance supplemented
-by the available macOS 26 VM; no M1 or macOS 26 physical results are claimed
-(ADR 0030).
+Run against the release candidate on supported macOS versions (macOS 26 and macOS 27), as required by [SPEC.md](SPEC.md) section 17. Record the commit, OS, hardware, and observed results in the release review. Historical spikes below do not replace these checks.
 
-- Install from the signed DMG through the documented Gatekeeper flow. Confirm
-  the app runs from Applications, onboarding completes, and Finder enables
-  the extension. Verify nested menus, mixed selections, and catalog updates.
-- Exercise the 5,000-path request, menu-file sandbox access, and cold launch.
-  Check external and network volumes when validating Finder coverage.
-- Use disposable inputs to check new-file and Replace modes, collisions,
-  cancellation, partial failures, Trash identity, persistent history, and Undo.
-- Check panels, Activity, notifications, settings, reopening, VoiceOver,
-  larger text, light/dark appearance, Reduce Motion, Reduce Transparency, and
-  Increase Contrast. Verify the performance targets in SPEC section 16.
-- Complete HDR quality and metadata checks from SPEC section 8.12 with real
-  gain-map captures and HDR/SDR displays.
-- Install a second build signed with the same identity. Confirm privacy grants
-  and Finder extension enablement survive.
+- **DMG & installer onboarding**: Install from the signed DMG through the documented Gatekeeper **Open Anyway** flow (and verify the stamped `dist/install.sh` + `dist/install.sh.sig` installer flow via `scripts/test-install-release.sh`, [ADR 0090](adr/0090-verified-fresh-install.md)). Confirm the app runs from `/Applications`, Welcome's **Turn On** enables the Finder extension in place ([ADR 0091](adr/0091-turn-on-finder-extension-in-place.md)), and nested menus, mixed selections, and catalog updates work.
+- **Transport & volume coverage**: Exercise the 5,000-path request, menu-file sandbox access, and cold launch. Check external and network volumes when validating Finder coverage.
+- **File safety & Undo**: Use disposable inputs to verify new-file and Replace modes, collision numbering, cancellation, partial batch failures, Trash identity, persistent history, and Undo.
+- **UI & appearance**: Check panels, editors, Finder Preview, Activity, notifications, settings, reopening, larger text, light/dark appearance, Reduce Motion, Reduce Transparency, and Increase Contrast. Verify the performance targets in `SPEC.md` section 16 (and PNG memory bound in [ADR 0048](adr/0048-compression-latency-priority.md)). *(Actual VoiceOver operation is excluded from mandatory release gates from v2.1 onward per [ADR 0047](adr/0047-v2.1-voiceover-scope.md) and [ADR 0048](adr/0048-compression-latency-priority.md); keep native labels intact and never report unrun speech checks as passed.)*
+- **HDR fidelity**: Complete HDR quality and metadata checks from `SPEC.md` section 8.12 with real gain-map captures and HDR/SDR displays.
+- **Upgrade survival**: Install a second build signed with the same release identity and confirm TCC privacy grants, settings, history, and Finder extension enablement survive.
 
-Unavailable checks remain incomplete and block a stable release.
-After publication, separately verify public update checks from a client
-without GitHub authentication (CONTRIBUTING.md, Releasing step 6).
+Unavailable required checks remain incomplete and block a stable release. After publication, download the published assets anonymously, verify their checksums and detached installer signature, and confirm unauthenticated `releases/latest` update resolution ([CONTRIBUTING.md](../CONTRIBUTING.md#releasing), step 6).
 
 ## v1.0.0 candidate verification (2026-10-23)
 
@@ -653,6 +652,9 @@ Environment: macOS 27.0.1, Apple Silicon, FFmpeg 9.0.2 with x265.
 | Can SDR conversion read Matroska HEVC? | No. `AVURLAsset` reports "Cannot Open" for MKV before classification. |
 
 ## Release checklist (manual, run on macOS 26.x and 27.x)
+
+> [!NOTE]
+> Initial v1 checklist snapshot (2026-10-22). Use the maintained [Manual release checklist](#manual-release-checklist) above for current releases.
 
 1. Install the DMG on a clean user account, clear quarantine with Open Anyway,
    enable the extension from onboarding.

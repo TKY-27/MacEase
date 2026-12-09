@@ -1,31 +1,28 @@
-# HatchZip core update for MacEase v3
+# HatchZip Core Helper (`macease-hatchzip`)
 
-## Pin and scope
+> [!NOTE]
+> Originally recorded during the v3.0.0 update to `hatchzip-core` `0.1.10` (`2026-11-14`), updated with current Zstandard crate pins (`zstd-sys` `2.2.0` / Zstandard `1.6.0`). For product behavior and the CP932 legacy-name fallback route, see [SPEC.md](SPEC.md) section 8.5 and [ADR 0083](adr/0083-in-process-archive-filters-and-legacy-names.md).
 
-- Upstream release: [`v0.1.10`](https://github.com/xevrion/hatchzip/releases/tag/v0.1.10), published 2026-11-10.
-- The GitHub tag resolves to commit `e56b4ceca0d28e967ce04834895e693c84a2a7a0`.
-- The [source archive](https://codeload.github.com/xevrion/hatchzip/tar.gz/e56b4ceca0d28e967ce04834895e693c84a2a7a0) has SHA-256 `4db5d76a8ea69a111c9f9630ae80b28e6af7c9f2f18fa5db7dd727f3ccf7bb02`.
-- The Finder menu remains limited to ZIP, 7z, TAR and tar.gz/tgz, including supported numbered volumes. The helper still rejects tar.xz and keeps UnRAR disabled through `default-features = false`.
+## Pin & Format Scope
 
-## Security and compatibility
+- **Upstream release**: [`hatchzip` `v0.1.10`](https://github.com/xevrion/hatchzip/releases/tag/v0.1.10) (`2026-11-10`), commit `e56b4ceca0d28e967ce04834895e693c84a2a7a0`
+- **Source archive**: [`codeload.github.com/xevrion/hatchzip/tar.gz/e56b4cec…`](https://codeload.github.com/xevrion/hatchzip/tar.gz/e56b4ceca0d28e967ce04834895e693c84a2a7a0), SHA-256 `4db5d76a8ea69a111c9f9630ae80b28e6af7c9f2f18fa5db7dd727f3ccf7bb02` (pinned in `Vendor/deps.lock`)
+- **Format scope**: Local ZIP, 7z, TAR, `tar.gz`/`tgz`, and numbered `.zip.NNN` / `.7z.NNN` / `.tar.gz.NNN` split volumes. `tar.xz` is rejected and UnRAR stays disabled via `default-features = false` in `Native/HatchZip/Cargo.toml`.
 
-HatchZip 0.1.10 compares archive paths with filesystem folding and refuses Unicode case or normalization collisions before removing archive bytes. It also protects resume from differently spelled names and refuses unsupported 7z methods during preflight. The prior 0.1.9 fixes for dot-only output names, hard-linked volumes and extracted-output verification remain.
+## Safety & Patch Integration
 
-MacEase keeps its exclusive output directory and stricter absolute-path rejection for ZIP and TAR entries. The adapted patch applies quarantine and syncs output before each persistent checkpoint, then records the `finishing` manifest before upstream removes the archive. The helper supplies HatchZip's new folder metadata side-file path inside its private session. Upstream now restores folder permissions and modified times at the end.
+- **Preflight & path folding**: `0.1.10` compares archive paths under filesystem case/Unicode normalization folding and refuses collisions or unsupported 7z methods before touching archive bytes, keeping `0.1.9`'s protections against dot-only names, hard-linked volumes, and unverified on-disk outputs.
+- **MacEase patch (`Vendor/patches/hatchzip-core-macease.patch`)**: Preserves an exclusive output directory, stricter absolute-path rejection for ZIP/TAR entries, quarantine propagation and `fsync` before each checkpoint, and a `finishing` manifest written before upstream reclaims final archive bytes.
+- **Folder metadata warning**: The Rust wrapper (`Native/HatchZip/src/main.rs`) stores HatchZip's folder-attribute side file inside its private session and restores folder permissions and modification times at completion. If that side file is missing after all payload files are durable, extraction still succeeds and forwards an `ItemWarning` to Activity.
+- **Clean source preparation**: `scripts/build-hatchzip.sh` unpacks and patches into a fresh temporary directory on every build before atomically swapping `Vendor/src/hatchzip-<revision>` and building with `cargo build --release --locked`.
 
-If the saved folder list is lost after every member is safe, HatchZip completes with a warning that those attributes kept their default values. MacEase forwards this to the Activity warning pipeline. Folder attribute application errors remain errors. Each build extracts the verified archive into a separate directory, applies the patch there, and replaces only the revision-named source after preparation succeeds. Cargo recompiles the core from that tree. The existing shared `Vendor/src/hatchzip` tree is untouched.
+## Dependencies & Licensing
 
-## Dependencies and licenses
+- Core license: `MIT OR Apache-2.0` (both `LICENSE-MIT` and `LICENSE-APACHE` are copied into generated notices).
+- Resolved `aarch64-apple-darwin` crates (`Native/HatchZip/Cargo.lock`) are strictly permissive — zero GPL, LGPL, AGPL, or UnRAR crates — including `zstd 0.14.5`, `zstd-safe 8.4.0`, and `zstd-sys 2.2.0` (bundling Zstandard `1.6.0` with both BSD-3-Clause and BSD-2-Clause notices), plus `unicode-normalization 0.1.26`, `tinyvec 1.13.3`, and `lzma-rust2`.
 
-The isolated helper adds `unicode-normalization` 0.1.26, `tinyvec` 1.13.3 and `lzma-rust2` 0.24.0. `lzma-rust2` 0.23.0 remains through sevenz-rust2. The resolved aarch64 macOS dependency set contains no GPL, LGPL, AGPL or UnRAR package. The generated notices include the new crates' license texts. The core remains MIT OR Apache-2.0, and both upstream license files are copied by the build script.
+## Verification Summary
 
-## Verification
-
-- `scripts/build-hatchzip.sh` built the release helper from the pinned archive and generated notices.
-- A deliberately added file in the revision-named source disappeared on rebuild; the rebuilt tree matched a fresh extracted-and-patched copy.
-- `scripts/test-hatchzip.py` passed against the release helper for ZIP, TAR, tar.gz, 7z, numbered volumes, strict paths, passwords, corruption, expansion, hard links, quarantine, pause/resume and recovery identity.
-- A Debug helper run with `MACEASE_HATCH_VERIFY_TEST=1 MACEASE_HATCH_CRASH_TEST=1` passed the output-verification and crash-recovery cases.
-- A ZIP with `straße.txt` and `STRASSE.txt` was refused before mutation; the archive bytes were unchanged.
-- An actual Debug crash at `before-folders`, removal of the saved folder list and resume produced the warning while preserving the extracted payload.
-- Added 0.1.9 cases still confirm dot-only names, hard-linked split volumes and the tar.xz refusal.
-- The constrained APFS sparse-image test was not run. Full Swift and app suites belong to parent integration.
+- `scripts/build-hatchzip.sh` compiles the release binary (`Vendor/build/macease-hatchzip`), signs it, and generates `Vendor/build/hatchzip-third-party.txt`.
+- `python3 scripts/test-hatchzip.py Vendor/build/macease-hatchzip` exercises ZIP, TAR, `tar.gz`, 7z, split volumes, strict path checks, passwords, corruption, expansion caps, hard links, quarantine, case/Unicode collisions (`straße.txt` vs `STRASSE.txt`), and pause/resume recovery.
+- Debug crash-injection runs (`MACEASE_HATCH_VERIFY_TEST=1 MACEASE_HATCH_CRASH_TEST=1`) verify output integrity and `before-folders` warning recovery.

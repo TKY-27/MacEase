@@ -1,160 +1,77 @@
-# Bundled media tools
+# Bundled Media Tools (`media-tools`)
 
-MacEase remains MIT licensed. Its media download and local MP3 workflows launch independent
-third-party executables from `Contents/Resources/media-tools/bin`. It does not
-link FFmpeg into the MacEase app. Local MP3 encoding streams PCM through a pipe
-into libmp3lame, with no automatic fallback or intermediate audio file.
-The same `ffmpeg` and `ffprobe` also decode local media the native engine
-cannot read into a verified intermediate in staging (SPEC section 25.3,
-ADR 0082), with `-protocol_whitelist file`, an explicit `-format_whitelist`,
-QuickTime external references disabled, watchdog limits and no
-`SSL_CERT_FILE`. They never write the user's output.
-These executables retain their upstream licenses. GPL and nonfree FFmpeg
-features are disabled. LGPL FFmpeg and LAME are the isolated executable exception
-recorded in SPEC sections 22–23 and 25.3 and ADRs 0052, 0053 and 0082.
-Gallery downloads use the unmodified GPL-2.0-only gallery-dl command-line
-program as a separate process (ADR 0057). Its implementation is neither linked
-nor copied into the MIT application. Its exact source, license and required
-Requests dependencies are included in the matching source distribution.
+MacEase's own source code is MIT licensed. For web media downloads, local MP3 encoding, and decoding legacy local media formats into verified staging intermediates, MacEase launches independent executables from `Contents/Resources/media-tools/bin` — never linking GPL or LGPL code into the application.
 
-## Build
+## Role & Licensing Boundaries
 
-On an Apple Silicon Mac with Xcode command line tools, CMake, Meson, Ninja and
-pkg-config:
+| Component | Pinned version & license | Role in MacEase |
+| --- | --- | --- |
+| **FFmpeg & ffprobe** | `9.0.3` (`LGPL-2.1-or-later`, built without `--enable-gpl` or `--enable-nonfree`) | Merges/converts downloaded streams (`SPEC.md` §22), encodes local MP3s over a PCM pipe without temp files (§23), and decodes non-native local inputs into verified staging intermediates without ever writing final user outputs (§25.3, [ADR 0082](adr/0082-staged-ffmpeg-decode-fallback.md)) |
+| **LAME** | `3.100` (`LGPL-2.0-or-later`) | Shared `libmp3lame` encoder used by `ffmpeg` ([ADR 0053](adr/0053-audio-preservation-and-editing-stability.md)) |
+| **CPython + OpenSSL** | Python `3.14.10` (`PSF-2.0`) + OpenSSL `3.5.10` (`Apache-2.0`) | Private isolated interpreter (`python3 -I -B`, using macOS `/etc/ssl/cert.pem`) so users never need Homebrew or system Python |
+| **yt-dlp + yt-dlp-ejs** | `2026.11.23` (`Unlicense` sdist) + `0.8.0` (`Unlicense+MIT+ISC`) | Video/audio download analysis and native HTTP/HLS/DASH transfer with offline JS challenge bundles |
+| **QuickJS-NG (`qjs`)** | `0.18.0` (`MIT`, solver-only patch) | Evaluates EJS player challenges with zero file, process, environment, or network APIs ([ADR 0074](adr/0074-smaller-bundled-runtimes.md)) |
+| **gallery-dl** | `1.32.20` (`GPL-2.0-only`, unmodified CLI) + `requests 2.34.2` stack | Separate subprocess for single-post/album image downloads ([ADR 0057](adr/0057-local-toolkit-and-release.md)); never linked into MacEase |
+| **Codec libraries** | `dav1d 1.5.5` (`BSD-2-Clause`), `libvpx 1.17.0` (`BSD-3-Clause`), `opus 1.6.1` (`BSD-3-Clause`) | AV1 decoding, VP8/VP9, and Opus support for `ffmpeg` |
+
+FFmpeg and LAME build as shared libraries with relative `@loader_path` install names, so users can substitute compatible modified builds (ad-hoc re-signing may be needed for macOS code validation) without relinking MacEase.
+
+## Building the Runtime
+
+On an Apple Silicon Mac with Xcode Command Line Tools, CMake, Meson, Ninja, and `pkg-config`:
 
 ```sh
-scripts/build-media-tools.sh
+scripts/build-media-tools.sh          # reuses verified build when .stamp matches
+scripts/build-media-tools.sh --force  # forces a clean rebuild and regenerates the source archive
 ```
 
-The script verifies every archive against `Vendor/media-tools.lock`, then builds
-CPython, OpenSSL 3.5.10, FFmpeg 9.0.3, LAME, libvpx, dav1d 1.5.5, Opus and
-QuickJS-NG from the exact pinned sources.
-QuickJS-NG uses a static arm64 solver-only CLI from its pinned MIT-licensed
-engine source. The stock CLI and `quickjs-libc` are not linked.
-yt-dlp is installed from its
-Unlicense Python source distribution, rather than its GPL-containing macOS
-standalone executable. The pinned EJS wheel contains offline solver JavaScript;
-its matching source distribution is included. Native executables and extensions omit debug and local symbols before signing;
-external symbols remain available for dynamic loading. No package manager or
-external Python is required at runtime. Python's TLS verifier uses macOS's
-`/etc/ssl/cert.pem`; OpenSSL and Python do not need Homebrew libraries.
+What the build does:
 
-Python intentionally omits interactive, database, Tk, ctypes, LZMA and Zstandard
-optional modules. It also omits idlelib, tkinter, turtledemo, ensurepip, certifi
-tests and unused bytecode caches. The build precompiles the Python modules
-loaded by yt-dlp startup, extractor discovery and the YouTube extractor. Python
-checks their source hashes before use. All runtime sources remain bundled and
-`-I -B` prevents user imports and bytecode writes. Download requests use
-the included standard urllib backend.
-The host uses `python3 -I -B -m yt_dlp`, ignores user configuration and plugins,
-passes explicit QuickJS and FFmpeg paths, and never self-updates these tools.
-Image galleries use `python3 -I -B -m gallery_dl` with configuration discovery,
-postprocessors and interactive authentication disabled. Only supported image
-files are accepted; downloads are verified before publishing a new folder.
-`MacEase Source.json` records the requested gallery page, retrieval time and saved
-filenames. This records a download origin, not authorship or authenticity.
+1. Verifies every source archive against SHA-256 pins in `Vendor/media-tools.lock`.
+2. Builds trimmed CPython (omitting `tkinter`, `idlelib`, `ctypes`, database/LZMA/zstd modules, `ensurepip`, and test suites) and precompiles hash-checked bytecode for `yt-dlp` startup and YouTube extraction while retaining all `.py` sources.
+3. Builds `ffmpeg` and `ffprobe` using VideoToolbox H.264/HEVC/AAC, Secure Transport TLS (no OpenSSL link in FFmpeg), `libvpx`, `dav1d`, `libopus`, `libmp3lame` (with `Vendor/patches/lame-media-tools-export.patch` removing the dead `lame_init_old` symbol export), and native PCM/FLAC codecs.
+4. Builds the static arm64 solver-only `qjs` binary, strips local/debug symbols from native binaries while keeping dynamic exports, signs nested Mach-O code, and runs `scripts/verify-js-isolation.py`.
 
-FFmpeg uses native VideoToolbox H.264 and AAC encoders, VP9 through libvpx,
-AV1 decoding through dav1d, Opus through libopus, MP3 through libmp3lame, and
-native PCM/FLAC encoders. HTTPS and encrypted HLS use the macOS Secure Transport
-TLS backend, without linking FFmpeg to OpenSSL.
-FFmpeg and LAME are shared libraries with relative install names. Users can
-replace these independent tools with compatible modified builds. Signing
-replacement executables ad hoc can be necessary under macOS code validation.
-No MacEase source object relinking is needed.
+At runtime, MacEase invokes `python3 -I -B -m yt_dlp` and `python3 -I -B -m gallery_dl` with user configs, plugins, interactive auth, and self-updates disabled. Local fallback decoding further restricts `ffmpeg`/`ffprobe` with `-protocol_whitelist file`, an explicit `-format_whitelist`, disabled QuickTime external references, clean `HOME`/`TMPDIR` staging, and watchdog timeouts.
 
-QuickJS-NG 0.18.0 replaces Node. The pinned yt-dlp 2026.11.23 supports
-QuickJS 2023-12-09 or newer and every QuickJS-NG release; its recommended
-performance floors are QuickJS 2025-04-26 and QuickJS-NG 0.12.0.
-EJS 0.8.0 remains bundled, with remote components disabled. There is one explicit
-runtime and no fallback. QuickJS-NG needs no JIT entitlement under Hardened Runtime.
-The stock CLI exposes host I/O through native modules. MacEase instead applies
-`Vendor/patches/quickjs-solver-only.patch` and supplies `quickjs-solver.c`.
-The C entrypoint accepts only `--script FILE`, `--help` and `--version`.
-It reads and closes the caller-selected script before evaluating any JavaScript.
-The only installed host callback is `console.log`; ordinary language intrinsics,
-base64, promises and clocks remain available. There are no JavaScript file,
-environment, process, worker or network APIs, no `std`/`os`/`bjson` modules,
-and no loader for other files or URLs. Dynamic imports always reject. Static
-imports are syntax errors in the forced script mode; `--std` is rejected.
-The trusted Python process retains download and staging access.
+## QuickJS-NG Solver Isolation
 
-This is an API capability boundary, not an OS process sandbox. It does not
-protect against native engine vulnerabilities, CPU exhaustion or memory exhaustion.
-No wrapper process, sandbox profile or additional entitlement is required.
+Stock QuickJS exposes filesystem, process, and worker primitives through `quickjs-libc`. MacEase omits `quickjs-libc` completely via `Vendor/patches/quickjs-solver-only.patch` and `Vendor/patches/quickjs-solver.c`:
 
-The pinned provider embeds the EJS library, core, player string and challenge JSON
-inside one script, ending with `console.log(JSON.stringify(jsc(...)))`.
-It launches `qjs --script TEMPFILE`, supplies no stdin content, and parses stdout
-as JSON. A nonzero exit or nonempty stderr is a provider failure. The solver
-needs no module loading or host API beyond its final console output.
+- Accepts only `--script FILE`, `--help`, and `--version`; reads and closes the caller's mode-`0600` staged script before evaluating any JavaScript.
+- Installs `console.log` as the sole host callback alongside standard ECMAScript intrinsics, base64 helpers, promises, and clocks — no `std`/`os`/`bjson` modules, no module loader, no dynamic or static `import`, no `--std`, and no JIT entitlement.
+- This is an **API capability boundary** (not an OS sandbox or CPU/memory quota).
 
-The pinned provider creates a mode-0600 JavaScript file using Python's
-`NamedTemporaryFile` and unlinks it in `finally`. `MediaToolProcess` sets `TMPDIR`
-to the per-analysis or download staging directory. Cancellation removes the
-whole staging directory, including a script left by a killed provider.
+`make test` and `scripts/build-media-tools.sh` run `scripts/verify-js-isolation.py` against `Tests/JavaScriptIsolation/capabilities.js` to confirm that file read/write, directory enumeration, process spawning, loopback HTTP, environment reads, module imports, `bjson`, workers, and unexpected globals are all denied.
 
-On 2026-11-24, Node and QuickJS-NG both solved challenges and downloaded format 18
-for `jNQXAC9IVRw`, `aqz-KE-bpKQ` and `M7lc1UVf-VE`, with matching SHA-256 hashes and nonempty audio/video packet streams.
-No temporary JavaScript files remained. Solver timings exclude network and media
-transfer: `time.perf_counter()` surrounds the upstream provider's
-`_run_js_runtime`, with disk cache disabled, once per video/runtime.
+<details>
+<summary>Solver latency observation (2026-11-24)</summary>
 
-| Video | Node 26.13.1 | Stock QuickJS-NG | Solver-only QuickJS-NG |
+Single-run `_run_js_runtime` timings (cache off, network excluded) across three YouTube format-18 downloads with identical output SHA-256 hashes:
+
+| Video ID | Node 26.13.1 | Stock QuickJS-NG 0.18.0 | Solver-only QuickJS-NG 0.18.0 |
 | --- | ---: | ---: | ---: |
-| jNQXAC9IVRw | 0.873 s | 3.119 s | 3.051 s |
-| aqz-KE-bpKQ | 0.871 s | 3.572 s | 3.177 s |
-| M7lc1UVf-VE | 0.819 s | 2.999 s | 2.837 s |
+| `jNQXAC9IVRw` | 0.873 s | 3.119 s | 3.051 s |
+| `aqz-KE-bpKQ` | 0.871 s | 3.572 s | 3.177 s |
+| `M7lc1UVf-VE` | 0.819 s | 2.999 s | 2.837 s |
 
-The upstream EJS integration tests also passed for QuickJS-NG (bulk challenges
-and cached-player reuse). These single-run measurements establish a size/latency trade-off, not a general
-performance benchmark. Player changes can change either runtime's timing.
+QuickJS-NG trades ~2 s of one-time solver CPU time for eliminating Node's large binary and its JIT Hardened Runtime exception.
 
-## Isolation verification
+</details>
 
-`make test` and the media build run `scripts/verify-js-isolation.py` through the
-private isolated Python. The fixture executes with the exact provider arguments,
-empty stdin and a private TMPDIR. It checks normal evaluation first, then real
-attempts to read/write a sibling-directory sentinel, spawn processes, fetch a
-loopback HTTP endpoint, enumerate files, read environment variables, load a file
-module, use bjson and start a worker. It also rejects unexpected globals,
-static imports and the `--std` option. A future runtime restoring these APIs fails.
+## Corresponding Source Archive
 
-The stock 0.18.0 negative control succeeded at read/write, process, HTTP,
-directory, environment, file-module, bjson and worker operations. Its native
-module names are `qjs:std`, `qjs:os` and `qjs:bjson`; bare names fail in this build.
-The solver-only build denied every attempt, modified no sibling files and made
-zero HTTP requests. All three real downloads above match the earlier Node and
-stock runtime SHA-256. Upstream bulk-challenge and cached-player EJS tests pass.
+Every build produces `Vendor/build/media-tools-sources.tar.xz` (plus `.sha256`), bundling all pinned upstream tarballs, `Vendor/media-tools.lock`, `scripts/build-media-tools.sh`, patches, `verify-js-isolation.py`, `LICENSE`, and this document (also copied to `Contents/Resources/media-tools/BUILD.md`).
 
-## Source distribution
+- `make dmg` verifies the archive's SHA-256 and publishes `MacEase-<version>-media-tools-sources.tar.xz` alongside the DMG on every GitHub Release. If this file or any build input changes after the last media-tools build, rerun `scripts/build-media-tools.sh --force` before packaging.
+- **Rebuilding from the release tarball**: Extract `MacEase-<version>-media-tools-sources.tar.xz`, copy `sources/*` into `Vendor/src/media-tools/` inside that extracted layout, and run `scripts/build-media-tools.sh`.
 
-`Vendor/build/media-tools-sources.tar.xz` contains the exact source archives,
-build script, lock manifest, isolation patch/CLI/check/fixture, MIT license and
-this document. The build records its SHA-256 in the adjacent `.sha256` file.
-Release packaging checks the copied archive against that digest. If the check
-fails, run `scripts/build-media-tools.sh --force` to regenerate the archive.
-Publish the archive on the same release as the signed DMG.
-The application contains the manifest, build configuration and license texts.
+Upstream references: [yt-dlp](https://github.com/yt-dlp/yt-dlp) · [yt-dlp EJS wiki](https://github.com/yt-dlp/yt-dlp/wiki/EJS) · [gallery-dl](https://github.com/mikf/gallery-dl) · [FFmpeg legal](https://ffmpeg.org/legal.html) · [QuickJS-NG v0.18.0](https://github.com/quickjs-ng/quickjs/tree/v0.18.0) · [CPython 3.14 configure](https://docs.python.org/3.14/using/configure.html)
 
-To rebuild from the source archive, extract it, create `Vendor/src/media-tools`,
-copy `sources/*` there and run the included script from that directory's parent
-repository layout. The included LAME
-patch removes an export for the removed
-`lame_init_old` API, which otherwise fails current Apple linking. No algorithm
-code is changed. All configure options are preserved in the build script.
-FFmpeg's expanded configuration is also included with the runtime.
+## Bundle Size Inspection
 
-Upstream references: [yt-dlp](https://github.com/yt-dlp/yt-dlp),
-[EJS setup](https://github.com/yt-dlp/yt-dlp/wiki/EJS),
-[CPython configuration](https://docs.python.org/3.14/using/configure.html),
-[FFmpeg licensing](https://ffmpeg.org/legal.html), and
-[QuickJS-NG source](https://github.com/quickjs-ng/quickjs/tree/v0.18.0).
+```sh
+scripts/measure-bundle-size.py /path/to/MacEase.app /path/to/MacEase.dmg
+```
 
-## Size measurement
-
-Run `scripts/measure-bundle-size.py /path/to/MacEase.app /path/to/MacEase.dmg`.
-The table reports file bytes and allocated bytes (`st_blocks × 512`), without
-following symlinks or counting hard links twice. DMG compression is shared across
-components; only its total has an unambiguous compressed size. APFS clone sharing
-and filesystem metadata are outside these file-level measurements.
+Reports logical bytes and allocated disk blocks (`st_blocks × 512`) per component without double-counting hard links or following symlinks.

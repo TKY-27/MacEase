@@ -1,51 +1,49 @@
 # Security Policy
 
-## Supported versions
+## Supported Versions
 
-The first stable release is in preparation. Until it is published, report
-vulnerabilities against `main`. After release, only the latest stable version
-will receive security fixes.
+Security fixes ship on the **latest stable release** (currently `5.x`) and `main`. Older major and minor releases do not receive backported patches.
 
-## Reporting a vulnerability
+| Version | Supported |
+| --- | --- |
+| Latest stable release (`5.x`) & `main` | Yes |
+| `< 5.0` | No |
 
-Please report vulnerabilities privately through
-[GitHub Security Advisories](https://github.com/TKY-27/MacEase/security/advisories/new).
-Do not open a public issue.
+## Reporting a Vulnerability
 
-Include the MacEase version, macOS version, a description of the impact, and a
-minimal file or steps that reproduce the problem. Remove personal data from
-reproduction files and logs before sharing them.
+Please report security issues privately through **[GitHub Security Advisories](https://github.com/TKY-27/MacEase/security/advisories/new)** rather than opening a public issue.
 
-## Scope
+Helpful details to include:
 
-MacEase decodes untrusted files with Apple frameworks and bundled open-source
-libraries. Reports about crafted files that crash MacEase, corrupt or delete
-files outside the selection, or escape the Finder extension sandbox are in
-scope. Vulnerabilities in a bundled library are in scope when MacEase ships an
-affected version.
+- MacEase version and macOS version
+- Clear description of what an attacker or crafted input can achieve
+- Minimal reproduction steps or sample file (please scrub personal data from files and logs first)
 
-## Release signing
+## What's in Scope
 
-Release builds use the project's stable self-signed code-signing certificate.
-They are not Apple Developer ID signed or notarized. Debug builds are ad-hoc
-signed. Verify a download against the SHA-256 checksum published with its
-GitHub Release before opening it, then follow the README's first-launch steps.
+MacEase processes untrusted local files and explicitly requested public media URLs using Apple frameworks, permissively licensed native libraries, and isolated helper executables. Reports in scope include:
 
-The host, Finder Sync extension and bundled Mach-O code enable Hardened
-Runtime. The host remains unsandboxed so it can process Finder selections and
-commit or undo changes beside the originals. The Finder extension is sandboxed.
-Only the host has the Apple Events entitlement for Finder Automation.
-In normal Debug and Release builds, library validation is disabled only for
-the bundled Python, FFmpeg, ffprobe
-and two sherpa audio executables, which load bundled libraries without an
-Apple Team ID. No bundled executable has a JIT entitlement. The host and extension keep
-library validation. The bundled QuickJS solver CLI omits native I/O modules and
-rejects all imports. Its only added host callback is console output; JavaScript
-cannot read/write files, spawn processes or access the network. The Python
-parent supplies its single script before evaluation. This is an API capability
-boundary, not an OS sandbox or protection against native engine vulnerabilities.
-These settings do not provide Apple notarization.
-App-hosted tests use a separate `DebugTests` configuration whose host disables
-library validation for unteamed XCTest/package bundles; this host is not shipped.
-See [ADR 0069](docs/adr/0069-hardened-runtime.md) and the
-[runtime evidence](docs/spikes.md#hardened-runtime-2026-11-24).
+- Crafted files or archives that crash MacEase, traverse paths, or modify/delete files outside the user's intended destination
+- Escapes or privilege bypasses across the Finder Sync extension sandbox or the `macease://` URL token check
+- Bypasses of Finder Preview's quarantine/offline HTML guards, redaction pixel/metadata stripping, or download public-network restrictions
+- Known vulnerabilities in a bundled dependency version that MacEase currently ships
+
+## Release Signing & Runtime Boundaries
+
+Release builds are signed with the project's persistent self-signed certificate (**MacEase Release**) so macOS privacy grants survive updates; they are **not** Apple Developer ID signed or notarized. Before opening a release:
+
+- **DMG downloads**: Verify `MacEase-<version>.dmg` against the `.dmg.sha256` checksum on its GitHub Release, then use **Open Anyway** on first launch.
+- **Terminal installer**: Verify `install.sh` against `install.sh.sig` and the pinned certificate hash using the `codesign --verify` snippet in [README.md](README.md#install) before executing it.
+
+Every Mach-O binary in Debug and Release builds enables **Hardened Runtime** (verified automatically during build and packaging by `scripts/verify-signing.py`):
+
+| Component | Sandbox | Library Validation | Extra Entitlements / Boundaries |
+| --- | --- | --- | --- |
+| **Host app** (`MacEase.app`) | Unsandboxed (processes user selections in place) | Enabled | `com.apple.security.automation.apple-events` (Finder selection reads only) |
+| **Finder extension** (`MacEaseFinderSync.appex`) | App Sandbox enabled | Enabled | Read-only home-relative exception for `menu.json`; performs zero file I/O on selections |
+| **`macease-age` & `macease-hatchzip`** | Unsandboxed helper processes | Enabled | No extra entitlements; passphrases/requests travel over pipes, never CLI args |
+| **Bundled Python, `ffmpeg`, `ffprobe`, and `sherpa-onnx` CLIs** | Unsandboxed helper processes | Disabled (`disable-library-validation`) | Required solely to load bundled dylibs signed without an Apple Team ID; **no JIT** or DYLD entitlements |
+| **QuickJS-NG solver (`qjs`)** | Unsandboxed helper process | Enabled | Built without `quickjs-libc`, I/O modules, imports, process/file/network APIs, or JIT; exposes only `console.log` (API capability boundary, not an OS sandbox) |
+| **`DebugTests` host** *(never shipped)* | Unsandboxed test host | Disabled | Allows loading unteamed XCTest bundles during `make test-app` |
+
+For deeper background, see [ADR 0069](docs/adr/0069-hardened-runtime.md), [docs/media-tools.md](docs/media-tools.md), and the [Hardened Runtime measurements](docs/spikes.md#hardened-runtime-2026-11-24).
