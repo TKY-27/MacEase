@@ -9,7 +9,7 @@
 ## Checklist
 
 - [ ] Behavior matches `docs/SPEC.md` (or `docs/SPEC.md`, its Changelog, and a new ADR in `docs/adr/` are updated)
-- [ ] `make lint` passes with zero warnings (formatting and `< 8 words` comment check)
+- [ ] `make lint` passes with zero warnings
 - [ ] Tests added or updated, and `make test` passes
 - [ ] Original files are never lost or overwritten on failure or cancellation
 - [ ] User-facing strings are localized in both English and Japanese String Catalogs

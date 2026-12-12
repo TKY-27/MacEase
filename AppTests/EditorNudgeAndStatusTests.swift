@@ -17,8 +17,11 @@ extension MediaEditorModelTests {
         )
         let size = model.outputSize
         func position() throws -> CGPoint {
-            guard case .text(_, let at, _, _) = model.selectedOverlay?.mark else { throw XCTSkip("no text") }
-            return model.outputPoint(at)
+            try XCTUnwrap(
+                model.selectedOverlay.flatMap { overlay -> CGPoint? in
+                    guard case .text(_, let at, _, _) = overlay.mark else { return nil }
+                    return model.outputPoint(at)
+                }, "Expected a selected text overlay")
         }
         let start = try position()
         let right: UInt16 = 124

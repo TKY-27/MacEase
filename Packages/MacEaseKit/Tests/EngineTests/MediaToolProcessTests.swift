@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
+import os
 
 @testable import Engine
 
@@ -65,8 +66,8 @@ import Testing
         #expect(!recorded.contains(where: isAlive), "\(recorded) outlived the run")
     }
 
-    private static func killSurvivors(_ identifiers: borrowing Mutex<[Int32]>) {
-        for identifier in identifiers.withLock({ $0 }) where isAlive(identifier) {
+    private static func killSurvivors(_ identifiers: [Int32]) {
+        for identifier in identifiers where isAlive(identifier) {
             kill(identifier, SIGKILL)
         }
     }
@@ -76,7 +77,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let tools = try Self.tools(in: folder)
         let script = "\(Self.fill) >&2; \(Self.fill); \(Self.fill) >&2"
-        let finished = Mutex(0)
+        let finished = OSAllocatedUnfairLock(initialState: 0)
         let runs = Task {
             try await withThrowingTaskGroup(of: Data.self) { group in
                 for _ in 0..<Self.childCount {
@@ -105,9 +106,9 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let tools = try Self.tools(in: folder)
         let script = "trap '' TERM; \(Self.fill) >&2; echo started $$; \(Self.fill); exec /bin/sleep 600"
-        let children = Mutex<[Int32]>([])
-        let cancelled = Mutex(0)
-        defer { Self.killSurvivors(children) }
+        let children = OSAllocatedUnfairLock(initialState: [Int32]())
+        let cancelled = OSAllocatedUnfairLock(initialState: 0)
+        defer { Self.killSurvivors(children.withLock { $0 }) }
         let runs = Task {
             await withTaskGroup(of: Void.self) { group in
                 for _ in 0..<Self.childCount {
@@ -147,7 +148,7 @@ import Testing
             + "i=$((i+1)); echo $i > written; done"
         let children = Mutex<[Int32]>([])
         let writtenDuringStall = Mutex<Int?>(nil)
-        defer { Self.killSurvivors(children) }
+        defer { Self.killSurvivors(children.withLock { $0 }) }
         let run = Task {
             try await MediaToolProcess().runTyped(
                 executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools
@@ -178,7 +179,7 @@ import Testing
         let children = Mutex<[Int32]>([])
         let ticks = Mutex(0)
         let ticksDuringStall = Mutex<Int?>(nil)
-        defer { Self.killSurvivors(children) }
+        defer { Self.killSurvivors(children.withLock { $0 }) }
         let run = Task {
             try await MediaToolProcess().runTyped(
                 executable: Self.shell, arguments: ["-c", "echo $$; exec /bin/sleep 600"], directory: folder,
@@ -220,7 +221,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let tools = try Self.tools(in: folder)
         let processes = Mutex<[Int32]>([])
-        defer { Self.killSurvivors(processes) }
+        defer { Self.killSurvivors(processes.withLock { $0 }) }
         let run = Task {
             try await MediaToolProcess().runTyped(
                 executable: Self.shell, arguments: ["-c", "/bin/sleep 600 & echo $!; echo $$"], directory: folder,
@@ -246,7 +247,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let tools = try Self.tools(in: folder)
         let processes = Mutex<[Int32]>([])
-        defer { Self.killSurvivors(processes) }
+        defer { Self.killSurvivors(processes.withLock { $0 }) }
         let run = Task {
             try await MediaToolProcess().runTyped(
                 executable: Self.shell, arguments: ["-c", "/bin/sleep 600 & echo $!; echo $$; wait"],
@@ -274,7 +275,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let tools = try Self.tools(in: folder)
         let processes = Mutex<[Int32]>([])
-        defer { Self.killSurvivors(processes) }
+        defer { Self.killSurvivors(processes.withLock { $0 }) }
         let run = Task {
             try await MediaToolProcess().runTyped(
                 executable: Self.shell, arguments: ["-c", "/bin/sleep 600 & echo $!; echo $$"], directory: folder,
@@ -306,7 +307,7 @@ import Testing
         try #require(fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1)
         let runner = MediaToolProcess()
         let children = Mutex<[Int32]>([])
-        defer { Self.killSurvivors(children) }
+        defer { Self.killSurvivors(children.withLock { $0 }) }
         let run = Task {
             try await runner.runTyped(
                 executable: Self.shell, arguments: ["-c", "echo $$; exec /bin/sleep 600"], directory: folder,

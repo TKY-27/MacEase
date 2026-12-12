@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -116,7 +117,7 @@ class DependencyBuildStampTests(unittest.TestCase):
         self.root = Path(workspace.name)
         repository = Path(__file__).resolve().parent.parent
         for relative in (
-            "scripts/generate-notices.sh", "scripts/build-hatchzip.sh", "Vendor/deps.lock",
+            "scripts/build-hatchzip.sh", "Vendor/deps.lock",
             "Native/HatchZip/Cargo.toml", "Native/HatchZip/Cargo.lock", "Native/HatchZip/src/main.rs",
             "Vendor/licenses/swift-corelibs-foundation/LICENSE",
         ):
@@ -125,6 +126,11 @@ class DependencyBuildStampTests(unittest.TestCase):
             shutil.copyfile(repository / relative, destination)
         for relative in ("Vendor/JSONCompare", "Vendor/patches"):
             shutil.copytree(repository / relative, self.root / relative)
+        generator = self.root / "scripts/generate-notices.sh"
+        generator.write_text('#!/bin/bash\ncat "$PWD/notice-input" > "$PWD/Vendor/build/THIRD_PARTY_NOTICES.txt"\n')
+        generator.chmod(0o755)
+        self.notice_input = self.root / "notice-input"
+        self.notice_input.write_text("complete notices\n")
         self.driver = self.root / "scripts/build-deps.sh"
         self.driver.write_text(SCRIPT[:SCRIPT.index("\njobs=")] + """
 printf 'started\\n' >> "$root/attempts"
@@ -148,7 +154,7 @@ echo "$stamp" > "$stamp_file"
     def build(self, *, force=False, fail=False):
         return subprocess.run(
             ["/bin/bash", str(self.driver), *(["--force"] if force else [])],
-            env=dict(self.environment, MACEASE_TEST_BUILD_FAIL="1" if fail else "0"),
+            cwd=self.root, env=dict(self.environment, MACEASE_TEST_BUILD_FAIL="1" if fail else "0"),
             capture_output=True, text=True, timeout=10,
         )
 
@@ -158,6 +164,13 @@ echo "$stamp" > "$stamp_file"
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual((self.root / "attempts").read_text().splitlines(), ["started"])
         self.assertEqual(self.notices.read_text(), "complete notices\n")
+
+    def test_cached_build_refreshes_notices_without_recompiling(self):
+        self.assertEqual(self.build().returncode, 0)
+        self.notice_input.write_text("updated license\n")
+        self.assertEqual(self.build().returncode, 0)
+        self.assertEqual(self.notices.read_text(), "updated license\n")
+        self.assertEqual((self.root / "attempts").read_text().splitlines(), ["started"])
 
     def test_retry_rebuilds_after_partial_failure(self):
         result = self.build()
@@ -169,6 +182,64 @@ echo "$stamp" > "$stamp_file"
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual((self.root / "attempts").read_text().splitlines(), ["started"] * 3)
         self.assertEqual(self.notices.read_text(), "complete notices\n")
+
+
+class NoticeTests(unittest.TestCase):
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory(prefix="MacEase notices ")
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name)
+        repo = Path(__file__).resolve().parent.parent
+        self.generator = self.root / "scripts/generate-notices.sh"
+        self.lock = self.root / "Vendor/deps.lock"
+        self.pins = self.root / "Packages/MacEaseKit/Package.resolved"
+        header = self.pins.parent / "Sources/TOMLBridge/toml.hpp"
+        for path in (self.generator, self.lock, self.pins, header, self.root / "Vendor/JSONCompare/NOTICE"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(repo / path.relative_to(self.root), path)
+        shutil.copytree(repo / "Vendor/licenses", self.root / "Vendor/licenses")
+        build = self.root / "Vendor/build"
+        for line in self.lock.read_text().splitlines():
+            if not line or line.startswith("#"):
+                continue
+            name, _, _, _, _, licenses = line.split()
+            for license_path in licenses.split(","):
+                target = build / "licenses" / name / Path(license_path).name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(f"license for {name}\n")
+        (build / "hatchzip-third-party.txt").write_text("HatchZip notices\n")
+        self.output = build / "THIRD_PARTY_NOTICES.txt"
+        self.output.write_text("previous notices\n")
+
+    def generate(self):
+        return subprocess.run([self.generator], capture_output=True, text=True, timeout=10)
+
+    def test_pinned_notices_include_linked_and_vendored_code(self):
+        result = self.generate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in ("license for libdeflate", "swift-cmark", "libyaml", "tomlplusplus"):
+            self.assertIn(name, self.output.read_text())
+
+    def test_unreviewed_native_license_is_rejected(self):
+        self.lock.write_text(self.lock.read_text().replace(" MIT ", " GPL-3.0-only ", 1))
+        result = self.generate()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("GPL-3.0-only", result.stderr)
+
+    def test_unlisted_swift_package_is_rejected(self):
+        pins = json.loads(self.pins.read_text())
+        pins["pins"].append({"identity": "unlisted", "state": {"version": "1.0.0"}})
+        self.pins.write_text(json.dumps(pins))
+        result = self.generate()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing third-party notices", result.stderr)
+
+    def test_missing_license_keeps_previous_notices(self):
+        (self.root / "Vendor/licenses/yams/LICENSE").unlink()
+        result = self.generate()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("licenses/yams", result.stderr)
+        self.assertEqual(self.output.read_text(), "previous notices\n")
 
 
 if __name__ == "__main__":

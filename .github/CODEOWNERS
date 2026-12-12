@@ -1,0 +1,15 @@
+# Changes to acceptance criteria and distribution require maintainer review.
+/.github/                     @TKY-27
+/Makefile                     @TKY-27
+/.swift-format                @TKY-27
+/project.yml                  @TKY-27
+/scripts/                     @TKY-27
+/Tests/                       @TKY-27
+/AppTests/                    @TKY-27
+/Packages/MacEaseKit/Tests/   @TKY-27
+/Packages/MacEaseKit/Package.* @TKY-27
+/Vendor/                      @TKY-27
+/Native/HatchZip/Cargo.*      @TKY-27
+/docs/SPEC.md                 @TKY-27
+/Packages/MacEaseKit/Sources/Engine/Commit/ @TKY-27
+/FinderSync/                  @TKY-27

@@ -3,7 +3,7 @@ SCHEME := MacEase
 DERIVED_DATA := build/DerivedData
 PACKAGE := Packages/MacEaseKit
 MEDIA_TOOLS := $(CURDIR)/Vendor/build/media-tools/bin
-SOURCES := App AppTests FinderSync Packages
+SOURCES := App AppTests FinderSync Packages Tests
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS,arch=arm64' \
 	-derivedDataPath $(DERIVED_DATA)
 
@@ -48,7 +48,7 @@ test:
 	$(MAKE) test-build
 	"$(MEDIA_TOOLS)/python3" -I -B scripts/verify-js-isolation.py "$(MEDIA_TOOLS)/qjs"
 	$(MAKE) test-age
-	MACEASE_MEDIA_TOOLS="$(MEDIA_TOOLS)" swift test --no-parallel --package-path $(PACKAGE)
+	MACEASE_MEDIA_TOOLS="$(MEDIA_TOOLS)" swift test --no-parallel --force-resolved-versions --package-path $(PACKAGE) $(if $(DEVICE_RESULTS),--xunit-output "$(DEVICE_RESULTS)/package.xml")
 
 test-build:
 	python3 scripts/test-build-deps.py
@@ -70,19 +70,20 @@ bench-features:
 	scripts/bench-features.sh "$(BASELINE)" "$(CANDIDATE)" "$(FIXTURES)" "$(RESULTS)"
 
 test-app: project
-	$(XCODEBUILD) -configuration DebugTests test
+	$(XCODEBUILD) -configuration DebugTests test $(if $(DEVICE_RESULTS),-resultBundlePath "$(DEVICE_RESULTS)/app.xcresult")
 
 # Missing capabilities fail here instead of skipping.
 test-device: build
-	$(MAKE) test-build
-	"$(MEDIA_TOOLS)/python3" -I -B scripts/verify-js-isolation.py "$(MEDIA_TOOLS)/qjs"
-	$(MAKE) test-age
-	MACEASE_DEVICE_TESTS=1 MACEASE_MEDIA_TOOLS="$(MEDIA_TOOLS)" swift test --no-parallel --package-path $(PACKAGE)
-	$(MAKE) test-app
+	set -eu; results="$$(mktemp -d)"; trap 'rm -rf "$$results"' EXIT; \
+	MACEASE_DEVICE_TESTS=1 $(MAKE) test DEVICE_RESULTS="$$results"; \
+	$(MAKE) test-app DEVICE_RESULTS="$$results"; \
+	xcrun xcresulttool get test-results summary --path "$$results/app.xcresult" > "$$results/app.json"; \
+	python3 scripts/check-device-results.py "$$results"
 
 lint:
 	swift format lint --strict --recursive $(SOURCES)
 	python3 scripts/check-comments.py $(SOURCES)
+	scripts/check-finder.sh
 
 format:
 	swift format format --in-place --recursive $(SOURCES)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fails when a Swift comment reaches eight words (AGENTS.md)."""
+"""Fails when a Swift comment reaches eight words."""
 import pathlib
 import re
 import sys

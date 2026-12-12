@@ -47,27 +47,38 @@ foundation_notice="$package_licenses/swift-corelibs-foundation/LICENSE"
 
 [[ -d "$licenses" ]] || { echo "error: run scripts/build-deps.sh first" >&2; exit 1; }
 
-pinned_version() {
-    local index=0 identity
-    while identity="$(plutil -extract "pins.$index.identity" raw -o - "$resolved" 2>/dev/null)"; do
-        if [[ "$identity" == "$1" ]]; then
-            plutil -extract "pins.$index.state.version" raw -o - "$resolved"
-            return
-        fi
-        index=$((index + 1))
-    done
-    echo "error: $1 is not pinned in $resolved" >&2
-    exit 1
-}
+python3 - "$lock" "$resolved" "${swift_packages[@]}" <<'PY'
+import json
+from pathlib import Path
+import re
+import sys
 
-for entry in "${swift_packages[@]}"; do
-    read -r name _ _ pin pin_version _ <<<"$entry"
-    actual="$(pinned_version "$pin")"
-    [[ "$actual" == "$pin_version" ]] || {
-        echo "error: $pin is $actual in Package.resolved but notices expect $pin_version for $name" >&2
-        exit 1
-    }
-done
+approved = {
+    "0BSD", "Apache-2.0", "Apache-2.0-with-Swift-exception", "BSD-2-Clause",
+    "BSD-3-Clause", "MIT", "MIT-or-Apache-2.0", "Unicode-3.0",
+}
+seen = set()
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if not line.strip() or line.lstrip().startswith("#"):
+        continue
+    name, version, license_id, digest, url, files = line.split()
+    if name in seen or not re.fullmatch("[0-9a-f]{64}", digest) or not url.startswith("https://"):
+        sys.exit(f"error: invalid or duplicate native pin: {name}")
+    if license_id not in approved or (files == "-" and name != "tomlplusplus"):
+        sys.exit(f"error: review license and notices for {name} ({license_id})")
+    seen.add(name)
+
+pins = json.loads(Path(sys.argv[2]).read_text())["pins"]
+resolved = {pin["identity"]: pin["state"]["version"] for pin in pins}
+expected = {}
+for entry in sys.argv[3:]:
+    name, version, license_id, carrier, required, url = entry.split()
+    if resolved.get(carrier) != required:
+        sys.exit(f"error: notices for {name} require {carrier} {required}")
+    expected[carrier] = required
+if len(resolved) != len(pins) or resolved != expected:
+    sys.exit("error: duplicate Swift pins or missing third-party notices")
+PY
 
 notice() {
     local name="$1" version="$2" license="$3" url="$4" directory="$5" file
@@ -84,6 +95,8 @@ notice() {
     echo
 }
 
+staging="$(mktemp "$output.XXXXXX")"
+trap 'rm -f "$staging"' EXIT
 {
     echo "MacEase includes the following third-party software."
     if [[ -f "$media_notices" ]]; then cat "$media_notices"; fi
@@ -117,6 +130,8 @@ notice() {
         read -r name version license _ _ url <<<"$entry"
         notice "$name" "$version" "$license" "$url" "$package_licenses/$name"
     done
-} >"$output"
+} >"$staging"
+chmod 644 "$staging"
+mv -f "$staging" "$output"
 
 echo "Wrote $output"

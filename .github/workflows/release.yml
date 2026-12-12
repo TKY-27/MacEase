@@ -44,7 +44,8 @@ jobs:
 
       - name: Select newest stable Xcode 27
         run: |
-          xcode_app="$(ls -d /Applications/Xcode_27*.app | grep -viE 'beta|rc|release_candidate' | sort -V | tail -n 1)"
+          xcode_app="$(printf '%s\n' /Applications/Xcode_27*.app | grep -viE 'beta|rc|release_candidate' | sort -V | tail -n 1)"
+          test -d "$xcode_app"
           sudo xcode-select --switch "$xcode_app"
           xcodebuild -version
 
@@ -52,7 +53,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: Vendor/build
-          key: deps-xcode-27-${{ hashFiles('Vendor/*.lock', 'Vendor/patches/**', 'scripts/build-*', 'scripts/sign-bundled-code.sh', 'scripts/verify-signing.py', 'scripts/entitlements/*') }}
+          key: deps-xcode-27-${{ hashFiles('Vendor/*.lock', 'Vendor/patches/**', 'Vendor/JSONCompare/**', 'Native/HatchZip/**', 'scripts/build-*', 'scripts/*notices*', 'scripts/*sign*', 'scripts/entitlements/*', 'scripts/verify-js-isolation.py', 'Tests/JavaScriptIsolation/**', 'docs/media-tools.md', 'LICENSE') }}
 
       - name: Fetch the pinned API asset with the workflow token
         env:

@@ -39,7 +39,8 @@ jobs:
 
       - name: Select newest stable Xcode ${{ matrix.xcode }}
         run: |
-          xcode_app="$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app | grep -viE 'beta|rc|release_candidate' | sort -V | tail -n 1)"
+          xcode_app="$(printf '%s\n' /Applications/Xcode_${{ matrix.xcode }}*.app | grep -viE 'beta|rc|release_candidate' | sort -V | tail -n 1)"
+          test -d "$xcode_app"
           sudo xcode-select --switch "$xcode_app"
           xcodebuild -version
 
@@ -47,7 +48,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: Vendor/build
-          key: deps-${{ matrix.name }}-${{ hashFiles('Vendor/*.lock', 'Vendor/patches/**', 'scripts/build-*', 'scripts/sign-bundled-code.sh', 'scripts/verify-signing.py', 'scripts/entitlements/*') }}
+          key: deps-${{ matrix.name }}-${{ hashFiles('Vendor/*.lock', 'Vendor/patches/**', 'Vendor/JSONCompare/**', 'Native/HatchZip/**', 'scripts/build-*', 'scripts/*notices*', 'scripts/*sign*', 'scripts/entitlements/*', 'scripts/verify-js-isolation.py', 'Tests/JavaScriptIsolation/**', 'docs/media-tools.md', 'LICENSE') }}
 
       - name: Fetch the pinned API asset with the workflow token
         env:
@@ -60,10 +61,16 @@ jobs:
           curl -fsS -A 'Python-urllib/3.11' -H "Authorization: Bearer $GH_TOKEN" -o Vendor/src/ai-audio/gtcrn-grant.json "$url"
 
       - name: Build dependencies and bundled runtimes
+        id: bootstrap
         run: make bootstrap
 
       - name: Test
         run: make test
 
       - name: Build app
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         run: make build
+
+      - name: Test host
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        run: make test-app

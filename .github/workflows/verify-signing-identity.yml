@@ -29,4 +29,5 @@ jobs:
           leaf="$(security find-certificate -c "MacEase Release" -Z "$keychain" | awk '/SHA-1 hash:/ { print $3 }')"
           echo "leaf: $leaf"
           [[ "$leaf" == "$PINNED_LEAF" ]]
-          security find-identity -p codesigning "$keychain" | grep -q '"MacEase Release"'
+          identities="$(security find-identity -p codesigning "$keychain")"
+          grep -q '"MacEase Release"' <<<"$identities"

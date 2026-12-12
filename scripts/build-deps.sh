@@ -21,6 +21,7 @@ fi
 stamp="$(cat "${stamp_inputs[@]}" | shasum -a 256 | cut -d' ' -f1)"
 if [[ "${1:-}" != "--force" && -f "$stamp_file" && "$(cat "$stamp_file")" == "$stamp" \
     && -d "$out/CNative.xcframework" && -f "$out/THIRD_PARTY_NOTICES.txt" && -x "$out/macease-hatchzip" ]]; then
+    "$root/scripts/generate-notices.sh"
     echo "Native dependencies are up to date."
     exit 0
 fi

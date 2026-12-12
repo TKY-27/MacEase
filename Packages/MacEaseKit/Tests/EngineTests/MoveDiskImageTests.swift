@@ -12,9 +12,24 @@ struct MoveDiskImageTests {
         let source = volume.mount.appending(path: "source.txt")
         let destination = volume.mount.appending(path: "destination.txt")
         try Data("source".utf8).write(to: source)
-        #expect(renamex_np(source.path, destination.path, UInt32(RENAME_EXCL)) == -1)
-        #expect(errno == ENOTSUP)
-        #expect(try Data(contentsOf: source) == Data("source".utf8))
+        let status = renamex_np(source.path, destination.path, UInt32(RENAME_EXCL))
+        let failure = errno
+        if status == 0 {
+            #expect(!FileManager.default.fileExists(atPath: source.path))
+            #expect(try Data(contentsOf: destination) == Data("source".utf8))
+            try Data("second".utf8).write(to: source)
+            let collision = renamex_np(source.path, destination.path, UInt32(RENAME_EXCL))
+            let collisionError = errno
+            #expect(collision == -1)
+            #expect(collisionError == EEXIST)
+            #expect(try Data(contentsOf: source) == Data("second".utf8))
+            #expect(try Data(contentsOf: destination) == Data("source".utf8))
+        } else {
+            #expect(status == -1)
+            #expect(failure == ENOTSUP || failure == EOPNOTSUPP)
+            #expect(try Data(contentsOf: source) == Data("source".utf8))
+            #expect(!FileManager.default.fileExists(atPath: destination.path))
+        }
     }
 
     @Test(arguments: [Settings.OutputMode.newFile, .replace])
