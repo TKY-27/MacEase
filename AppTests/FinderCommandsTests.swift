@@ -204,21 +204,23 @@ final class FinderCommandsTests: XCTestCase {
         XCTAssertEqual(revealed.count, 4)
     }
 
-    func testCopyPathWritesLiteralAndShellQuotedPaths() async throws {
+    func testCopyPathWritesShellQuotedPathsAndRejectsPresets() async throws {
         let fixture = try fixture()
         let commands = FinderCommands(jobs: fixture.jobs, settings: fixture.settings, pasteboard: fixture.pasteboard)
         defer { commands.prepareForTermination() }
         let first = try source("a b.txt", in: fixture.root)
         let second = try source("quote's.txt", in: fixture.root)
         XCTAssertTrue(fixture.pasteboard.setString("previous", forType: .string))
-        try await commands.execute(request(.copyPath, [first, second], preset: "posix"))
-        XCTAssertEqual(fixture.pasteboard.string(forType: .string), first.path + "\n" + second.path)
-        try await commands.execute(request(.copyPath, [first, second], preset: "shellQuoted"))
+        try await commands.execute(request(.copyPath, [first, second]))
         XCTAssertEqual(
             fixture.pasteboard.string(forType: .string),
             "'" + first.path + "' '" + second.path.replacingOccurrences(of: "'", with: "'\\''") + "'")
-        try await commands.execute(request(.copyPath, [fixture.root], preset: "posix"))
-        XCTAssertEqual(fixture.pasteboard.string(forType: .string), fixture.root.path)
+        try await commands.execute(request(.copyPath, [fixture.root]))
+        XCTAssertEqual(fixture.pasteboard.string(forType: .string), FinderPaths.shellQuoted(fixture.root.path))
+        do {
+            try await commands.execute(request(.copyPath, [fixture.root], preset: "posix"))
+            XCTFail("Unexpected preset accepted")
+        } catch FinderCommands.Failure.invalidSelection {}
     }
 
     func testTerminalResolvesFolderFileAndPackageWithoutLaunchingAnyApp() async throws {

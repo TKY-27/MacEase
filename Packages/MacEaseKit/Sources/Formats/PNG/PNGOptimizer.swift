@@ -92,23 +92,144 @@ public enum PNGOptimizer {
     private static func rasters(
         for pixels: PixelBuffer, allowsGray: Bool, cancelled: (() -> Bool)?
     ) throws -> [(PNGRaster, [UInt8]?)] {
+        let pixelCount = pixels.pixelCount
         var opaque = true
         var gray = allowsGray
-        for base in stride(from: 0, to: pixels.rgba.count, by: 4) {
-            if base & (Self.cancellationCheckMask << 2) == 0, cancelled?() == true { throw CancellationError() }
-            opaque = opaque && pixels.rgba[base + 3] == 255
-            gray = gray && pixels.rgba[base] == pixels.rgba[base + 1] && pixels.rgba[base] == pixels.rgba[base + 2]
-            if !opaque && !gray { break }
-        }
-        var candidates: [(PNGRaster, [UInt8]?)] = []
-        if let palette = try paletteRaster(for: pixels, cancelled: cancelled) { candidates.append(palette) }
-        if gray {
-            let channels = opaque ? [0] : [0, 3]
-            var samples = [UInt8](repeating: 0, count: pixels.pixelCount * channels.count)
-            for pixel in 0..<pixels.pixelCount {
+        var paletteFits = true
+        let tableMask = 511
+        var tableKeys = [UInt32](repeating: 0, count: 512)
+        var tableCounts = [Int](repeating: 0, count: 512)
+        var tableOrder: [Int] = []
+        tableOrder.reserveCapacity(256)
+        var hasLast = false
+        var lastKey: UInt32 = 0
+        var lastSlot = 0
+
+        try pixels.rgba.withUnsafeBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            for pixel in 0..<pixelCount {
                 if pixel & Self.cancellationCheckMask == 0, cancelled?() == true { throw CancellationError() }
-                for (offset, channel) in channels.enumerated() {
-                    samples[pixel * channels.count + offset] = pixels.rgba[pixel * 4 + channel]
+                let offset = pixel * 4
+                let r = base[offset]
+                let g = base[offset + 1]
+                let b = base[offset + 2]
+                let a = base[offset + 3]
+                if opaque, a != 255 { opaque = false }
+                if gray, r != g || r != b { gray = false }
+                if paletteFits {
+                    let key = UInt32(r) << 24 | UInt32(g) << 16 | UInt32(b) << 8 | UInt32(a)
+                    if hasLast, key == lastKey {
+                        tableCounts[lastSlot] += 1
+                    } else {
+                        var slot = Int((key &* 2_654_435_761) >> 23) & tableMask
+                        while tableCounts[slot] != 0 {
+                            if tableKeys[slot] == key { break }
+                            slot = (slot + 1) & tableMask
+                        }
+                        if tableCounts[slot] == 0 {
+                            if tableOrder.count >= 256 {
+                                paletteFits = false
+                            } else {
+                                tableKeys[slot] = key
+                                tableCounts[slot] = 1
+                                tableOrder.append(slot)
+                                hasLast = true
+                                lastKey = key
+                                lastSlot = slot
+                            }
+                        } else {
+                            tableCounts[slot] += 1
+                            hasLast = true
+                            lastKey = key
+                            lastSlot = slot
+                        }
+                    }
+                }
+                if !opaque && !gray && !paletteFits { break }
+            }
+        }
+
+        var candidates: [(PNGRaster, [UInt8]?)] = []
+        if paletteFits {
+            let entries = tableOrder.map { (key: tableKeys[$0], count: tableCounts[$0]) }
+            let ordered = entries.sorted { lhs, rhs in
+                let (leftAlpha, rightAlpha) = (lhs.key & 0xFF, rhs.key & 0xFF)
+                if (leftAlpha == 255) != (rightAlpha == 255) { return leftAlpha != 255 }
+                return lhs.count != rhs.count ? lhs.count > rhs.count : lhs.key < rhs.key
+            }
+            var lookupKeys = [UInt32](repeating: 0, count: 512)
+            var lookupUsed = [UInt8](repeating: 0, count: 512)
+            var lookupValues = [UInt8](repeating: 0, count: 512)
+            var palette: [PaletteColor] = []
+            palette.reserveCapacity(ordered.count)
+            for (index, entry) in ordered.enumerated() {
+                var slot = Int((entry.key &* 2_654_435_761) >> 23) & tableMask
+                while lookupUsed[slot] != 0 { slot = (slot + 1) & tableMask }
+                lookupUsed[slot] = 1
+                lookupKeys[slot] = entry.key
+                lookupValues[slot] = UInt8(index)
+                palette.append(
+                    PaletteColor(
+                        red: UInt8(entry.key >> 24), green: UInt8(entry.key >> 16 & 0xFF),
+                        blue: UInt8(entry.key >> 8 & 0xFF), alpha: UInt8(entry.key & 0xFF)))
+            }
+            var indices = [UInt8](repeating: 0, count: pixelCount)
+            try pixels.rgba.withUnsafeBufferPointer { srcBuf in
+                try indices.withUnsafeMutableBufferPointer { dstBuf in
+                    guard let src = srcBuf.baseAddress, let dst = dstBuf.baseAddress else { return }
+                    var prevKey: UInt32 = 0
+                    var prevIndex: UInt8 = 0
+                    var hasPrev = false
+                    for pixel in 0..<pixelCount {
+                        if pixel & Self.cancellationCheckMask == 0, cancelled?() == true { throw CancellationError() }
+                        let offset = pixel * 4
+                        let key =
+                            UInt32(src[offset]) << 24 | UInt32(src[offset + 1]) << 16
+                            | UInt32(src[offset + 2]) << 8 | UInt32(src[offset + 3])
+                        if hasPrev, key == prevKey {
+                            dst[pixel] = prevIndex
+                            continue
+                        }
+                        var slot = Int((key &* 2_654_435_761) >> 23) & tableMask
+                        while lookupUsed[slot] != 0 && lookupKeys[slot] != key {
+                            slot = (slot + 1) & tableMask
+                        }
+                        guard lookupUsed[slot] != 0 else { throw FormatError.encoderFailure("palette lookup") }
+                        let idx = lookupValues[slot]
+                        dst[pixel] = idx
+                        prevKey = key
+                        prevIndex = idx
+                        hasPrev = true
+                    }
+                }
+            }
+            candidates.append(
+                try paletteRaster(
+                    indices: indices, palette: palette, width: pixels.width, height: pixels.height, cancelled: cancelled
+                ))
+        }
+        if gray {
+            let channels = opaque ? 1 : 2
+            var samples = [UInt8](repeating: 0, count: pixelCount * channels)
+            try pixels.rgba.withUnsafeBufferPointer { srcBuf in
+                try samples.withUnsafeMutableBufferPointer { dstBuf in
+                    guard let src = srcBuf.baseAddress, let dst = dstBuf.baseAddress else { return }
+                    if opaque {
+                        for pixel in 0..<pixelCount {
+                            if pixel & Self.cancellationCheckMask == 0, cancelled?() == true {
+                                throw CancellationError()
+                            }
+                            dst[pixel] = src[pixel * 4]
+                        }
+                    } else {
+                        for pixel in 0..<pixelCount {
+                            if pixel & Self.cancellationCheckMask == 0, cancelled?() == true {
+                                throw CancellationError()
+                            }
+                            dst[pixel * 2] = src[pixel * 4]
+                            dst[pixel * 2 + 1] = src[pixel * 4 + 3]
+                        }
+                    }
                 }
             }
             let depth = opaque ? try grayDepth(samples, cancelled: cancelled) : 8
@@ -155,39 +276,6 @@ public enum PNGOptimizer {
         return 8
     }
 
-    private static func paletteRaster(for pixels: PixelBuffer, cancelled: (() -> Bool)?) throws -> (
-        PNGRaster, [UInt8]?
-    )? {
-        var counts: [UInt32: Int] = [:]
-        for base in stride(from: 0, to: pixels.rgba.count, by: 4) {
-            if base & (Self.cancellationCheckMask << 2) == 0, cancelled?() == true { throw CancellationError() }
-            counts[packed(pixels.rgba, base), default: 0] += 1
-            if counts.count > 256 { return nil }
-        }
-        let ordered = counts.sorted { lhs, rhs in
-            let (leftAlpha, rightAlpha) = (lhs.key & 0xFF, rhs.key & 0xFF)
-            if (leftAlpha == 255) != (rightAlpha == 255) { return leftAlpha != 255 }
-            return lhs.value != rhs.value ? lhs.value > rhs.value : lhs.key < rhs.key
-        }
-        let lookup = Dictionary(uniqueKeysWithValues: ordered.enumerated().map { ($0.element.key, UInt8($0.offset)) })
-        let palette = ordered.map { entry in
-            PaletteColor(
-                red: UInt8(entry.key >> 24), green: UInt8(entry.key >> 16 & 0xFF), blue: UInt8(entry.key >> 8 & 0xFF),
-                alpha: UInt8(entry.key & 0xFF)
-            )
-        }
-        var indices = [UInt8](repeating: 0, count: pixels.pixelCount)
-        for pixel in indices.indices {
-            if pixel & Self.cancellationCheckMask == 0, cancelled?() == true { throw CancellationError() }
-            guard let index = lookup[packed(pixels.rgba, pixel * 4)] else {
-                throw FormatError.encoderFailure("palette lookup")
-            }
-            indices[pixel] = index
-        }
-        return try paletteRaster(
-            indices: indices, palette: palette, width: pixels.width, height: pixels.height, cancelled: cancelled)
-    }
-
     static func paletteRaster<Indices: ContiguousBytes & Collection & Sendable>(
         indices: Indices, palette: [PaletteColor], width: Int, height: Int, cancelled: (() -> Bool)? = nil
     ) throws -> (
@@ -205,10 +293,6 @@ public enum PNGOptimizer {
         }
         let transparency = palette.prefix { $0.alpha < 255 }.map(\.alpha)
         return (raster, transparency.isEmpty ? nil : transparency)
-    }
-
-    private static func packed(_ rgba: [UInt8], _ base: Int) -> UInt32 {
-        UInt32(rgba[base]) << 24 | UInt32(rgba[base + 1]) << 16 | UInt32(rgba[base + 2]) << 8 | UInt32(rgba[base + 3])
     }
 
     static func pack<Values: ContiguousBytes & Collection>(

@@ -140,6 +140,7 @@ public struct BatchRecord: Codable, Equatable, Identifiable, Sendable {
     public static let legacyTraceSVG = "image.traceSVG"
     public static let legacyFinish = "files.finish"
     public static let legacyJARDecompile = "jar.decompile"
+    public static let legacyIconSet = "image.iconSet"
     public let id: UUID
     public let operation: OperationID?
     public let legacyOperation: String?
@@ -189,6 +190,7 @@ extension BatchRecord {
             legacyOperation = nil
         } else if [
             Self.legacyTextEdit, Self.legacyFilesMove, Self.legacyTraceSVG, Self.legacyFinish, Self.legacyJARDecompile,
+            Self.legacyIconSet,
         ].contains(identifier) {
             operation = nil
             legacyOperation = identifier

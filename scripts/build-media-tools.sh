@@ -12,7 +12,7 @@ source_archive="$root/Vendor/build/media-tools-sources.tar.xz"
 source_checksum="$source_archive.sha256"
 deployment_target="26.0"
 python_version="3.14"
-jobs=4
+jobs="${MACEASE_BUILD_JOBS:-$(sysctl -n hw.ncpu)}"
 stamp="$(cat "$lock" "$0" "$root/scripts/sign-bundled-code.sh" "$root/scripts/verify-signing.py" "$root"/scripts/entitlements/*.plist \
     "$root/docs/media-tools.md" "$root/Vendor/patches/lame-media-tools-export.patch" \
     "$root/Vendor/patches/quickjs-solver-only.patch" "$root/Vendor/patches/quickjs-solver.c" \
@@ -84,7 +84,7 @@ run() {
 unpack openssl
 (
     cd "$work/openssl"
-    run openssl-configure ./Configure darwin64-arm64-cc no-shared no-tests \
+    run openssl-configure ./Configure darwin64-arm64-cc shared no-tests \
         --prefix="$prefix" --openssldir=/etc/ssl
     run openssl-build make -j"$jobs"
     run openssl-install make install_sw
@@ -104,6 +104,12 @@ _sqlite3
 _lzma
 _uuid
 _zstd
+_dbm
+_ndbm
+_remote_debugging
+_interpreters
+_interpchannels
+_interpqueues
 EOF
     run python-configure env PKG_CONFIG=/usr/bin/false ./configure \
         --prefix="$runtime" --with-openssl="$prefix" --without-ensurepip \
@@ -133,8 +139,11 @@ ejs_wheel="$(fetch ejs-wheel)"
     'import yt_dlp_ejs.yt.solver as solver; print(solver.lib().split("*/", 1)[0] + "*/")' \
     > "$runtime/licenses/ejs/BUNDLED_DEPENDENCIES.txt"
 
-for directory in idlelib tkinter turtledemo ensurepip; do
+for directory in idlelib tkinter turtledemo ensurepip pydoc_data unittest _pyrepl venv curses dbm sqlite3 ctypes xmlrpc wsgiref; do
     rm -rf "$runtime/lib/python$python_version/$directory"
+done
+for module in pydoc.py doctest.py pdb.py turtle.py; do
+    rm -f "$runtime/lib/python$python_version/$module"
 done
 rm -rf "$site_packages/certifi/tests"
 find "$runtime/lib/python$python_version" -type d -name __pycache__ -prune -exec rm -rf {} +
@@ -227,7 +236,7 @@ while IFS= read -r -d '' executable; do
         install_name_tool -change "$dependency" "@rpath/$(basename "$dependency")" "$executable"
     done < <(otool -L "$executable" | awk 'NR > 1 { print $1 }')
     case "$executable" in
-        "$runtime/bin/ffmpeg"|"$runtime/bin/ffprobe")
+        "$runtime/bin/ffmpeg"|"$runtime/bin/ffprobe"|"$runtime/bin/python$python_version")
             install_name_tool -add_rpath @executable_path/../lib "$executable" ;;
         *.dylib)
             library_id="$(otool -D "$executable" | sed -n '2p')"

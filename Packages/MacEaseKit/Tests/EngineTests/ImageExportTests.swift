@@ -143,43 +143,6 @@ private typealias Fixture = ImageFixtures
         }
     }
 
-    @Test func iconSetsPadToSquareAndHoldEverySize() async throws {
-        let folder = try TestVolume.makeFolder()
-        let wide = try Fixture.photo(width: 300, height: 200)
-
-        let icns = try await Fixture.run(
-            .imageIconSet, preset: "icns",
-            inputs: [try Fixture.write([wide], as: .png, to: folder.appending(path: "a.png"))])
-        let icnsImage = try #require(NSImage(contentsOf: try Fixture.output(of: icns)))
-        #expect(Set(icnsImage.representations.map(\.pixelsWide)).isSuperset(of: [32, 128, 256, 512, 1024]))
-
-        let ico = try await Fixture.run(
-            .imageIconSet, preset: "ico",
-            inputs: [try Fixture.write([wide], as: .png, to: folder.appending(path: "b.png"))])
-        let icoSource = try Fixture.source(try Fixture.output(of: ico))
-        #expect(CGImageSourceGetCount(icoSource) == 7)
-        let entries = (0..<CGImageSourceGetCount(icoSource)).compactMap {
-            CGImageSourceCreateImageAtIndex(icoSource, $0, nil)
-        }
-        let largest = try #require(entries.max { $0.width < $1.width })
-        #expect(largest.width == 256)
-        #expect(largest.width == largest.height)
-        #expect(try Fixture.pixel(largest, x: largest.width / 2, y: 2)[3] == 0)
-
-        let set = try await Fixture.run(
-            .imageIconSet, preset: "appiconset",
-            inputs: [try Fixture.write([wide], as: .png, to: folder.appending(path: "c.png"))])
-        let catalog = try Fixture.output(of: set)
-        #expect(catalog.lastPathComponent == "c.appiconset")
-        let icon = try Fixture.image(catalog.appending(path: "AppIcon.png"))
-        #expect(icon.width == 1024 && icon.height == 1024)
-        let contents = try JSONSerialization.jsonObject(
-            with: Data(contentsOf: catalog.appending(path: "Contents.json")))
-        let images = (contents as? [String: Any])?["images"] as? [[String: String]]
-        #expect(images?.first?["size"] == "1024x1024")
-        #expect(images?.first?["platform"] == "ios")
-    }
-
     @Test func svgInputsRenderWithoutNetworkAccess() async throws {
         let folder = try TestVolume.makeFolder()
         let svg = folder.appending(path: "badge.svg")

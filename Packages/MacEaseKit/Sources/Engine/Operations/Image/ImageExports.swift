@@ -5,10 +5,6 @@ import Foundation
 import MenuCatalog
 
 enum ImageExports {
-    static let smallestIconEdge = 16
-    static let appIconEdge = 1024
-    static let appIconFile = "AppIcon.png"
-
     static func recognizeText(_ url: URL, output: TextOutput, context: ItemContext) async throws -> ItemResult {
         let document = try await ImageDocument.load(url)
         let text = try await TextRecognition.text(
@@ -119,50 +115,4 @@ enum ImageExports {
         }
         return .derived(nextTo: url, outputs: [StagedFile(url: folder, name: base, check: .folder)])
     }
-
-    static func iconSet(_ url: URL, kind: IconSetKind, context: ItemContext) async throws -> ItemResult {
-        let loaded = try await ImageDocument.load(url)
-        let document = try ImageOutput.prepared(loaded, as: .ico, context: context, derived: true)
-        guard !document.isAnimated, !document.isMultiPage else { throw EngineError.imageSequenceUnsupported }
-        let square = try ImageEncoder.square(document.first)
-        guard square.width >= smallestIconEdge else { throw EngineError.invalidInput(.notSquareEnough) }
-        let base = (url.lastPathComponent as NSString).deletingPathExtension
-        let frame = [ImageFrame(image: square, duration: 0)]
-        let options = EncodeOptions(quality: ImageEncoder.maximumQuality)
-        let file: StagedFile
-        switch kind {
-        case .icns, .ico:
-            let format: ImageFormat = kind == .icns ? .icns : .ico
-            let name = base + "." + format.fileExtension
-            let staged = try context.stagingURL(for: url, name: name)
-            try ImageEncoder.encode(frame, as: format, options: options).write(to: staged)
-            file = StagedFile(url: staged, name: name, check: document.toneMapsHDR ? .sdrImage : .image)
-        case .appIconSet:
-            let name = base + ".appiconset"
-            let folder = try context.stagingURL(for: url, name: name)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-            let icon = try ImagePixels.scaled(square, width: appIconEdge, height: appIconEdge)
-            let iconURL = folder.appending(path: appIconFile)
-            try ImageEncoder.png(icon).write(to: iconURL)
-            if document.toneMapsHDR { try ImageSDR.verify(iconURL) }
-            try appIconContents().write(to: folder.appending(path: "Contents.json"))
-            file = StagedFile(url: folder, name: name, check: .folder)
-        }
-        return .derived(nextTo: url, outputs: [file])
-    }
-
-    /// Single size; Xcode derives the rest.
-    static func appIconContents() throws -> Data {
-        let contents: [String: Any] = [
-            "images": [
-                [
-                    "filename": appIconFile, "idiom": "universal", "platform": "ios",
-                    "size": "\(appIconEdge)x\(appIconEdge)",
-                ]
-            ],
-            "info": ["author": "xcode", "version": 1],
-        ]
-        return try JSONSerialization.data(withJSONObject: contents, options: [.prettyPrinted, .sortedKeys])
-    }
-
 }

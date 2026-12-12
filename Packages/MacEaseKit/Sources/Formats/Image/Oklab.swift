@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 /// Björn Ottosson's Oklab, from 8-bit sRGB.
 struct Oklab: Equatable {
@@ -17,21 +18,38 @@ struct Oklab: Equatable {
         self.b = b
     }
 
+    @inline(__always)
     init(red: UInt8, green: UInt8, blue: UInt8) {
         self.init(
             linearRed: Self.linearTable[Int(red)], green: Self.linearTable[Int(green)],
             blue: Self.linearTable[Int(blue)])
     }
 
+    @inline(__always)
     init(linearRed r: Float, green g: Float, blue b: Float) {
-        let lms = (
-            cbrtf(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b),
-            cbrtf(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
-            cbrtf(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        let lmsLinear = SIMD4<Float>(
+            0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
+            0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+            0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b,
+            0
         )
-        l = 0.2104542553 * lms.0 + 0.7936177850 * lms.1 - 0.0040720468 * lms.2
-        a = 1.9779984951 * lms.0 - 2.4285922050 * lms.1 + 0.4505937099 * lms.2
-        self.b = 0.0259040371 * lms.0 + 0.7827717662 * lms.1 - 0.8086757660 * lms.2
+        let lms = Self.fastCubeRoot(lmsLinear)
+        l = 0.2104542553 * lms.x + 0.7936177850 * lms.y - 0.0040720468 * lms.z
+        a = 1.9779984951 * lms.x - 2.4285922050 * lms.y + 0.4505937099 * lms.z
+        self.b = 0.0259040371 * lms.x + 0.7827717662 * lms.y - 0.8086757660 * lms.z
+    }
+
+    /// Two Halley steps reach 24-bit accuracy.
+    @inline(__always)
+    private static func fastCubeRoot(_ value: SIMD4<Float>) -> SIMD4<Float> {
+        let safe = pointwiseMax(value, SIMD4(repeating: Float.leastNormalMagnitude))
+        let bits = unsafeBitCast(safe, to: SIMD4<UInt32>.self)
+        var y = unsafeBitCast(bits / 3 &+ 0x2A51_7D3C, to: SIMD4<Float>.self)
+        var y3 = y * y * y
+        y *= (y3 + safe + safe) / (y3 + y3 + safe)
+        y3 = y * y * y
+        y *= (y3 + safe + safe) / (y3 + y3 + safe)
+        return y.replacing(with: SIMD4<Float>.zero, where: value .<= 0)
     }
 
     var srgb: (UInt8, UInt8, UInt8) {

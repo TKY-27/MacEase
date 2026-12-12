@@ -57,6 +57,7 @@ enum MenuStrings {
         case BatchRecord.legacyTraceSVG: String(localized: "Trace to SVG")
         case BatchRecord.legacyFinish: String(localized: "Finish With Recipe")
         case BatchRecord.legacyJARDecompile: String(localized: "Decompile JAR")
+        case BatchRecord.legacyIconSet: String(localized: "menu.op.image.iconSet", defaultValue: "Create Icon")
         default: String(localized: "Operation")
         }
     }

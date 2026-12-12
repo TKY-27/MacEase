@@ -514,7 +514,9 @@ func benchmarkSingle(_ arguments: [String]) async throws {
 
 do {
     let arguments = Array(CommandLine.arguments.dropFirst())
-    if arguments == ["image.join"] {
+    if arguments == ["formats"] {
+        try benchmarkFormats()
+    } else if arguments == ["image.join"] {
         try await benchmarkImageJoin()
     } else if arguments == ["services.applicableEntries"] {
         benchmarkServiceEntries()

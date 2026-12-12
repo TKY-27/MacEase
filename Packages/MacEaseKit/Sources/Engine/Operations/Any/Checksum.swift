@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Formats
 import Foundation
 import MenuCatalog
@@ -23,14 +24,26 @@ enum Checksum {
 
     private static func hex<H: HashFunction>(of url: URL, hasher: H, progress: (Double) -> Void) throws -> String {
         var hasher = hasher
-        let reader = try FileHandle(forReadingFrom: url)
-        defer { try? reader.close() }
-        let total = max(1, try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 1)
-        var processed = 0
-        while let chunk = try reader.readChunk(upToCount: chunkSize), !chunk.isEmpty {
+        let fd = open(url.path, O_RDONLY)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(fd) }
+        var metadata = stat()
+        guard fstat(fd, &metadata) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let total = max(Int64(1), metadata.st_size)
+        let bufferSize = min(chunkSize, max(4_096, Int(min(total, Int64(chunkSize)))))
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: bufferSize, alignment: 64)
+        defer { buffer.deallocate() }
+        var processed: Int64 = 0
+        while true {
             try Task.checkCancellation()
-            hasher.update(data: chunk)
-            processed += chunk.count
+            let count = read(fd, buffer, bufferSize)
+            if count == 0 { break }
+            if count < 0 {
+                if errno == EINTR { continue }
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            hasher.update(bufferPointer: UnsafeRawBufferPointer(start: buffer, count: count))
+            processed += Int64(count)
             progress(Double(processed) / Double(total))
         }
         return hasher.finalize().hexEncoded

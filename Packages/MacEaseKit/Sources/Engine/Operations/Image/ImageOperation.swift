@@ -175,12 +175,6 @@ public enum BackdropStyle: String, Codable, CaseIterable, Sendable {
     case sand
 }
 
-public enum IconSetKind: String, Codable, CaseIterable, Sendable {
-    case icns
-    case appIconSet = "appiconset"
-    case ico
-}
-
 public enum ImageJoinLayout: String, Codable, Sendable {
     case vertical, horizontal, grid
 }
@@ -203,5 +197,4 @@ public enum ImageOperation: Codable, Hashable, Sendable {
     case join(ImageJoinLayout)
     case toGIF(framesPerSecond: Int)
     case frames
-    case iconSet(IconSetKind)
 }

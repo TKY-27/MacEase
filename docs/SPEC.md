@@ -160,9 +160,10 @@ Menu file content:
   "moreTitle": "More",
   "commands": [
     { "group": "command.preview", "title": "Show Finder Preview", "placement": "primary" },
-    { "group": "command.copyPath", "title": "Copy Path", "placement": "primary",
-      "leaves": [{ "preset": "posix", "title": "Copy Path" },
-                 { "preset": "shellQuoted", "title": "Copy Path for Terminal" }] },
+    { "group": "command.newFile", "title": "New File", "placement": "primary",
+      "leaves": [{ "preset": "txt", "title": "Text" },
+                 { "preset": "md", "title": "Markdown" }] },
+    { "group": "command.copyPath", "title": "Copy Path", "placement": "primary" },
     { "group": "folder.downloadMedia", "title": "yt-dlp…", "placement": "finder" }
   ],
   "entries": [
@@ -331,7 +332,7 @@ line endings, line operations, and JSON formatting or sorting.
 
 Exports, extracts, and reports keep their inputs regardless of the switch,
 except explicitly requested HatchZip in-place extraction (section 8.5).
-These include RAW/DNG conversion, image-to-PDF, icon sets, video animations,
+These include RAW/DNG conversion, image-to-PDF, video animations,
 thumbnails, extracted audio, subtitles from audio or video, video background
 exports, OCR files, structural text conversion and derive-to-TXT, PDF merge,
 page images, text, page extraction and split, archives,
@@ -555,8 +556,10 @@ ordinary Derived behavior. See section 8.5 and ADRs 0040 and 0083.
   `~/Library/Application Support/MacEase/history.json`, with recent appends in
   the adjacent `history.journal`. Existing version-1 snapshots remain readable
   without migration steps. Both files have owner-only permissions. Historical
-  `files.move` batches display as **Move Items** and remain undoable through
-  their Rename and Derived entries. Undo restores a same-volume move to its
+  batches for retired operations (`files.move`, `text.edit`, `image.traceSVG`,
+  `files.finish`, `jar.decompile` and `image.iconSet`) still load under their
+  localized titles and remain undoable through their recorded Rename and Derived
+  entries. Undo restores a same-volume move to its
   original path or moves an unchanged cross-volume copy to the Trash.
 - Each record holds the operation, time, and per item: original path, Trash URL
   (replace), output path, rename old and new names, and a commit-time output
@@ -924,7 +927,7 @@ installs. Single leaves and count constraints follow section 4.2.
 
 | Kind | Primary groups, in order | More groups |
 | --- | --- | --- |
-| Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Add Backdrop; Make PDF; Make GIF; Join Images; Make Icon; Extract Frames; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
+| Images | Edit Photo…; Convert; Compress; Resolution; Rotate; Background; Recognize Text | Upscale Photo…; Add Backdrop; Make PDF; Make GIF; Join Images; Extract Frames; Trim Borders; Remove Metadata; Rename with Apple Intelligence… |
 | Videos | Edit Video…; Convert; Compress; Resolution; Extract Audio; Thumbnail; Subtitles | Rotate; Playback Speed; Remove Audio; Frame Rate; Background; Extract Frames |
 | Audio | Trim…; Enhance Audio…; Convert; Compress; Normalize Loudness; Subtitles | — |
 | PDFs | Edit Pages…; Merge…; Export as Images; Export as Text; Compress; Rotate; Extract Pages…; Split into Pages | Rename with Apple Intelligence…; Add or Remove Password…; Watermark…; Page Numbers |
@@ -961,7 +964,7 @@ visibility keys are discarded; a hidden `video.trim/` migrates once to
 | Background | Remove, Green Screen, Blue Screen, Custom Color, Blur; Color Key for images only |
 | Add Backdrop | Light, Dark, Blue Gray, Sand |
 | Remove Metadata / Recognize Text | All, Location Only, Selected Fields / Copy Text, Save as .txt, Show |
-| Make GIF / Join Images / Make Icon | 10 fps, 5 fps, 1 fps / Vertical, Horizontal, Grid / macOS Icon (.icns), iOS AppIcon Set, Windows Icon (.ico) |
+| Make GIF / Join Images | 10 fps, 5 fps, 1 fps / Vertical, Horizontal, Grid |
 | Video Resize | 50%; 2160p (4K) (hidden), 1080p, 720p, 480p, 360p; Custom Size… |
 | Video Playback Speed | 0.5×, 0.75×, 1.25×, 1.5×, 2×, 4×; Custom Speed… |
 | Video Thumbnail | First Frame, Middle Frame; Choose Frame… |
@@ -997,16 +1000,17 @@ for the selections listed below and runs through the request route of section
 | Command | Offered for | Behavior |
 | --- | --- | --- |
 | **New File ▸** Text, Markdown, Rich Text, Word | A folder background, or one selected folder that is not a package | Runs `folder.newFile` (section 3.5) through JobCenter with Activity, history and Undo, then selects the new file in Finder |
-| **Copy Path ▸** Copy Path, Copy Path for Terminal | Any selection, or the folder of a background click | Copies one POSIX path per line, or space-separated paths quoted for a POSIX shell |
+| **Copy Path** | Any selection, or the folder of a background click | Copies space-separated paths quoted for a POSIX shell |
 | **Open Terminal Here** | One selected item, or a folder background | Opens Terminal in the folder, or in the parent of a file or package |
 
 New File lists the templates enabled in `finderCommands.newFileTemplates`;
 all four are enabled by default, and with none enabled the command is omitted.
 Template names use the localized **Untitled** (Japanese: **名称未設定**).
 
-Copy Path for Terminal leaves a path unquoted when it contains only ASCII
+Copy Path leaves a path unquoted when it contains only ASCII
 letters, digits, `/`, `.`, `_` and `-`; otherwise it single-quotes the path and
-escapes embedded single quotes. A pasteboard write failure is reported.
+escapes embedded single quotes (`'\''`). Multiple items are joined by single
+spaces and no preset parameter is accepted. A pasteboard write failure is reported.
 
 Open Terminal Here opens the folder with
 `NSWorkspace.open(_:withApplicationAt:configuration:)` and the application at
@@ -1266,7 +1270,6 @@ network load, plus ICO and ICNS via the in-house readers when ImageIO fails.
 | `image.join` | Vertical, Horizontal, Grid | Derived | Join two or more still images in natural filename order. One submenu under More by default. No window. Save `<first>_joined.png` or `.jpg` beside the first sorted input, with section 3.5 collision numbering and Undo (ADR 0099). |
 | `image.toGIF` | 10 fps, 5 fps, 1 fps | Derived | Make a looping GIF from two or more still images in natural filename order. The first image sets the canvas; remaining images are scaled to fit and centered |
 | `image.frames` | — | Derived | Export every frame of a GIF, APNG, animated WebP, or HEICS image as numbered PNGs in a new folder named after the image. A still image fails with a message |
-| `image.iconSet` | macOS icon (.icns), iOS AppIcon set, Windows icon (.ico) | Derived | Non-square inputs are padded to square with transparency; AppIcon set writes `Contents.json` and the sizes Xcode 26 expects |
 | `image.aiRename` | — | Rename | Section 10 |
 
 Join Images uses oriented dimensions. Vertical matches the narrowest width and
@@ -1293,9 +1296,9 @@ or multipage sources, including APNG with a PNG extension. HDR and sequence
 refusals identify the offending file.
 
 Image property-loss checks apply to conversion, compression and platform
-presets, geometry, background edits, metadata re-encoding, and icon/PDF exports.
+presets, geometry, background edits, metadata re-encoding, and PDF exports.
 They inspect actual alpha samples and HDR signals in every frame or page.
-Always-Derived exports, including PSD, RAW, icons and PDF, keep that mode even
+Always-Derived exports, including PSD, RAW and PDF, keep that mode even
 when Replace is selected. PDF retains alpha directly. JPEG and BMP flatten
 using the configured custom background color, with the section 3.5 warning.
 GIF and traced SVG retain binary alpha only. Partial alpha follows the same
@@ -2815,15 +2818,15 @@ still exposes both codec choices.
 | DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 | Each decodable RAW input to every I target, always Derived. |
 | Animated GIF, APNG, animated WebP, supported ImageIO sequences | GIF, APNG, animated WebP, retaining all frames/timing. Static targets refuse frame loss. HEICS writing is unsupported. |
 | Multi-page TIFF | Multi-page PDF or TIFF with every page preserved; other destinations refuse page loss. |
-| Any supported image | OCR to TXT; Make Icon (`image.iconSet`) to ICNS, ICO, or AppIcon set; Make PDF from selected images. These exports always derive. Convert > ICNS/ICO are separate Transform actions. |
+| Any supported image | OCR to TXT; Make PDF from selected images. These exports always derive. Convert > ICNS/ICO are separate Transform actions. |
 
 Animation conversions and edits retain finite loop counts, including absent
 GIF loop extensions, or refuse an unrepresentable count before writing.
 GIF stores a 16-bit repeat count after the initial play; ImageIO reports
 total plays. WebP stores a 16-bit total play count; APNG uses 32 bits.
 HEICS writing and multi-image formats without verified timing support refuse
-conversion instead of selecting a primary frame. Make PDF and icon exports
-also refuse animation loss; icon exports refuse multi-page inputs.
+conversion instead of selecting a primary frame. Make PDF
+also refuses animation loss.
 TGA uses ImageIO only. The host exposes its destination only when ImageIO
 advertises both decoding and encoding; unsupported systems fail clearly.
 Generated TGA round trips were verified on macOS 27; macOS 26 device
@@ -2836,7 +2839,7 @@ A Derived conversion can use the chosen background color only with a visible
 warning. Replace refuses actual alpha loss before writing; a fully opaque
 alpha channel remains valid. GIF and traced SVG also check partial alpha,
 which their binary transparency cannot preserve. The same new-file warning / replacement refusal
-policy applies to HDR loss, using the section 8.12 tone-mapping path. Icon and
+policy applies to HDR loss, using the section 8.12 tone-mapping path.
 PDF exports retain their always-Derived mode.
 
 | Video inputs | Target pairs and codec rules |
@@ -2891,7 +2894,7 @@ Any unsupported mapping fails with an offending path rather than dropping values
 | DOCX, ODT, RTF, RTFD | PDF and TXT through bounded AppKit import; always Derived. |
 | Binary/XML plist | JSON with typed dates and base64 payloads; always Derived. |
 | PDF | PNG or JPEG pages, TXT; selected pages to PDF; one PDF per page; two or more PDFs to merged PDF. Exports always derive. PDF-to-PDF transforms include compression, rotation, password changes, watermark and page numbering (section 8.6). |
-| Selected images | One PDF through Make PDF; icon files or an AppIcon set through Make Icon. These exports always derive. |
+| Selected images | One PDF through Make PDF. This export always derives. |
 | Selected folders | ZIP, 7z, TAR, tar.gz, one archive per root; explicit aggregate creation retains section 8.4 behavior. |
 | ZIP, 7z, TAR, GZ/TGZ/tar.gz, BZ2, XZ, RAR | Extracted tree, subject to password, path/link, quarantine, and expansion limits. No archive-to-archive menu or RAR creation. |
 | Analyze | CSV, JSON, HTML, TXT, Markdown, from one combined multi-root report. |
@@ -3278,8 +3281,11 @@ that bound. Earlier whole-key results remain historical evidence in
 
 - `swift test` in `Packages/MacEaseKit` covers classification, menu model,
   token and URL parsing, presets, planners, commit sequences (on a temporary
-  volume folder), history and undo, text conversions, and every in-house format
-  with its acceptance metric.
+  volume folder), history and undo, text conversions, every in-house format
+  with its acceptance metric, and property-based / differential invariants
+  (`FormatInvariantPropertyTests`, `HotPathInvariantPropertyTests`, plus
+  `PreviewTokenizerTests` in `MacEaseAppTests`) across SIMD/vDSP codecs, POSIX
+  path validation and shell quoting, UTF-8 streaming text, and concurrency gates.
 - Fixtures are generated at test time where possible (synthetic images, tones,
   music-like signals, gradient video through AVAssetWriter). Small committed
   fixtures (under 1 MB total) cover formats that cannot be generated, such as a
@@ -3716,11 +3722,18 @@ environment variables, processes, workers or the network. Gate the media build
 and package test command with real denied-I/O probes and a global allowlist.
 This is an API boundary, not an OS sandbox or a CPU/memory limit. Solver temporary
 files stay in per-request staging and are removed on completion or cancellation.
-QuickJS-NG needs no JIT entitlement. Omit Python GUI/bootstrap packages and unused certifi
-tests. Bundle source-hash-checked bytecode for modules imported during yt-dlp
-startup, extractor discovery and YouTube extraction. Retain runtime sources and
-extension modules.
-Bundle OpenSSL 3.5.10 for Python's TLS. Launch Python with isolated imports and
+QuickJS-NG needs no JIT entitlement. Disable unused CPython C extensions
+(`_tkinter`, `_ctypes`, `readline`, `_curses`, `_curses_panel`, `_sqlite3`,
+`_lzma`, `_uuid`, `_zstd`, `_dbm`, `_ndbm`, `_remote_debugging`, and
+subinterpreter modules), omit unused GUI/bootstrap/test/CLI stdlib packages
+(`idlelib`, `tkinter`, `turtledemo`, `ensurepip`, `pydoc_data`, `unittest`,
+`_pyrepl`, `venv`, `curses`, `dbm`, `sqlite3`, `ctypes`, `xmlrpc`, `wsgiref`,
+`pydoc.py`, `doctest.py`, `pdb.py`, `turtle.py`) and `certifi/tests`, and link
+Python against shared OpenSSL 3.5.10 (`libcrypto.3.dylib` and `libssl.3.dylib`
+in `media-tools/lib/`) rather than embedding duplicate static `libcrypto` archives
+in `_ssl.so` and `_hashlib.so`. Bundle source-hash-checked bytecode for modules imported during yt-dlp
+startup, extractor discovery and YouTube extraction, retaining all required runtime sources and
+extension modules. Launch Python with isolated imports and
 bytecode writes disabled. Never depend on the user's Python or Homebrew.
 Bundle FFmpeg and ffprobe 9.0.3 with dav1d 1.5.5 for AV1 decoding. Run FFmpeg
 and ffprobe as independent processes, built without GPL or nonfree
@@ -4721,6 +4734,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-12: Unify Copy Path into one shell-quoted Finder command, remove Create Icon (`image.iconSet`) while keeping Convert > ICO/ICNS and historical record decoding, optimize Apple Silicon SIMD/vDSP/POSIX hot paths with property-based invariant tests, and link bundled Python against shared OpenSSL 3.5.10 while pruning unused C extensions and stdlib packages in `media-tools` (ADR 0111).
 
 - 2026-12-12: Check Finder isolation, native and Swift notices, locked package tests and device test reports. Run app-hosted tests in CI (ADR 0110).
 

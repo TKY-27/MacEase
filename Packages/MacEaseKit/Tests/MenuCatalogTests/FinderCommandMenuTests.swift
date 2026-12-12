@@ -10,11 +10,7 @@ import Testing
         .openTerminal: "Open Terminal Here",
     ]
     private let leaves: [HostCommand: [MenuCommandLeaf]] = [
-        .newFile: ["txt", "md", "rtf", "docx"].map { MenuCommandLeaf(preset: $0, title: $0) },
-        .copyPath: [
-            MenuCommandLeaf(preset: "posix", title: "Copy Path"),
-            MenuCommandLeaf(preset: "shellQuoted", title: "Copy Path for Terminal"),
-        ],
+        .newFile: ["txt", "md", "rtf", "docx"].map { MenuCommandLeaf(preset: $0, title: $0) }
     ]
 
     private func file(_ arrangement: MenuArrangement = MenuArrangement()) -> MenuFile {
@@ -65,7 +61,7 @@ import Testing
         #expect(tree.finder.isEmpty)
         let shown = actions(tree.macEase)
         #expect(shown.filter { $0.command == .newFile }.map(\.preset) == ["txt", "md", "rtf", "docx"])
-        #expect(shown.filter { $0.command == .copyPath }.count == 2)
+        #expect(shown.filter { $0.command == .copyPath } == [MenuCommandAction(command: .copyPath)])
     }
 
     @Test func filePackageAndMixedSelectionNeverOfferFolderCommands() {

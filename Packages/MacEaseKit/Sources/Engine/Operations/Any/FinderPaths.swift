@@ -2,19 +2,9 @@ import Foundation
 import MenuCatalog
 import UniformTypeIdentifiers
 
-public enum PathFormat: String, Codable, CaseIterable, Sendable {
-    case posix
-    case shellQuoted
-}
-
 public enum FinderPaths {
-    public static func copyText(for selection: [URL], format: PathFormat = .posix) -> String {
-        switch format {
-        case .posix:
-            return selection.map(\.path).joined(separator: "\n")
-        case .shellQuoted:
-            return selection.map { shellQuoted($0.path) }.joined(separator: " ")
-        }
+    public static func copyText(for selection: [URL]) -> String {
+        selection.map { shellQuoted($0.path) }.joined(separator: " ")
     }
 
     public static func shellQuoted(_ path: String) -> String {

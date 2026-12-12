@@ -608,14 +608,20 @@ import UniformTypeIdentifiers
         try ImageGainMapIntegrationTests.fixture(input, variant: .isoMono, heic: false)
         let original = try Data(contentsOf: input)
         var settings = Settings()
-        settings.outputMode = .replace
+        settings.outputMode = .newFile
         let context = ItemContext(
             settings: settings, staging: StagingArea(supportDirectory: folder), progress: { _ in })
         defer { context.removeStaging() }
-        guard case .derived(_, let outputs) = try await ImageExports.iconSet(input, kind: .ico, context: context)
-        else { Issue.record("Icons must remain derived"); return }
+        guard
+            case .replace(_, let output) = try await ImageEdits.convert(
+                input, ImageConversion(format: .ico, svgColors: 8), context: context)
+        else { Issue.record("ICO conversion must stage an SDR output"); return }
+        guard case .sdrImage = output.check else {
+            Issue.record("ICO conversion must verify as SDR")
+            return
+        }
         #expect(context.warnings == [.imageMetadataDropped([.exif]), .imageToneMappedToSDR])
-        try await OutputVerifier.verify(#require(outputs.first))
+        try await OutputVerifier.verify(output)
         #expect(try Data(contentsOf: input) == original)
     }
 

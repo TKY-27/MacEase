@@ -10809,57 +10809,6 @@
         }
       }
     },
-    "menu.preset.image.iconSet.appiconset": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS AppIcon Set"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS AppIconセット"
-          }
-        }
-      }
-    },
-    "menu.preset.image.iconSet.icns": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "macOS Icon (.icns)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "macOSアイコン（.icns）"
-          }
-        }
-      }
-    },
-    "menu.preset.image.iconSet.ico": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Windows Icon (.ico)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Windowsアイコン（.ico）"
-          }
-        }
-      }
-    },
     "menu.preset.image.ocr.copy": {
       "extractionState": "manual",
       "localizations": {
@@ -13328,16 +13277,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@”を展開できませんでした：パスワードが必要です。アーカイブのパスワードを入力してください。"
-          }
-        }
-      }
-    },
-    "Couldn’t create an icon from “%@”: the image is too small. Choose a larger image.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”からアイコンを作成できませんでした：画像が小さすぎます。大きい画像を選んでください。"
           }
         }
       }
@@ -19978,23 +19917,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "パスをコピー"
-          }
-        }
-      }
-    },
-    "Copy Path for Terminal": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copy Path for Terminal"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ターミナル用にパスをコピー"
           }
         }
       }

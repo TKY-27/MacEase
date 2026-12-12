@@ -595,8 +595,6 @@ enum UserMessages {
         switch reason {
         case .tooLarge(let limit):
             String(localized: "Couldn’t process “\(file)”: it exceeds \(byteCount(limit)). Choose a smaller file.")
-        case .notSquareEnough:
-            String(localized: "Couldn’t create an icon from “\(file)”: the image is too small. Choose a larger image.")
         case .jsonSyntax(let line, let column):
             String(
                 localized:

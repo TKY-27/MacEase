@@ -2,8 +2,8 @@
 struct LZWEncoder {
     private static let maximumCode = 4095
 
-    private let clearCode: Int
-    private let minimumCodeSize: Int
+    private var clearCode: Int
+    private var minimumCodeSize: Int
     private var writer = BitWriter()
     private var table = CodeTable()
     private var monitor = ClearMonitor()
@@ -21,12 +21,34 @@ struct LZWEncoder {
         writer.write(clearCode, bits: codeSize)
     }
 
+    mutating func reset(minimumCodeSize: Int) {
+        self.minimumCodeSize = minimumCodeSize
+        clearCode = 1 << minimumCodeSize
+        codeSize = minimumCodeSize + 1
+        lastAssigned = clearCode + 1
+        consumed = 0
+        current = nil
+        monitor = ClearMonitor()
+        table.reset()
+        writer.reset()
+        writer.write(clearCode, bits: codeSize)
+    }
+
+    /// Whether current string has dictionary extensions.
+    @inline(__always)
+    var hasExtensions: Bool {
+        guard let current else { return false }
+        return table.hasChildren(of: current)
+    }
+
     /// Visits symbols extending the current string.
+    @inline(__always)
     func forEachExtension(_ body: (UInt8) -> Void) {
         guard let current else { return }
         table.forEachChild(of: current, body)
     }
 
+    @inline(__always)
     mutating func append(_ symbol: UInt8) {
         consumed += 1
         guard let prefix = current else {
@@ -83,22 +105,45 @@ private struct ClearMonitor {
     }
 }
 
-/// Generation-stamped table, so clearing costs nothing.
+/// L2-resident packed generation-stamped table.
 private struct CodeTable {
-    private static let size = 1 << 20
-    private var codes = [Int16](repeating: 0, count: size)
-    private var stamps = [UInt32](repeating: 0, count: size)
+    private static let size = 16_384
+    private static let mask = size - 1
+    private static let keyMask: UInt32 = 0xFFFF_F000
+    private static let codeMask: UInt32 = 0x0000_0FFF
+    private var entries = [UInt32](repeating: 0, count: size)
+    private var stamps = [UInt16](repeating: 0, count: size)
     private var firstChild = [Int16](repeating: -1, count: 4096)
     private var nextSibling = [Int16](repeating: -1, count: 4096)
     private var symbolOf = [UInt8](repeating: 0, count: 4096)
-    private var childStamp = [UInt32](repeating: 0, count: 4096)
-    private var generation: UInt32 = 1
+    private var childStamp = [UInt16](repeating: 0, count: 4096)
+    private var generation: UInt16 = 1
 
-    func code(prefix: Int, symbol: UInt8) -> Int? {
-        let key = prefix << 8 | Int(symbol)
-        return stamps[key] == generation ? Int(codes[key]) : nil
+    @inline(__always)
+    private static func hashSlot(_ prefix: Int, _ symbol: UInt8) -> Int {
+        let key = UInt32(prefix << 8 | Int(symbol))
+        return Int(((key &* 2_654_435_761) >> 18) & UInt32(mask))
     }
 
+    @inline(__always)
+    func code(prefix: Int, symbol: UInt8) -> Int? {
+        let keyShifted = UInt32(prefix << 20 | Int(symbol) << 12)
+        var slot = Self.hashSlot(prefix, symbol)
+        let gen = generation
+        while stamps[slot] == gen {
+            let entry = entries[slot]
+            if (entry & Self.keyMask) == keyShifted { return Int(entry & Self.codeMask) }
+            slot = (slot + 1) & Self.mask
+        }
+        return nil
+    }
+
+    @inline(__always)
+    func hasChildren(of prefix: Int) -> Bool {
+        childStamp[prefix] == generation
+    }
+
+    @inline(__always)
     func forEachChild(of prefix: Int, _ body: (UInt8) -> Void) {
         guard childStamp[prefix] == generation else { return }
         var child = Int(firstChild[prefix])
@@ -108,40 +153,58 @@ private struct CodeTable {
         }
     }
 
+    @inline(__always)
     mutating func insert(prefix: Int, symbol: UInt8, code: Int) {
-        let key = prefix << 8 | Int(symbol)
-        codes[key] = Int16(code)
-        stamps[key] = generation
+        let entry = UInt32(prefix << 20 | Int(symbol) << 12 | code)
+        var slot = Self.hashSlot(prefix, symbol)
+        let gen = generation
+        while stamps[slot] == gen {
+            slot = (slot + 1) & Self.mask
+        }
+        entries[slot] = entry
+        stamps[slot] = gen
         symbolOf[code] = symbol
-        nextSibling[code] = childStamp[prefix] == generation ? firstChild[prefix] : -1
+        nextSibling[code] = childStamp[prefix] == gen ? firstChild[prefix] : -1
         firstChild[prefix] = Int16(code)
-        childStamp[prefix] = generation
+        childStamp[prefix] = gen
     }
 
     mutating func reset() {
-        generation += 1
+        generation &+= 1
+        if generation == 0 {
+            stamps = [UInt16](repeating: 0, count: Self.size)
+            childStamp = [UInt16](repeating: 0, count: 4096)
+            generation = 1
+        }
     }
 }
 
 private struct BitWriter {
     private var bytes: [UInt8] = []
-    private var accumulator = 0
+    private var accumulator: UInt64 = 0
     private var count = 0
 
     var bitCount: Int { bytes.count * 8 + count }
 
+    mutating func reset() {
+        bytes.removeAll(keepingCapacity: true)
+        accumulator = 0
+        count = 0
+    }
+
+    @inline(__always)
     mutating func write(_ code: Int, bits: Int) {
-        accumulator |= code << count
+        accumulator |= UInt64(code) << count
         count += bits
         while count >= 8 {
-            bytes.append(UInt8(accumulator & 0xFF))
+            bytes.append(UInt8(truncatingIfNeeded: accumulator))
             accumulator >>= 8
             count -= 8
         }
     }
 
     mutating func finish() -> [UInt8] {
-        if count > 0 { bytes.append(UInt8(accumulator & 0xFF)) }
+        if count > 0 { bytes.append(UInt8(truncatingIfNeeded: accumulator)) }
         return bytes
     }
 }

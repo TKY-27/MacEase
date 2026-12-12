@@ -1,5 +1,7 @@
+import Accelerate
 import CoreGraphics
 import Foundation
+import simd
 
 /// 8-bit RGBA with straight alpha, in `colorSpace`.
 public struct PixelBuffer: Sendable {
@@ -22,7 +24,26 @@ public struct PixelBuffer: Sendable {
     public var pixelCount: Int { width * height }
 
     public var isOpaque: Bool {
-        stride(from: 3, to: rgba.count, by: 4).allSatisfy { rgba[$0] == 255 }
+        rgba.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return true }
+            let count = raw.count / 4
+            let words = base.assumingMemoryBound(to: UInt32.self)
+            let alphaMask: UInt32 = 0xFF00_0000
+            let vectorMask = SIMD4<UInt32>(repeating: alphaMask)
+            var index = 0
+            while index + 16 <= count {
+                let a = words.advanced(by: index).withMemoryRebound(to: SIMD4<UInt32>.self, capacity: 4) {
+                    $0[0] & $0[1] & $0[2] & $0[3]
+                }
+                if (a & vectorMask) != vectorMask { return false }
+                index += 16
+            }
+            while index < count {
+                if (words[index] & alphaMask) != alphaMask { return false }
+                index += 1
+            }
+            return true
+        }
     }
 
     /// Reads 8-bit images byte-exactly; draws anything else.
@@ -47,11 +68,10 @@ public struct PixelBuffer: Sendable {
         else { return nil }
         let order = image.bitmapInfo.intersection(.byteOrderMask)
         guard order == [] || order == .byteOrder32Big || order == .byteOrderDefault else { return nil }
-        let alphaOffset: Int
-        let redOffset: Int
+        let alphaFirst: Bool
         switch image.alphaInfo {
-        case .premultipliedLast: (alphaOffset, redOffset) = (3, 0)
-        case .premultipliedFirst: (alphaOffset, redOffset) = (0, 1)
+        case .premultipliedLast: alphaFirst = false
+        case .premultipliedFirst: alphaFirst = true
         default: return nil
         }
         let (pixelRowBytes, rowOverflow) = image.width.multipliedReportingOverflow(by: 4)
@@ -60,31 +80,71 @@ public struct PixelBuffer: Sendable {
             let provider = image.dataProvider?.data, CFDataGetLength(provider) >= providerBytes,
             let bytes = CFDataGetBytePtr(provider)
         else { return nil }
+        let alphaMask: UInt32 = alphaFirst ? 0x0000_00FF : 0xFF00_0000
+        let vectorMask = SIMD4<UInt32>(repeating: alphaMask)
+        let width = image.width
+        let height = image.height
+        let stride = image.bytesPerRow
         let copied: [UInt8]? = try withExtendedLifetime(provider) {
-            let cancellationMask = 4_095
-            for y in 0..<image.height {
-                let row = bytes + y * image.bytesPerRow
-                for x in 0..<image.width {
-                    if x & cancellationMask == 0, cancelled?() == true { throw CancellationError() }
-                    guard row[x * 4 + alphaOffset] == 255 else { return nil }
+            for y in 0..<height {
+                if cancelled?() == true { throw CancellationError() }
+                let row = UnsafeRawPointer(bytes.advanced(by: y * stride))
+                let words = row.assumingMemoryBound(to: UInt32.self)
+                var x = 0
+                while x + 4 <= width {
+                    let v = SIMD4<UInt32>(words[x], words[x + 1], words[x + 2], words[x + 3])
+                    if (v & vectorMask) != vectorMask { return nil }
+                    x += 4
+                }
+                while x < width {
+                    if (words[x] & alphaMask) != alphaMask { return nil }
+                    x += 1
                 }
             }
-            var pixels = [UInt8](repeating: 255, count: image.width * image.height * 4)
-            for y in 0..<image.height {
-                let row = bytes + y * image.bytesPerRow
-                for x in 0..<image.width {
-                    if x & cancellationMask == 0, cancelled?() == true { throw CancellationError() }
-                    let source = x * 4 + redOffset
-                    let target = (y * image.width + x) * 4
-                    pixels[target] = row[source]
-                    pixels[target + 1] = row[source + 1]
-                    pixels[target + 2] = row[source + 2]
+            let pixels = try [UInt8](unsafeUninitializedCapacity: width * height * 4) { buffer, initialized in
+                guard let dstOrigin = buffer.baseAddress else { return }
+                if cancelled == nil {
+                    if !alphaFirst && stride == pixelRowBytes {
+                        _ = memcpy(dstOrigin, bytes, pixelRowBytes * height)
+                    } else if !alphaFirst {
+                        for y in 0..<height {
+                            _ = memcpy(dstOrigin.advanced(by: y * pixelRowBytes), bytes + y * stride, pixelRowBytes)
+                        }
+                    } else {
+                        var src = vImage_Buffer(
+                            data: UnsafeMutableRawPointer(mutating: bytes), height: vImagePixelCount(height),
+                            width: vImagePixelCount(width), rowBytes: stride)
+                        var dst = vImage_Buffer(
+                            data: dstOrigin, height: vImagePixelCount(height),
+                            width: vImagePixelCount(width), rowBytes: pixelRowBytes)
+                        let map: [UInt8] = [1, 2, 3, 0]
+                        vImagePermuteChannels_ARGB8888(&src, &dst, map, vImage_Flags(kvImageNoFlags))
+                    }
+                } else {
+                    for y in 0..<height {
+                        if cancelled?() == true { throw CancellationError() }
+                        let dstRow = dstOrigin.advanced(by: y * pixelRowBytes)
+                        let srcRow = bytes.advanced(by: y * stride)
+                        if !alphaFirst {
+                            _ = memcpy(dstRow, srcRow, pixelRowBytes)
+                        } else {
+                            var src = vImage_Buffer(
+                                data: UnsafeMutableRawPointer(mutating: srcRow), height: 1,
+                                width: vImagePixelCount(width), rowBytes: stride)
+                            var dst = vImage_Buffer(
+                                data: dstRow, height: 1,
+                                width: vImagePixelCount(width), rowBytes: pixelRowBytes)
+                            let map: [UInt8] = [1, 2, 3, 0]
+                            vImagePermuteChannels_ARGB8888(&src, &dst, map, vImage_Flags(kvImageNoFlags))
+                        }
+                    }
                 }
+                initialized = width * height * 4
             }
             return pixels
         }
         guard let pixels = copied else { return nil }
-        self.init(width: image.width, height: image.height, rgba: pixels, colorSpace: Self.workingSpace(of: image))
+        self.init(width: width, height: height, rgba: pixels, colorSpace: Self.workingSpace(of: image))
     }
 
     private static func workingSpace(of image: CGImage) -> CGColorSpace {
@@ -107,12 +167,11 @@ public struct PixelBuffer: Sendable {
             return true
         }
         guard drawn else { throw FormatError.corrupt("cannot draw image") }
-        for index in stride(from: 0, to: pixels.count, by: 4) {
-            let alpha = Int(pixels[index + 3])
-            guard alpha > 0, alpha < 255 else { continue }
-            for channel in 0..<3 {
-                pixels[index + channel] = UInt8(min(255, (Int(pixels[index + channel]) * 255 + alpha / 2) / alpha))
-            }
+        pixels.withUnsafeMutableBytes { buffer in
+            var imageBuffer = vImage_Buffer(
+                data: buffer.baseAddress, height: vImagePixelCount(height),
+                width: vImagePixelCount(width), rowBytes: width * 4)
+            vImageUnpremultiplyData_RGBA8888(&imageBuffer, &imageBuffer, vImage_Flags(kvImageNoFlags))
         }
         self.init(width: width, height: height, rgba: pixels, colorSpace: colorSpace)
     }
@@ -137,28 +196,103 @@ public struct PixelBuffer: Sendable {
         let model = image.colorSpace?.model
         let components = image.bitsPerPixel / 8
         let stride = image.bytesPerRow
-        let layout: (r: Int, g: Int, b: Int, a: Int?)
-        switch (model, components, alpha) {
-        case (.rgb, 4, .last), (.rgb, 4, .noneSkipLast): layout = (0, 1, 2, alpha == .last ? 3 : nil)
-        case (.rgb, 4, .first), (.rgb, 4, .noneSkipFirst): layout = (1, 2, 3, alpha == .first ? 0 : nil)
-        case (.rgb, 3, .none): layout = (0, 1, 2, nil)
-        case (.monochrome, 1, .none): layout = (0, 0, 0, nil)
-        case (.monochrome, 2, .last): layout = (0, 0, 0, 1)
-        default: return nil
+        let width = image.width
+        let height = image.height
+        let dstRowBytes = width * 4
+        return withExtendedLifetime(data) {
+            let pixels = [UInt8](unsafeUninitializedCapacity: dstRowBytes * height) { buffer, initialized in
+                guard let dstBase = buffer.baseAddress else {
+                    initialized = 0
+                    return
+                }
+                switch (model, components, alpha) {
+                case (.rgb, 4, .last):
+                    if stride == dstRowBytes {
+                        memcpy(dstBase, bytes, dstRowBytes * height)
+                    } else {
+                        for y in 0..<height {
+                            memcpy(dstBase + y * dstRowBytes, bytes + y * stride, dstRowBytes)
+                        }
+                    }
+                case (.rgb, 4, .noneSkipLast):
+                    if stride == dstRowBytes {
+                        memcpy(dstBase, bytes, dstRowBytes * height)
+                    } else {
+                        for y in 0..<height {
+                            memcpy(dstBase + y * dstRowBytes, bytes + y * stride, dstRowBytes)
+                        }
+                    }
+                    fillOpaqueAlpha(dstBase, pixelCount: width * height)
+                case (.rgb, 4, .first), (.rgb, 4, .noneSkipFirst):
+                    var src = vImage_Buffer(
+                        data: UnsafeMutableRawPointer(mutating: bytes), height: vImagePixelCount(height),
+                        width: vImagePixelCount(width), rowBytes: stride)
+                    var dst = vImage_Buffer(
+                        data: dstBase, height: vImagePixelCount(height),
+                        width: vImagePixelCount(width), rowBytes: dstRowBytes)
+                    let map: [UInt8] = [1, 2, 3, 0]
+                    vImagePermuteChannels_ARGB8888(&src, &dst, map, vImage_Flags(kvImageNoFlags))
+                    if alpha == .noneSkipFirst { fillOpaqueAlpha(dstBase, pixelCount: width * height) }
+                case (.rgb, 3, .none):
+                    var src = vImage_Buffer(
+                        data: UnsafeMutableRawPointer(mutating: bytes), height: vImagePixelCount(height),
+                        width: vImagePixelCount(width), rowBytes: stride)
+                    var dst = vImage_Buffer(
+                        data: dstBase, height: vImagePixelCount(height),
+                        width: vImagePixelCount(width), rowBytes: dstRowBytes)
+                    vImageConvert_RGB888toRGBA8888(&src, nil, 255, &dst, false, vImage_Flags(kvImageNoFlags))
+                case (.monochrome, 1, .none):
+                    for y in 0..<height {
+                        let row = bytes + y * stride
+                        let out = dstBase + y * dstRowBytes
+                        for x in 0..<width {
+                            let gray = row[x]
+                            let target = x * 4
+                            out[target] = gray
+                            out[target + 1] = gray
+                            out[target + 2] = gray
+                            out[target + 3] = 255
+                        }
+                    }
+                case (.monochrome, 2, .last):
+                    for y in 0..<height {
+                        let row = bytes + y * stride
+                        let out = dstBase + y * dstRowBytes
+                        for x in 0..<width {
+                            let gray = row[x * 2]
+                            let target = x * 4
+                            out[target] = gray
+                            out[target + 1] = gray
+                            out[target + 2] = gray
+                            out[target + 3] = row[x * 2 + 1]
+                        }
+                    }
+                default:
+                    initialized = 0
+                    return
+                }
+                initialized = dstRowBytes * height
+            }
+            return pixels.count == dstRowBytes * height ? pixels : nil
         }
-        var pixels = [UInt8](repeating: 255, count: image.width * image.height * 4)
-        for y in 0..<image.height {
-            let row = bytes + y * stride
-            for x in 0..<image.width {
-                let source = row + x * components
-                let target = (y * image.width + x) * 4
-                pixels[target] = source[layout.r]
-                pixels[target + 1] = source[layout.g]
-                pixels[target + 2] = source[layout.b]
-                if let alphaOffset = layout.a { pixels[target + 3] = source[alphaOffset] }
+    }
+
+    @inline(__always)
+    private static func fillOpaqueAlpha(_ base: UnsafeMutablePointer<UInt8>, pixelCount: Int) {
+        let mask = SIMD4<UInt32>(repeating: 0xFF00_0000)
+        base.withMemoryRebound(to: UInt32.self, capacity: pixelCount) { words in
+            var index = 0
+            while index + 4 <= pixelCount {
+                words.advanced(by: index).withMemoryRebound(to: SIMD4<UInt32>.self, capacity: 1) {
+                    $0.pointee |= mask
+                }
+                index += 4
+            }
+            while index < pixelCount {
+                words[index] |= 0xFF00_0000
+                index += 1
             }
         }
-        return pixels
     }
 
     public func makeCGImage() throws -> CGImage {

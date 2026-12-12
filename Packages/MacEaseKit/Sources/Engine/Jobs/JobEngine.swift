@@ -251,17 +251,17 @@ public final class JobEngine: Sendable {
                 }
                 let scansInputs = !workItem.durableArchive && !workItem.managesInputStamps
                 if scansInputs { try Self.downloadIfNeeded(workItem.inputs) }
-                for input in workItem.inputs where scansInputs && workItem.requiredInputStamps == nil {
-                    var metadata = stat()
-                    guard lstat(input.path, &metadata) == 0 else {
-                        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-                    }
-                    if metadata.st_mode & S_IFMT != S_IFDIR { inputStamps[input] = try FileStamp(of: input) }
-                }
                 if workItem.requiredInputStamps == nil {
                     var identities: [URL: FileStamp] = [:]
-                    for input in inputStamps.keys {
-                        identities[input] = try FileStamp(of: input, includingIdentity: true)
+                    for input in workItem.inputs where scansInputs {
+                        var metadata = stat()
+                        guard lstat(input.path, &metadata) == 0 else {
+                            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                        }
+                        if metadata.st_mode & S_IFMT != S_IFDIR {
+                            inputStamps[input] = FileStamp(fileStatus: metadata, includingIdentity: false)
+                            identities[input] = FileStamp(fileStatus: metadata, includingIdentity: true)
+                        }
                     }
                     context.recordInputs(identities)
                 }
@@ -547,6 +547,11 @@ public final class JobEngine: Sendable {
             guard metadata.st_mode & S_IFMT == S_IFREG || metadata.st_mode & S_IFMT == S_IFDIR else {
                 throw EngineError.invalidInput(.unsupportedFileType)
             }
+            let path = url.path
+            let mayBeCloud =
+                (metadata.st_flags & UInt32(SF_DATALESS)) != 0
+                || path.contains("/Mobile Documents/") || path.contains("/CloudStorage/")
+            guard mayBeCloud else { continue }
             let values = try url.resourceValues(forKeys: [.isUbiquitousItemKey])
             guard values.isUbiquitousItem == true else { continue }
             var coordinationError: NSError?
@@ -565,6 +570,7 @@ private final class BatchTracker: Sendable {
         var outcomes: [ItemOutcome?]
         var fractions: [Double?]
         var current: Int?
+        var firstUnfinished = 0
         var completed = 0
         var sequence: UInt64 = 0
         var throttle = ProgressThrottle()
@@ -575,13 +581,31 @@ private final class BatchTracker: Sendable {
             let previous = phases[index]
             guard previous != phase else { return }
             phases[index] = phase
-            if phase == .finished { completed += 1 }
-            if previous == .finished { completed -= 1 }
+            if phase == .finished {
+                completed += 1
+                if index == firstUnfinished {
+                    while firstUnfinished < phases.count, phases[firstUnfinished] == .finished {
+                        firstUnfinished += 1
+                    }
+                }
+            }
+            if previous == .finished {
+                completed -= 1
+                if index < firstUnfinished { firstUnfinished = index }
+            }
             if current == index {
                 if phase == .finished || phase == .queued {
-                    current =
-                        phases.indices.first { phases[$0] != .queued && phases[$0] != .finished }
-                        ?? phases.firstIndex { $0 != .finished }
+                    var active: Int?
+                    if firstUnfinished < phases.count {
+                        for i in firstUnfinished..<phases.count {
+                            let p = phases[i]
+                            if p != .queued && p != .finished {
+                                active = i
+                                break
+                            }
+                        }
+                    }
+                    current = active ?? (firstUnfinished < phases.count ? firstUnfinished : nil)
                 }
             } else if phase != .finished {
                 guard let selected = current else {
@@ -642,24 +666,24 @@ private final class BatchTracker: Sendable {
             fractions = state.fractions
             outcomes = state.outcomes
         case .activity:
-            var hasher = Hasher()
-            hasher.combine(state.completed)
-            hasher.combine(state.current)
-            if let current = state.current { hasher.combine(state.phases[current].rawValue) }
+            let current = state.current ?? -1
+            let phaseCode = state.current.map { state.phases[$0].rawValue } ?? 0
+            let milestone = (state.completed &* 1_000_003) &+ ((current + 1) &* 31) &+ phaseCode
             let fraction = state.current.flatMap { state.fractions[$0] } ?? -1
-            guard state.throttle.accepts(fraction, milestone: hasher.finalize()) else { return }
+            guard state.throttle.accepts(fraction, milestone: milestone) else { return }
             // Keep discarded updates free of copy-on-write.
             phases = state.phases.withUnsafeBufferPointer { Array($0) }
             fractions = state.fractions.withUnsafeBufferPointer { Array($0) }
             outcomes = state.outcomes.withUnsafeBufferPointer { Array($0) }
         }
+        let elapsed = Date().timeIntervalSince(started)
         report(
             BatchProgress(
                 fraction: state.phases.isEmpty ? 1 : Double(state.completed) / Double(state.phases.count),
                 sequence: state.sequence, stageFractions: fractions,
                 completedItems: state.completed, currentItem: state.current, itemPhases: phases,
                 itemOutcomes: outcomes,
-                elapsedSeconds: state.phases.map { _ in Date().timeIntervalSince(started) }))
+                elapsedSeconds: Array(repeating: elapsed, count: state.phases.count)))
     }
 
     func markHistoryFailed() { state.withLock { $0.failedHistory = true } }

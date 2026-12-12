@@ -65,7 +65,7 @@ final class MenuArrangementStoreTests: XCTestCase {
             [
                 .primary: ["image.edit", "image.compress", "image.rotate", "image.background"],
                 .more: [
-                    "image.convert", "image.enhance", "image.backdrop", "image.toPDF", "image.iconSet",
+                    "image.convert", "image.enhance", "image.backdrop", "image.toPDF",
                     "image.trimBorders", "image.stripMetadata", "image.aiRename",
                 ] + anyKind,
             ])

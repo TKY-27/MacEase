@@ -75,30 +75,85 @@ public enum FileKind: String, Codable, CaseIterable, Sendable {
 
     /// No file I/O, names only.
     public init?(fileURL: URL) {
-        let pathExtension = fileURL.pathExtension.lowercased()
-        let isPackage = fileURL.hasDirectoryPath && Self.packageExtensions.contains(pathExtension)
-        if !fileURL.hasDirectoryPath, Self.canonicalFormat(for: fileURL).hasSuffix(".split") {
-            self = .archive
-            return
+        guard let kind = Self.classify(fileURL: fileURL).kind else { return nil }
+        self = kind
+    }
+
+    /// Single-pass UTF-8 classification without NSString bridging.
+    public static func classify(fileURL: URL) -> (kind: FileKind?, format: String) {
+        let isDir = fileURL.hasDirectoryPath
+        let path = fileURL.path
+        let utf8 = path.utf8
+        var end = utf8.endIndex
+        while end > utf8.startIndex {
+            let prev = utf8.index(before: end)
+            if utf8[prev] == UInt8(ascii: "/") { end = prev } else { break }
         }
-        self.init(pathExtension: pathExtension, isFolder: fileURL.hasDirectoryPath && !isPackage)
+        var nameStart = end
+        var lastDot: String.UTF8View.Index?
+        while nameStart > utf8.startIndex {
+            let prev = utf8.index(before: nameStart)
+            let byte = utf8[prev]
+            if byte == UInt8(ascii: "/") { break }
+            if byte == UInt8(ascii: "."), lastDot == nil { lastDot = prev }
+            nameStart = prev
+        }
+        // Leading dot is hidden, not extension.
+        let extStart: String.UTF8View.Index? =
+            if let dot = lastDot, dot > nameStart { utf8.index(after: dot) } else { nil }
+        let rawExt: String
+        if let extStart, extStart < end {
+            rawExt = asciiLowercased(utf8[extStart..<end])
+        } else {
+            rawExt = ""
+        }
+        if isDir {
+            let isPackage = !rawExt.isEmpty && Self.packageExtensions.contains(rawExt)
+            if !isPackage { return (.folder, canonicalFormat(rawExt)) }
+            return (Self.kindsByExtension[rawExt], canonicalFormat(rawExt))
+        }
+        if rawExt.count >= 3, rawExt.utf8.allSatisfy({ (48...57).contains($0) }),
+            let number = Int(rawExt), number > 0, let dot = lastDot
+        {
+            let base = asciiLowercased(utf8[nameStart..<dot])
+            for format in ["tar.gz", "zip", "7z"] where base.hasSuffix(".\(format)") {
+                return (.archive, "\(format).split")
+            }
+        }
+        if rawExt == "tgz" { return (.archive, "tar.gz") }
+        if rawExt == "gz", let dot = lastDot {
+            let base = asciiLowercased(utf8[nameStart..<dot])
+            if base.hasSuffix(".tar") { return (.archive, "tar.gz") }
+        }
+        let format = canonicalFormatLowercased(rawExt)
+        return (Self.kindsByExtension[rawExt], format)
     }
 
     public static func canonicalFormat(for url: URL) -> String {
-        let name = url.lastPathComponent.lowercased()
-        let suffix = url.pathExtension
-        if suffix.count >= 3, suffix.utf8.allSatisfy({ (48...57).contains($0) }), Int(suffix).map({ $0 > 0 }) == true {
-            let base = url.deletingPathExtension().lastPathComponent.lowercased()
-            for format in ["tar.gz", "zip", "7z"] where base.hasSuffix(".\(format)") {
-                return "\(format).split"
-            }
-        }
-        if name.hasSuffix(".tar.gz") || name.hasSuffix(".tgz") { return "tar.gz" }
-        return canonicalFormat(suffix)
+        classify(fileURL: url).format
     }
 
     public static func canonicalFormat(_ pathExtension: String) -> String {
-        switch pathExtension.lowercased() {
+        canonicalFormatLowercased(asciiLowercased(pathExtension.utf8[...]))
+    }
+
+    private static func asciiLowercased(_ slice: Substring.UTF8View) -> String {
+        var needsLowering = false
+        for byte in slice where byte >= 65 && byte <= 90 {
+            needsLowering = true
+            break
+        }
+        if !needsLowering { return String(decoding: slice, as: UTF8.self) }
+        var lowered = [UInt8]()
+        lowered.reserveCapacity(slice.count)
+        for byte in slice {
+            lowered.append((byte >= 65 && byte <= 90) ? byte + 32 : byte)
+        }
+        return String(decoding: lowered, as: UTF8.self)
+    }
+
+    private static func canonicalFormatLowercased(_ lower: String) -> String {
+        switch lower {
         case "jpg", "jpe", "jpeg": "jpeg"
         case "tif", "tiff": "tiff"
         case "heif", "hif", "heic": "heic"
@@ -109,7 +164,7 @@ public enum FileKind: String, Codable, CaseIterable, Sendable {
         case "markdown", "md": "md"
         case "htm", "html": "html"
         case "yml", "yaml": "yaml"
-        default: pathExtension.lowercased()
+        default: lower
         }
     }
 

@@ -2,13 +2,49 @@ import Foundation
 
 public enum RequestPath {
     public static func isValid(_ path: String) -> Bool {
-        normalized(path) != nil
+        let utf8 = path.utf8
+        guard let first = utf8.first, first == UInt8(ascii: "/") else { return false }
+        var componentLength = 0
+        var dotCount = 0
+        for byte in utf8 {
+            if byte == 0 { return false }
+            if byte == UInt8(ascii: "/") {
+                if componentLength > 0 && componentLength <= 2 && dotCount == componentLength { return false }
+                componentLength = 0
+                dotCount = 0
+            } else {
+                componentLength += 1
+                if byte == UInt8(ascii: ".") { dotCount += 1 }
+            }
+        }
+        if componentLength > 0 && componentLength <= 2 && dotCount == componentLength { return false }
+        return true
     }
 
     public static func normalized(_ path: String) -> String? {
-        guard path.hasPrefix("/"), !path.contains("\u{0}") else { return nil }
+        let utf8 = path.utf8
+        guard let first = utf8.first, first == UInt8(ascii: "/") else { return nil }
+        var componentLength = 0
+        var dotCount = 0
+        var previousWasSlash = false
+        var needsRewrite = false
+        for byte in utf8 {
+            if byte == 0 { return nil }
+            if byte == UInt8(ascii: "/") {
+                if previousWasSlash { needsRewrite = true }
+                if componentLength > 0 && componentLength <= 2 && dotCount == componentLength { return nil }
+                componentLength = 0
+                dotCount = 0
+                previousWasSlash = true
+            } else {
+                componentLength += 1
+                if byte == UInt8(ascii: ".") { dotCount += 1 }
+                previousWasSlash = false
+            }
+        }
+        if componentLength > 0 && componentLength <= 2 && dotCount == componentLength { return nil }
+        if !needsRewrite && (!previousWasSlash || utf8.count == 1) { return path }
         let components = path.split(separator: "/", omittingEmptySubsequences: true)
-        guard !components.contains("."), !components.contains("..") else { return nil }
         return components.isEmpty ? "/" : "/" + components.joined(separator: "/")
     }
 
@@ -51,19 +87,42 @@ public struct RunRequest: Equatable, Sendable {
             components.host?.lowercased() == Self.host
         else { throw .notARunRequest }
         let items = components.queryItems ?? []
-        func single(_ name: String) throws(RunRequestError) -> String {
-            let values = items.filter { $0.name == name }.compactMap(\.value)
-            guard values.count == 1, let value = values.first else { throw .missingField(name) }
-            return value
+        var version: String?
+        var token: String?
+        var entryText: String?
+        var versionCount = 0
+        var tokenCount = 0
+        var entryCount = 0
+        var paths: [String] = []
+        paths.reserveCapacity(max(0, items.count - 3))
+        for item in items {
+            switch item.name {
+            case "v":
+                if let value = item.value {
+                    versionCount += 1
+                    version = value
+                }
+            case "t":
+                if let value = item.value {
+                    tokenCount += 1
+                    token = value
+                }
+            case "e":
+                if let value = item.value {
+                    entryCount += 1
+                    entryText = value
+                }
+            case "path":
+                guard let value = item.value, RequestPath.isValid(value) else { throw .invalidPaths }
+                paths.append(value)
+            default:
+                break
+            }
         }
-        let version = try single("v")
-        let token = try single("t")
-        guard let index = Int(try single("e")), index >= 0 else { throw .missingField("e") }
-        let pathQueries = items.filter { $0.name == "path" }
-        let paths = pathQueries.compactMap(\.value)
-        guard !paths.isEmpty, paths.count == pathQueries.count, paths.allSatisfy(RequestPath.isValid) else {
-            throw .invalidPaths
-        }
+        guard versionCount == 1, let version else { throw .missingField("v") }
+        guard tokenCount == 1, let token else { throw .missingField("t") }
+        guard entryCount == 1, let entryText, let index = Int(entryText), index >= 0 else { throw .missingField("e") }
+        guard !paths.isEmpty else { throw .invalidPaths }
         self.init(catalogVersion: version, entryIndex: index, token: token, paths: paths)
     }
 }

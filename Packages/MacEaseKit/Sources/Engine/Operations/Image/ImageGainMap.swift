@@ -1,3 +1,4 @@
+import Accelerate
 import CoreGraphics
 import CoreImage
 import CoreVideo
@@ -78,22 +79,26 @@ struct ImageGainMap {
             cgImageSource: source, index: index,
             options: [.auxiliaryHDRGainMap: true, .applyOrientationProperty: false, .colorSpace: NSNull()])
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        let context = CIContext(options: [.workingColorSpace: NSNull()])
         guard auxiliary.extent == bounds,
-            let rendered = context.createCGImage(auxiliary, from: bounds, format: .RGBA8, colorSpace: nil),
+            let rendered = ImagePixels.unmanagedContext.createCGImage(
+                auxiliary, from: bounds, format: .RGBA8, colorSpace: nil),
             let rgba = rendered.dataProvider?.data as Data?,
             rendered.bitsPerPixel == rgbaChannels * 8, rendered.bytesPerRow >= width * rgbaChannels,
             rgba.count >= rendered.bytesPerRow * height
         else { throw EngineError.imageGainMapUnsupported }
         var pixels = Data(count: width * height * rgbChannels)
-        for row in 0..<height {
-            try Task.checkCancellation()
-            for column in 0..<width {
-                let sourceOffset = row * rendered.bytesPerRow + column * rgbaChannels
-                let targetOffset = (row * width + column) * rgbChannels
-                for channel in 0..<rgbChannels { pixels[targetOffset + channel] = rgba[sourceOffset + channel] }
+        let status = rgba.withUnsafeBytes { srcRaw in
+            pixels.withUnsafeMutableBytes { dstRaw in
+                var src = vImage_Buffer(
+                    data: UnsafeMutableRawPointer(mutating: srcRaw.baseAddress), height: vImagePixelCount(height),
+                    width: vImagePixelCount(width), rowBytes: rendered.bytesPerRow)
+                var dst = vImage_Buffer(
+                    data: dstRaw.baseAddress, height: vImagePixelCount(height),
+                    width: vImagePixelCount(width), rowBytes: width * rgbChannels)
+                return vImageConvert_RGBA8888toRGB888(&src, &dst, vImage_Flags(kvImageNoFlags))
             }
         }
+        guard status == kvImageNoError else { throw EngineError.imageGainMapUnsupported }
         description[kCGImagePropertyPixelFormat] = kCVPixelFormatType_24RGB
         description[kCGImagePropertyBytesPerRow] = width * rgbChannels
         contents[kCGImageAuxiliaryDataInfoDataDescription] = description

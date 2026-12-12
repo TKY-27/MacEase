@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public struct FolderAnalysis: Codable, Hashable, Sendable {
@@ -86,51 +87,65 @@ public struct FolderAnalysis: Codable, Hashable, Sendable {
                 requested: requested, canonical: canonical, coveredBy: covering.map { canonicalRoots[$0] })
         }
         let filter = FolderFilter(settings: settings, scope: .analyze)
-        var walked: [SizedFile] = []
+        var walked: [(file: SizedFile, identity: FileIdentity)] = []
         var candidates: [SizedFile] = []
-        var directories: [(url: URL, parent: String)] = []
+        var directories: [(path: String, parent: String, identity: FileIdentity)] = []
         var occupied = Set<String>()
-        let keys = FolderWalk.keys + [.isHiddenKey]
+        var identityByPath: [String: FileIdentity] = [:]
         for root in scanned where !filter.excludesFolderOrAncestor(root) {
-            var hiddenDepth: Int?
-            try FolderWalk.enumerate(root, excluding: filter, options: [.skipsPackageDescendants], keys: keys) {
-                url, values, isFolder, excluded, depth in
-                if let hidden = hiddenDepth, depth <= hidden { hiddenDepth = nil }
-                let parent = url.deletingLastPathComponent().path
-                if isFolder && !excluded {
-                    directories.append((url, parent))
-                    if hiddenDepth == nil, values.isHidden == true { hiddenDepth = depth }
+            try FolderWalk.walkPOSIX(root, excluding: filter, skipsHidden: false) { entry in
+                let id = FileIdentity(volume: entry.device, number: entry.inode)
+                if entry.isFolder && !entry.excluded {
+                    directories.append((entry.path, entry.parentPath, id))
                     return
                 }
-                if excluded || values.isRegularFile != true || !settings.emptyIgnoresDSStore
-                    || url.lastPathComponent != EmptyFolderScanner.finderMetadataName
+                if entry.excluded || !entry.isRegular || !settings.emptyIgnoresDSStore
+                    || entry.name != EmptyFolderScanner.finderMetadataName
                 {
-                    occupied.insert(parent)
+                    occupied.insert(entry.parentPath)
                 }
-                guard !excluded, values.isRegularFile == true else { return }
-                guard let size = values.fileSize else { throw EngineError.decodeFailed("file size") }
-                let file = SizedFile(url: url, bytes: Int64(size))
-                walked.append(file)
-                if !settings.duplicatesIgnoreHidden || (hiddenDepth == nil && values.isHidden != true) {
+                guard !entry.excluded, entry.isRegular else { return }
+                let file = SizedFile(url: URL(fileURLWithPath: entry.path, isDirectory: false), bytes: entry.size)
+                walked.append((file, id))
+                identityByPath[entry.path] = id
+                if !settings.duplicatesIgnoreHidden || !entry.inHiddenBranch {
                     candidates.append(file)
                 }
             }
         }
-        for directory in directories.reversed() where occupied.contains(directory.url.path) {
+        for directory in directories.reversed() where occupied.contains(directory.path) {
             occupied.insert(directory.parent)
         }
-        let rootPaths = Set(scanned.map(\.path))
+        let rootPaths = Set(
+            scanned.map { url -> String in
+                var p = url.path
+                while p.count > 1, p.hasSuffix("/") { p.removeLast() }
+                return p
+            })
         let walkedEmpty = directories.filter {
-            !occupied.contains($0.url.path) && (rootPaths.contains($0.parent) || occupied.contains($0.parent))
-        }.map(\.url).sorted { $0.path < $1.path }
+            !occupied.contains($0.path) && (rootPaths.contains($0.parent) || occupied.contains($0.parent))
+        }.sorted { $0.path < $1.path }
+
+        walked.sort { $0.file.url.path < $1.file.url.path }
         var seen = Set<FileIdentity>()
+        seen.reserveCapacity(walked.count)
         var files: [SizedFile] = []
-        for file in walked.sorted(by: { $0.url.path < $1.url.path }) {
-            try Task.checkCancellation()
-            if try seen.insert(fileIdentity(of: file.url)).inserted { files.append(file) }
+        files.reserveCapacity(walked.count)
+        var typeStats: [String: (count: Int, bytes: Int64)] = [:]
+        var totalBytes: Int64 = 0
+        for item in walked {
+            if seen.insert(item.identity).inserted {
+                files.append(item.file)
+                totalBytes += item.file.bytes
+                let ext = lowercaseExtension(of: item.file.url.path)
+                var stat = typeStats[ext] ?? (0, 0)
+                stat.count += 1
+                stat.bytes += item.file.bytes
+                typeStats[ext] = stat
+            }
         }
-        let byType = Dictionary(grouping: files) { $0.url.pathExtension.lowercased() }.map { pathExtension, files in
-            TypeTotal(pathExtension: pathExtension, fileCount: files.count, bytes: files.reduce(0) { $0 + $1.bytes })
+        let byType = typeStats.map {
+            TypeTotal(pathExtension: $0.key, fileCount: $0.value.count, bytes: $0.value.bytes)
         }
         let rawDuplicates = try DuplicateScanner.groups(files: candidates, settings: settings) {
             progress($0 * hashingShare)
@@ -141,7 +156,8 @@ public struct FolderAnalysis: Codable, Hashable, Sendable {
             var distinct: [URL] = []
             for url in group.files {
                 try Task.checkCancellation()
-                if try groupIdentities.insert(fileIdentity(of: url)).inserted { distinct.append(url) }
+                let id = try identityByPath[url.path] ?? fileIdentity(of: url)
+                if groupIdentities.insert(id).inserted { distinct.append(url) }
             }
             if distinct.count > 1 {
                 duplicates.append(DuplicateGroup(bytesPerFile: group.bytesPerFile, files: distinct))
@@ -149,29 +165,48 @@ public struct FolderAnalysis: Codable, Hashable, Sendable {
         }
         var seenEmpty = Set<FileIdentity>()
         var empty: [URL] = []
-        for url in walkedEmpty {
-            try Task.checkCancellation()
-            if try seenEmpty.insert(fileIdentity(of: url)).inserted { empty.append(url) }
+        empty.reserveCapacity(walkedEmpty.count)
+        for directory in walkedEmpty {
+            if seenEmpty.insert(directory.identity).inserted {
+                empty.append(URL(fileURLWithPath: directory.path, isDirectory: true))
+            }
         }
         progress(1)
         return FolderAnalysis(
             folder: folder, roots: roots,
-            totalBytes: files.reduce(0) { $0 + $1.bytes },
+            totalBytes: totalBytes,
             fileCount: files.count,
             largestFiles: Array(
                 files.sorted { ($0.bytes, $1.url.path) > ($1.bytes, $0.url.path) }.prefix(largestFileCount)),
-            sizeByType: byType.sorted { ($0.bytes, $1.pathExtension) > ($1.bytes, $0.pathExtension) },
+            sizeByType: byType.sorted { ($0.bytes, $0.pathExtension) > ($1.bytes, $0.pathExtension) },
             duplicateGroups: duplicates,
             emptyFolders: empty
         )
     }
 
+    private static func lowercaseExtension(of path: String) -> String {
+        let utf8 = path.utf8
+        var idx = utf8.endIndex
+        var lastDot: String.UTF8View.Index?
+        while idx > utf8.startIndex {
+            let prev = utf8.index(before: idx)
+            let byte = utf8[prev]
+            if byte == UInt8(ascii: "/") { break }
+            if byte == UInt8(ascii: "."), lastDot == nil { lastDot = prev }
+            idx = prev
+        }
+        guard let dot = lastDot, dot > idx else { return "" }
+        let extStart = utf8.index(after: dot)
+        guard extStart < utf8.endIndex else { return "" }
+        return String(decoding: utf8[extStart...], as: UTF8.self).lowercased()
+    }
+
     private static func fileIdentity(of url: URL) throws -> FileIdentity {
-        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-        guard let volume = attributes[.systemNumber] as? NSNumber,
-            let number = attributes[.systemFileNumber] as? NSNumber
-        else { throw ScanError.missingFileIdentity(url) }
-        return FileIdentity(volume: volume.uint64Value, number: number.uint64Value)
+        var metadata = stat()
+        guard lstat(url.path, &metadata) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        return FileIdentity(volume: UInt64(UInt32(bitPattern: metadata.st_dev)), number: metadata.st_ino)
     }
 
     private static func ancestorIdentities(of url: URL) throws -> Set<FileIdentity> {

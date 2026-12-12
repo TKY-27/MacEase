@@ -16,7 +16,7 @@ public actor PhotoEditorSource {
     public let details: PhotoEditorDetails
     private let document: ImageDocument
     private var sdr: ImageDocument?
-    private let context = CIContext(options: [.cacheIntermediates: false])
+    private let context = ImagePixels.sharedContext
     private var maskedSource: (sdr: Bool, redactions: [EditOverlay], image: CGImage)?
     private var automaticFilters: (sdr: Bool, redactions: [EditOverlay], filters: [CIFilter])?
     private var previewSource: (dimension: Int, sdr: Bool, redactions: [EditOverlay], image: CGImage)?

@@ -71,12 +71,14 @@ final class FileShareModel {
         qrImage = nil
     }
 
+    private static let qrContext = CIContext(options: [.cacheIntermediates: false])
+
     private static func makeQR(_ url: URL) -> NSImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(url.absoluteString.utf8)
         filter.correctionLevel = "M"
         guard let image = filter.outputImage,
-            let cgImage = CIContext().createCGImage(image, from: image.extent)
+            let cgImage = qrContext.createCGImage(image, from: image.extent)
         else { return nil }
         return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
     }

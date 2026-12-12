@@ -26,20 +26,18 @@ import Testing
         let executable = root.appending(path: "safe example")
         try Data("#!/bin/sh\nprintf executed".utf8).write(to: executable)
         try #require(chmod(executable.path, 0o700) == 0)
-        #expect(try runShell(FinderPaths.copyText(for: [executable], format: .shellQuoted)) == "executed")
+        #expect(try runShell(FinderPaths.copyText(for: [executable])) == "executed")
     }
 
-    @Test func copyTextOutputsPosixPathsPerLineInSelectionOrder() {
-        let selection = [
-            URL(fileURLWithPath: "/Users/me/z.txt", isDirectory: false),
-            URL(fileURLWithPath: "/Users/me/Folder A", isDirectory: true),
-            URL(fileURLWithPath: "/Users/me/書類/a.md", isDirectory: false),
-        ]
-        #expect(
-            FinderPaths.copyText(for: selection, format: .posix)
-                == "/Users/me/z.txt\n/Users/me/Folder A\n/Users/me/書類/a.md")
-        #expect(FinderPaths.copyText(for: [], format: .posix).isEmpty)
-        #expect(FinderPaths.copyText(for: [], format: .shellQuoted).isEmpty)
+    @Test func copyTextOutputsShellQuotedPathsSuitableForTerminalCD() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "MacEaseCD-\(UUID().uuidString)")
+        TestTemporaryFolders.register(root)
+        let folder = root.appending(path: "My Folder's 日本語", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let copied = FinderPaths.copyText(for: [folder])
+        let resolved = try runShell("cd \(copied) && pwd -P").trimmingCharacters(in: .newlines)
+        #expect(URL(fileURLWithPath: resolved).resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path)
+        #expect(FinderPaths.copyText(for: []).isEmpty)
     }
 
     @Test(arguments: [
@@ -66,7 +64,7 @@ import Testing
             "/tmp/日本語フォルダ/メモ.txt",
         ]
         let urls = paths.map { URL(fileURLWithPath: $0, isDirectory: false) }
-        let joined = FinderPaths.copyText(for: urls, format: .shellQuoted)
+        let joined = FinderPaths.copyText(for: urls)
         let evaluated = try runShell("printf '%s\\0' \(joined)")
         let parsed = evaluated.split(separator: "\0", omittingEmptySubsequences: false).dropLast().map(String.init)
         #expect(parsed == paths)
@@ -111,22 +109,12 @@ import Testing
             URL(fileURLWithPath: "/Users/me/it's.txt", isDirectory: false),
         ]
 
-        #expect(OperationPlanner.options(for: .anyCopyPath, preset: nil, settings: settings) == .copyPath(.posix))
-        #expect(
-            OperationPlanner.options(for: .anyCopyPath, preset: "shellQuoted", settings: settings)
-                == .copyPath(.shellQuoted))
+        #expect(OperationPlanner.options(for: .anyCopyPath, preset: nil, settings: settings) == .copyPath)
+        #expect(OperationPlanner.options(for: .anyCopyPath, preset: "posix", settings: settings) == nil)
         #expect(OperationPlanner.options(for: .anyCopyPath, preset: "unknown", settings: settings) == nil)
 
-        let posixBatch = OperationPlanner.batch(
-            for: OperationRequest(op: .anyCopyPath, options: .copyPath(.posix), inputs: selection),
-            settings: settings)
-        let posixOutcome = await engine.run(posixBatch, settings: settings) { _ in }
-        #expect(posixOutcome.outcomes == [.succeeded(outputs: [], warnings: [])])
-        #expect(posixOutcome.clipboardText == "/Users/me/My Folder\n/Users/me/it's.txt")
-        #expect(posixOutcome.record == nil)
-
         let quotedBatch = OperationPlanner.batch(
-            for: OperationRequest(op: .anyCopyPath, options: .copyPath(.shellQuoted), inputs: selection),
+            for: OperationRequest(op: .anyCopyPath, options: .copyPath, inputs: selection),
             settings: settings)
         let quotedOutcome = await engine.run(quotedBatch, settings: settings) { _ in }
         #expect(quotedOutcome.outcomes == [.succeeded(outputs: [], warnings: [])])
@@ -134,7 +122,7 @@ import Testing
         #expect(quotedOutcome.record == nil)
 
         let emptyBatch = OperationPlanner.batch(
-            for: OperationRequest(op: .anyCopyPath, options: .copyPath(.posix), inputs: []),
+            for: OperationRequest(op: .anyCopyPath, options: .copyPath, inputs: []),
             settings: settings)
         let emptyOutcome = await engine.run(emptyBatch, settings: settings) { _ in }
         #expect(emptyOutcome.outcomes == [.failed(.invalidInput(.tooFewFiles(minimum: 1)))])

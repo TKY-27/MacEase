@@ -1059,6 +1059,25 @@ final class PreviewTokenizerTests: XCTestCase {
     private static let timingRuns = 5
     private static let nanosecondsPerSecond = 1e9
 
+    func testASCIIWordTableMatchesCaseSensitivityAndRejectsNonASCIIAcrossAllLanguages() {
+        for language in PreviewLanguage.allCases {
+            guard let grammar = PreviewLanguageGrammar.grammar(for: language) else { continue }
+            let probes = ["if", "IF", "If", "return", "SELECT", "select", "Int", "String", "notAKeywordXYZ", "日本語"]
+            for word in probes {
+                let units = Array(word.utf16)
+                let result = units.withUnsafeBufferPointer { grammar.lookupWord($0, start: 0, end: $0.count) }
+                if word == "notAKeywordXYZ" || word == "日本語" {
+                    XCTAssertNil(result, "\(language) unexpectedly matched \(word)")
+                }
+                if grammar.caseInsensitiveKeywords, word == "select" {
+                    let upper = Array("SELECT".utf16)
+                    let upperResult = upper.withUnsafeBufferPointer { grammar.lookupWord($0, start: 0, end: $0.count) }
+                    XCTAssertEqual(result, upperResult, "\(language) case-folding mismatch")
+                }
+            }
+        }
+    }
+
     // Thread CPU time ignores other busy processes.
     private func minimumThreadTime(_ body: () throws -> Void) throws -> Double {
         var best = Double.greatestFiniteMagnitude

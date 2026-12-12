@@ -16,7 +16,6 @@ public enum OperationID: String, Codable, CaseIterable, Sendable {
     case imageJoin = "image.join"
     case imageToGIF = "image.toGIF"
     case imageToPDF = "image.toPDF"
-    case imageIconSet = "image.iconSet"
     case imageAIRename = "image.aiRename"
 
     case videoResize = "video.resize"
@@ -122,7 +121,6 @@ extension OperationID {
         case .imageBackdrop: ["light", "dark", "blue", "sand"]
         case .imageStripMetadata: ["all", "gps", "settings"]
         case .imageOCR: ["copy", "save", "show"]
-        case .imageIconSet: ["icns", "appiconset", "ico"]
         case .imageJoin: ["vertical", "horizontal", "grid"]
         case .imageToGIF: ["10", "5", "1"]
         case .videoFPS: ["24", "30", "60"]
@@ -235,7 +233,7 @@ extension OperationID {
     public static let menuOrder: [OperationID] = [
         .imageEdit, .imageConvert, .imageHDRToSDR, .imageCompress, .imageResize, .imageEnhance,
         .imageRotate, .imageFlip, .imageBackground, .imageBackdrop,
-        .imageOCR, .imageToPDF, .imageToGIF, .imageJoin, .imageIconSet, .imageFrames, .imageTrimBorders,
+        .imageOCR, .imageToPDF, .imageToGIF, .imageJoin, .imageFrames, .imageTrimBorders,
         .imageStripMetadata,
         .imageAIRename,
         .videoEdit, .videoConvert, .videoToGIF, .videoToAnimatedWebP, .videoToAPNG, .videoHDRToSDR,

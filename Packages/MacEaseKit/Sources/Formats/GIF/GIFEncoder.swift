@@ -1,3 +1,5 @@
+import Darwin
+import Dispatch
 import Foundation
 
 public struct GIFFrame: Sendable {
@@ -94,8 +96,43 @@ public enum GIFEncoder {
             reservesTransparent: reservesTransparent, differencing: differencing,
             disposal: hasRealTransparency ? 2 : 1, animated: animated, transparentFirst: false
         )
-        for frame in frames {
-            output.append(encoding.encode(frame))
+        if frames.count > 1 {
+            let prepared = frames.map { encoding.prepare($0) }
+            let encoded = [Data](repeating: Data(), count: frames.count)
+            let disposal = encoding.disposal
+            final class ResultBox: @unchecked Sendable {
+                var results: [Data]
+                init(_ initial: [Data]) { results = initial }
+            }
+            let box = ResultBox(encoded)
+            DispatchQueue.concurrentPerform(iterations: frames.count) { index in
+                let item = prepared[index]
+                let colors =
+                    globalPalette
+                    ?? GIFEncoder.palette(for: [frames[index].pixels], count: paletteSize)
+                let transparent = PaletteColor(red: 0, green: 0, blue: 0, alpha: 0)
+                let transparentIndex = reservesTransparent ? colors.count : nil
+                let fullPalette = reservesTransparent ? colors + [transparent] : colors
+                var coder = FrameCoder(
+                    palette: fullPalette, transparentIndex: transparentIndex, dithering: options.dithering,
+                    codeSize: max(2, GIFEncoder.bitsNeeded(fullPalette.count)), maxWidth: width)
+                let compressed = coder.encode(frames[index].pixels, skipped: item.mask, bounds: item.bounds)
+                let control =
+                    reservesTransparent
+                    ? FrameControl(disposal: disposal, transparentIndex: transparentIndex, delay: item.delay) : nil
+                var frameData = Data()
+                frameData.reserveCapacity(compressed.count + 1_024)
+                GIFEncoder.appendFrame(
+                    compressed, bounds: item.bounds, codeSize: coder.codeSize,
+                    localPalette: globalPalette == nil ? colors : nil,
+                    reservesTransparent: reservesTransparent, control: control, into: &frameData)
+                box.results[index] = frameData
+            }
+            for frameData in box.results { output.append(frameData) }
+        } else {
+            for frame in frames {
+                output.append(encoding.encode(frame))
+            }
         }
         output.append(Marker.trailer)
         return output
@@ -217,6 +254,46 @@ public enum GIFEncoder {
         let transparentFirst: Bool
         var drawnSource: [UInt8]?
         var timing = DelayRounding()
+        var skippedMask: [UInt8]
+        var reusableCoder: FrameCoder?
+
+        init(
+            width: Int, height: Int, options: GIFOptions, globalPalette: [PaletteColor]?,
+            reservesTransparent: Bool, differencing: Bool, disposal: UInt8, animated: Bool, transparentFirst: Bool
+        ) {
+            self.width = width
+            self.height = height
+            self.options = options
+            self.globalPalette = globalPalette
+            self.reservesTransparent = reservesTransparent
+            self.differencing = differencing
+            self.disposal = disposal
+            self.animated = animated
+            self.transparentFirst = transparentFirst
+            self.skippedMask = [UInt8](repeating: 0, count: width * height)
+            if let globalPalette {
+                let transparent = PaletteColor(red: 0, green: 0, blue: 0, alpha: 0)
+                let transparentIndex = reservesTransparent ? (transparentFirst ? 0 : globalPalette.count) : nil
+                let fullPalette =
+                    reservesTransparent
+                    ? (transparentFirst ? [transparent] + globalPalette : globalPalette + [transparent]) : globalPalette
+                self.reusableCoder = FrameCoder(
+                    palette: fullPalette, transparentIndex: transparentIndex, dithering: options.dithering,
+                    codeSize: max(2, GIFEncoder.bitsNeeded(fullPalette.count)), maxWidth: width)
+            }
+        }
+
+        struct PreparedFrame: @unchecked Sendable {
+            let bounds: (x: Int, y: Int, width: Int, height: Int)
+            let mask: [UInt8]
+            let delay: UInt16
+        }
+
+        mutating func prepare(_ frame: GIFFrame) -> PreparedFrame {
+            let bounds = computeMaskAndDiff(frame.pixels.rgba)
+            let delay: UInt16 = animated ? timing.next(frame.duration) : 0
+            return PreparedFrame(bounds: bounds, mask: skippedMask, delay: delay)
+        }
 
         mutating func encode(_ frame: GIFFrame) -> Data {
             let colorCount = min(max(options.colors, 2), 256)
@@ -228,45 +305,102 @@ public enum GIFEncoder {
             let transparentIndex = reservesTransparent ? (transparentFirst ? 0 : colors.count) : nil
             let fullPalette =
                 reservesTransparent ? (transparentFirst ? [transparent] + colors : colors + [transparent]) : colors
-            var skipped = stride(from: 3, to: frame.pixels.rgba.count, by: 4).map {
-                frame.pixels.rgba[$0] < PaletteColor.opacityCutoff
+
+            let bounds = computeMaskAndDiff(frame.pixels.rgba)
+
+            let codeSize: Int
+            let compressed: [UInt8]
+            if globalPalette != nil, reusableCoder != nil {
+                codeSize = reusableCoder?.codeSize ?? max(2, GIFEncoder.bitsNeeded(fullPalette.count))
+                compressed =
+                    reusableCoder?.encode(frame.pixels, skipped: skippedMask, bounds: bounds) ?? []
+            } else {
+                var coder = FrameCoder(
+                    palette: fullPalette, transparentIndex: transparentIndex, dithering: options.dithering,
+                    codeSize: max(2, GIFEncoder.bitsNeeded(fullPalette.count)), maxWidth: width)
+                codeSize = coder.codeSize
+                compressed = coder.encode(frame.pixels, skipped: skippedMask, bounds: bounds)
             }
-            if differencing, let drawnSource {
-                for (pixel, still) in GIFEncoder.stillMask(frame.pixels.rgba, previous: drawnSource).enumerated()
-                where still {
-                    skipped[pixel] = true
-                }
-            }
-            let bounds =
-                differencing && drawnSource != nil
-                ? GIFEncoder.changedBounds(skipped, width: width, height: height) : (0, 0, width, height)
-            if differencing {
-                // Last drawn source values prevent slow drift.
-                var updated = drawnSource ?? frame.pixels.rgba
-                for pixel in skipped.indices where !skipped[pixel] {
-                    updated.replaceSubrange(
-                        (pixel * 4)..<(pixel * 4 + 4), with: frame.pixels.rgba[(pixel * 4)..<(pixel * 4 + 4)])
-                }
-                drawnSource = updated
-            }
-            var coder = FrameCoder(
-                palette: fullPalette, transparentIndex: transparentIndex, dithering: options.dithering,
-                codeSize: max(2, GIFEncoder.bitsNeeded(fullPalette.count))
-            )
-            let compressed = coder.encode(frame.pixels, skipped: skipped, bounds: bounds)
+
             var control: FrameControl?
             if reservesTransparent {
                 let delay: UInt16 = animated ? timing.next(frame.duration) : 0
                 control = FrameControl(disposal: disposal, transparentIndex: transparentIndex, delay: delay)
             }
             var output = Data()
+            output.reserveCapacity(compressed.count + 1_024)
             GIFEncoder.appendFrame(
-                compressed, bounds: bounds, codeSize: coder.codeSize,
+                compressed, bounds: bounds, codeSize: codeSize,
                 localPalette: globalPalette == nil ? (transparentFirst ? fullPalette : colors) : nil,
                 reservesTransparent: reservesTransparent && !transparentFirst,
                 control: control, into: &output
             )
             return output
+        }
+
+        /// Single pass computes mask, bounds, canvas.
+        private mutating func computeMaskAndDiff(_ rgba: [UInt8]) -> (Int, Int, Int, Int) {
+            let width = self.width
+            let height = self.height
+            let cutoff = PaletteColor.opacityCutoff
+            let tol = GIFEncoder.stillTolerance
+            if differencing, drawnSource != nil {
+                var minX = width
+                var minY = height
+                var maxX = -1
+                var maxY = -1
+                rgba.withUnsafeBufferPointer { srcBuf in
+                    drawnSource?.withUnsafeMutableBufferPointer { prevBuf in
+                        skippedMask.withUnsafeMutableBufferPointer { maskBuf in
+                            guard let src = srcBuf.baseAddress, let prev = prevBuf.baseAddress,
+                                let mask = maskBuf.baseAddress
+                            else { return }
+                            for y in 0..<height {
+                                let row = y * width
+                                for x in 0..<width {
+                                    let pixel = row + x
+                                    let base = pixel * 4
+                                    let a = src[base + 3]
+                                    if a < cutoff {
+                                        mask[pixel] = 1
+                                        continue
+                                    }
+                                    if prev[base + 3] == 255,
+                                        abs(Int(src[base]) - Int(prev[base])) <= tol,
+                                        abs(Int(src[base + 1]) - Int(prev[base + 1])) <= tol,
+                                        abs(Int(src[base + 2]) - Int(prev[base + 2])) <= tol
+                                    {
+                                        mask[pixel] = 1
+                                        continue
+                                    }
+                                    mask[pixel] = 0
+                                    prev[base] = src[base]
+                                    prev[base + 1] = src[base + 1]
+                                    prev[base + 2] = src[base + 2]
+                                    prev[base + 3] = a
+                                    if x < minX { minX = x }
+                                    if x > maxX { maxX = x }
+                                    if y < minY { minY = y }
+                                    if y > maxY { maxY = y }
+                                }
+                            }
+                        }
+                    }
+                }
+                guard maxX >= 0 else { return (0, 0, 1, 1) }
+                return (minX, minY, maxX - minX + 1, maxY - minY + 1)
+            }
+            let pixelCount = width * height
+            rgba.withUnsafeBufferPointer { srcBuf in
+                skippedMask.withUnsafeMutableBufferPointer { maskBuf in
+                    guard let src = srcBuf.baseAddress, let mask = maskBuf.baseAddress else { return }
+                    for pixel in 0..<pixelCount {
+                        mask[pixel] = src[pixel * 4 + 3] < cutoff ? 1 : 0
+                    }
+                }
+            }
+            if differencing { drawnSource = rgba }
+            return (0, 0, width, height)
         }
     }
 
@@ -278,42 +412,14 @@ public enum GIFEncoder {
 
     private static func palette(for buffers: [PixelBuffer], count: Int) -> [PaletteColor] {
         let quantizer = ColorQuantizer(includesAlpha: false)
-        let pixels = buffers.flatMap(\.rgba)
-        let transparent = { (pixel: Int) in pixels[pixel * 4 + 3] < PaletteColor.opacityCutoff }
-        if let exact = ColorQuantizer.exactPalette(of: pixels, limit: count, includesAlpha: false, skip: transparent) {
+        if let exact = ColorQuantizer.exactPalette(
+            of: buffers, limit: count, includesAlpha: false, skipTransparent: true)
+        {
             return exact.isEmpty ? [PaletteColor(red: 0, green: 0, blue: 0, alpha: 255)] : exact
         }
-        let samples = ColorQuantizer.samples(of: pixels, includesAlpha: false, skip: transparent)
+        let samples = ColorQuantizer.samples(of: buffers, includesAlpha: false, skipTransparent: true)
         let colors = quantizer.palette(from: samples, count: count)
         return colors.isEmpty ? [PaletteColor(red: 0, green: 0, blue: 0, alpha: 255)] : colors
-    }
-
-    private static func stillMask(_ current: [UInt8], previous: [UInt8]) -> [Bool] {
-        stride(from: 0, to: current.count, by: 4).map { base -> Bool in
-            guard current[base + 3] >= PaletteColor.opacityCutoff, previous[base + 3] == 255 else { return false }
-            for channel in 0..<3 {
-                let difference = abs(Int(current[base + channel]) - Int(previous[base + channel]))
-                if difference > stillTolerance { return false }
-            }
-            return true
-        }
-    }
-
-    private static func changedBounds(_ skipped: [Bool], width: Int, height: Int) -> (Int, Int, Int, Int) {
-        var minX = width
-        var minY = height
-        var maxX = -1
-        var maxY = -1
-        for y in 0..<height {
-            for x in 0..<width where !skipped[y * width + x] {
-                minX = min(minX, x)
-                maxX = max(maxX, x)
-                minY = min(minY, y)
-                maxY = max(maxY, y)
-            }
-        }
-        guard maxX >= 0 else { return (0, 0, 1, 1) }
-        return (minX, minY, maxX - minX + 1, maxY - minY + 1)
     }
 
     private static func bitsNeeded(_ count: Int) -> Int {
@@ -389,86 +495,110 @@ private struct FrameCoder {
     }
 
     let codeSize: Int
-    private let palette: [PaletteColor]
     private let colors: [SIMD3<Float>]
     private let transparentIndex: Int?
     private let dithering: Dithering
     private var mapper: PaletteMapper
+    private var lzw: LZWEncoder
+    private var current: [SIMD3<Float>]
+    private var next: [SIMD3<Float>]
 
-    init(palette: [PaletteColor], transparentIndex: Int?, dithering: Dithering, codeSize: Int) {
-        self.palette = palette
+    init(palette: [PaletteColor], transparentIndex: Int?, dithering: Dithering, codeSize: Int, maxWidth: Int) {
         self.colors = palette.map { SIMD3(Float($0.red), Float($0.green), Float($0.blue)) }
         self.transparentIndex = transparentIndex
         self.dithering = dithering
         self.codeSize = codeSize
-        mapper = PaletteMapper(
-            palette: palette, includesAlpha: false, dithering: dithering, transparentIndex: transparentIndex
-        )
+        self.mapper = PaletteMapper(
+            palette: palette, includesAlpha: false, dithering: dithering, transparentIndex: transparentIndex)
+        self.lzw = LZWEncoder(minimumCodeSize: codeSize)
+        self.current = [SIMD3<Float>](repeating: .zero, count: maxWidth + 2)
+        self.next = [SIMD3<Float>](repeating: .zero, count: maxWidth + 2)
     }
 
-    mutating func encode(_ pixels: PixelBuffer, skipped: [Bool], bounds: (x: Int, y: Int, width: Int, height: Int))
-        -> [UInt8]
-    {
-        var lzw = LZWEncoder(minimumCodeSize: codeSize)
-        var current = [SIMD3<Float>](repeating: .zero, count: bounds.width + 2)
-        var next = current
-        for y in bounds.y..<(bounds.y + bounds.height) {
-            for column in 0..<bounds.width {
-                let x = bounds.x + column
-                let pixel = y * pixels.width + x
-                if skipped[pixel], let transparentIndex {
-                    lzw.append(UInt8(transparentIndex))
-                    continue
+    mutating func encode(
+        _ pixels: PixelBuffer, skipped: [UInt8], bounds: (x: Int, y: Int, width: Int, height: Int)
+    ) -> [UInt8] {
+        lzw.reset(minimumCodeSize: codeSize)
+        let isDiffused = dithering == .floydSteinberg
+        let isOrdered = dithering == .ordered
+        let tolerance = Self.matchTolerance(for: dithering)
+        if isDiffused {
+            current.withUnsafeMutableBytes { if let p = $0.baseAddress { memset(p, 0, $0.count) } }
+            next.withUnsafeMutableBytes { if let p = $0.baseAddress { memset(p, 0, $0.count) } }
+        }
+        let imgWidth = pixels.width
+        let upper = SIMD3<Float>(repeating: 255)
+        let w7: Float = 7.0 / 16.0
+        let w3: Float = 3.0 / 16.0
+        let w5: Float = 5.0 / 16.0
+        let w1: Float = 1.0 / 16.0
+        pixels.rgba.withUnsafeBufferPointer { srcBuf in
+            skipped.withUnsafeBufferPointer { maskBuf in
+                guard let src = srcBuf.baseAddress, let mask = maskBuf.baseAddress else { return }
+                for y in bounds.y..<(bounds.y + bounds.height) {
+                    let rowStart = y * imgWidth
+                    let bayerRow = (y & 7) * 8
+                    for column in 0..<bounds.width {
+                        let x = bounds.x + column
+                        let pixel = rowStart + x
+                        if mask[pixel] != 0, let transparentIndex {
+                            lzw.append(UInt8(transparentIndex))
+                            continue
+                        }
+                        let base = pixel * 4
+                        var wanted = SIMD3<Float>(Float(src[base]), Float(src[base + 1]), Float(src[base + 2]))
+                        if isDiffused {
+                            wanted += current[column + 1]
+                        } else if isOrdered {
+                            wanted += SIMD3(
+                                repeating: PaletteMapper.bayer[bayerRow + (x & 7)] * PaletteMapper.orderedAmplitude)
+                        }
+                        wanted = pointwiseMin(pointwiseMax(wanted, .zero), upper)
+                        let nearest = mapper.index(
+                            red: UInt8(wanted.x + 0.5), green: UInt8(wanted.y + 0.5),
+                            blue: UInt8(wanted.z + 0.5), alpha: 255)
+                        let chosen =
+                            dithering == .none
+                            ? nearest : preferredMatch(for: wanted, nearest: nearest, tolerance: tolerance)
+                        lzw.append(UInt8(chosen))
+                        if isDiffused {
+                            let error = (wanted - colors[chosen]) * PaletteMapper.diffusion
+                            current[column + 2] += error * w7
+                            next[column] += error * w3
+                            next[column + 1] += error * w5
+                            next[column + 2] += error * w1
+                        }
+                    }
+                    if isDiffused {
+                        swap(&current, &next)
+                        next.withUnsafeMutableBytes { if let p = $0.baseAddress { memset(p, 0, $0.count) } }
+                    }
                 }
-                let base = pixel * 4
-                var wanted = SIMD3<Float>(
-                    Float(pixels.rgba[base]), Float(pixels.rgba[base + 1]), Float(pixels.rgba[base + 2]))
-                switch dithering {
-                case .floydSteinberg: wanted += current[column + 1]
-                case .ordered:
-                    wanted += SIMD3(
-                        repeating: PaletteMapper.bayer[(y % 8) * 8 + x % 8] * PaletteMapper.orderedAmplitude)
-                case .none: break
-                }
-                wanted = wanted.clamped(lowerBound: .zero, upperBound: SIMD3(repeating: 255))
-                let nearest = mapper.index(
-                    red: UInt8(wanted.x.rounded()), green: UInt8(wanted.y.rounded()), blue: UInt8(wanted.z.rounded()),
-                    alpha: 255
-                )
-                let chosen = dithering == .none ? nearest : preferredMatch(for: wanted, nearest: nearest, in: lzw)
-                lzw.append(UInt8(chosen))
-                guard dithering == .floydSteinberg else { continue }
-                let error = (wanted - colors[chosen]) * PaletteMapper.diffusion
-                current[column + 2] += error * (7 / 16)
-                next[column] += error * (3 / 16)
-                next[column + 1] += error * (5 / 16)
-                next[column + 2] += error * (1 / 16)
             }
-            swap(&current, &next)
-            next = [SIMD3<Float>](repeating: .zero, count: bounds.width + 2)
         }
         return lzw.finish()
     }
 
-    private func preferredMatch(for wanted: SIMD3<Float>, nearest: Int, in lzw: LZWEncoder) -> Int {
-        let nearestDistance = distance(colors[nearest], wanted)
+    @inline(__always)
+    private func preferredMatch(for wanted: SIMD3<Float>, nearest: Int, tolerance: Float) -> Int {
+        guard lzw.hasExtensions else { return nearest }
+        let diffNearest = colors[nearest] - wanted
+        let nearestDist = (diffNearest * diffNearest).sum().squareRoot()
+        let limit = nearestDist + tolerance
         var best = nearest
-        var bestDistance = nearestDistance + Self.matchTolerance(for: dithering)
+        var bestDistSq = limit * limit
+        let transparent = transparentIndex
         lzw.forEachExtension { symbol in
             let candidate = Int(symbol)
-            guard candidate != transparentIndex else { return }
-            let candidateDistance = distance(colors[candidate], wanted)
-            if candidateDistance <= bestDistance {
+            guard candidate != transparent else { return }
+            let d = colors[candidate] - wanted
+            let distSq = (d * d).sum()
+            if distSq <= bestDistSq {
                 best = candidate
-                bestDistance = candidateDistance
+                bestDistSq = distSq
             }
         }
         return best
-    }
-
-    private func distance(_ lhs: SIMD3<Float>, _ rhs: SIMD3<Float>) -> Float {
-        let difference = lhs - rhs
-        return (difference * difference).sum().squareRoot()
     }
 }
 

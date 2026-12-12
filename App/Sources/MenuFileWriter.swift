@@ -55,12 +55,7 @@ struct MenuFileWriter {
             commandLeaves: [
                 .newFile: NewFileTemplate.BuiltIn.allCases.filter(newFileTemplates.contains).map {
                     MenuCommandLeaf(preset: $0.rawValue, title: MenuStrings.newFileTitle($0))
-                },
-                .copyPath: [
-                    MenuCommandLeaf(preset: PathFormat.posix.rawValue, title: String(localized: "Copy Path")),
-                    MenuCommandLeaf(
-                        preset: PathFormat.shellQuoted.rawValue, title: String(localized: "Copy Path for Terminal")),
-                ],
+                }
             ]
         )
         file.monitoredDirectoryPaths = monitoredPaths

@@ -366,7 +366,7 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
     }
 
     @Test func hiddenGroupLeadersKeepOperationSeparators() {
-        let file = menuFile([.imageResize, .imageIconSet, .imageAIRename])
+        let file = menuFile([.imageResize, .imageTrimBorders, .imageAIRename])
         let nodes = MenuLayout.tree(for: file, selection: selection(["photo.png"])).macEase
         #expect(nodes.filter { $0 == .separator }.count == 1)
         guard case .submenu("More", let overflow) = nodes.last else {

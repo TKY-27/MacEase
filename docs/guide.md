@@ -72,7 +72,7 @@ Available directly in the **MacEase** menu (or promoted to Finder's top-level co
 | **Update Available** | Appears at the top of **MacEase** when a newer release is published, opening the Update window |
 | **Show / Hide Finder Preview** | Toggles the docked Finder Preview panel on or off |
 | **New File** | Creates an untitled Text (`.txt`), Markdown (`.md`), Rich Text (`.rtf`), or Word (`.docx`) file in the target folder (supports Undo) |
-| **Copy Path** | Copies POSIX paths (one per line) or shell-quoted paths (**Copy Path for Terminal**) |
+| **Copy Path** | Copies space-separated, shell-quoted paths ready to paste directly into Terminal (`cd`, `open`, `cat`) |
 | **Open Terminal Here** | Opens Terminal — or iTerm, Ghostty, Warp, WezTerm, kitty, or a custom app — at the selected folder |
 | **yt-dlp…** | Placed directly in Finder's context menu by default for folders and folder backgrounds to open Media Download |
 
@@ -91,7 +91,6 @@ Available directly in the **MacEase** menu (or promoted to Finder's top-level co
 | **Recognize Text** | On-device OCR — copy to clipboard, save as `.txt`, or view in a window |
 | **Make PDF / Make GIF / Join Images** | Combine stills into an ordered PDF, a looping 10/5/1 fps GIF, or a Vertical / Horizontal / Grid composite |
 | **Extract Frames** | Export every frame of an animated GIF, APNG, WebP, or HEICS as numbered PNGs in a folder |
-| **Make Icon** | Generate macOS `.icns`, Windows `.ico`, or an Xcode iOS `AppIcon.appiconset` |
 | **Trim Borders / Remove Metadata** | Crop uniform borders, or strip all metadata, GPS only, or chosen EXIF/XMP/IPTC fields |
 | **Rename with Apple Intelligence…** | Suggest and preview content-based names on Macs with Apple Intelligence enabled |
 

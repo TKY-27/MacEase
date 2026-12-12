@@ -11,7 +11,7 @@ public enum ChecksumAlgorithm: String, Codable, CaseIterable, Sendable {
 public enum OperationOptions: Codable, Hashable, Sendable {
     case checksum(ChecksumAlgorithm)
     case base64(Base64Operation)
-    case copyPath(PathFormat)
+    case copyPath
     case rename([RenamePlan])
     case video(VideoOperation)
     case folder(FolderOperation)

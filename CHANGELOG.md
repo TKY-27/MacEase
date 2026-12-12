@@ -7,6 +7,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Unified **Copy Path** into a single Finder command that copies shell-quoted
+  paths (single-quoted only when needed, space-separated for multiple items) so
+  a selected folder pastes directly into `cd <paste>` in Terminal and selected
+  files work directly with shell commands such as `open` and `cat`.
+- Apple Silicon and hot-path performance optimizations across Finder menus,
+  request parsing, text transforms, folder scanning, and media codecs (measured
+  on Apple M5, Release build):
+  - **Text & syntax highlighting**: 13.7× faster short-line transforms (100,000
+    lines: 0.1471 s → 0.0108 s) via zero-allocation byte-level UTF-8 validation
+    and a raw-UTF8 fast path; 3.35× faster text batch eligibility checks (1,000
+    rejected files: 0.2141 s → 0.0639 s) via single-`stat` POSIX
+    `ContentSniffer`; and zero-allocation open-addressed ASCII keyword lookup in
+    Finder Preview syntax highlighting.
+  - **Finder menu, request parsing & job progress**: 4.25× faster 5,000-path
+    request parsing (17.0 ms → 4.0 ms) via zero-allocation UTF-8 `RequestPath`
+    validation and single-pass `RunRequest` parsing; 4.0× faster 1,000-item menu
+    construction (16.0 ms → 4.0 ms) and 3.8× faster Services entry filtering via
+    single-pass UTF-8 `FileKind.classify`; and 2.85× faster large-batch progress
+    tracking (204,000 events: 0.1445 s → 0.0508 s) via an O(1) `LaneGate` queue,
+    `firstUnfinished` cursor, and per-snapshot timestamp reuse.
+  - **Folders & duplicate scanning**: 5.7× faster folder analysis (1,000 files +
+    100 empty folders: 0.1650 s → 0.0289 s) via a POSIX
+    `opendir`/`readdir`/`fstatat` directory walker and `lstat` identity checks;
+    and 1.83–1.85× faster duplicate sampling (50× 4 MB: 7.06 ms → 3.83 ms;
+    1,000× 128 B: 24.0 ms → 13.1 ms) via single-descriptor POSIX `pread`.
+  - **Image & audio codecs**: 8.1× faster 8-color SVG tracing (512×512: 38.2 ms
+    → 4.7 ms) via flat `[Int32]` Marching Squares, parallel layer tracing,
+    hoisted Douglas–Peucker simplification, and zero-concatenation curve
+    fitting; 5.5× faster pixel opacity checks (20× 3 MP: 23.0 ms → 4.2 ms) via
+    `SIMD4<UInt32>` alpha scanning and `vImage`/`memcpy` pixel paths; 2.69×
+    faster 256-color PNG quantization with alpha (0.8 MP: 0.5654 s → 0.2105 s)
+    via `SIMD4` fast Oklab cube root, zero-allocation Wu splitting, parallel
+    Hamerly k-means, flat KD-tree parallel palette mapping, and parallel
+    dual-strategy `libdeflate`; 2.10× faster multi-frame GIF encoding (12×
+    640×480: 82.2 ms → 39.2 ms) via parallel frame encoding, fused
+    diff/mask/bounds, zero-copy multi-frame quantizer sampling, and a packed 16K
+    LZW table; 1.55× faster BS.1770-4 loudness metering (60 s 48 kHz stereo:
+    26.0 ms → 16.8 ms) via Float `vDSP_conv` true peak and parallel per-channel
+    filtering; and 1.50× faster 12 MP HEIC-to-JPEG conversion (117 ms → 78 ms)
+    via a shared `CIContext` and `vImage` RGBA-to-RGB conversion.
+- Reduced the bundled `media-tools` runtime by 5.66 MiB net (83.5 MB → 77.7 MB;
+  `lib-dynload` 14.1 MB → 5.1 MB, `lib/python3.14` 52.7 MB → 41.6 MB) by
+  linking Python against shared OpenSSL (`libcrypto.3.dylib` / `libssl.3.dylib`)
+  instead of duplicating static `libcrypto` in `_ssl.so` and `_hashlib.so`,
+  disabling unused Python C extensions, and pruning unused standard-library
+  modules without removing any download or media feature.
+
+### Removed
+
+- **Create Icon** (`image.iconSet` — `.icns` / `.appiconset` / `.ico` icon set
+  generator). **Convert > ICO** and **Convert > ICNS** and reading `.ico` /
+  `.icns` files remain available, and existing `image.iconSet` records in
+  Activity and History still load and support Undo.
+
+### Build
+
+- Added property-based and differential invariant tests
+  (`FormatInvariantPropertyTests`, `HotPathInvariantPropertyTests`, and
+  `PreviewTokenizerTests` ASCII word-table equivalence checks) covering Oklab
+  cube-root accuracy, NEON PNG row filters across widths and bytes-per-pixel,
+  Hamerly and exact palette invariants, Float `vDSP` true peak against a Double
+  reference across chunk splits, SVG determinism, POSIX shell-injection
+  resistance for Copy Path, UTF-8 validation against Foundation, differential
+  UTF-8 vs UTF-16LE line transforms, `LaneGate` concurrency and cancellation
+  safety, and `RequestPath` idempotency.
+
 ## [5.0.0] - 2026-12-08
 
 ### Added

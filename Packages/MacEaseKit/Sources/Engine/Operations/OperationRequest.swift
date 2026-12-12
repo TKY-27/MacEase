@@ -38,7 +38,7 @@ public enum OperationPlanner {
             case .anyChecksum: preset.flatMap(ChecksumAlgorithm.init(rawValue:)).map(OperationOptions.checksum)
             case .anyBase64: preset.flatMap(Base64Operation.init(rawValue:)).map(OperationOptions.base64)
             case .anyCopyPath:
-                (preset.map(PathFormat.init(rawValue:)) ?? .posix).map(OperationOptions.copyPath)
+                preset == nil ? .copyPath : nil
             default: nil
             }
         case .video: VideoPlanner.options(for: op, preset: preset, settings: settings).map(OperationOptions.video)
@@ -94,7 +94,7 @@ public enum OperationPlanner {
             .folder(.exportAnalysis(_, _)):
             inputs = targeted(request.inputs, kind: request.op.kind)
             usesResolvedInputs = true
-        case .folder(.newFile(_)), .copyPath(_):
+        case .folder(.newFile(_)), .copyPath:
             inputs = request.inputs
             usesResolvedInputs = false
         default:
@@ -140,9 +140,9 @@ public enum OperationPlanner {
                 }
             }
             return Batch(operation: request.op, items: items)
-        case .copyPath(let format):
+        case .copyPath:
             let workItem = WorkItem(inputs: inputs, managesInputStamps: true) { _ in
-                .text(FinderPaths.copyText(for: inputs, format: format), .clipboard)
+                .text(FinderPaths.copyText(for: inputs), .clipboard)
             }
             return Batch(operation: request.op, items: [workItem])
         case .rename(let plans):
@@ -245,11 +245,8 @@ public enum OperationPlanner {
     ) -> WorkItem {
         WorkItem(inputs: urls, lane: lane) { context in
             for url in urls {
-                let values = try ContentSniffer.inputValues(url)
-                let richTextPackage = kind == .document && url.pathExtension.lowercased() == "rtfd"
-                if kind != .folder, values.isDirectory == true, !richTextPackage { return .skipped(.isDirectory) }
-                guard try ContentSniffer.matches(url, kind: kind) else {
-                    return .skipped(.kindMismatch(expected: kind))
+                if let failure = try ContentSniffer.validate(url, kind: kind) {
+                    return .skipped(failure)
                 }
             }
             return try await body(context)

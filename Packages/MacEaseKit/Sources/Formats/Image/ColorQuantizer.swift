@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import simd
 
@@ -29,43 +30,80 @@ struct ColorQuantizer {
     let includesAlpha: Bool
 
     static func samples(
-        of pixels: [UInt8], includesAlpha: Bool, skip: (Int) -> Bool = { _ in false },
+        of buffers: [PixelBuffer], includesAlpha: Bool, skipTransparent: Bool = false,
         cancelled: (() -> Bool)? = nil
     ) -> [Sample] {
+        collectSamples(
+            slices: buffers.map(\.rgba), includesAlpha: includesAlpha,
+            skipTransparent: skipTransparent, skip: nil, cancelled: cancelled)
+    }
+
+    static func samples(
+        of pixels: [UInt8], includesAlpha: Bool, skip: ((Int) -> Bool)? = nil,
+        cancelled: (() -> Bool)? = nil
+    ) -> [Sample] {
+        collectSamples(
+            slices: [pixels], includesAlpha: includesAlpha,
+            skipTransparent: false, skip: skip, cancelled: cancelled)
+    }
+
+    private static func collectSamples(
+        slices: [[UInt8]], includesAlpha: Bool, skipTransparent: Bool,
+        skip: ((Int) -> Bool)?, cancelled: (() -> Bool)?
+    ) -> [Sample] {
+        let cutoff = PaletteColor.opacityCutoff
         for shift in [2, 3] {
             let bits = 8 - shift
             let alphaBits = includesAlpha ? 4 : 0
-            var counts = [UInt32](repeating: 0, count: 1 << (3 * bits + alphaBits))
-            var occupied = 0
-            for index in stride(from: 0, to: pixels.count, by: 4) {
-                if index & (Self.cancellationCheckMask << 2) == 0, cancelled?() == true { return [] }
-                if skip(index / 4) { continue }
-                let key = histogramKey(pixels, index, shift: shift, alphaBits: alphaBits)
-                if counts[key] == 0 { occupied += 1 }
-                counts[key] += 1
+            let bucketCount = 1 << (3 * bits + alphaBits)
+            var counts = [UInt32](repeating: 0, count: bucketCount)
+            var active: [Int32] = []
+            active.reserveCapacity(min(bucketCount, 65_536))
+            var overflowed = false
+            for slice in slices {
+                let pixelCount = slice.count / 4
+                let aborted = slice.withUnsafeBufferPointer { ptr -> Bool in
+                    guard let base = ptr.baseAddress else { return false }
+                    for pixel in 0..<pixelCount {
+                        if pixel & Self.cancellationCheckMask == 0, cancelled?() == true { return true }
+                        let offset = pixel * 4
+                        if skipTransparent, base[offset + 3] < cutoff { continue }
+                        if let skip, skip(pixel) { continue }
+                        var key =
+                            Int(base[offset] >> shift) << (2 * bits)
+                            | Int(base[offset + 1] >> shift) << bits
+                            | Int(base[offset + 2] >> shift)
+                        if alphaBits > 0 { key = key << alphaBits | Int(base[offset + 3] >> 4) }
+                        if counts[key] == 0 {
+                            if shift == 2, active.count >= 65_536 {
+                                overflowed = true
+                                return false
+                            }
+                            active.append(Int32(key))
+                        }
+                        counts[key] &+= 1
+                    }
+                    return false
+                }
+                if aborted { return [] }
+                if overflowed { break }
             }
-            if occupied > 65_536, shift == 2 { continue }
+            if overflowed { continue }
+            active.sort()
             var samples: [Sample] = []
-            samples.reserveCapacity(occupied)
-            for (key, count) in counts.enumerated() {
-                if key & Self.cancellationCheckMask == 0, cancelled?() == true { return [] }
-                if count == 0 { continue }
-                samples.append(Sample(color: binCenter(key, shift: shift, alphaBits: alphaBits), weight: Double(count)))
+            samples.reserveCapacity(active.count)
+            for (index, rawKey) in active.enumerated() {
+                if index & Self.cancellationCheckMask == 0, cancelled?() == true { return [] }
+                let key = Int(rawKey)
+                samples.append(
+                    Sample(color: binCenter(key, shift: shift, alphaBits: alphaBits), weight: Double(counts[key])))
             }
             return samples
         }
         return []
     }
 
-    private static func histogramKey(_ pixels: [UInt8], _ index: Int, shift: Int, alphaBits: Int) -> Int {
-        let bits = 8 - shift
-        var key =
-            Int(pixels[index] >> shift) << (2 * bits) | Int(pixels[index + 1] >> shift) << bits
-            | Int(pixels[index + 2] >> shift)
-        if alphaBits > 0 { key = key << alphaBits | Int(pixels[index + 3] >> 4) }
-        return key
-    }
-
+    @inline(__always)
     private static func binCenter(_ key: Int, shift: Int, alphaBits: Int) -> PaletteColor {
         let bits = 8 - shift
         let mask = (1 << bits) - 1
@@ -85,6 +123,7 @@ struct ColorQuantizer {
         )
     }
 
+    @inline(__always)
     func point(_ color: PaletteColor) -> SIMD4<Float> {
         let lab = Oklab(red: color.red, green: color.green, blue: color.blue)
         let l = lab.l * Self.lightnessScale
@@ -104,24 +143,82 @@ struct ColorQuantizer {
         return PaletteColor(red: r, green: g, blue: b, alpha: UInt8((alpha * 255).rounded()))
     }
 
+    static func exactPalette(
+        of buffers: [PixelBuffer], limit: Int, includesAlpha: Bool, skipTransparent: Bool = false,
+        cancelled: (() -> Bool)? = nil
+    ) -> [PaletteColor]? {
+        collectExactPalette(
+            slices: buffers.map(\.rgba), limit: limit, includesAlpha: includesAlpha,
+            skipTransparent: skipTransparent, skip: nil, cancelled: cancelled)
+    }
+
     /// Every distinct color, when they fit.
     static func exactPalette(
         of pixels: [UInt8],
         limit: Int,
         includesAlpha: Bool,
-        skip: (Int) -> Bool = { _ in false },
+        skip: ((Int) -> Bool)? = nil,
         cancelled: (() -> Bool)? = nil
     ) -> [PaletteColor]? {
-        var colors = Set<PaletteColor>()
-        for base in stride(from: 0, to: pixels.count, by: 4) {
-            if base & (Self.cancellationCheckMask << 2) == 0, cancelled?() == true { return nil }
-            if skip(base / 4) { continue }
-            let alpha = includesAlpha ? pixels[base + 3] : 255
-            colors.insert(
-                PaletteColor(red: pixels[base], green: pixels[base + 1], blue: pixels[base + 2], alpha: alpha))
-            if colors.count > limit { return nil }
+        collectExactPalette(
+            slices: [pixels], limit: limit, includesAlpha: includesAlpha,
+            skipTransparent: false, skip: skip, cancelled: cancelled)
+    }
+
+    private static func collectExactPalette(
+        slices: [[UInt8]], limit: Int, includesAlpha: Bool, skipTransparent: Bool,
+        skip: ((Int) -> Bool)?, cancelled: (() -> Bool)?
+    ) -> [PaletteColor]? {
+        guard limit > 0 else { return nil }
+        var tableSize = 512
+        while tableSize < limit * 2 { tableSize <<= 1 }
+        let mask = tableSize - 1
+        var keys = [UInt32](repeating: 0, count: tableSize)
+        var used = [UInt8](repeating: 0, count: tableSize)
+        var distinct: [UInt32] = []
+        distinct.reserveCapacity(min(limit, 256))
+        var hasLast = false
+        var lastKey: UInt32 = 0
+        let cutoff = PaletteColor.opacityCutoff
+
+        for slice in slices {
+            let pixelCount = slice.count / 4
+            let completed = slice.withUnsafeBytes { raw -> Bool in
+                guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return true }
+                for pixel in 0..<pixelCount {
+                    if pixel & Self.cancellationCheckMask == 0, cancelled?() == true { return false }
+                    let offset = pixel * 4
+                    let a = base[offset + 3]
+                    if skipTransparent, a < cutoff { continue }
+                    if let skip, skip(pixel) { continue }
+                    let alpha: UInt32 = includesAlpha ? UInt32(a) : 255
+                    let key =
+                        UInt32(base[offset]) | (UInt32(base[offset + 1]) << 8)
+                        | (UInt32(base[offset + 2]) << 16) | (alpha << 24)
+                    if hasLast, key == lastKey { continue }
+                    hasLast = true
+                    lastKey = key
+                    var slot = Int((key &* 2_654_435_761) >> 20) & mask
+                    while used[slot] != 0 {
+                        if keys[slot] == key { break }
+                        slot = (slot + 1) & mask
+                    }
+                    if used[slot] == 0 {
+                        if distinct.count >= limit { return false }
+                        used[slot] = 1
+                        keys[slot] = key
+                        distinct.append(key)
+                    }
+                }
+                return true
+            }
+            guard completed else { return nil }
         }
-        return colors.sorted { ($0.alpha, $0.red, $0.green, $0.blue) < ($1.alpha, $1.red, $1.green, $1.blue) }
+        return distinct.map { key in
+            PaletteColor(
+                red: UInt8(key & 0xFF), green: UInt8((key >> 8) & 0xFF),
+                blue: UInt8((key >> 16) & 0xFF), alpha: UInt8(key >> 24))
+        }.sorted { ($0.alpha, $0.red, $0.green, $0.blue) < ($1.alpha, $1.red, $1.green, $1.blue) }
     }
 
     func palette(from samples: [Sample], count: Int, cancelled: (() -> Bool)? = nil) -> [PaletteColor] {
@@ -141,46 +238,345 @@ struct ColorQuantizer {
     func refined<Indices: ContiguousBytes & Collection>(
         _ palette: [PaletteColor], pixels: [UInt8], indices: Indices, cancelled: (() -> Bool)? = nil
     ) -> [PaletteColor] where Indices.Element == UInt8 {
-        var sums = [SIMD4<Double>](repeating: .zero, count: palette.count)
-        var counts = [Double](repeating: 0, count: palette.count)
-        let completed = indices.withUnsafeBytes { bytes in
-            for pixel in bytes.indices {
-                if pixel & Self.cancellationCheckMask == 0, cancelled?() == true { return false }
-                let base = pixel * 4
-                let color = PaletteColor(
-                    red: pixels[base], green: pixels[base + 1], blue: pixels[base + 2], alpha: pixels[base + 3]
-                )
-                sums[Int(bytes[pixel])] += SIMD4<Double>(point(color))
-                counts[Int(bytes[pixel])] += 1
+        let paletteCount = palette.count
+        guard paletteCount > 0 else { return palette }
+        let pixelCount = indices.count
+        let stripes = pixelCount >= 32_768 ? min(8, max(1, ProcessInfo.processInfo.activeProcessorCount)) : 1
+        var stripeSums = [[SIMD4<Double>]](
+            repeating: [SIMD4<Double>](repeating: .zero, count: paletteCount), count: stripes)
+        var stripeCounts = [[Double]](repeating: [Double](repeating: 0, count: paletteCount), count: stripes)
+        var aborted = false
+        let includesAlpha = self.includesAlpha
+
+        pixels.withUnsafeBufferPointer { pixelBuffer in
+            indices.withUnsafeBytes { indexRaw in
+                guard let pixelBase = pixelBuffer.baseAddress,
+                    let indexBase = indexRaw.baseAddress?.assumingMemoryBound(to: UInt8.self)
+                else { return }
+                let rawPixels = UInt(bitPattern: pixelBase)
+                let rawIndices = UInt(bitPattern: indexBase)
+                if stripes == 1 {
+                    aborted = !Self.accumulateStripe(
+                        start: 0, end: pixelCount, pixels: pixelBase, indices: indexBase,
+                        includesAlpha: includesAlpha, sums: &stripeSums[0], counts: &stripeCounts[0],
+                        cancelled: cancelled)
+                } else {
+                    if cancelled?() == true {
+                        aborted = true
+                        return
+                    }
+                    stripeSums.withUnsafeMutableBufferPointer { sumsBuf in
+                        stripeCounts.withUnsafeMutableBufferPointer { countsBuf in
+                            let rawSums = UInt(bitPattern: sumsBuf.baseAddress)
+                            let rawCounts = UInt(bitPattern: countsBuf.baseAddress)
+                            let chunk = (pixelCount + stripes - 1) / stripes
+                            DispatchQueue.concurrentPerform(iterations: stripes) { stripe in
+                                let start = stripe * chunk
+                                let end = min(pixelCount, start + chunk)
+                                guard start < end,
+                                    let pPtr = UnsafePointer<UInt8>(bitPattern: rawPixels),
+                                    let iPtr = UnsafePointer<UInt8>(bitPattern: rawIndices),
+                                    let sPtr = UnsafeMutablePointer<[SIMD4<Double>]>(bitPattern: rawSums),
+                                    let cPtr = UnsafeMutablePointer<[Double]>(bitPattern: rawCounts)
+                                else { return }
+                                _ = Self.accumulateStripe(
+                                    start: start, end: end, pixels: pPtr, indices: iPtr,
+                                    includesAlpha: includesAlpha, sums: &sPtr[stripe], counts: &cPtr[stripe],
+                                    cancelled: nil)
+                            }
+                        }
+                    }
+                    if cancelled?() == true { aborted = true }
+                }
             }
-            return true
         }
-        guard completed else { return palette }
+        guard !aborted else { return palette }
+        var totalSums = stripeSums[0]
+        var totalCounts = stripeCounts[0]
+        for stripe in 1..<stripes {
+            for index in 0..<paletteCount {
+                totalSums[index] += stripeSums[stripe][index]
+                totalCounts[index] += stripeCounts[stripe][index]
+            }
+        }
         return palette.indices.map { index in
-            counts[index] > 0 ? color(of: SIMD4<Float>(sums[index] / counts[index])) : palette[index]
+            totalCounts[index] > 0 ? color(of: SIMD4<Float>(totalSums[index] / totalCounts[index])) : palette[index]
         }
     }
 
+    private static func accumulateStripe(
+        start: Int, end: Int, pixels: UnsafePointer<UInt8>, indices: UnsafePointer<UInt8>,
+        includesAlpha: Bool, sums: inout [SIMD4<Double>], counts: inout [Double],
+        cancelled: (() -> Bool)?
+    ) -> Bool {
+        let quantizer = ColorQuantizer(includesAlpha: includesAlpha)
+        for pixel in start..<end {
+            if pixel & Self.cancellationCheckMask == 0, cancelled?() == true { return false }
+            let base = pixel * 4
+            let slot = Int(indices[pixel])
+            let color = PaletteColor(
+                red: pixels[base], green: pixels[base + 1], blue: pixels[base + 2], alpha: pixels[base + 3])
+            sums[slot] += SIMD4<Double>(quantizer.point(color))
+            counts[slot] += 1
+        }
+        return true
+    }
+
+    /// Exact Hamerly k-means with SoA SIMD4 scan.
     private func refine(
         _ initial: [SIMD4<Float>], points: [SIMD4<Float>], weights: [Double], cancelled: (() -> Bool)?
     ) -> [SIMD4<Float>] {
+        let k = initial.count
+        let n = points.count
+        guard k > 1, n > 0 else { return initial }
         var centers = initial
-        for _ in 0..<Self.kMeansIterations {
-            var sums = [SIMD4<Double>](repeating: .zero, count: centers.count)
-            var totals = [Double](repeating: 0, count: centers.count)
-            for (index, (point, weight)) in zip(points, weights).enumerated() {
-                if index & Self.cancellationCheckMask == 0, cancelled?() == true { return centers }
-                let nearest = Self.nearest(point, in: centers)
-                sums[nearest] += SIMD4<Double>(point) * weight
-                totals[nearest] += weight
+        let padded = (k + 3) & ~3
+        var cx = [Float](repeating: Float.greatestFiniteMagnitude, count: padded)
+        var cy = [Float](repeating: Float.greatestFiniteMagnitude, count: padded)
+        var cz = [Float](repeating: Float.greatestFiniteMagnitude, count: padded)
+        var cw = [Float](repeating: Float.greatestFiniteMagnitude, count: padded)
+        var halfNearest = [Float](repeating: 0, count: k)
+        var assignments = [Int](repeating: 0, count: n)
+        var upper = [Float](repeating: .greatestFiniteMagnitude, count: n)
+        var lower = [Float](repeating: 0, count: n)
+
+        func packCenters() {
+            for index in 0..<k {
+                cx[index] = centers[index].x
+                cy[index] = centers[index].y
+                cz[index] = centers[index].z
+                cw[index] = centers[index].w
             }
+            for index in k..<padded {
+                cx[index] = 1e18
+                cy[index] = 1e18
+                cz[index] = 1e18
+                cw[index] = 1e18
+            }
+        }
+
+        func updateHalfNearest() {
+            for i in 0..<k {
+                let ci = centers[i]
+                var minDistSq = Float.greatestFiniteMagnitude
+                for j in 0..<k where j != i {
+                    let d = simd_distance_squared(ci, centers[j])
+                    if d < minDistSq { minDistSq = d }
+                }
+                halfNearest[i] = 0.5 * minDistSq.squareRoot()
+            }
+        }
+
+        let stripes = n >= 4_096 ? min(8, max(1, ProcessInfo.processInfo.activeProcessorCount)) : 1
+        var stripeSums = [[SIMD4<Double>]](repeating: [SIMD4<Double>](repeating: .zero, count: k), count: stripes)
+        var stripeTotals = [[Double]](repeating: [Double](repeating: 0, count: k), count: stripes)
+        var shifts = [Float](repeating: 0, count: k)
+
+        for iteration in 0..<Self.kMeansIterations {
+            if cancelled?() == true { return centers }
+            packCenters()
+            updateHalfNearest()
+            let checkHalf = iteration > 0
+            let chunk = (n + stripes - 1) / stripes
+            points.withUnsafeBufferPointer { pts in
+                weights.withUnsafeBufferPointer { wts in
+                    centers.withUnsafeBufferPointer { cnts in
+                        halfNearest.withUnsafeBufferPointer { halfBuf in
+                            cx.withUnsafeBufferPointer { cxp in
+                                cy.withUnsafeBufferPointer { cyp in
+                                    cz.withUnsafeBufferPointer { czp in
+                                        cw.withUnsafeBufferPointer { cwp in
+                                            assignments.withUnsafeMutableBufferPointer { aBuf in
+                                                upper.withUnsafeMutableBufferPointer { uBuf in
+                                                    lower.withUnsafeMutableBufferPointer { lBuf in
+                                                        stripeSums.withUnsafeMutableBufferPointer { ssBuf in
+                                                            stripeTotals.withUnsafeMutableBufferPointer { stBuf in
+                                                                guard let pBase = pts.baseAddress,
+                                                                    let wBase = wts.baseAddress,
+                                                                    let cBase = cnts.baseAddress,
+                                                                    let hBase = halfBuf.baseAddress,
+                                                                    let xBase = cxp.baseAddress,
+                                                                    let yBase = cyp.baseAddress,
+                                                                    let zBase = czp.baseAddress,
+                                                                    let wCBase = cwp.baseAddress,
+                                                                    let aBase = aBuf.baseAddress,
+                                                                    let uBase = uBuf.baseAddress,
+                                                                    let lBase = lBuf.baseAddress,
+                                                                    let ssBase = ssBuf.baseAddress,
+                                                                    let stBase = stBuf.baseAddress
+                                                                else { return }
+                                                                let rP = UInt(bitPattern: pBase)
+                                                                let rW = UInt(bitPattern: wBase)
+                                                                let rC = UInt(bitPattern: cBase)
+                                                                let rH = UInt(bitPattern: hBase)
+                                                                let rX = UInt(bitPattern: xBase)
+                                                                let rY = UInt(bitPattern: yBase)
+                                                                let rZ = UInt(bitPattern: zBase)
+                                                                let rWC = UInt(bitPattern: wCBase)
+                                                                let rA = UInt(bitPattern: aBase)
+                                                                let rU = UInt(bitPattern: uBase)
+                                                                let rL = UInt(bitPattern: lBase)
+                                                                let rSS = UInt(bitPattern: ssBase)
+                                                                let rST = UInt(bitPattern: stBase)
+                                                                DispatchQueue.concurrentPerform(iterations: stripes) {
+                                                                    stripe in
+                                                                    let start = stripe * chunk
+                                                                    let end = min(n, start + chunk)
+                                                                    guard start < end,
+                                                                        let pPtr = UnsafePointer<SIMD4<Float>>(
+                                                                            bitPattern: rP),
+                                                                        let wPtr = UnsafePointer<Double>(
+                                                                            bitPattern: rW),
+                                                                        let cPtr = UnsafePointer<SIMD4<Float>>(
+                                                                            bitPattern: rC),
+                                                                        let hPtr = UnsafePointer<Float>(bitPattern: rH),
+                                                                        let xPtr = UnsafePointer<Float>(bitPattern: rX),
+                                                                        let yPtr = UnsafePointer<Float>(bitPattern: rY),
+                                                                        let zPtr = UnsafePointer<Float>(bitPattern: rZ),
+                                                                        let wcPtr = UnsafePointer<Float>(
+                                                                            bitPattern: rWC),
+                                                                        let aPtr = UnsafeMutablePointer<Int>(
+                                                                            bitPattern: rA),
+                                                                        let uPtr = UnsafeMutablePointer<Float>(
+                                                                            bitPattern: rU),
+                                                                        let lPtr = UnsafeMutablePointer<Float>(
+                                                                            bitPattern: rL),
+                                                                        let ssPtr = UnsafeMutablePointer<
+                                                                            [SIMD4<Double>]
+                                                                        >(bitPattern: rSS),
+                                                                        let stPtr = UnsafeMutablePointer<[Double]>(
+                                                                            bitPattern: rST)
+                                                                    else { return }
+                                                                    for idx in 0..<k {
+                                                                        ssPtr[stripe][idx] = .zero
+                                                                        stPtr[stripe][idx] = 0
+                                                                    }
+                                                                    for i in start..<end {
+                                                                        let p = pPtr[i]
+                                                                        var assigned = aPtr[i]
+                                                                        if checkHalf {
+                                                                            let bound = max(hPtr[assigned], lPtr[i])
+                                                                            if uPtr[i] <= bound {
+                                                                                let weight = wPtr[i]
+                                                                                ssPtr[stripe][assigned] +=
+                                                                                    SIMD4<Double>(p) * weight
+                                                                                stPtr[stripe][assigned] += weight
+                                                                                continue
+                                                                            }
+                                                                            let exact = simd_distance_squared(
+                                                                                p, cPtr[assigned]
+                                                                            ).squareRoot()
+                                                                            uPtr[i] = exact
+                                                                            if exact <= bound {
+                                                                                let weight = wPtr[i]
+                                                                                ssPtr[stripe][assigned] +=
+                                                                                    SIMD4<Double>(p) * weight
+                                                                                stPtr[stripe][assigned] += weight
+                                                                                continue
+                                                                            }
+                                                                        }
+                                                                        let px = SIMD4<Float>(repeating: p.x)
+                                                                        let py = SIMD4<Float>(repeating: p.y)
+                                                                        let pz = SIMD4<Float>(repeating: p.z)
+                                                                        let pw = SIMD4<Float>(repeating: p.w)
+                                                                        var bestIdx = 0
+                                                                        var bestSq = Float.greatestFiniteMagnitude
+                                                                        var secondSq = Float.greatestFiniteMagnitude
+                                                                        var j = 0
+                                                                        while j < padded {
+                                                                            let dx =
+                                                                                SIMD4<Float>(
+                                                                                    xPtr[j], xPtr[j + 1], xPtr[j + 2],
+                                                                                    xPtr[j + 3]) - px
+                                                                            let dy =
+                                                                                SIMD4<Float>(
+                                                                                    yPtr[j], yPtr[j + 1], yPtr[j + 2],
+                                                                                    yPtr[j + 3]) - py
+                                                                            let dz =
+                                                                                SIMD4<Float>(
+                                                                                    zPtr[j], zPtr[j + 1], zPtr[j + 2],
+                                                                                    zPtr[j + 3]) - pz
+                                                                            let dw =
+                                                                                SIMD4<Float>(
+                                                                                    wcPtr[j], wcPtr[j + 1],
+                                                                                    wcPtr[j + 2], wcPtr[j + 3]) - pw
+                                                                            let dSq =
+                                                                                dx * dx + dy * dy + dz * dz + dw * dw
+                                                                            if dSq.min() < secondSq {
+                                                                                let limit = min(4, k - j)
+                                                                                for lane in 0..<limit {
+                                                                                    let d = dSq[lane]
+                                                                                    if d < bestSq {
+                                                                                        secondSq = bestSq
+                                                                                        bestSq = d
+                                                                                        bestIdx = j + lane
+                                                                                    } else if d < secondSq {
+                                                                                        secondSq = d
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                            j += 4
+                                                                        }
+                                                                        assigned = bestIdx
+                                                                        aPtr[i] = assigned
+                                                                        uPtr[i] = bestSq.squareRoot()
+                                                                        lPtr[i] = secondSq.squareRoot()
+                                                                        let weight = wPtr[i]
+                                                                        ssPtr[stripe][assigned] +=
+                                                                            SIMD4<Double>(p) * weight
+                                                                        stPtr[stripe][assigned] += weight
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if cancelled?() == true { return centers }
             var moved = false
-            for index in centers.indices where totals[index] > 0 {
-                let updated = SIMD4<Float>(sums[index] / totals[index])
-                if simd_distance_squared(updated, centers[index]) > Self.convergence { moved = true }
-                centers[index] = updated
+            var maxShift: Float = 0
+            var secondMaxShift: Float = 0
+            var maxShiftIndex = 0
+            for index in 0..<k {
+                var sum = SIMD4<Double>.zero
+                var total = 0.0
+                for stripe in 0..<stripes {
+                    sum += stripeSums[stripe][index]
+                    total += stripeTotals[stripe][index]
+                }
+                if total > 0 {
+                    let updated = SIMD4<Float>(sum / total)
+                    let deltaSq = simd_distance_squared(updated, centers[index])
+                    if deltaSq > Self.convergence { moved = true }
+                    let shift = deltaSq.squareRoot()
+                    shifts[index] = shift
+                    if shift > maxShift {
+                        secondMaxShift = maxShift
+                        maxShift = shift
+                        maxShiftIndex = index
+                    } else if shift > secondMaxShift {
+                        secondMaxShift = shift
+                    }
+                    centers[index] = updated
+                } else {
+                    shifts[index] = 0
+                }
             }
             if !moved { break }
+            for i in 0..<n {
+                let assigned = assignments[i]
+                upper[i] += shifts[assigned]
+                let shrink = assigned == maxShiftIndex ? secondMaxShift : maxShift
+                lower[i] = max(0, lower[i] - shrink)
+            }
         }
         return centers
     }
@@ -237,52 +633,89 @@ private struct WuSplitter {
         accumulate()
     }
 
+    @inline(__always)
     private func bin(_ point: SIMD4<Float>) -> SIMD3<Int> {
         let normalized = (SIMD3(point.x, point.y, point.z) - minimum) / range
         let scaled = SIMD3<Int>((normalized * 31.999).rounded(.down)) &+ 1
         return pointwiseMin(pointwiseMax(scaled, SIMD3(repeating: 1)), SIMD3(repeating: 32))
     }
 
+    @inline(__always)
+    private static func index(_ x: Int, _ y: Int, _ z: Int) -> Int {
+        (x * side + y) * side + z
+    }
+
+    @inline(__always)
     private static func index(_ position: SIMD3<Int>) -> Int {
         (position.x * side + position.y) * side + position.z
     }
 
+    /// Three separable 1D prefix sums, zero allocations.
     private mutating func accumulate() {
-        for x in 1..<Self.side {
-            for y in 1..<Self.side {
-                for z in 1..<Self.side {
-                    let current = Self.index(SIMD3(x, y, z))
-                    let neighbors = [
-                        (SIMD3(x - 1, y, z), 1.0), (SIMD3(x, y - 1, z), 1), (SIMD3(x, y, z - 1), 1),
-                        (SIMD3(x - 1, y - 1, z), -1), (SIMD3(x - 1, y, z - 1), -1), (SIMD3(x, y - 1, z - 1), -1),
-                        (SIMD3(x - 1, y - 1, z - 1), 1),
-                    ]
-                    for (position, sign) in neighbors {
-                        let other = Self.index(position)
-                        weight[current] += sign * weight[other]
-                        moments[current] += moments[other] * sign
-                        squares[current] += sign * squares[other]
-                    }
+        let s = Self.side
+        for x in 1..<s {
+            let xBase = x * s * s
+            for y in 1..<s {
+                let row = xBase + y * s
+                for z in 1..<s {
+                    weight[row + z] += weight[row + z - 1]
+                    moments[row + z] += moments[row + z - 1]
+                    squares[row + z] += squares[row + z - 1]
+                }
+            }
+        }
+        for x in 1..<s {
+            let xBase = x * s * s
+            for y in 1..<s {
+                let row = xBase + y * s
+                let prev = row - s
+                for z in 1..<s {
+                    weight[row + z] += weight[prev + z]
+                    moments[row + z] += moments[prev + z]
+                    squares[row + z] += squares[prev + z]
+                }
+            }
+        }
+        let plane = s * s
+        for x in 1..<s {
+            let xBase = x * plane
+            let prevX = xBase - plane
+            for y in 1..<s {
+                let row = xBase + y * s
+                let prevRow = prevX + y * s
+                for z in 1..<s {
+                    weight[row + z] += weight[prevRow + z]
+                    moments[row + z] += moments[prevRow + z]
+                    squares[row + z] += squares[prevRow + z]
                 }
             }
         }
     }
 
-    private func corners(_ box: Box) -> (plus: [Int], minus: [Int]) {
-        let (l, u) = (box.lower, box.upper)
-        let plus = [SIMD3(u.x, u.y, u.z), SIMD3(u.x, l.y, l.z), SIMD3(l.x, u.y, l.z), SIMD3(l.x, l.y, u.z)]
-        let minus = [SIMD3(u.x, u.y, l.z), SIMD3(u.x, l.y, u.z), SIMD3(l.x, u.y, u.z), SIMD3(l.x, l.y, l.z)]
-        return (plus.map(Self.index), minus.map(Self.index))
-    }
-
+    @inline(__always)
     private func volume(_ box: Box, _ table: [Double]) -> Double {
-        let (plus, minus) = corners(box)
-        return plus.reduce(0) { $0 + table[$1] } - minus.reduce(0) { $0 + table[$1] }
+        let l = box.lower
+        let u = box.upper
+        let s = Self.side
+        let ux = u.x * s * s
+        let lx = l.x * s * s
+        let uy = u.y * s
+        let ly = l.y * s
+        return table[ux + uy + u.z] - table[ux + uy + l.z] - table[ux + ly + u.z] + table[ux + ly + l.z]
+            - table[lx + uy + u.z] + table[lx + uy + l.z] + table[lx + ly + u.z] - table[lx + ly + l.z]
     }
 
+    @inline(__always)
     private func volume(_ box: Box, _ table: [SIMD4<Double>]) -> SIMD4<Double> {
-        let (plus, minus) = corners(box)
-        return plus.reduce(.zero) { $0 + table[$1] } - minus.reduce(.zero) { $0 + table[$1] }
+        let l = box.lower
+        let u = box.upper
+        let s = Self.side
+        let ux = u.x * s * s
+        let lx = l.x * s * s
+        let uy = u.y * s
+        let ly = l.y * s
+        return table[ux + uy + u.z] - table[ux + uy + l.z] - table[ux + ly + u.z] + table[ux + ly + l.z]
+            - table[lx + uy + u.z] + table[lx + uy + l.z] + table[lx + ly + u.z] - table[lx + ly + l.z]
     }
 
     private func variance(_ box: Box) -> Double {

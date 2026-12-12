@@ -4,7 +4,7 @@ This log records measured macOS framework behavior, memory and latency experimen
 
 **Quick links**
 
-- **Release gate**: [Manual release checklist](#manual-release-checklist) · [Gatekeeper & installer checks](#gatekeeper-and-finder-setup-for-release-400-2026-12-03) · [Hardened Runtime](#hardened-runtime-2026-11-24)
+- **Release gate**: [Manual release checklist](#manual-release-checklist) · [Gatekeeper & installer checks](#gatekeeper-and-finder-setup-for-release-400-2026-12-03) · [Hardened Runtime](#hardened-runtime-2026-11-24) · [Apple Silicon hot paths & shared OpenSSL](#apple-silicon-hot-paths-and-shared-openssl-media-tools-2026-12-12)
 - **Finder & Preview**: [Finder Sync spike](#finder-sync-spike-2026-10-20) · [Finder Services](#finder-services-and-playback-speed-timing-2026-10-28) · [Docked host panel](#finder-docked-host-panel-2026-11-17) · [Motion sampling](#finder-pane-motion-sampling-2026-12-03) · [Real Finder docking](#docking-against-real-finder-2026-12-03) · [Live Text latency](#finder-preview-live-text-latency-2026-12-07)
 - **File safety & archives**: [Exclusive publication on exFAT/FAT32](#2026-11-24-exclusive-publication-on-exfat-and-fat32) · [Low-space HatchZip extraction](#segment-editing-and-low-space-extraction-2026-10-30) · [Selective ZIP reads & SVG](#svg-preparation-and-selective-zip-reads-2026-10-26) · [Base64 padding](#foundation-base64-padding-2026-12-03)
 - **Images & editor**: [HDR auxiliary images](#hdr-auxiliary-images-2026-10-21) · [PNG buffer reclamation](#png-work-buffer-reclamation-2026-11-02) · [Join Images memory](#join-images-encoding-memory-2026-12-07) · [PencilKit ink & screen color sampler](#pencilkit-ink-rasterization-and-the-screen-colour-sampler-2026-12-07) · [Redaction stage & chroma](#redaction-stage-decoded-chroma-and-drag-cost-2026-12-07) · [Metal shader cache repeatability](#photo-export-and-the-metal-shader-cache-2026-12-07)
@@ -12,6 +12,34 @@ This log records measured macOS framework behavior, memory and latency experimen
 - **Documents, text & AI runtimes**: [Photo-sized DOCX to PDF](#photo-sized-docx-to-pdf-2026-12-07) · [Word picture import](#word-picture-import-2026-12-07) · [Streaming text & JSON memory](#v100-candidate-verification-2026-10-23) · [TOML ownership](#toml-ownership-2026-10-21) · [ONNX Runtime document provenance](#onnx-runtime-document-availability-2026-11-24)
 
 ---
+
+## Apple Silicon hot paths and shared OpenSSL media-tools (2026-12-12)
+
+Measured on an Apple M5 (Release build, [ADR 0111](adr/0111-copy-path-unification-and-apple-silicon-hot-paths.md)):
+
+| Benchmark / workload | Before | After | Speedup | Key technique |
+| --- | ---: | ---: | ---: | --- |
+| `text.lines.shortRecords` (100,000 lines) | 0.1471 s | 0.0108 s | 13.7× | Zero-alloc byte-level UTF-8 validation & raw-UTF8 fast path |
+| `formats.svg.trace8` (512×512) | 0.0382 s | 0.0047 s | 8.1× | Flat `[Int32]` Marching Squares, parallel layers, hoisted Douglas–Peucker, zero-concat `CurveFitter` |
+| `folder.analysis` (1,000 files + 100 empty) | 0.1650 s | 0.0289 s | 5.7× | POSIX `opendir`/`readdir`/`fstatat` walker & `lstat` identity |
+| `formats.pixelBuffer.isOpaque` (20× 3 MP) | 0.0230 s | 0.0042 s | 5.5× | `SIMD4<UInt32>` alpha scanning & `vImage`/`memcpy` paths |
+| `Parse 5000 paths` | 0.0170 s | 0.0040 s | 4.25× | Zero-alloc UTF-8 `RequestPath` validation & single-pass `RunRequest` |
+| `Menu for 1000 items` | 0.0160 s | 0.0040 s | 4.0× | Single-pass UTF-8 `FileKind.classify` |
+| `services.applicableEntries` (249×1,000) | 0.00168 s | 0.00044 s | 3.8× | Single-pass UTF-8 classification & selection summary |
+| `text.convert.batchEligibility` (1,000 rejected) | 0.2141 s | 0.0639 s | 3.35× | Single-`stat` POSIX `ContentSniffer` |
+| `engine.progress.largeBatch` (204,000 events) | 0.1445 s | 0.0508 s | 2.85× | O(1) `LaneGate` queue, `firstUnfinished` cursor, single `Date()` per snapshot |
+| `formats.png.quantize256` (0.8 MP alpha) | 0.5654 s | 0.2105 s | 2.69× | `SIMD4` fast Oklab `cbrt`, zero-alloc Wu splitter, parallel Hamerly k-means, flat KD-tree parallel `PaletteMapper`, parallel dual-strategy `libdeflate` |
+| `formats.gif.encode` (12× 640×480) | 0.0822 s | 0.0392 s | 2.10× | Parallel multi-frame encoding, fused diff/mask/bounds, zero-copy quantizer sampling, packed 16K LZW table |
+| `folder.duplicateSamples` (50× 4 MB / 1,000× 128 B) | 7.06 ms / 24.0 ms | 3.83 ms / 13.1 ms | 1.85× / 1.83× | Single-fd POSIX `pread` |
+| `formats.loudness` (60 s 48 kHz stereo) | 0.0260 s | 0.0168 s | 1.55× | Float `vDSP_conv` true peak & parallel per-channel BS.1770-4 metering |
+| `12 MP HEIC to JPEG` | 0.1170 s | 0.0780 s | 1.50× | Shared `CIContext` & `vImage` RGBA→RGB |
+
+Rebuilding `media-tools` with shared OpenSSL 3.5.10 (`libcrypto.3.dylib` /
+`libssl.3.dylib`), disabled unused CPython C extensions, and pruned unused
+standard-library packages reduced `lib-dynload` from **14.1 MB to 5.1 MB**
+(−63.6%), `lib/python3.14` from **52.7 MB to 41.6 MB** (−21.0%), and total
+`media-tools` from **83.5 MB to 77.7 MB** (−5.66 MiB net), with all 63 Mach-O
+signatures and QuickJS isolation checks passing.
 
 ## Photo-sized DOCX to PDF (2026-12-07)
 

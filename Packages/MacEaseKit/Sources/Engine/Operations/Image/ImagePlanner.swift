@@ -33,7 +33,6 @@ public enum ImagePlanner {
         case .imageStripMetadata:
             return strippedFields(preset, settings: settings.image).map(ImageOperation.stripMetadata)
         case .imageOCR: return ocrOutputs[preset].map(ImageOperation.ocr)
-        case .imageIconSet: return IconSetKind(rawValue: preset).map(ImageOperation.iconSet)
         case .imageJoin: return ImageJoinLayout(rawValue: preset).map(ImageOperation.join)
         case .imageToGIF:
             return op.presets.contains(preset) ? Int(preset).map(ImageOperation.toGIF) : nil
@@ -90,7 +89,6 @@ public enum ImagePlanner {
         case .frames: try await ImageExports.frames(from: url, context: context)
         case .join(let layout): try ImageJoin.render(inputs, layout: layout, context: context)
         case .toGIF(let rate): try await ImageExports.gif(from: inputs, framesPerSecond: rate, context: context)
-        case .iconSet(let kind): try await ImageExports.iconSet(url, kind: kind, context: context)
         }
     }
 

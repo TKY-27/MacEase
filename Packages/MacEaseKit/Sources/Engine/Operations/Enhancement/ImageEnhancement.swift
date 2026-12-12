@@ -48,9 +48,8 @@ public struct ImageEnhancement: Sendable {
         }
         guard try !ImageEncoder.hasTransparency(image) else { throw EngineError.imageTransparencyUnsupported }
         let original = CIImage(cgImage: image)
-        let colorContext = CIContext(options: [.cacheIntermediates: false])
         guard
-            let converted = colorContext.createCGImage(
+            let converted = ImagePixels.sharedContext.createCGImage(
                 original, from: original.extent, format: .RGBA8, colorSpace: PixelBuffer.sRGB)
         else { throw EngineError.decodeFailed(source.lastPathComponent) }
         let pixels = try PixelBuffer(cgImage: converted)

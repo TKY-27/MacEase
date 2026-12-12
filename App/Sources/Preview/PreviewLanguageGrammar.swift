@@ -183,13 +183,22 @@ final class PreviewLanguageGrammar: Sendable {
         static let hyphenContinue = Self(rawValue: 1 << 2)
     }
 
+    private struct WordSlot: Sendable {
+        var hash: UInt64 = 0
+        var offset: UInt16 = 0
+        var length: UInt8 = 0
+        var isType: Bool = false
+    }
+
     let lineComments: [[UInt16]]
     let lineCommentRequiresLeadingSpace: Bool
     let skipSlashCommentAfterColon: Bool
     let skipPercentCommentAfterBackslash: Bool
     let blockComments: [BlockComment]
     let strings: [StringRule]
-    private let words: [String: PreviewToken.Kind]
+    private let wordBytes: ContiguousArray<UInt8>
+    private let wordSlots: ContiguousArray<WordSlot>
+    private let wordMask: Int
     let caseInsensitiveKeywords: Bool
     let numberStyle: NumberStyle
     let keyStyle: KeyStyle
@@ -233,11 +242,39 @@ final class PreviewLanguageGrammar: Sendable {
         self.strings = strings
         let normalize: (Substring) -> String =
             caseInsensitiveKeywords ? { $0.lowercased() } : { String($0) }
-        var map: [String: PreviewToken.Kind] = [:]
-        for word in types.split(separator: " ") { map[normalize(word)] = .type }
-        for word in keywords.split(separator: " ") { map[normalize(word)] = .keyword }
-        for word in literals.split(separator: " ") { map[normalize(word)] = .keyword }
-        self.words = map
+        var map: [String: Bool] = [:]
+        for word in types.split(separator: " ") { map[normalize(word)] = true }
+        for word in keywords.split(separator: " ") { map[normalize(word)] = false }
+        for word in literals.split(separator: " ") { map[normalize(word)] = false }
+        var shortest = Int.max
+        var longest = 0
+        var bytes = ContiguousArray<UInt8>()
+        var tableSize = 16
+        while tableSize < map.count * 3 { tableSize <<= 1 }
+        var slots = ContiguousArray(repeating: WordSlot(), count: map.isEmpty ? 0 : tableSize)
+        let mask = map.isEmpty ? 0 : tableSize - 1
+        for (word, isType) in map {
+            let utf8 = word.utf8
+            let count = utf8.count
+            guard count > 0, count <= Int(UInt8.max), bytes.count + count <= Int(UInt16.max) else { continue }
+            if count < shortest { shortest = count }
+            if count > longest { longest = count }
+            let offset = UInt16(bytes.count)
+            var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+            for byte in utf8 {
+                bytes.append(byte)
+                hash ^= UInt64(byte)
+                hash &*= 0x0000_0100_0000_01b3
+            }
+            var slotIndex = Int(truncatingIfNeeded: hash) & mask
+            while slots[slotIndex].length != 0 {
+                slotIndex = (slotIndex + 1) & mask
+            }
+            slots[slotIndex] = WordSlot(hash: hash, offset: offset, length: UInt8(count), isType: isType)
+        }
+        self.wordBytes = bytes
+        self.wordSlots = slots
+        self.wordMask = mask
         self.caseInsensitiveKeywords = caseInsensitiveKeywords
         self.numberStyle = numberStyle
         self.keyStyle = keyStyle
@@ -248,14 +285,6 @@ final class PreviewLanguageGrammar: Sendable {
         self.heredocStyle = heredocStyle
         self.supportsMarkupTags = supportsMarkupTags
         self.supportsObjCAt = supportsObjCAt
-
-        var shortest = Int.max
-        var longest = 0
-        for word in map.keys {
-            let count = word.utf16.count
-            if count < shortest { shortest = count }
-            if count > longest { longest = count }
-        }
         self.minWordLength = shortest
         self.maxWordLength = longest
         self.hasLetterPrefixedString =
@@ -266,10 +295,39 @@ final class PreviewLanguageGrammar: Sendable {
 
     func lookupWord(_ buffer: UnsafeBufferPointer<UInt16>, start: Int, end: Int) -> PreviewToken.Kind? {
         let length = end - start
-        guard length >= minWordLength, length <= maxWordLength else { return nil }
-        for index in start..<end where buffer[index] >= UTF16Code.delete { return nil }
-        let slice = String(decoding: buffer[start..<end], as: UTF16.self)
-        return words[caseInsensitiveKeywords ? slice.lowercased() : slice]
+        guard length >= minWordLength, length <= maxWordLength, wordMask > 0 else { return nil }
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        let fold = caseInsensitiveKeywords
+        for index in start..<end {
+            var unit = buffer[index]
+            if unit >= UTF16Code.delete { return nil }
+            if fold && unit >= UTF16Code.upperA && unit <= UTF16Code.upperZ {
+                unit &+= UTF16Code.asciiCaseOffset
+            }
+            hash ^= UInt64(unit)
+            hash &*= 0x0000_0100_0000_01b3
+        }
+        var slotIndex = Int(truncatingIfNeeded: hash) & wordMask
+        while true {
+            let slot = wordSlots[slotIndex]
+            if slot.length == 0 { return nil }
+            if slot.hash == hash && Int(slot.length) == length {
+                var matches = true
+                let base = Int(slot.offset)
+                for offset in 0..<length {
+                    var unit = buffer[start + offset]
+                    if fold && unit >= UTF16Code.upperA && unit <= UTF16Code.upperZ {
+                        unit &+= UTF16Code.asciiCaseOffset
+                    }
+                    if wordBytes[base + offset] != UInt8(truncatingIfNeeded: unit) {
+                        matches = false
+                        break
+                    }
+                }
+                if matches { return slot.isType ? .type : .keyword }
+            }
+            slotIndex = (slotIndex + 1) & wordMask
+        }
     }
 
     static func grammar(for language: PreviewLanguage) -> PreviewLanguageGrammar? {

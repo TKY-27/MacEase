@@ -6,6 +6,9 @@ import ImageIO
 
 /// Geometry and compositing on decoded frames.
 enum ImagePixels {
+    static let sharedContext = CIContext(options: [.cacheIntermediates: false])
+    static let unmanagedContext = CIContext(options: [.workingColorSpace: NSNull()])
+
     static func workingSpace(of image: CGImage) -> CGColorSpace {
         image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? PixelBuffer.sRGB
     }
@@ -22,9 +25,8 @@ enum ImagePixels {
         try budget.reserve(
             width: width, height: height,
             bytesPerPixel: reference.bitsPerComponent > 8 ? 8 : 4)
-        let context = CIContext(options: [.cacheIntermediates: false])
         guard
-            let rendered = context.createCGImage(
+            let rendered = sharedContext.createCGImage(
                 image, from: extent, format: format, colorSpace: space ?? workingSpace(of: reference))
         else { throw EngineError.encodeFailed("Core Image render") }
         return rendered

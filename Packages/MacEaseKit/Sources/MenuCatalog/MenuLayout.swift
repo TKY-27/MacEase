@@ -167,8 +167,7 @@ struct SelectionSummary {
     init(_ selection: [URL]) {
         totalCount = selection.count
         for url in selection {
-            let kind = FileKind(fileURL: url)
-            let format = FileKind.canonicalFormat(for: url)
+            let (kind, format) = FileKind.classify(fileURL: url)
             if let kind {
                 counts[kind, default: 0] += 1
                 formats[kind, default: []].insert(format)

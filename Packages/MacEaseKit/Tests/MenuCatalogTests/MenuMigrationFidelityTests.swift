@@ -48,7 +48,7 @@ import Testing
         keys(.imageAIRename, .pdfAIRename, .folderAIRename),
         keys(.audioSubtitles, .videoSubtitles, .folderDownloadMedia),
         ["text.json/pretty", "text.convert/csv-json", "folder.removeDuplicates/", "image.toPDF/"],
-        keys(.textJSON, .imageToPDF, .imageIconSet, .folderRemoveDuplicates, .folderRemoveEmpty),
+        keys(.textJSON, .imageToPDF, .imageTrimBorders, .folderRemoveDuplicates, .folderRemoveEmpty),
         keys(.videoConvert, .videoToGIF, .videoToAnimatedWebP, .videoToAPNG).subtracting(["video.toGIF/x"]),
         ["any.checksum/sha256", "any.share/", "image.rotate/extra-angle", "audio.compress/custom"],
         Set(OperationID.allCases.flatMap(\.menuEntryKeys)),

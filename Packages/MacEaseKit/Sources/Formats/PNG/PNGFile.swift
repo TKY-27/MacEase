@@ -1,6 +1,9 @@
+import Accelerate
 import CDeflate
 import Darwin
+import Dispatch
 import Foundation
+import simd
 
 public struct PNGChunk: Equatable, Sendable {
     public var type: String
@@ -72,6 +75,7 @@ public enum PNGFile {
     static let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
     static let maximumLevel: Int32 = 12
     static let trialLevel: Int32 = 6
+    private static let mmapThreshold = 256 * 1024
 
     struct Prepared: Sendable {
         var filtered: Data
@@ -245,6 +249,9 @@ public enum PNGFile {
     }
 
     static func mappedBytes(count: Int) throws -> Data {
+        if count < mmapThreshold {
+            return Data(count: count)
+        }
         guard let mapping = mmap(nil, count, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0),
             mapping != MAP_FAILED
         else { throw FormatError.encoderFailure("PNG work allocation") }
@@ -280,150 +287,375 @@ public enum PNGFile {
 
     private static func filtered(
         _ raster: PNGRaster, strategy: PNGFilterStrategy, cancelled: (() -> Bool)?
-    ) throws
-        -> Data
-    {
+    ) throws -> Data {
+        let width = raster.width
+        let height = raster.height
         let rowBytes = raster.rowBytes
+        let sourceRowBytes = raster.sourceRowBytes
         let bpp = raster.bytesPerPixel
-        let count = (rowBytes + 1) * raster.height
+        let omitsOpaqueAlpha = raster.omitsOpaqueAlpha
+        let bitDepth = raster.bitDepth
+        let outStride = rowBytes + 1
+        let count = outStride * height
         var filtered = try mappedBytes(count: count)
-        try filtered.withUnsafeMutableBytes { (output: UnsafeMutableRawBufferPointer) in
-            var offset = 0
-            var candidates = [[UInt8]](repeating: [UInt8](repeating: 0, count: rowBytes), count: 5)
-            var scratch = [UInt8](repeating: 0, count: rowBytes * (raster.omitsOpaqueAlpha ? 2 : 1))
-            try raster.samples.withUnsafeBytes { bytes in
-                let samples = bytes.bindMemory(to: UInt8.self)
-                try scratch.withUnsafeMutableBufferPointer { scratchRows in
-                    for y in 0..<raster.height {
-                        if cancelled?() == true { throw CancellationError() }
-                        let row: UnsafeBufferPointer<UInt8>
-                        let previous: UnsafeBufferPointer<UInt8>
-                        if raster.omitsOpaqueAlpha {
-                            let start = (y % 2) * rowBytes
-                            let current = UnsafeMutableBufferPointer(rebasing: scratchRows[start..<(start + rowBytes)])
-                            for column in 0..<raster.width {
-                                let source = y * raster.sourceRowBytes + column * 4
-                                current[column * 3] = samples[source]
-                                current[column * 3 + 1] = samples[source + 1]
-                                current[column * 3 + 2] = samples[source + 2]
+
+        let totalWork = rowBytes * height
+        let stripeCount =
+            (height >= 64 && totalWork >= 131_072)
+            ? min(8, min(height / 16, max(1, ProcessInfo.processInfo.activeProcessorCount))) : 1
+        var wasCancelled = false
+
+        filtered.withUnsafeMutableBytes { outRaw in
+            raster.samples.withUnsafeBytes { inRaw in
+                guard let outBase = outRaw.baseAddress?.assumingMemoryBound(to: UInt8.self),
+                    let inBase = inRaw.baseAddress?.assumingMemoryBound(to: UInt8.self)
+                else { return }
+
+                if stripeCount == 1 {
+                    wasCancelled = !filterStripe(
+                        startRow: 0, endRow: height, width: width, rowBytes: rowBytes,
+                        sourceRowBytes: sourceRowBytes, bpp: bpp, bitDepth: bitDepth,
+                        omitsOpaqueAlpha: omitsOpaqueAlpha, strategy: strategy,
+                        inBase: inBase, outBase: outBase, cancelled: cancelled)
+                } else {
+                    if cancelled?() == true {
+                        wasCancelled = true
+                        return
+                    }
+                    let rawIn = UInt(bitPattern: inBase)
+                    let rawOut = UInt(bitPattern: outBase)
+                    let rowsPerStripe = (height + stripeCount - 1) / stripeCount
+                    DispatchQueue.concurrentPerform(iterations: stripeCount) { stripe in
+                        let startRow = stripe * rowsPerStripe
+                        let endRow = min(height, startRow + rowsPerStripe)
+                        guard startRow < endRow,
+                            let srcPtr = UnsafePointer<UInt8>(bitPattern: rawIn),
+                            let dstPtr = UnsafeMutablePointer<UInt8>(bitPattern: rawOut)
+                        else { return }
+                        _ = filterStripe(
+                            startRow: startRow, endRow: endRow, width: width, rowBytes: rowBytes,
+                            sourceRowBytes: sourceRowBytes, bpp: bpp, bitDepth: bitDepth,
+                            omitsOpaqueAlpha: omitsOpaqueAlpha, strategy: strategy,
+                            inBase: srcPtr, outBase: dstPtr, cancelled: nil)
+                    }
+                    if cancelled?() == true { wasCancelled = true }
+                }
+            }
+        }
+        if wasCancelled { throw CancellationError() }
+        return filtered
+    }
+
+    private static func filterStripe(
+        startRow: Int, endRow: Int, width: Int, rowBytes: Int, sourceRowBytes: Int,
+        bpp: Int, bitDepth: Int, omitsOpaqueAlpha: Bool, strategy: PNGFilterStrategy,
+        inBase: UnsafePointer<UInt8>, outBase: UnsafeMutablePointer<UInt8>,
+        cancelled: (() -> Bool)?
+    ) -> Bool {
+        let outStride = rowBytes + 1
+        let zeroRow = [UInt8](repeating: 0, count: rowBytes)
+        let stripeRows = endRow - startRow
+        var strippedRGB: [UInt8] = []
+        let hasPriorRow = startRow > 0
+        let rgbStartRow = hasPriorRow ? startRow - 1 : startRow
+        let rgbRowCount = endRow - rgbStartRow
+        if omitsOpaqueAlpha {
+            strippedRGB = [UInt8](unsafeUninitializedCapacity: rgbRowCount * rowBytes) { buffer, initialized in
+                var src = vImage_Buffer(
+                    data: UnsafeMutableRawPointer(mutating: inBase + rgbStartRow * sourceRowBytes),
+                    height: vImagePixelCount(rgbRowCount), width: vImagePixelCount(width), rowBytes: sourceRowBytes)
+                var dst = vImage_Buffer(
+                    data: buffer.baseAddress, height: vImagePixelCount(rgbRowCount),
+                    width: vImagePixelCount(width), rowBytes: rowBytes)
+                vImageConvert_RGBA8888toRGB888(&src, &dst, vImage_Flags(kvImageNoFlags))
+                initialized = rgbRowCount * rowBytes
+            }
+        }
+
+        let effectiveNone = strategy == .none || (strategy == .adaptive && bitDepth < 8)
+        var cand1 = effectiveNone || strategy == .paeth ? [] : [UInt8](repeating: 0, count: rowBytes)
+        var cand2 = effectiveNone || strategy == .paeth ? [] : [UInt8](repeating: 0, count: rowBytes)
+        var cand3 = effectiveNone || strategy == .paeth ? [] : [UInt8](repeating: 0, count: rowBytes)
+        var cand4 = effectiveNone || strategy == .paeth ? [] : [UInt8](repeating: 0, count: rowBytes)
+
+        return zeroRow.withUnsafeBufferPointer { zeroBuf in
+            guard let zeroPtr = zeroBuf.baseAddress else { return true }
+            return cand1.withUnsafeMutableBufferPointer { c1 in
+                cand2.withUnsafeMutableBufferPointer { c2 in
+                    cand3.withUnsafeMutableBufferPointer { c3 in
+                        cand4.withUnsafeMutableBufferPointer { c4 in
+                            strippedRGB.withUnsafeBufferPointer { rgbBuf in
+                                let rgbPtr = rgbBuf.baseAddress
+                                for localRow in 0..<stripeRows {
+                                    if cancelled?() == true { return false }
+                                    let y = startRow + localRow
+                                    let cur: UnsafePointer<UInt8>
+                                    let prev: UnsafePointer<UInt8>
+                                    if omitsOpaqueAlpha, let rgbPtr {
+                                        let idx = y - rgbStartRow
+                                        cur = rgbPtr + idx * rowBytes
+                                        prev = y == 0 ? zeroPtr : rgbPtr + (idx - 1) * rowBytes
+                                    } else {
+                                        cur = inBase + y * rowBytes
+                                        prev = y == 0 ? zeroPtr : inBase + (y - 1) * rowBytes
+                                    }
+                                    let dst = outBase + y * outStride
+                                    if effectiveNone {
+                                        dst[0] = 0
+                                        memcpy(dst + 1, cur, rowBytes)
+                                        continue
+                                    }
+                                    if strategy == .paeth {
+                                        dst[0] = 4
+                                        _ = filterPaeth(
+                                            cur: cur, prev: prev, count: rowBytes, bpp: bpp, dst: dst + 1, score: false)
+                                        continue
+                                    }
+                                    guard let p1 = c1.baseAddress, let p2 = c2.baseAddress,
+                                        let p3 = c3.baseAddress, let p4 = c4.baseAddress
+                                    else { continue }
+                                    // Adaptive evaluates all five filters via SIMD.
+                                    var bestFilter: UInt8 = 0
+                                    var bestScore = scoreNone(cur: cur, count: rowBytes)
+                                    let s1 = filterSub(cur: cur, count: rowBytes, bpp: bpp, dst: p1)
+                                    if s1 < bestScore {
+                                        bestScore = s1
+                                        bestFilter = 1
+                                    }
+                                    let s2 = filterUp(cur: cur, prev: prev, count: rowBytes, dst: p2)
+                                    if s2 < bestScore {
+                                        bestScore = s2
+                                        bestFilter = 2
+                                    }
+                                    let s3 = filterAverage(cur: cur, prev: prev, count: rowBytes, bpp: bpp, dst: p3)
+                                    if s3 < bestScore {
+                                        bestScore = s3
+                                        bestFilter = 3
+                                    }
+                                    let s4 = filterPaeth(
+                                        cur: cur, prev: prev, count: rowBytes, bpp: bpp, dst: p4, score: true)
+                                    if s4 < bestScore {
+                                        bestScore = s4
+                                        bestFilter = 4
+                                    }
+                                    dst[0] = bestFilter
+                                    switch bestFilter {
+                                    case 0: memcpy(dst + 1, cur, rowBytes)
+                                    case 1: memcpy(dst + 1, p1, rowBytes)
+                                    case 2: memcpy(dst + 1, p2, rowBytes)
+                                    case 3: memcpy(dst + 1, p3, rowBytes)
+                                    default: memcpy(dst + 1, p4, rowBytes)
+                                    }
+                                }
+                                return true
                             }
-                            row = UnsafeBufferPointer(current)
-                            let prior = (1 - y % 2) * rowBytes
-                            previous = UnsafeBufferPointer(rebasing: scratchRows[prior..<(prior + rowBytes)])
-                        } else {
-                            row = UnsafeBufferPointer(rebasing: samples[(y * rowBytes)..<((y + 1) * rowBytes)])
-                            previous =
-                                y == 0
-                                ? UnsafeBufferPointer(rebasing: scratchRows[..<rowBytes])
-                                : UnsafeBufferPointer(rebasing: samples[((y - 1) * rowBytes)..<(y * rowBytes)])
                         }
-                        if strategy == .none || strategy == .adaptive && raster.bitDepth < 8 {
-                            output[offset] = 0
-                            offset += 1
-                            UnsafeMutableRawBufferPointer(rebasing: output[offset..<(offset + rowBytes)]).copyBytes(
-                                from: row)
-                            offset += rowBytes
-                            continue
-                        }
-                        let filters: [Int]
-                        switch strategy {
-                        case .none: filters = [0]
-                        case .paeth: filters = [4]
-                        case .adaptive: filters = raster.bitDepth < 8 ? [0] : [0, 1, 2, 3, 4]
-                        }
-                        var best = filters[0]
-                        var bestScore = Int.max
-                        for filter in filters {
-                            let score = apply(filter, row: row, previous: previous, bpp: bpp, into: &candidates[filter])
-                            guard filters.count > 1 else { break }
-                            if score < bestScore {
-                                bestScore = score
-                                best = filter
-                            }
-                        }
-                        output[offset] = UInt8(best)
-                        offset += 1
-                        UnsafeMutableRawBufferPointer(rebasing: output[offset..<(offset + rowBytes)]).copyBytes(
-                            from: candidates[best])
-                        offset += rowBytes
                     }
                 }
             }
         }
-        return filtered
     }
 
-    private static func apply(
-        _ filter: Int, row current: UnsafeBufferPointer<UInt8>, previous preceding: UnsafeBufferPointer<UInt8>,
-        bpp: Int, into target: inout [UInt8]
-    ) -> Int {
-        target.withUnsafeMutableBufferPointer { destination in
-            var score = 0
-            let prefix = min(bpp, current.count)
-            switch filter {
-            case 1:
-                for index in 0..<prefix {
-                    let left: UInt8 = 0
-                    let value = current[index] &- left
-                    destination[index] = value
-                    score &+= Int(Int8(bitPattern: value).magnitude)
-                }
-                for index in prefix..<current.count {
-                    let left: UInt8 = current[index - bpp]
-                    let value = current[index] &- left
-                    destination[index] = value
-                    score &+= Int(Int8(bitPattern: value).magnitude)
-                }
-            case 2:
-                for index in current.indices {
-                    let value = current[index] &- preceding[index]
-                    destination[index] = value
-                    score &+= Int(Int8(bitPattern: value).magnitude)
-                }
-            case 3:
-                for index in 0..<prefix {
-                    let left: UInt8 = 0
-                    let value = current[index] &- UInt8((Int(left) + Int(preceding[index])) / 2)
-                    destination[index] = value
-                    score &+= Int(Int8(bitPattern: value).magnitude)
-                }
-                for index in prefix..<current.count {
-                    let left: UInt8 = current[index - bpp]
-                    let value = current[index] &- UInt8((Int(left) + Int(preceding[index])) / 2)
-                    destination[index] = value
-                    score &+= Int(Int8(bitPattern: value).magnitude)
-                }
-            case 4:
-                for index in 0..<prefix {
-                    let left: UInt8 = 0
-                    let upLeft: UInt8 = 0
-                    let value = current[index] &- paeth(left, preceding[index], upLeft)
-                    destination[index] = value
-                    score &+= Int(Int8(bitPattern: value).magnitude)
-                }
-                for index in prefix..<current.count {
-                    let left: UInt8 = current[index - bpp]
-                    let upLeft: UInt8 = preceding[index - bpp]
-                    let value = current[index] &- paeth(left, preceding[index], upLeft)
-                    destination[index] = value
-                    score &+= Int(Int8(bitPattern: value).magnitude)
-                }
-            default:
-                for index in current.indices {
-                    let value = current[index]
-                    destination[index] = value
-                    score &+= Int(Int8(bitPattern: value).magnitude)
-                }
-            }
-            return score
+    @inline(__always)
+    private static func load16(_ ptr: UnsafePointer<UInt8>) -> SIMD16<UInt8> {
+        var value = SIMD16<UInt8>.zero
+        withUnsafeMutableBytes(of: &value) { dst in
+            _ = memcpy(dst.baseAddress, ptr, 16)
+        }
+        return value
+    }
+
+    @inline(__always)
+    private static func store16(_ value: SIMD16<UInt8>, to ptr: UnsafeMutablePointer<UInt8>) {
+        var copy = value
+        withUnsafeBytes(of: &copy) { src in
+            _ = memcpy(ptr, src.baseAddress, 16)
         }
     }
 
+    @inline(__always)
+    private static func load8(_ ptr: UnsafePointer<UInt8>) -> SIMD8<UInt8> {
+        var value = SIMD8<UInt8>.zero
+        withUnsafeMutableBytes(of: &value) { dst in
+            _ = memcpy(dst.baseAddress, ptr, 8)
+        }
+        return value
+    }
+
+    @inline(__always)
+    private static func store8(_ value: SIMD8<UInt8>, to ptr: UnsafeMutablePointer<UInt8>) {
+        var copy = value
+        withUnsafeBytes(of: &copy) { src in
+            _ = memcpy(ptr, src.baseAddress, 8)
+        }
+    }
+
+    @inline(__always)
+    private static func accumulateAbs(_ v: SIMD16<UInt8>, into acc: inout SIMD8<UInt32>) {
+        let mag = pointwiseMin(v, SIMD16<UInt8>.zero &- v)
+        acc &+= SIMD8<UInt32>(truncatingIfNeeded: mag.lowHalf) &+ SIMD8<UInt32>(truncatingIfNeeded: mag.highHalf)
+    }
+
+    @inline(__always)
+    private static func accumulateAbs(_ v: SIMD8<UInt8>, into acc: inout SIMD8<UInt32>) {
+        let mag = pointwiseMin(v, SIMD8<UInt8>.zero &- v)
+        acc &+= SIMD8<UInt32>(truncatingIfNeeded: mag)
+    }
+
+    private static func scoreNone(cur: UnsafePointer<UInt8>, count: Int) -> Int {
+        var acc = SIMD8<UInt32>.zero
+        var i = 0
+        while i + 16 <= count {
+            accumulateAbs(load16(cur + i), into: &acc)
+            i += 16
+        }
+        var score = Int(acc.wrappedSum())
+        while i < count {
+            score &+= Int(Int8(bitPattern: cur[i]).magnitude)
+            i += 1
+        }
+        return score
+    }
+
+    private static func filterSub(
+        cur: UnsafePointer<UInt8>, count: Int, bpp: Int, dst: UnsafeMutablePointer<UInt8>
+    ) -> Int {
+        var score = 0
+        let prefix = min(bpp, count)
+        for i in 0..<prefix {
+            let v = cur[i]
+            dst[i] = v
+            score &+= Int(Int8(bitPattern: v).magnitude)
+        }
+        var acc = SIMD8<UInt32>.zero
+        var i = prefix
+        while i + 16 <= count {
+            let v = load16(cur + i) &- load16(cur + i - bpp)
+            store16(v, to: dst + i)
+            accumulateAbs(v, into: &acc)
+            i += 16
+        }
+        score &+= Int(acc.wrappedSum())
+        while i < count {
+            let v = cur[i] &- cur[i - bpp]
+            dst[i] = v
+            score &+= Int(Int8(bitPattern: v).magnitude)
+            i += 1
+        }
+        return score
+    }
+
+    private static func filterUp(
+        cur: UnsafePointer<UInt8>, prev: UnsafePointer<UInt8>, count: Int, dst: UnsafeMutablePointer<UInt8>
+    ) -> Int {
+        var acc = SIMD8<UInt32>.zero
+        var i = 0
+        while i + 16 <= count {
+            let v = load16(cur + i) &- load16(prev + i)
+            store16(v, to: dst + i)
+            accumulateAbs(v, into: &acc)
+            i += 16
+        }
+        var score = Int(acc.wrappedSum())
+        while i < count {
+            let v = cur[i] &- prev[i]
+            dst[i] = v
+            score &+= Int(Int8(bitPattern: v).magnitude)
+            i += 1
+        }
+        return score
+    }
+
+    private static func filterAverage(
+        cur: UnsafePointer<UInt8>, prev: UnsafePointer<UInt8>, count: Int, bpp: Int, dst: UnsafeMutablePointer<UInt8>
+    ) -> Int {
+        var score = 0
+        let prefix = min(bpp, count)
+        for i in 0..<prefix {
+            let v = cur[i] &- (prev[i] >> 1)
+            dst[i] = v
+            score &+= Int(Int8(bitPattern: v).magnitude)
+        }
+        var acc = SIMD8<UInt32>.zero
+        var i = prefix
+        while i + 16 <= count {
+            let a = load16(cur + i - bpp)
+            let b = load16(prev + i)
+            let avg = (a & b) &+ ((a ^ b) &>> 1)
+            let v = load16(cur + i) &- avg
+            store16(v, to: dst + i)
+            accumulateAbs(v, into: &acc)
+            i += 16
+        }
+        score &+= Int(acc.wrappedSum())
+        while i < count {
+            let a = cur[i - bpp]
+            let b = prev[i]
+            let avg = (a & b) &+ ((a ^ b) >> 1)
+            let v = cur[i] &- avg
+            dst[i] = v
+            score &+= Int(Int8(bitPattern: v).magnitude)
+            i += 1
+        }
+        return score
+    }
+
+    private static func filterPaeth(
+        cur: UnsafePointer<UInt8>, prev: UnsafePointer<UInt8>, count: Int, bpp: Int,
+        dst: UnsafeMutablePointer<UInt8>, score computeScore: Bool
+    ) -> Int {
+        var score = 0
+        let prefix = min(bpp, count)
+        for i in 0..<prefix {
+            let v = cur[i] &- paeth(0, prev[i], 0)
+            dst[i] = v
+            if computeScore { score &+= Int(Int8(bitPattern: v).magnitude) }
+        }
+        var acc = SIMD8<UInt32>.zero
+        var i = prefix
+        while i + 8 <= count {
+            let a = SIMD8<Int16>(truncatingIfNeeded: load8(cur + i - bpp))
+            let b = SIMD8<Int16>(truncatingIfNeeded: load8(prev + i))
+            let c = SIMD8<Int16>(truncatingIfNeeded: load8(prev + i - bpp))
+            let dA = b &- c
+            let dB = a &- c
+            let dC = dA &+ dB
+            let pa = absInt16(dA)
+            let pb = absInt16(dB)
+            let pc = absInt16(dC)
+            let useA = (pa .<= pb) .& (pa .<= pc)
+            let useB = pb .<= pc
+            let pred = c.replacing(with: b, where: useB).replacing(with: a, where: useA)
+            let v = load8(cur + i) &- SIMD8<UInt8>(truncatingIfNeeded: pred)
+            store8(v, to: dst + i)
+            if computeScore { accumulateAbs(v, into: &acc) }
+            i += 8
+        }
+        if computeScore { score &+= Int(acc.wrappedSum()) }
+        while i < count {
+            let v = cur[i] &- paeth(cur[i - bpp], prev[i], prev[i - bpp])
+            dst[i] = v
+            if computeScore { score &+= Int(Int8(bitPattern: v).magnitude) }
+            i += 1
+        }
+        return score
+    }
+
+    @inline(__always)
+    private static func absInt16(_ x: SIMD8<Int16>) -> SIMD8<Int16> {
+        let mask = x &>> 15
+        return (x ^ mask) &- mask
+    }
+
+    @inline(__always)
     private static func paeth(_ a: UInt8, _ b: UInt8, _ c: UInt8) -> UInt8 {
-        let p = Int(a) + Int(b) - Int(c)
-        let pa = abs(p - Int(a))
-        let pb = abs(p - Int(b))
-        let pc = abs(p - Int(c))
+        let ia = Int(a)
+        let ib = Int(b)
+        let ic = Int(c)
+        let p = ia + ib - ic
+        let pa = abs(p - ia)
+        let pb = abs(p - ib)
+        let pc = abs(p - ic)
         if pa <= pb && pa <= pc { return a }
         return pb <= pc ? b : c
     }

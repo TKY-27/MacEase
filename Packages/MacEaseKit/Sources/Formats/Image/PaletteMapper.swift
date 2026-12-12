@@ -1,3 +1,5 @@
+import Darwin
+import Dispatch
 import Foundation
 import simd
 
@@ -18,17 +20,20 @@ struct PaletteMapper {
     static let diffusion: Float = 0.75
     let palette: [PaletteColor]
     private let quantizer: ColorQuantizer
-    private let exactPalette: [PaletteColor: Int]
+    private let exactPalette: [UInt32: Int]
     private let transparentIndex: Int?
     /// Dithered colors share 6-bit cells.
     private let coarse: Bool
     private var cells: [UInt16]
     private static let cacheCount = 1 << 18
+    private static let cacheShift = 14
     private static let cacheMultiplier: UInt32 = 2_654_435_761
     private static let cancellationCheckMask = 4_095
     private var exactKeys: [UInt32]
     private var exactValues: [UInt16]
     private let search: PaletteSearch
+    private var lastKey: UInt32 = 0
+    private var lastValue: Int = -1
 
     /// `transparentIndex` receives pixels below the opacity cutoff.
     init(palette: [PaletteColor], includesAlpha: Bool, dithering: Dithering, transparentIndex: Int? = nil) {
@@ -36,9 +41,13 @@ struct PaletteMapper {
         let quantizer = ColorQuantizer(includesAlpha: includesAlpha)
         self.quantizer = quantizer
         self.transparentIndex = transparentIndex
-        exactPalette = palette.enumerated().reduce(into: [:]) { lookup, entry in
-            if entry.offset != transparentIndex, lookup[entry.element] == nil { lookup[entry.element] = entry.offset }
+        var exact: [UInt32: Int] = [:]
+        exact.reserveCapacity(palette.count)
+        for (index, color) in palette.enumerated() where index != transparentIndex {
+            let key = Self.packedKey(red: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
+            if exact[key] == nil { exact[key] = index }
         }
+        exactPalette = exact
         let points = palette.enumerated().map { index, color in
             index == transparentIndex ? SIMD4(repeating: .greatestFiniteMagnitude) : quantizer.point(color)
         }
@@ -49,28 +58,46 @@ struct PaletteMapper {
         cells = coarse ? [UInt16](repeating: .max, count: 1 << (includesAlpha ? 22 : 18)) : []
     }
 
+    @inline(__always)
+    private static func packedKey(red: UInt8, green: UInt8, blue: UInt8, alpha: UInt8) -> UInt32 {
+        UInt32(red) << 24 | UInt32(green) << 16 | UInt32(blue) << 8 | UInt32(alpha)
+    }
+
+    @inline(__always)
     mutating func index(red: UInt8, green: UInt8, blue: UInt8, alpha: UInt8) -> Int {
         if let transparentIndex, alpha < PaletteColor.opacityCutoff { return transparentIndex }
         let opacity = quantizer.includesAlpha ? alpha : 255
         if coarse {
             var key = Int(red >> 2) << 12 | Int(green >> 2) << 6 | Int(blue >> 2)
             if quantizer.includesAlpha { key = key << 4 | Int(alpha >> 4) }
-            if cells[key] != .max { return Int(cells[key]) }
-            let nearest = nearestIndex(PaletteColor(red: red, green: green, blue: blue, alpha: opacity))
+            let cached = cells[key]
+            if cached != .max { return Int(cached) }
+            let nearest = nearestIndex(red: red, green: green, blue: blue, alpha: opacity)
             cells[key] = UInt16(nearest)
             return nearest
         }
-        let key = UInt32(red) << 24 | UInt32(green) << 16 | UInt32(blue) << 8 | UInt32(opacity)
-        let slot = Int((key &* Self.cacheMultiplier) >> 14)
-        if exactValues[slot] != .max, exactKeys[slot] == key { return Int(exactValues[slot]) }
-        let nearest = nearestIndex(PaletteColor(red: red, green: green, blue: blue, alpha: opacity))
+        let key = Self.packedKey(red: red, green: green, blue: blue, alpha: opacity)
+        if lastValue >= 0, lastKey == key { return lastValue }
+        let slot = Int((key &* Self.cacheMultiplier) >> Self.cacheShift)
+        if exactValues[slot] != .max, exactKeys[slot] == key {
+            let result = Int(exactValues[slot])
+            lastKey = key
+            lastValue = result
+            return result
+        }
+        let nearest = nearestIndex(red: red, green: green, blue: blue, alpha: opacity)
         exactKeys[slot] = key
         exactValues[slot] = UInt16(nearest)
+        lastKey = key
+        lastValue = nearest
         return nearest
     }
 
-    private func nearestIndex(_ color: PaletteColor) -> Int {
-        exactPalette[color] ?? search.nearest(quantizer.point(color))
+    @inline(__always)
+    private func nearestIndex(red: UInt8, green: UInt8, blue: UInt8, alpha: UInt8) -> Int {
+        let key = Self.packedKey(red: red, green: green, blue: blue, alpha: alpha)
+        if let hit = exactPalette[key] { return hit }
+        return search.nearest(quantizer.point(PaletteColor(red: red, green: green, blue: blue, alpha: alpha)))
     }
 
     mutating func map(_ pixels: [UInt8], width: Int, height: Int, dithering: Dithering, cancelled: (() -> Bool)? = nil)
@@ -89,7 +116,7 @@ struct PaletteMapper {
     ) -> Bool {
         switch dithering {
         case .none: mapDirect(pixels, into: indices, cancelled: cancelled)
-        case .ordered: mapOrdered(pixels, width: width, into: indices, cancelled: cancelled)
+        case .ordered: mapOrdered(pixels, width: width, height: height, into: indices, cancelled: cancelled)
         case .floydSteinberg:
             mapDiffused(pixels, width: width, height: height, into: indices, cancelled: cancelled)
         }
@@ -98,31 +125,112 @@ struct PaletteMapper {
     private mutating func mapDirect(
         _ pixels: [UInt8], into indices: UnsafeMutableRawBufferPointer, cancelled: (() -> Bool)?
     ) -> Bool {
-        for base in stride(from: 0, to: pixels.count, by: 4) {
-            if base & (Self.cancellationCheckMask << 2) == 0, cancelled?() == true { return false }
-            indices[base / 4] = UInt8(
-                index(red: pixels[base], green: pixels[base + 1], blue: pixels[base + 2], alpha: pixels[base + 3]))
+        let pixelCount = pixels.count / 4
+        if pixelCount >= 65_536 {
+            if cancelled?() == true { return false }
+            let stripes = min(8, max(1, ProcessInfo.processInfo.activeProcessorCount))
+            let chunk = (pixelCount + stripes - 1) / stripes
+            let searchTree = self.search
+            let exact = self.exactPalette
+            let quantizer = self.quantizer
+            let transparent = self.transparentIndex
+            pixels.withUnsafeBufferPointer { source in
+                guard let src = source.baseAddress,
+                    let dst = indices.baseAddress?.assumingMemoryBound(to: UInt8.self)
+                else { return }
+                let rawSrc = UInt(bitPattern: src)
+                let rawDst = UInt(bitPattern: dst)
+                DispatchQueue.concurrentPerform(iterations: stripes) { stripe in
+                    let start = stripe * chunk
+                    let end = min(pixelCount, start + chunk)
+                    guard start < end,
+                        let sPtr = UnsafePointer<UInt8>(bitPattern: rawSrc),
+                        let dPtr = UnsafeMutablePointer<UInt8>(bitPattern: rawDst)
+                    else { return }
+                    let localMask = (1 << 15) - 1
+                    var keys = [UInt32](repeating: 0, count: localMask + 1)
+                    var values = [UInt16](repeating: .max, count: localMask + 1)
+                    var prevKey: UInt32 = 0
+                    var prevVal: UInt8 = 0
+                    var hasPrev = false
+                    let includesAlpha = quantizer.includesAlpha
+                    for pixel in start..<end {
+                        let base = pixel * 4
+                        let r = sPtr[base]
+                        let g = sPtr[base + 1]
+                        let b = sPtr[base + 2]
+                        let a = sPtr[base + 3]
+                        if let transparent, a < PaletteColor.opacityCutoff {
+                            dPtr[pixel] = UInt8(transparent)
+                            continue
+                        }
+                        let opacity = includesAlpha ? a : 255
+                        let key = UInt32(r) << 24 | UInt32(g) << 16 | UInt32(b) << 8 | UInt32(opacity)
+                        if hasPrev, key == prevKey {
+                            dPtr[pixel] = prevVal
+                            continue
+                        }
+                        let slot = Int((key &* Self.cacheMultiplier) >> 17) & localMask
+                        let mapped: UInt8
+                        if values[slot] != .max, keys[slot] == key {
+                            mapped = UInt8(values[slot])
+                        } else {
+                            let idx =
+                                exact[key]
+                                ?? searchTree.nearest(
+                                    quantizer.point(PaletteColor(red: r, green: g, blue: b, alpha: opacity)))
+                            keys[slot] = key
+                            values[slot] = UInt16(idx)
+                            mapped = UInt8(idx)
+                        }
+                        dPtr[pixel] = mapped
+                        prevKey = key
+                        prevVal = mapped
+                        hasPrev = true
+                    }
+                }
+            }
+            return cancelled?() != true
         }
-        return true
+        return pixels.withUnsafeBufferPointer { source in
+            guard let src = source.baseAddress,
+                let dst = indices.baseAddress?.assumingMemoryBound(to: UInt8.self)
+            else { return true }
+            for pixel in 0..<pixelCount {
+                if pixel & Self.cancellationCheckMask == 0, cancelled?() == true { return false }
+                let base = pixel * 4
+                dst[pixel] = UInt8(
+                    index(red: src[base], green: src[base + 1], blue: src[base + 2], alpha: src[base + 3]))
+            }
+            return true
+        }
     }
 
     private mutating func mapOrdered(
-        _ pixels: [UInt8], width: Int, into indices: UnsafeMutableRawBufferPointer, cancelled: (() -> Bool)?
+        _ pixels: [UInt8], width: Int, height: Int, into indices: UnsafeMutableRawBufferPointer,
+        cancelled: (() -> Bool)?
     ) -> Bool {
         let amplitude = Self.orderedAmplitude
-        for base in stride(from: 0, to: pixels.count, by: 4) {
-            if base & (Self.cancellationCheckMask << 2) == 0, cancelled?() == true { return false }
-            let pixel = base / 4
-            let threshold = Self.bayer[(pixel / width % 8) * 8 + pixel % width % 8] * amplitude
-            let channel = { (value: UInt8) in UInt8(min(max(Float(value) + threshold, 0), 255)) }
-            indices[pixel] = UInt8(
-                index(
-                    red: channel(pixels[base]), green: channel(pixels[base + 1]), blue: channel(pixels[base + 2]),
-                    alpha: pixels[base + 3]
-                )
-            )
+        return pixels.withUnsafeBufferPointer { source in
+            guard let src = source.baseAddress,
+                let dst = indices.baseAddress?.assumingMemoryBound(to: UInt8.self)
+            else { return true }
+            for y in 0..<height {
+                if y & 15 == 0, cancelled?() == true { return false }
+                let bayerRow = (y & 7) * 8
+                let rowOffset = y * width
+                for x in 0..<width {
+                    let pixel = rowOffset + x
+                    let base = pixel * 4
+                    let threshold = Self.bayer[bayerRow + (x & 7)] * amplitude
+                    let r = UInt8(min(max(Float(src[base]) + threshold, 0), 255))
+                    let g = UInt8(min(max(Float(src[base + 1]) + threshold, 0), 255))
+                    let b = UInt8(min(max(Float(src[base + 2]) + threshold, 0), 255))
+                    dst[pixel] = UInt8(index(red: r, green: g, blue: b, alpha: src[base + 3]))
+                }
+            }
+            return true
         }
-        return true
     }
 
     private mutating func mapDiffused(
@@ -131,55 +239,72 @@ struct PaletteMapper {
     ) -> Bool {
         var current = [SIMD4<Float>](repeating: .zero, count: width + 2)
         var next = [SIMD4<Float>](repeating: .zero, count: width + 2)
-        for y in 0..<height {
-            if cancelled?() == true { return false }
-            let leftToRight = y % 2 == 0
-            for step in 0..<width {
-                let x = leftToRight ? step : width - 1 - step
-                let base = (y * width + x) * 4
-                let original = SIMD4<Float>(
-                    Float(pixels[base]), Float(pixels[base + 1]), Float(pixels[base + 2]), Float(pixels[base + 3])
-                )
-                let wanted = (original + current[x + 1]).clamped(lowerBound: .zero, upperBound: SIMD4(repeating: 255))
-                let chosen = index(
-                    red: UInt8(wanted.x.rounded()), green: UInt8(wanted.y.rounded()), blue: UInt8(wanted.z.rounded()),
-                    alpha: UInt8(wanted.w.rounded())
-                )
-                indices[y * width + x] = UInt8(chosen)
-                let color = palette[chosen]
-                let produced = SIMD4<Float>(Float(color.red), Float(color.green), Float(color.blue), Float(color.alpha))
-                var error = chosen == transparentIndex ? .zero : (wanted - produced) * Self.diffusion
-                if !quantizer.includesAlpha { error.w = 0 }
-                let forward = leftToRight ? 1 : -1
-                current[x + 1 + forward] += error * (7 / 16)
-                next[x + 1 - forward] += error * (3 / 16)
-                next[x + 1] += error * (5 / 16)
-                next[x + 1 + forward] += error * (1 / 16)
-            }
-            swap(&current, &next)
-            next = [SIMD4<Float>](repeating: .zero, count: width + 2)
+        let paletteVectors = palette.map {
+            SIMD4<Float>(Float($0.red), Float($0.green), Float($0.blue), Float($0.alpha))
         }
-        return true
+        let includesAlpha = quantizer.includesAlpha
+        let transparent = transparentIndex
+        let w7: Float = 7.0 / 16.0
+        let w3: Float = 3.0 / 16.0
+        let w5: Float = 5.0 / 16.0
+        let w1: Float = 1.0 / 16.0
+        let upperBound = SIMD4<Float>(repeating: 255)
+        return pixels.withUnsafeBufferPointer { source in
+            guard let src = source.baseAddress,
+                let dst = indices.baseAddress?.assumingMemoryBound(to: UInt8.self)
+            else { return true }
+            for y in 0..<height {
+                if cancelled?() == true { return false }
+                let leftToRight = (y & 1) == 0
+                let rowBase = y * width
+                let forward = leftToRight ? 1 : -1
+                for step in 0..<width {
+                    let x = leftToRight ? step : width - 1 - step
+                    let pixel = rowBase + x
+                    let base = pixel * 4
+                    let original = SIMD4<Float>(
+                        Float(src[base]), Float(src[base + 1]), Float(src[base + 2]), Float(src[base + 3]))
+                    let wanted = pointwiseMin(pointwiseMax(original + current[x + 1], .zero), upperBound)
+                    let chosen = index(
+                        red: UInt8(wanted.x + 0.5), green: UInt8(wanted.y + 0.5),
+                        blue: UInt8(wanted.z + 0.5), alpha: UInt8(wanted.w + 0.5))
+                    dst[pixel] = UInt8(chosen)
+                    guard chosen != transparent else { continue }
+                    var error = (wanted - paletteVectors[chosen]) * Self.diffusion
+                    if !includesAlpha { error.w = 0 }
+                    current[x + 1 + forward] += error * w7
+                    next[x + 1 - forward] += error * w3
+                    next[x + 1] += error * w5
+                    next[x + 1 + forward] += error * w1
+                }
+                swap(&current, &next)
+                next.withUnsafeMutableBytes { raw in
+                    if let ptr = raw.baseAddress { memset(ptr, 0, raw.count) }
+                }
+            }
+            return true
+        }
     }
 }
 
+/// Flat iterative KD-tree with embedded coordinates.
 private struct PaletteSearch {
     private struct Node {
-        let index: Int
-        let axis: Int
-        let left: Int
-        let right: Int
+        let point: SIMD4<Float>
+        let index: Int32
+        let axis: Int32
+        let left: Int32
+        let right: Int32
     }
-    private let points: [SIMD4<Float>]
     private var nodes: [Node] = []
-    private var root = -1
+    private var root: Int32 = -1
 
     init(points: [SIMD4<Float>]) {
-        self.points = points
-        root = build(Array(points.indices))
+        nodes.reserveCapacity(points.count)
+        root = build(points: points, indices: Array(points.indices))
     }
 
-    private mutating func build(_ indices: [Int]) -> Int {
+    private mutating func build(points: [SIMD4<Float>], indices: [Int]) -> Int32 {
         guard !indices.isEmpty else { return -1 }
         var minimum = SIMD4<Float>(repeating: .greatestFiniteMagnitude)
         var maximum = SIMD4<Float>(repeating: -.greatestFiniteMagnitude)
@@ -191,31 +316,52 @@ private struct PaletteSearch {
         let axis = (0..<4).max { spans[$0] < spans[$1] } ?? 0
         let ordered = indices.sorted { points[$0][axis] < points[$1][axis] }
         let middle = ordered.count / 2
-        let left = build(Array(ordered[..<middle]))
-        let right = build(Array(ordered[(middle + 1)...]))
-        nodes.append(Node(index: ordered[middle], axis: axis, left: left, right: right))
-        return nodes.count - 1
+        let left = build(points: points, indices: Array(ordered[..<middle]))
+        let right = build(points: points, indices: Array(ordered[(middle + 1)...]))
+        let chosen = ordered[middle]
+        nodes.append(
+            Node(
+                point: points[chosen], index: Int32(chosen), axis: Int32(axis), left: left, right: right))
+        return Int32(nodes.count - 1)
     }
 
     func nearest(_ point: SIMD4<Float>) -> Int {
+        guard root >= 0 else { return 0 }
         var best = 0
-        var distance = Float.greatestFiniteMagnitude
-        visit(root, point, best: &best, distance: &distance)
-        return best
-    }
-
-    private func visit(_ branch: Int, _ point: SIMD4<Float>, best: inout Int, distance: inout Float) {
-        guard branch >= 0 else { return }
-        let node = nodes[branch]
-        let candidate = simd_distance_squared(point, points[node.index])
-        if candidate < distance || candidate == distance && node.index < best {
-            best = node.index
-            distance = candidate
+        var bestDistance = Float.greatestFiniteMagnitude
+        // Max depth for 256 points is 9.
+        withUnsafeTemporaryAllocation(of: (Int32, Float).self, capacity: 32) { stack in
+            var top = 0
+            stack[0] = (root, 0)
+            top = 1
+            nodes.withUnsafeBufferPointer { buffer in
+                guard let base = buffer.baseAddress else { return }
+                while top > 0 {
+                    top -= 1
+                    let (branch, minDistSq) = stack[top]
+                    if minDistSq > bestDistance { continue }
+                    let node = base[Int(branch)]
+                    let candidate = simd_distance_squared(point, node.point)
+                    let idx = Int(node.index)
+                    if candidate < bestDistance || (candidate == bestDistance && idx < best) {
+                        best = idx
+                        bestDistance = candidate
+                    }
+                    let delta = point[Int(node.axis)] - node.point[Int(node.axis)]
+                    let near = delta < 0 ? node.left : node.right
+                    let far = delta < 0 ? node.right : node.left
+                    let deltaSq = delta * delta
+                    if far >= 0, deltaSq <= bestDistance {
+                        stack[top] = (far, deltaSq)
+                        top += 1
+                    }
+                    if near >= 0 {
+                        stack[top] = (near, 0)
+                        top += 1
+                    }
+                }
+            }
         }
-        let delta = point[node.axis] - points[node.index][node.axis]
-        let near = delta < 0 ? node.left : node.right
-        let far = delta < 0 ? node.right : node.left
-        visit(near, point, best: &best, distance: &distance)
-        if delta * delta <= distance { visit(far, point, best: &best, distance: &distance) }
+        return best
     }
 }

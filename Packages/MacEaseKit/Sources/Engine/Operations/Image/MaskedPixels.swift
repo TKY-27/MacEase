@@ -58,7 +58,7 @@ extension ImagePixels {
         let channels = space.model == .monochrome ? 2 : 4
         var masked = try overlays.redacting(CIImage(cgImage: base))
         if !layout.premultiplied { masked = masked.unpremultiplyingAlpha() }
-        let renderer = CIContext(options: [.cacheIntermediates: false])
+        let renderer = ImagePixels.sharedContext
         for region in regions {
             let width = Int(region.pixels.width)
             let renderedPixel = channels * layout.componentBytes

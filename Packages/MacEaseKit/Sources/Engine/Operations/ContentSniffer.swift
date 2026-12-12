@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import ImageIO
 import MenuCatalog
@@ -99,20 +100,76 @@ public enum ContentSniffer {
         return values
     }
 
-    static func matches(_ url: URL, kind: FileKind) throws -> Bool {
-        let values = try inputValues(url)
-        let isFolder = values.isDirectory == true && values.isPackage != true
-        switch kind {
-        case .folder: return isFolder
-        case .any: return values.isDirectory != true
-        case .document where url.pathExtension.lowercased() == "rtfd": return values.isDirectory == true
-        default: break
+    /// Single-stat validation returning skip reason.
+    static func validate(_ url: URL, kind: FileKind) throws -> SkipReason? {
+        var metadata = stat()
+        guard stat(url.path, &metadata) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
-        guard values.isDirectory != true else { return false }
-        let reader = try FileHandle(forReadingFrom: url)
-        defer { try? reader.close() }
-        let raw = try reader.read(upToCount: headerLength + 1) ?? Data()
-        let header = Array(raw.prefix(headerLength))
+        let fileType = metadata.st_mode & S_IFMT
+        guard fileType == S_IFREG || fileType == S_IFDIR else {
+            throw EngineError.invalidInput(.unsupportedFileType)
+        }
+        let isDirectory = fileType == S_IFDIR
+        let richTextPackage = kind == .document && url.pathExtension.lowercased() == "rtfd"
+        if kind != .folder, isDirectory, !richTextPackage { return .isDirectory }
+        if kind == .folder {
+            let isFolder =
+                try isDirectory && !FolderWalk.isPackageDirectory(path: url.path, name: url.lastPathComponent)
+            return isFolder ? nil : .kindMismatch(expected: .folder)
+        }
+        if kind == .any { return isDirectory ? .kindMismatch(expected: .any) : nil }
+        if richTextPackage { return isDirectory ? nil : .kindMismatch(expected: .document) }
+        return try matchesRegularFile(url, kind: kind) ? nil : .kindMismatch(expected: kind)
+    }
+
+    static func matches(_ url: URL, kind: FileKind) throws -> Bool {
+        var metadata = stat()
+        guard stat(url.path, &metadata) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        let fileType = metadata.st_mode & S_IFMT
+        guard fileType == S_IFREG || fileType == S_IFDIR else {
+            throw EngineError.invalidInput(.unsupportedFileType)
+        }
+        let isDirectory = fileType == S_IFDIR
+        switch kind {
+        case .folder:
+            return try isDirectory && !FolderWalk.isPackageDirectory(path: url.path, name: url.lastPathComponent)
+        case .any:
+            return !isDirectory
+        case .document where url.pathExtension.lowercased() == "rtfd":
+            return isDirectory
+        default:
+            break
+        }
+        guard !isDirectory else { return false }
+        return try matchesRegularFile(url, kind: kind)
+    }
+
+    private static func matchesRegularFile(_ url: URL, kind: FileKind) throws -> Bool {
+        let fd = open(url.path, O_RDONLY)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(fd) }
+        var raw = [UInt8](repeating: 0, count: headerLength + 1)
+        let totalRead = raw.withUnsafeMutableBytes { buf -> Int in
+            guard let base = buf.baseAddress else { return 0 }
+            var got = 0
+            while got < headerLength + 1 {
+                let n = read(fd, base.advanced(by: got), headerLength + 1 - got)
+                if n == 0 { break }
+                if n < 0 {
+                    if errno == EINTR { continue }
+                    return -1
+                }
+                got += n
+            }
+            return got
+        }
+        guard totalRead >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let truncated = totalRead > headerLength
+        let headerCount = min(totalRead, headerLength)
+        let header = Array(raw.prefix(headerCount))
         switch kind {
         case .image:
             if isImage(header) { return true }
@@ -132,15 +189,20 @@ public enum ContentSniffer {
             default: return false
             }
         case .plist:
-            return starts(header, with: ascii("bplist00")) || isText(header, truncated: raw.count > headerLength)
-        case .text: return isText(header, truncated: raw.count > headerLength)
+            return starts(header, with: ascii("bplist00")) || isText(header, truncated: truncated)
+        case .text: return isText(header, truncated: truncated)
         case .archive: return isArchive(header)
         case .folder, .any: return false
         }
     }
 
+    @inline(__always)
     private static func starts(_ header: [UInt8], with signature: [UInt8], at offset: Int = 0) -> Bool {
-        header.count >= offset + signature.count && Array(header[offset..<offset + signature.count]) == signature
+        guard header.count >= offset + signature.count else { return false }
+        for index in 0..<signature.count where header[offset + index] != signature[index] {
+            return false
+        }
+        return true
     }
 
     private static func ascii(_ text: String) -> [UInt8] { Array(text.utf8) }

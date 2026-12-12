@@ -89,7 +89,6 @@ public enum UnpreservedStream: String, CaseIterable, Codable, Hashable, Sendable
 
 public enum InvalidInput: Equatable, Sendable {
     case tooLarge(limitBytes: Int64)
-    case notSquareEnough
     case jsonSyntax(line: Int, column: Int)
     case jsonNotFlatArray(path: String)
     case textEncodingUndetected

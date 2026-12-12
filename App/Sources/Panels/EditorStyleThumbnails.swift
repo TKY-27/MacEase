@@ -79,10 +79,12 @@ extension MediaEditorModel {
         }
     }
 
+    nonisolated private static let thumbnailContext = CIContext(options: [.cacheIntermediates: false])
+
     /// Every style at full intensity, off-main.
     @concurrent
     private static func styled(_ base: CGImage, adjustments: MediaAdjustments) async throws -> [MediaStyle: CGImage] {
-        let context = CIContext(options: [.cacheIntermediates: false])
+        let context = thumbnailContext
         let source = CIImage(cgImage: base)
         var images: [MediaStyle: CGImage] = [:]
         for style in MediaStyle.allCases {

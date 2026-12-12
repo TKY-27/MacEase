@@ -32,7 +32,7 @@ private func animatedGIF(in folder: URL, frames: Int = 4) throws -> URL {
 @Suite(TestTemporaryFolders()) struct ImagePlanningTests {
     private let operations: [OperationID] = [
         .imageResize, .imageCompress, .imageConvert, .imageRotate, .imageFlip, .imageBackground,
-        .imageBackdrop, .imageStripMetadata, .imageOCR, .imageIconSet,
+        .imageBackdrop, .imageStripMetadata, .imageOCR,
     ]
 
     @Test func everyMenuPresetMapsAndCustomAsksForAPanel() {

@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 
 /// Palette quantization in premultiplied Oklab.
@@ -51,6 +52,28 @@ public enum PNGQuantizer {
                     continue
                 }
             }
+        }
+        if maximumBytes == nil, cancelled == nil, raster.width * raster.height >= 65_536 {
+            let p0 = try PNGFile.prepare(
+                raster, transparency: transparency, ancillary: ancillary, strategy: .none, cancelled: nil)
+            let p1 = try PNGFile.prepare(
+                raster, transparency: transparency, ancillary: ancillary, strategy: .adaptive, cancelled: nil)
+            let prepared = [p0, p1]
+            var results: [Result<Data, any Error>] = [
+                .failure(PNGOutputError.sizeLimitExceeded), .failure(PNGOutputError.sizeLimitExceeded),
+            ]
+            results.withUnsafeMutableBufferPointer { buf in
+                let rawOut = UInt(bitPattern: buf.baseAddress)
+                DispatchQueue.concurrentPerform(iterations: 2) { index in
+                    guard let ptr = UnsafeMutablePointer<Result<Data, any Error>>(bitPattern: rawOut) else { return }
+                    ptr[index] = Result {
+                        try PNGFile.encode(prepared[index], level: PNGFile.maximumLevel, maximumCompressedBytes: nil)
+                    }
+                }
+            }
+            let first = try results[0].get()
+            let second = try results[1].get()
+            return second.count < first.count ? second : first
         }
         var best: Data?
         for strategy in strategies {

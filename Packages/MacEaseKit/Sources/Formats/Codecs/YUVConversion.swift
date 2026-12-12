@@ -1,6 +1,7 @@
 import Accelerate
 import CoreVideo
 import Foundation
+import simd
 
 public enum YUVMatrix: Sendable {
     case bt601
@@ -72,12 +73,15 @@ struct YUVConverter {
         }
         guard status == kvImageNoError else { throw FormatError.decoderFailure("YUV conversion \(status)") }
         guard let alpha else { return image }
-        let pixels = base.assumingMemoryBound(to: UInt8.self)
-        for row in 0..<frame.height {
-            for column in 0..<frame.width {
-                pixels[row * destination.rowBytes + column * 4 + 3] = alpha[row * frame.width + column]
-            }
+        let alphaStatus = alpha.withUnsafeBytes { raw in
+            var alphaBuffer = buffer(
+                UnsafeMutableRawPointer(mutating: raw.baseAddress), width: frame.width, height: frame.height,
+                rowBytes: frame.width)
+            // Channel 3 in BGRA holds alpha.
+            return vImageOverwriteChannels_ARGB8888(
+                &alphaBuffer, &destination, &destination, 0x1, vImage_Flags(kvImageNoFlags))
         }
+        guard alphaStatus == kvImageNoError else { throw FormatError.decoderFailure("alpha overwrite \(alphaStatus)") }
         guard vImagePremultiplyData_RGBA8888(&destination, &destination, vImage_Flags(kvImageNoFlags)) == kvImageNoError
         else { throw FormatError.decoderFailure("premultiply") }
         return image
@@ -91,9 +95,6 @@ struct YUVConverter {
         let height = CVPixelBufferGetHeight(image)
         let rowBytes = CVPixelBufferGetBytesPerRow(image)
         guard let base = CVPixelBufferGetBaseAddress(image) else { throw FormatError.encoderFailure("pixel buffer") }
-        var straight = [UInt8](UnsafeRawBufferPointer(start: base, count: rowBytes * height))
-        let gray: [UInt8]? =
-            withAlpha ? (0..<(width * height)).map { straight[($0 / width) * rowBytes + ($0 % width) * 4 + 3] } : nil
         var frame = YUVFrame(
             width: width, height: height, luma: [UInt8](repeating: 0, count: width * height),
             blueDifference: [UInt8](repeating: 0, count: ((width + 1) / 2) * ((height + 1) / 2)),
@@ -102,10 +103,31 @@ struct YUVConverter {
         frame.isFullRange = isFullRange
         var conversion = fromBGRA
         var planes = (frame.luma, frame.blueDifference, frame.redDifference)
-        let status = straight.withUnsafeMutableBytes { bytes in
-            var source = buffer(bytes.baseAddress, width: width, height: height, rowBytes: rowBytes)
-            if withAlpha { vImageUnpremultiplyData_RGBA8888(&source, &source, vImage_Flags(kvImageNoFlags)) }
-            return withPlanes(&planes, frame: frame) { y, cb, cr in
+        var gray: [UInt8]?
+        let status: vImage_Error
+        if withAlpha {
+            var straight = [UInt8](unsafeUninitializedCapacity: rowBytes * height) { buf, initialized in
+                memcpy(buf.baseAddress, base, rowBytes * height)
+                initialized = rowBytes * height
+            }
+            var alphaPlane = [UInt8](repeating: 0, count: width * height)
+            status = straight.withUnsafeMutableBytes { bytes in
+                var source = buffer(bytes.baseAddress, width: width, height: height, rowBytes: rowBytes)
+                let extractError = alphaPlane.withUnsafeMutableBytes { alphaBytes in
+                    var dst = buffer(alphaBytes.baseAddress, width: width, height: height, rowBytes: width)
+                    return vImageExtractChannel_ARGB8888(&source, &dst, 3, vImage_Flags(kvImageNoFlags))
+                }
+                guard extractError == kvImageNoError else { return extractError }
+                vImageUnpremultiplyData_RGBA8888(&source, &source, vImage_Flags(kvImageNoFlags))
+                return withPlanes(&planes, frame: frame) { y, cb, cr in
+                    vImageConvert_ARGB8888To420Yp8_Cb8_Cr8(
+                        &source, &y, &cb, &cr, &conversion, Self.bgraFromARGB, vImage_Flags(kvImageNoFlags))
+                }
+            }
+            gray = alphaPlane
+        } else {
+            var source = buffer(base, width: width, height: height, rowBytes: rowBytes)
+            status = withPlanes(&planes, frame: frame) { y, cb, cr in
                 vImageConvert_ARGB8888To420Yp8_Cb8_Cr8(
                     &source, &y, &cb, &cr, &conversion, Self.bgraFromARGB, vImage_Flags(kvImageNoFlags))
             }
@@ -144,18 +166,45 @@ struct YUVConverter {
         _ base: UnsafeRawPointer?, stride: Int, columns: Int, rows: Int, bitDepth: Int = 8
     ) throws -> [UInt8] {
         guard let base else { throw FormatError.decoderFailure("missing image plane") }
-        var result = [UInt8](repeating: 0, count: columns * rows)
-        for row in 0..<rows {
-            let line = base.advanced(by: row * stride)
-            for column in 0..<columns {
-                result[row * columns + column] =
-                    bitDepth == 8
-                    ? line.load(fromByteOffset: column, as: UInt8.self)
-                    : UInt8(
-                        truncatingIfNeeded: line.loadUnaligned(fromByteOffset: column * 2, as: UInt16.self)
-                            >> (bitDepth - 8))
+        let count = columns * rows
+        if bitDepth == 8 {
+            return [UInt8](unsafeUninitializedCapacity: count) { dst, initialized in
+                if let out = dst.baseAddress {
+                    if stride == columns {
+                        memcpy(out, base, count)
+                    } else {
+                        for row in 0..<rows {
+                            memcpy(out + row * columns, base.advanced(by: row * stride), columns)
+                        }
+                    }
+                }
+                initialized = count
             }
         }
-        return result
+        let shift = bitDepth - 8
+        return [UInt8](unsafeUninitializedCapacity: count) { dst, initialized in
+            if let out = dst.baseAddress {
+                for row in 0..<rows {
+                    let line = base.advanced(by: row * stride)
+                    let outRow = out + row * columns
+                    var col = 0
+                    while col + 8 <= columns {
+                        var words = SIMD8<UInt16>.zero
+                        withUnsafeMutableBytes(of: &words) {
+                            _ = memcpy($0.baseAddress, line.advanced(by: col * 2), 16)
+                        }
+                        var narrowed = SIMD8<UInt8>(truncatingIfNeeded: words &>> UInt16(shift))
+                        withUnsafeBytes(of: &narrowed) { _ = memcpy(outRow + col, $0.baseAddress, 8) }
+                        col += 8
+                    }
+                    while col < columns {
+                        outRow[col] = UInt8(
+                            truncatingIfNeeded: line.loadUnaligned(fromByteOffset: col * 2, as: UInt16.self) >> shift)
+                        col += 1
+                    }
+                }
+            }
+            initialized = count
+        }
     }
 }

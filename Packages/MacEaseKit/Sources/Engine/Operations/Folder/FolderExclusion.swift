@@ -41,10 +41,20 @@ public struct FolderFilter: Sendable {
     }
 
     public func excludes(_ url: URL, isFolder: Bool) -> Bool {
-        let name = url.lastPathComponent.lowercased()
-        if isFolder { return literalFolderNames.contains(name) || folderPatterns.contains { Self.matches($0, name) } }
+        excludes(name: url.lastPathComponent, isFolder: isFolder)
+    }
+
+    func excludes(name rawName: String, isFolder: Bool) -> Bool {
+        if isFolder {
+            guard !literalFolderNames.isEmpty || !folderPatterns.isEmpty else { return false }
+            let name = rawName.lowercased()
+            return literalFolderNames.contains(name) || folderPatterns.contains { Self.matches($0, name) }
+        }
+        guard !filePatterns.isEmpty || !extensionPatterns.isEmpty else { return false }
+        let name = rawName.lowercased()
         if filePatterns.contains(where: { Self.matches($0, name) }) { return true }
-        let pathExtension = url.pathExtension.lowercased()
+        guard !extensionPatterns.isEmpty else { return false }
+        let pathExtension = (name as NSString).pathExtension
         return extensionPatterns.contains { Self.matches($0, pathExtension) }
     }
 

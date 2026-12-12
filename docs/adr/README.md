@@ -84,13 +84,13 @@ When a product or engineering decision changes, update **[../SPEC.md](../SPEC.md
 | [0071](0071-editor-frame-tools-and-staged-reverse.md) | 2026-11-24 | Editor frame tools and staged reverse | |
 | [0072](0072-finder-preview-overhaul.md) | 2026-11-24 | Setting-driven, content-only Finder Preview | Placement refined by [0095](0095-never-resize-finder-windows.md); header & collapse tab in [0106](0106-editing-ux-batch-two.md) |
 | [0073](0073-finder-preview-html-trust.md) | 2026-11-24 | Finder Preview HTML trust and permissions | |
-| [0074](0074-smaller-bundled-runtimes.md) | 2026-11-24 | Smaller bundled runtimes | |
+| [0074](0074-smaller-bundled-runtimes.md) | 2026-11-24 | Smaller bundled runtimes | Shared OpenSSL & stdlib pruning in [0111](0111-copy-path-unification-and-apple-silicon-hot-paths.md) |
 | [0075](0075-stream-omission-consent.md) | 2026-11-24 | Consent for omitted streams and native MOV timecode | |
 | [0076](0076-finder-storage-bar.md) | 2026-11-24 | Finder storage bar over Finder's status bar | |
 | [0077](0077-forbid-external-media-references.md) | 2026-11-24 | Forbid external media references | |
 | [0078](0078-dmg-install-window.md) | 2026-11-24 | DMG install window without Finder scripting | |
 | [0079](0079-user-arranged-finder-menu.md) | 2026-11-24 | User-arranged Finder menu and menu file schema 4 | |
-| [0080](0080-finder-commands-and-cross-volume-moves.md) | 2026-11-24 | Finder commands and cross-volume moves | Cut and Move Here removed in [0087](0087-remove-cut-and-move-here.md); exclusive publication retained |
+| [0080](0080-finder-commands-and-cross-volume-moves.md) | 2026-11-24 | Finder commands and cross-volume moves | Cut and Move Here removed in [0087](0087-remove-cut-and-move-here.md); Copy Path unified in [0111](0111-copy-path-unification-and-apple-silicon-hot-paths.md); exclusive publication retained |
 | [0081](0081-hideable-menu-bar-item-and-update-switch.md) | 2026-11-24 | Hideable menu-bar item and automatic update switch | |
 | [0082](0082-staged-ffmpeg-decode-fallback.md) | 2026-11-25 | Staged FFmpeg decode fallback | |
 | [0083](0083-in-process-archive-filters-and-legacy-names.md) | 2026-11-25 | In-process archive filters and legacy entry names | |
@@ -104,7 +104,7 @@ When a product or engineering decision changes, update **[../SPEC.md](../SPEC.md
 | [0091](0091-turn-on-finder-extension-in-place.md) | 2026-12-03 | Turn on the Finder extension in place | |
 | [0092](0092-media-download-latency.md) | 2026-12-03 | Media download latency | |
 | [0093](0093-toml-1-1-input.md) | 2026-12-03 | TOML 1.1 input | |
-| [0094](0094-remove-standalone-actions.md) | 2026-12-07 | Remove standalone actions | |
+| [0094](0094-remove-standalone-actions.md) | 2026-12-07 | Remove standalone actions | Create Icon removed in [0111](0111-copy-path-unification-and-apple-silicon-hot-paths.md) |
 | [0095](0095-never-resize-finder-windows.md) | 2026-12-07 | Never resize Finder windows | |
 | [0096](0096-public-only-download-network.md) | 2026-12-07 | Public-only download network | |
 | [0097](0097-self-contained-download-inputs.md) | 2026-12-07 | Self-contained download inputs | |
@@ -121,3 +121,4 @@ When a product or engineering decision changes, update **[../SPEC.md](../SPEC.md
 | [0108](0108-tint-direction.md) | 2026-12-07 | Tint direction | |
 | [0109](0109-docx-pictures.md) | 2026-12-07 | Pictures in DOCX to PDF | |
 | [0110](0110-verification-boundaries.md) | 2026-12-12 | Verification boundaries | |
+| [0111](0111-copy-path-unification-and-apple-silicon-hot-paths.md) | 2026-12-12 | Copy Path unification, Create Icon removal, and Apple Silicon hot paths | |

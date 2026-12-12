@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 
 /// Bitmap to stacked, filled cubic-Bézier SVG paths.
@@ -18,17 +19,57 @@ public enum SVGTracer {
         let labels = colors <= 1 ? monochromeLabels(pixels) : colorLabels(pixels, count: min(colors, maximumColors))
         let order = labels.palette.indices.sorted { labels.counts[$0] > labels.counts[$1] }
             .filter { labels.counts[$0] > 0 }
-        var layers: [Layer] = []
-        for (position, label) in order.enumerated() {
-            let covered = Set(order[position...])
-            var mask = [Bool](repeating: false, count: pixels.pixelCount)
-            for pixel in mask.indices where labels.map[pixel] >= 0 && covered.contains(Int(labels.map[pixel])) {
-                mask[pixel] = true
+        guard !order.isEmpty else { return [] }
+        var rankOf = [Int16](repeating: -1, count: labels.palette.count)
+        for (position, label) in order.enumerated() { rankOf[label] = Int16(position) }
+        let pixelCount = pixels.pixelCount
+        var ranks = [Int16](repeating: -1, count: pixelCount)
+        labels.map.withUnsafeBufferPointer { mapBuf in
+            ranks.withUnsafeMutableBufferPointer { rankBuf in
+                rankOf.withUnsafeBufferPointer { lookupBuf in
+                    guard let m = mapBuf.baseAddress, let r = rankBuf.baseAddress, let l = lookupBuf.baseAddress else {
+                        return
+                    }
+                    for pixel in 0..<pixelCount {
+                        let label = Int(m[pixel])
+                        if label >= 0 { r[pixel] = l[label] }
+                    }
+                }
             }
-            let contours = Contours.trace(mask, width: pixels.width, height: pixels.height)
+        }
+        let width = pixels.width
+        let height = pixels.height
+        let layerCount = order.count
+        var layers = [Layer](
+            repeating: Layer(color: PaletteColor(red: 0, green: 0, blue: 0, alpha: 0), contours: []), count: layerCount)
+        let palette = labels.palette
+        let rankMap = ranks
+        let buildLayer: @Sendable (Int) -> Layer = { position in
+            let threshold = Int16(position)
+            var mask = [UInt8](repeating: 0, count: pixelCount)
+            rankMap.withUnsafeBufferPointer { rBuf in
+                mask.withUnsafeMutableBufferPointer { mBuf in
+                    guard let r = rBuf.baseAddress, let m = mBuf.baseAddress else { return }
+                    for pixel in 0..<pixelCount where r[pixel] >= threshold {
+                        m[pixel] = 1
+                    }
+                }
+            }
+            let contours = Contours.trace(mask, width: width, height: height)
                 .filter { abs(Contours.signedArea($0)) >= minimumArea }
                 .map { fit($0) }
-            layers.append(Layer(color: labels.palette[label], contours: contours))
+            return Layer(color: palette[order[position]], contours: contours)
+        }
+        if layerCount == 1 {
+            layers[0] = buildLayer(0)
+        } else {
+            layers.withUnsafeMutableBufferPointer { outBuf in
+                let rawOut = UInt(bitPattern: outBuf.baseAddress)
+                DispatchQueue.concurrentPerform(iterations: layerCount) { position in
+                    guard let ptr = UnsafeMutablePointer<Layer>(bitPattern: rawOut) else { return }
+                    ptr[position] = buildLayer(position)
+                }
+            }
         }
         return layers
     }
@@ -48,25 +89,44 @@ public enum SVGTracer {
     }
 
     static func pathData(_ contours: [[BezierSegment]]) -> String {
-        contours.compactMap { segments -> String? in
-            guard let first = segments.first else { return nil }
-            var parts = ["M\(number(first.start.x)) \(number(first.start.y))"]
+        var result = ""
+        result.reserveCapacity(contours.count * 64)
+        for segments in contours {
+            guard let first = segments.first else { continue }
+            result += "M"
+            appendNumber(first.start.x, to: &result)
+            result += " "
+            appendNumber(first.start.y, to: &result)
             for segment in segments {
-                parts.append(
-                    "C\(number(segment.control1.x)) \(number(segment.control1.y)) "
-                        + "\(number(segment.control2.x)) \(number(segment.control2.y)) "
-                        + "\(number(segment.end.x)) \(number(segment.end.y))"
-                )
+                result += "C"
+                appendNumber(segment.control1.x, to: &result)
+                result += " "
+                appendNumber(segment.control1.y, to: &result)
+                result += " "
+                appendNumber(segment.control2.x, to: &result)
+                result += " "
+                appendNumber(segment.control2.y, to: &result)
+                result += " "
+                appendNumber(segment.end.x, to: &result)
+                result += " "
+                appendNumber(segment.end.y, to: &result)
             }
-            return parts.joined() + "Z"
-        }.joined()
+            result += "Z"
+        }
+        return result
     }
 
-    private static func number(_ value: Double) -> String {
-        guard value.isFinite else { return "0" }
+    private static func appendNumber(_ value: Double, to output: inout String) {
+        guard value.isFinite else {
+            output += "0"
+            return
+        }
         let rounded = (value * 100).rounded() / 100
-        if rounded == rounded.rounded(), let integer = Int(exactly: rounded) { return String(integer) }
-        return String(rounded)
+        if rounded == rounded.rounded(), let integer = Int(exactly: rounded) {
+            output += String(integer)
+            return
+        }
+        output += String(rounded)
     }
 
     struct Labels {
@@ -76,42 +136,60 @@ public enum SVGTracer {
     }
 
     private static func monochromeLabels(_ pixels: PixelBuffer) -> Labels {
-        let luma = (0..<pixels.pixelCount).map { pixel -> UInt8 in
-            let base = pixel * 4
-            let red = Int(pixels.rgba[base])
-            let green = Int(pixels.rgba[base + 1])
-            let blue = Int(pixels.rgba[base + 2])
-            return UInt8((299 * red + 587 * green + 114 * blue) / 1000)
+        let pixelCount = pixels.pixelCount
+        var luma = [UInt8](repeating: 0, count: pixelCount)
+        var histogram = [Int](repeating: 0, count: 256)
+        let cutoff = PaletteColor.opacityCutoff
+        pixels.rgba.withUnsafeBufferPointer { srcBuf in
+            luma.withUnsafeMutableBufferPointer { lumaBuf in
+                guard let src = srcBuf.baseAddress, let dst = lumaBuf.baseAddress else { return }
+                for pixel in 0..<pixelCount {
+                    let base = pixel * 4
+                    let value = (299 * Int(src[base]) + 587 * Int(src[base + 1]) + 114 * Int(src[base + 2])) / 1000
+                    dst[pixel] = UInt8(value)
+                    if src[base + 3] >= cutoff { histogram[value] += 1 }
+                }
+            }
         }
-        let threshold = otsuThreshold(
-            luma, alpha: stride(from: 3, to: pixels.rgba.count, by: 4).map { pixels.rgba[$0] })
-        var map = [Int16](repeating: -1, count: pixels.pixelCount)
+        let threshold = otsuThreshold(histogram)
+        var map = [Int16](repeating: -1, count: pixelCount)
         var count = 0
-        for pixel in map.indices
-        where pixels.rgba[pixel * 4 + 3] >= PaletteColor.opacityCutoff && Int(luma[pixel]) < threshold {
-            map[pixel] = 0
-            count += 1
+        pixels.rgba.withUnsafeBufferPointer { srcBuf in
+            luma.withUnsafeBufferPointer { lumaBuf in
+                map.withUnsafeMutableBufferPointer { mapBuf in
+                    guard let src = srcBuf.baseAddress, let lum = lumaBuf.baseAddress, let out = mapBuf.baseAddress
+                    else { return }
+                    for pixel in 0..<pixelCount where src[pixel * 4 + 3] >= cutoff && Int(lum[pixel]) < threshold {
+                        out[pixel] = 0
+                        count += 1
+                    }
+                }
+            }
         }
         return Labels(map: map, palette: [PaletteColor(red: 0, green: 0, blue: 0, alpha: 255)], counts: [count])
     }
 
-    private static func otsuThreshold(_ luma: [UInt8], alpha: [UInt8]) -> Int {
-        var histogram = [Double](repeating: 0, count: 256)
-        for (value, opacity) in zip(luma, alpha) where opacity >= PaletteColor.opacityCutoff {
-            histogram[Int(value)] += 1
+    private static func otsuThreshold(_ histogram: [Int]) -> Int {
+        var total = 0.0
+        var sum = 0.0
+        for value in 0..<256 {
+            let count = Double(histogram[value])
+            total += count
+            sum += Double(value) * count
         }
-        let total = histogram.reduce(0, +)
-        let sum = histogram.enumerated().reduce(0.0) { $0 + Double($1.offset) * $1.element }
         var backgroundWeight = 0.0
         var backgroundSum = 0.0
         var best = (threshold: 128, variance: -1.0)
         for value in 0..<256 {
-            backgroundWeight += histogram[value]
-            guard backgroundWeight > 0, total - backgroundWeight > 0 else { continue }
-            backgroundSum += Double(value) * histogram[value]
+            let count = Double(histogram[value])
+            backgroundWeight += count
+            let foregroundWeight = total - backgroundWeight
+            guard backgroundWeight > 0, foregroundWeight > 0 else { continue }
+            backgroundSum += Double(value) * count
             let meanBackground = backgroundSum / backgroundWeight
-            let meanForeground = (sum - backgroundSum) / (total - backgroundWeight)
-            let variance = backgroundWeight * (total - backgroundWeight) * pow(meanBackground - meanForeground, 2)
+            let meanForeground = (sum - backgroundSum) / foregroundWeight
+            let diff = meanBackground - meanForeground
+            let variance = backgroundWeight * foregroundWeight * diff * diff
             if variance > best.variance { best = (value + 1, variance) }
         }
         return best.threshold
@@ -119,20 +197,27 @@ public enum SVGTracer {
 
     private static func colorLabels(_ pixels: PixelBuffer, count: Int) -> Labels {
         let quantizer = ColorQuantizer(includesAlpha: false)
-        let transparent = { (pixel: Int) in pixels.rgba[pixel * 4 + 3] < PaletteColor.opacityCutoff }
+        let cutoff = PaletteColor.opacityCutoff
+        let transparent = { (pixel: Int) in pixels.rgba[pixel * 4 + 3] < cutoff }
         let palette =
             ColorQuantizer.exactPalette(of: pixels.rgba, limit: count, includesAlpha: false, skip: transparent)
             ?? quantizer.palette(
                 from: ColorQuantizer.samples(of: pixels.rgba, includesAlpha: false, skip: transparent), count: count)
         var mapper = PaletteMapper(palette: palette, includesAlpha: false, dithering: .none)
-        var map = [Int16](repeating: -1, count: pixels.pixelCount)
+        let pixelCount = pixels.pixelCount
+        var map = [Int16](repeating: -1, count: pixelCount)
         var counts = [Int](repeating: 0, count: palette.count)
-        for pixel in map.indices where !transparent(pixel) {
-            let base = pixel * 4
-            let index = mapper.index(
-                red: pixels.rgba[base], green: pixels.rgba[base + 1], blue: pixels.rgba[base + 2], alpha: 255)
-            map[pixel] = Int16(index)
-            counts[index] += 1
+        pixels.rgba.withUnsafeBufferPointer { srcBuf in
+            map.withUnsafeMutableBufferPointer { mapBuf in
+                guard let src = srcBuf.baseAddress, let out = mapBuf.baseAddress else { return }
+                for pixel in 0..<pixelCount {
+                    let base = pixel * 4
+                    guard src[base + 3] >= cutoff else { continue }
+                    let index = mapper.index(red: src[base], green: src[base + 1], blue: src[base + 2], alpha: 255)
+                    out[pixel] = Int16(index)
+                    counts[index] += 1
+                }
+            }
         }
         return Labels(map: map, palette: palette, counts: counts)
     }
@@ -147,9 +232,10 @@ public enum SVGTracer {
         }
         let anchors = corners.isEmpty ? [kept.first ?? 0] : corners
         var segments: [BezierSegment] = []
+        var run: [Point] = []
         for (position, start) in anchors.enumerated() {
             let end = anchors[(position + 1) % anchors.count]
-            var run: [Point] = []
+            run.removeAll(keepingCapacity: true)
             var index = start
             repeat {
                 run.append(loop[index])
@@ -162,7 +248,7 @@ public enum SVGTracer {
             let endTangent =
                 smoothJoin
                 ? -centerTangent(loop, at: end) : (run[run.count - 1 - reach] - run[run.count - 1]).normalized
-            segments += CurveFitter.fit(run, startTangent: startTangent, endTangent: endTangent, error: fitError)
+            CurveFitter.fit(run, startTangent: startTangent, endTangent: endTangent, error: fitError, into: &segments)
         }
         return segments
     }

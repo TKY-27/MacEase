@@ -1,4 +1,5 @@
 import Accelerate
+import Dispatch
 import Foundation
 
 /// ITU-R BS.1770-4 loudness and true peak.
@@ -14,13 +15,27 @@ public final class LoudnessMeter {
     private static let fiveChannels = 5
     private static let biquadSections = 2
 
+    private final class ChannelWork: @unchecked Sendable {
+        var delay: [Double]
+        var history: [Float]
+        var floatScratch: [Float] = []
+        var convScratch: [Float] = []
+        var doubleScratch: [Double] = []
+        var filtered: [Double] = []
+        var peak: Float = 0
+
+        init(delayCount: Int, historyCount: Int) {
+            delay = [Double](repeating: 0, count: delayCount)
+            history = [Float](repeating: 0, count: historyCount)
+        }
+    }
+
     private let channels: Int
     private let weights: [Double]
     private let stepFrames: Int
     private let setup: vDSP_biquad_SetupD
-    private var delays: [[Double]]
-    private var peak = TruePeakDetector()
-    private var histories: [[Double]]
+    private let channelWork: [ChannelWork]
+    private let peak = TruePeakDetector()
     private var stepPower = 0.0
     private var stepFill = 0
     private var stepPowers: [Double] = []
@@ -44,8 +59,9 @@ public final class LoudnessMeter {
             default: 1
             }
         }
-        delays = Array(repeating: Array(repeating: 0, count: 2 * Self.biquadSections + 2), count: channels)
-        histories = Array(repeating: Array(repeating: 0, count: TruePeakDetector.tapsPerPhase - 1), count: channels)
+        let delayCount = 2 * Self.biquadSections + 2
+        let historyCount = TruePeakDetector.tapsPerPhase - 1
+        channelWork = (0..<channels).map { _ in ChannelWork(delayCount: delayCount, historyCount: historyCount) }
     }
 
     deinit {
@@ -75,27 +91,73 @@ public final class LoudnessMeter {
         return shelf + pass
     }
 
+    private struct SharedContext: @unchecked Sendable {
+        let setup: vDSP_biquad_SetupD
+        let interleaved: UnsafePointer<Float>
+        let channels: Int
+        let frames: Int
+        let peak: TruePeakDetector
+        let work: [ChannelWork]
+    }
+
     public func add(_ interleaved: [Float]) {
         let frames = interleaved.count / channels
         guard frames > 0 else { return }
-        var filtered: [[Double]] = []
-        for channel in 0..<channels {
-            var samples = [Double](repeating: 0, count: frames)
-            interleaved.withUnsafeBufferPointer { source in
-                guard let base = source.baseAddress else { return }
-                vDSP_vspdp(base + channel, vDSP_Stride(channels), &samples, 1, vDSP_Length(frames))
+        let historyCount = TruePeakDetector.tapsPerPhase - 1
+        let signalLength = historyCount + frames
+        for work in channelWork {
+            if work.floatScratch.count < signalLength { work.floatScratch = [Float](repeating: 0, count: signalLength) }
+            if work.convScratch.count < frames { work.convScratch = [Float](repeating: 0, count: frames) }
+            if work.doubleScratch.count < frames { work.doubleScratch = [Double](repeating: 0, count: frames) }
+            if work.filtered.count < frames { work.filtered = [Double](repeating: 0, count: frames) }
+        }
+        interleaved.withUnsafeBufferPointer { source in
+            guard let src = source.baseAddress else { return }
+            let ctx = SharedContext(
+                setup: setup, interleaved: src, channels: channels, frames: frames, peak: peak, work: channelWork)
+            let processChannel: @Sendable (Int) -> Void = { channel in
+                let work = ctx.work[channel]
+                let strideCount = ctx.channels
+                let count = ctx.frames
+                work.floatScratch.withUnsafeMutableBufferPointer { fBuf in
+                    guard let fPtr = fBuf.baseAddress else { return }
+                    for i in 0..<historyCount { fPtr[i] = work.history[i] }
+                    let dst = fPtr + historyCount
+                    if strideCount == 1 {
+                        _ = memcpy(dst, ctx.interleaved, count * MemoryLayout<Float>.stride)
+                    } else {
+                        var s = channel
+                        for i in 0..<count {
+                            dst[i] = ctx.interleaved[s]
+                            s += strideCount
+                        }
+                    }
+                    work.peak = ctx.peak.maximum(
+                        signal: fPtr, count: count, history: &work.history, scratch: &work.convScratch)
+                    work.doubleScratch.withUnsafeMutableBufferPointer { dBuf in
+                        work.filtered.withUnsafeMutableBufferPointer { outBuf in
+                            guard let dPtr = dBuf.baseAddress, let outPtr = outBuf.baseAddress else { return }
+                            vDSP_vspdp(dst, 1, dPtr, 1, vDSP_Length(count))
+                            vDSP_biquadD(ctx.setup, &work.delay, dPtr, 1, outPtr, 1, vDSP_Length(count))
+                        }
+                    }
+                }
             }
-            truePeakLinear = max(truePeakLinear, peak.maximum(samples, history: &histories[channel]))
-            var output = [Double](repeating: 0, count: frames)
-            vDSP_biquadD(setup, &delays[channel], samples, 1, &output, 1, vDSP_Length(frames))
-            filtered.append(output)
+            if channels > 1 && frames >= 8_192 {
+                DispatchQueue.concurrentPerform(iterations: channels, execute: processChannel)
+            } else {
+                for channel in 0..<channels { processChannel(channel) }
+            }
+        }
+        for work in channelWork {
+            truePeakLinear = max(truePeakLinear, Double(work.peak))
         }
         var start = 0
         while start < frames {
             let count = min(stepFrames - stepFill, frames - start)
             for channel in 0..<channels where weights[channel] > 0 {
                 var squares = 0.0
-                filtered[channel].withUnsafeBufferPointer { buffer in
+                channelWork[channel].filtered.withUnsafeBufferPointer { buffer in
                     guard let base = buffer.baseAddress else { return }
                     vDSP_svesqD(base + start, 1, &squares, vDSP_Length(count))
                 }
@@ -134,18 +196,18 @@ public final class LoudnessMeter {
 }
 
 /// Polyphase windowed-sinc interpolation, per BS.1770-4 Annex 2.
-struct TruePeakDetector {
+struct TruePeakDetector: Sendable {
     static let phases = 4
     static let tapsPerPhase = 12
 
-    /// Reversed for `vDSP_convD`; unity gain each.
-    private let filters: [[Double]]
+    /// Reversed for `vDSP_conv`; unity gain each.
+    private let filters: [[Float]]
 
     init() {
         filters = Self.makeFilters()
     }
 
-    private static func makeFilters() -> [[Double]] {
+    private static func makeFilters() -> [[Float]] {
         let length = phases * tapsPerPhase
         let center = Double(length - 1) / 2
         let taps = (0..<length).map { index -> Double in
@@ -159,23 +221,27 @@ struct TruePeakDetector {
         return (0..<phases).map { phase in
             let filter = stride(from: phase, to: length, by: phases).map { taps[$0] }
             let sum = filter.reduce(0, +)
-            return filter.map { $0 / sum }.reversed()
+            return filter.map { Float($0 / sum) }.reversed()
         }
     }
 
-    func maximum(_ samples: [Double], history: inout [Double]) -> Double {
-        let signal = history + samples
-        var result = [Double](repeating: 0, count: samples.count)
-        var best = 0.0
-        for filter in filters {
-            vDSP_convD(signal, 1, filter, 1, &result, 1, vDSP_Length(samples.count), vDSP_Length(Self.tapsPerPhase))
-            var magnitude = 0.0
-            vDSP_maxmgvD(result, 1, &magnitude, vDSP_Length(samples.count))
-            best = max(best, magnitude)
+    func maximum(signal sig: UnsafePointer<Float>, count: Int, history: inout [Float], scratch: inout [Float]) -> Float
+    {
+        let historyCount = Self.tapsPerPhase - 1
+        var best: Float = 0
+        scratch.withUnsafeMutableBufferPointer { resBuf in
+            guard let res = resBuf.baseAddress else { return }
+            for filter in filters {
+                vDSP_conv(sig, 1, filter, 1, res, 1, vDSP_Length(count), vDSP_Length(Self.tapsPerPhase))
+                var magnitude: Float = 0
+                vDSP_maxmgv(res, 1, &magnitude, vDSP_Length(count))
+                best = max(best, magnitude)
+            }
+            var samplePeak: Float = 0
+            vDSP_maxmgv(sig + historyCount, 1, &samplePeak, vDSP_Length(count))
+            best = max(best, samplePeak)
+            for i in 0..<historyCount { history[i] = sig[count + i] }
         }
-        var samplePeak = 0.0
-        vDSP_maxmgvD(samples, 1, &samplePeak, vDSP_Length(samples.count))
-        history = Array(signal.suffix(Self.tapsPerPhase - 1))
-        return max(best, samplePeak)
+        return best
     }
 }

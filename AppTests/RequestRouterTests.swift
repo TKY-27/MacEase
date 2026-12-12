@@ -156,7 +156,7 @@ extension RequestRouterTests {
                 group: MenuGroupID(command), title: command.rawValue, placement: .primary,
                 leaves: command == .newFile
                     ? [MenuCommandLeaf(preset: "txt", title: "Text")]
-                    : command == .copyPath ? [MenuCommandLeaf(preset: "posix", title: "Copy Path")] : nil)
+                    : nil)
         }
         let catalog = MenuFile(token: token, hostAvailable: true, entries: [], kinds: [:], commands: rows)
         var published: MenuFile? = catalog
@@ -203,7 +203,7 @@ extension RequestRouterTests {
             dispatched.map(\.action),
             [
                 MenuCommandAction(command: .newFile, preset: "txt"),
-                MenuCommandAction(command: .copyPath, preset: "posix"),
+                MenuCommandAction(command: .copyPath),
                 MenuCommandAction(command: .openTerminal),
             ])
         XCTAssertTrue(jobs.active.isEmpty)

@@ -70,11 +70,11 @@ final class FinderCommands {
         case .newFile:
             return try await createFile(request.action.preset, in: selection)
         case .copyPath:
-            guard let preset = request.action.preset, let format = PathFormat(rawValue: preset) else {
+            guard request.action.preset == nil else {
                 throw Failure.invalidSelection
             }
             pasteboard.clearContents()
-            guard pasteboard.setString(FinderPaths.copyText(for: selection, format: format), forType: .string) else {
+            guard pasteboard.setString(FinderPaths.copyText(for: selection), forType: .string) else {
                 throw Failure.pasteboardWrite
             }
         case .openTerminal:
