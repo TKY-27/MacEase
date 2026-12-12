@@ -6,7 +6,7 @@ Thanks for taking the time to contribute! This guide walks through local setup, 
 
 - **Be kind and constructive.** See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 - **Never lose a user's file.** Anything touching file output, replacement, or Undo must preserve the commit sequence in [docs/SPEC.md](docs/SPEC.md) section 3.5.
-- **Keep licensing boundaries clean.** You may read GPL, LGPL, or AGPL projects (such as FFmpeg, LAME, gifski, pngquant, or Clop) to understand ideas, **never** to copy, translate, or adapt code into MacEase ([ADR 0013](docs/adr/0013-flect-style-menu-first-direction.md)). Bundled libraries must be permissively licensed, pinned in `Vendor/*.lock`, and covered by generated notices; isolated helper binaries are limited to the exceptions in `SPEC.md` sections 22–25.
+- **Keep licensing boundaries clean.** You may read GPL, LGPL, or AGPL projects (such as FFmpeg, LAME, gifski, pngquant, or Clop) to understand ideas, **never** to copy, translate, or adapt code into MacEase ([ADR 0013](docs/adr/0013-flect-style-menu-first-direction.md)). Document new native libraries in [SPEC §3.7](docs/SPEC.md#37-native-dependencies), pin them in `Vendor/deps.lock` and review their permissive licenses and generated notices. Retain Flect’s Apache-2.0 license and notices if reusing its code. Isolated helper binaries are limited to the exceptions in `SPEC.md` sections 22–25.
 - **Own what you submit.** AI-assisted work is welcome as long as you understand, verify, and stand behind every line.
 
 ## Before Writing Code
@@ -51,7 +51,7 @@ Run commands from the repository root. Builds treat all warnings as errors.
 | --- | --- |
 | `make build` | Re-signs bundled helpers, regenerates `MacEase.xcodeproj`, builds Debug, and verifies Mach-O signatures/entitlements |
 | `make install-dev` | Builds, signs with your persistent local dev identity, installs into `/Applications/MacEase Dev.app`, and opens it |
-| `make lint` | Runs `swift format lint --strict` across `App AppTests FinderSync Packages` and checks the `< 8 words` comment rule |
+| `make lint` | Checks Swift style and comment length, then type-checks Finder actions from a nonisolated caller and verifies MenuCatalog imports |
 | `make format` | Formats all Swift sources in place with `swift format` |
 | `make project` | Ad-hoc signs bundled helpers under `Vendor/build/` and regenerates `MacEase.xcodeproj` from `project.yml` |
 | `xcodegen generate` | Regenerates `MacEase.xcodeproj` directly from `project.yml` |
@@ -60,9 +60,9 @@ Run commands from the repository root. Builds treat all warnings as errors.
 
 | Command | What it does |
 | --- | --- |
-| `make test` | Runs `test-build`, QuickJS isolation probe, Go `age` bridge tests, and sequential `MacEaseKit` Swift tests |
+| `make test` | Runs `test-build`, QuickJS isolation probe, Go `age` bridge tests and sequential Swift tests using the committed `Package.resolved` |
 | `make test-app` | Runs app-hosted tests (`MacEaseAppTests`) under the non-activating `DebugTests` host |
-| `make test-device` | Full real-Mac gate: `build` + `test` with `MACEASE_DEVICE_TESTS=1` (missing capabilities fail instead of skipping) + `test-app` |
+| `make test-device` | Runs `build`, `test` with `MACEASE_DEVICE_TESTS=1` and `test-app`. Empty suites and skipped tests fail acceptance |
 | `make test-build` | Regression tests for dependency/media/AI-audio build scripts and `install-dev.sh` (`MACEASE_AI_BUILD_PYTHON` defaults to `python3.11`) |
 | `make test-age` | Runs Go unit tests in `Vendor/AgeBridge` |
 | `make test-feedback` | Verifies Activity auto-show defaults and release-URL migration in an isolated app fixture |
@@ -99,18 +99,21 @@ The HTTP fixture serves `source.mp4`, DASH `manifest.mpd`, HLS `playlist.m3u8`, 
 
 ## Code Style & Testing Guidelines
 
-The binding engineering rules live in [AGENTS.md](AGENTS.md) and apply to human and AI contributors alike:
+Use the [repository map](docs/SPEC.md#32-repository-layout) to find a target and its tests. Read the [decision index](docs/adr/README.md) for design rationale and [platform measurements](docs/spikes.md) before changing a macOS workaround.
 
+- Finder calls extension actions off the main thread. Keep the principal class and actions nonisolated. Read the tag and selection and open the host URL. The host owns file access.
+- Use descriptive names. Do not name a declaration `data`, `info`, `item`, `manager`, `helper`, `util`, `process`, `handle` or `temp`. Keep code and documentation in English except for the Japanese README, catalog entries and preset names.
 - Follow Swift API Design Guidelines and `.swift-format`. `make lint` must pass with zero warnings.
 - Write comments **only** to explain *why* (intent, constraint, trade-off, or surprise), in **fewer than eight words** (`scripts/check-comments.py` enforces this). Never leave TODOs or commented-out code.
-- No force unwraps, unsafe casts, swallowed errors, silent fallbacks, debug prints, or speculative single-caller abstractions.
+- Do not use force unwraps, unsafe casts, type erasure to silence diagnostics, swallowed errors, silent fallbacks and debug prints. Reuse existing code before extracting helpers. Introduce a protocol, factory or layer only when there is a second implementation, product or caller.
 - Add or update tests for every behavior change, and never weaken or delete a test to make it pass. Capability-dependent tests (hardware encoders, Apple Intelligence, Speech/Translation assets) must probe the capability and skip only when unavailable.
 - When updating the pinned `gallery-dl` version, `galleryAllowTableMatchesThePinnedRegistry` will fail until you review `GalleryDownloader.allowedRoutes` against the new extractor registry and update its `reviewedRoutes` digest.
 
 ## Pull Requests
 
 - Keep each pull request focused on one logical change, using imperative English Conventional Commits (`feat(video): add target-size planner`).
-- Complete the pull request checklist, including how you verified the change.
+- Complete the pull request checklist, including how you verified the change. Explain changes to tests, tooling or acceptance criteria so maintainers can review the original failure and the new evidence.
+- Keep local work logs, temporary plans and experiment outputs outside the source tree. Use the pull request for review notes.
 - If a product behavior or architectural decision changes, update [docs/SPEC.md](docs/SPEC.md) (including its `## Changelog`) and add the next ADR under [docs/adr/](docs/adr/README.md).
 - Keep [README.md](README.md), [README.ja.md](README.ja.md), [docs/guide.md](docs/guide.md), and [CHANGELOG.md](CHANGELOG.md) (`## [Unreleased]`) in sync with user-visible changes, and localize new UI strings in both English and Japanese String Catalogs.
 

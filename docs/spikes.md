@@ -651,24 +651,6 @@ Environment: macOS 27.0.1, Apple Silicon, FFmpeg 9.0.2 with x265.
 | Does AVFoundation read in-band HDR10 SEI? | Yes. x265 mastering display and content light level SEI appear as `MasteringDisplayColorVolume` and `ContentLightLevelInfo` format extensions in MP4. |
 | Can SDR conversion read Matroska HEVC? | No. `AVURLAsset` reports "Cannot Open" for MKV before classification. |
 
-## Release checklist (manual, run on macOS 26.x and 27.x)
-
-> [!NOTE]
-> Initial v1 checklist snapshot (2026-10-22). Use the maintained [Manual release checklist](#manual-release-checklist) above for current releases.
-
-1. Install the DMG on a clean user account, clear quarantine with Open Anyway,
-   enable the extension from onboarding.
-2. Check the menu at all four levels for single-kind and mixed selections, and
-   the container menu on a folder background.
-3. Run one operation per kind on Desktop, Documents, Downloads, an external
-   volume and an iCloud Drive folder; confirm protected locations request
-   access when needed and reuse granted permissions.
-4. Send a 5,000-file selection and confirm the batch starts.
-5. Install the next build over it and confirm TCC grants and the extension's
-   enabled state survive.
-6. Undo a replace batch from the notification and from the menu bar.
-7. Run `scripts/bench.sh` and record results in the release notes.
-
 ## Streaming text and eager-input memory (2026-10-22)
 
 Environment: Apple M5, macOS 27.0.1, Swift 6.4, shared machine under high load.
@@ -895,7 +877,7 @@ cannot identify every original frame.
 A 24-megapixel JPEG and 4K video remained interactive on Apple M5. A fifteen
 minute signed-app RSS sample peaked at 355.94 MiB and ended at 201.89 MiB;
 closed-editor samples did not increase monotonically. This observation is not
-a general upper bound. See `v1.3.0-validation.md` for output and UI evidence.
+a general upper bound. See [v1.3.0-validation](https://github.com/TKY-27/MacEase/blob/6a52ed80e382d1f27b5c2176c345f6113356ee78/docs/v1.3.0-validation.md) for output and UI evidence.
 
 
 ## Segment editing and low-space extraction (2026-10-30)
@@ -942,7 +924,7 @@ Upstream HatchZip reports an orphaned session whenever its primary input is
 missing. Missing input does not imply completed extraction. MacEase permits
 orphan completion only after its durable finishing state; moving a partially
 consumed archive then restoring it preserves recovery and all expected outputs.
-See `v1.4.0-validation.md` for acceptance evidence and remaining limits.
+See [v1.4.0-validation](https://github.com/TKY-27/MacEase/blob/6a52ed80e382d1f27b5c2176c345f6113356ee78/docs/v1.4.0-validation.md) for acceptance evidence and remaining limits.
 
 
 ## v2 editing, organization and current SDK (2026-11-01)
@@ -964,7 +946,7 @@ pixels and similar RSS. Warm photo updates, video frame retrieval and native
 export measurements do not establish a general speedup. API timings are not
 whole-app memory or native-player UI seek measurements. The standalone idle
 watcher CPU sample is below useful measurement resolution. See
-`v2.0.0-validation.md` for samples, output verification and limits.
+[v2.0.0-validation](https://github.com/TKY-27/MacEase/blob/6a52ed80e382d1f27b5c2176c345f6113356ee78/docs/v2.0.0-validation.md) for samples, output verification and limits.
 
 
 ## PNG work-buffer reclamation (2026-11-02)
@@ -987,7 +969,7 @@ output. Foundation's [Data deallocator](https://developer.apple.com/documentatio
 supports unmapping owned storage. The compressed result copies only written
 bytes; the workspace keeps its full allocation length until release. No
 process-wide allocator setting or memory budget changed. Production and
-actual-app acceptance are recorded separately in `v2.1.0-validation.md`.
+actual-app acceptance are recorded separately in [v2.1.0-validation](https://github.com/TKY-27/MacEase/blob/6a52ed80e382d1f27b5c2176c345f6113356ee78/docs/v2.1.0-validation.md).
 
 A direct successful `munmap` was followed by `mincore` returning success with
 an unknown/nonresident state on this host. That return code is not a valid
@@ -1663,6 +1645,11 @@ gesture recognizers reliably in this test harness. End-to-end OS drag and
 clock-click gestures remain a manual verification boundary.
 
 ## 2026-11-24: Exclusive publication on exFAT and FAT32
+
+**2026-12-12 update.** The [Xcode 27 CI run](https://github.com/TKY-27/MacEase/actions/runs/48340021010)
+observed a successful exclusive rename to a free name on FAT32. The filesystem
+label alone does not determine support. Check the syscall result and verify
+that an occupied destination keeps its bytes when exclusive rename succeeds.
 
 Measured on Apple M5, macOS 27.2.1 (26B131), using disposable disk images
 created by hdiutil and mounted under a temporary directory. Both exFAT and

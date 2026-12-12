@@ -59,7 +59,7 @@ make test          # run build-script, isolation, Go bridge, and Swift package t
 ## Documentation
 
 - **[User Guide & Supported Formats](docs/guide.md)** — everyday usage, Finder Preview, photo & video editors, conversion formats, settings, and FAQ
-- **[Documentation Index](docs/README.md)** — map of all architecture, runtime, spike, and release documents
+- **[Documentation Index](docs/README.md)** — architecture, bundled runtimes, platform measurements and release checks
 - **[Product Specification](docs/SPEC.md)** — authoritative design and behavior specification
 - **[Architecture Decision Records](docs/adr/README.md)** — the reasoning behind key technical and UX choices
 - **[Contributing](CONTRIBUTING.md)** — full command reference, code style, testing rules, and release checklist

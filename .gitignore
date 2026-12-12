@@ -7,26 +7,29 @@
 !Packages/**/*.xcworkspace/
 xcuserdata/
 DerivedData/
-build/
+/build/
 *.xcresult
 
 # Swift Package Manager (the package's resolved pins are tracked)
 .build/
 .swiftpm/
-Package.resolved
-!Packages/MacEaseKit/Package.resolved
 
 # Vendored native dependencies (built by scripts/build-deps.sh)
-Vendor/build
-Vendor/src/
+/Vendor/build/
+/Vendor/src/
 
 # Release artifacts
-dist/
+/dist/
 *.dmg
 *.xcarchive/
 
 # Local agent worktrees, traces, logs and disk images
-.claude/worktrees/
+/.audit/
+/.yomiyasu/
+/.cursor/skills/hiauditagent-*/
+/.claude/worktrees/
+/.claude/settings.local.json
+/.codex/worktrees/
 *.trace/
 *.ktrace
 *.log

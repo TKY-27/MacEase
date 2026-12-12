@@ -21,7 +21,7 @@ do not introduce a metasearch service into this maintenance update.
 
 ## Consequences
 
-`docs/dependency-update-v3.md` records upstream evidence and actual checks.
+[dependency-update-v3](https://github.com/TKY-27/MacEase/blob/6a52ed80e382d1f27b5c2176c345f6113356ee78/docs/dependency-update-v3.md) records upstream evidence and actual checks.
 The helper's folder metadata restoration and completion warnings need host
 integration verification alongside existing cancellation and recovery behavior.
 The source pin and public runtime notices remain reproducible.

@@ -86,7 +86,7 @@ memory; it is evidence for further work, not release acceptance.
 - [Oxipng MIT license](https://github.com/oxipng/oxipng/blob/7d2fb92e0e83bbffb1e7394a856a4026ffac069c/LICENSE)
 - [PNGoptim parallel DEFLATE, pinned source](https://github.com/okooo5km/pngoptim/blob/91cd711fb7b7e69b30741483cbac1175b7d16e9e/src/deflate.rs)
 - [PNGoptim quantizer provenance notes](https://github.com/okooo5km/pngoptim/blob/91cd711fb7b7e69b30741483cbac1175b7d16e9e/docs/phase-d/REFERENCE_DIFF_ANALYSIS_V2.md)
-- `docs/v2.1.0-validation.md`
+- [v2.1.0-validation](https://github.com/TKY-27/MacEase/blob/6a52ed80e382d1f27b5c2176c345f6113356ee78/docs/v2.1.0-validation.md)
 - `build/v2.1.0/png-perf/latency-profile/`
 - `build/v2.1.0/png-perf/filter-probe/proof.json`
 - `build/v2.1.0/png-perf/native-allocation.log`

@@ -120,3 +120,4 @@ When a product or engineering decision changes, update **[../SPEC.md](../SPEC.md
 | [0107](0107-photo-render-repeatability.md) | 2026-12-07 | Photo render repeatability | |
 | [0108](0108-tint-direction.md) | 2026-12-07 | Tint direction | |
 | [0109](0109-docx-pictures.md) | 2026-12-07 | Pictures in DOCX to PDF | |
+| [0110](0110-verification-boundaries.md) | 2026-12-12 | Verification boundaries | |

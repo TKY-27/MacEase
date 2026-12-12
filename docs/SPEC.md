@@ -126,14 +126,14 @@ AppTests/                 App-hosted unit and UI-model tests (DebugTests configu
 FinderSync/               Finder Sync extension sources, assets, Info.plist, entitlements
 Native/HatchZip/          Rust helper crate (macease-hatchzip) wrapping pinned hatchzip-core
 Packages/MacEaseKit/      Swift package (MenuCatalog, CNative, NativeShims, TOMLBridge, Formats, Engine, Benchmarks) and tests
-Tests/                    Standalone harnesses (FeedbackFixture, JavaScriptIsolation, MediaIntegration)
+Tests/                    Standalone harnesses (FeedbackFixture, FinderSync, JavaScriptIsolation, MediaIntegration)
 Vendor/*.lock             Pinned versions, URLs and SHA-256 manifests (deps, media-tools, ai-audio, upscaler)
 Vendor/AgeBridge/         Go passphrase-encryption helper (macease-age) and module licenses
 Vendor/JSONCompare/       Disk-backed ICU natural-order JSON comparison bridge
 Vendor/licenses/          Verified license texts for pinned Swift packages and vendored headers
 Vendor/patches/           Patches applied to pinned third-party sources
 scripts/                  Build, signing, verification, dev/release install, DMG packaging and benchmark scripts
-docs/                     guide.md, SPEC.md, adr/, spikes.md, subsystem docs and validation records
+docs/                     guide.md, SPEC.md, adr/, spikes.md and subsystem guides
 project.yml               XcodeGen project specification
 Makefile                  Developer entry points (see CONTRIBUTING.md)
 ```
@@ -701,8 +701,10 @@ against the pinned checkouts, live in `Vendor/licenses/`.
 
 `scripts/generate-notices.sh` builds `THIRD_PARTY_NOTICES.txt` from
 `Vendor/deps.lock`, the license and patent files of each source, and the Swift
-package licenses. It fails when `Package.resolved` disagrees with the versions
-it lists or when the vendored toml++ header differs from its pinned SHA-256.
+package licenses. It rejects unreviewed native license identifiers, malformed
+checksums, duplicate pins and Swift packages missing from the notice list.
+It checks the Swift versions and vendored toml++ digest, regenerates notices
+even on a native cache hit and replaces the output only after success.
 The toml++ MIT license is stored in `Vendor/licenses/tomlplusplus/`.
 An optional output path permits validation without rewriting build artifacts.
 The app shows the generated notices in Settings > About.
@@ -3286,7 +3288,7 @@ that bound. Earlier whole-key results remain historical evidence in
   Intelligence, hardware encoders, HEIC encoding, Speech assets, Translation
   models) check the capability first and call `XCTSkip` (or Swift Testing
   `.enabled(if:)`) when it is missing. `make test-device` runs the full suite
-  locally on a real Mac.
+  locally on a real Mac. Both the package and app reports must contain tests and have zero skips.
 - App-hosted tests run in English (`test.language: en`, region US in
   `project.yml`), so message tests assert literal English; Japanese strings are
   asserted through the `ja.lproj` catalog.
@@ -3330,13 +3332,13 @@ that bound. Earlier whole-key results remain historical evidence in
   rebuilds.
 - **CI (`.github/workflows/ci.yml`)** on pushes and pull requests to `main`:
   - `lint` on `macos-26`: `make lint` (`swift format lint --strict --recursive`
-    plus `scripts/check-comments.py`).
+    plus comment checks and the Finder boundary probe in `scripts/check-finder.sh`).
   - `build-xcode-26` on `macos-26` with the newest stable Xcode 26: restore or
     build cached native dependencies and bundled runtimes (`make bootstrap`,
     prefetching the pinned GitHub API asset with the workflow token), run
     `make test` (script regressions, QuickJS isolation, Go `age` bridge and
-    sequential Swift package tests), and run `make build` (Debug build plus
-    `scripts/verify-signing.py`).
+    sequential Swift package tests with locked resolution), `make build` (Debug
+    build plus `scripts/verify-signing.py`) and `make test-app` (DebugTests).
   - `build-xcode-27` on the `xcode-27` image (generally available since
     2026-10-15) with Xcode 27: the same steps.
 - **Signing.** Releases are signed with a self-signed code-signing certificate
@@ -4005,7 +4007,7 @@ engine integration regressions.
 HatchZip v0.1.10 includes fixes for dot-only paths, hard-linked volumes and output verification
 before archive-byte reclamation. Preserve its destructive extraction warning,
 durable recovery and existing format scope: no HatchZip RAR or tar.xz support.
-`docs/hatchzip-update.md` records the exact pin and focused verification.
+[HatchZip](hatchzip.md) covers patch maintenance and verification.
 
 ### 24.5 Acceptance
 
@@ -4719,6 +4721,8 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-12: Check Finder isolation, native and Swift notices, locked package tests and device test reports. Run app-hosted tests in CI (ADR 0110).
 
 - 2026-12-07: DOCX to PDF applies picture crops, turns and flips, sizes each picture in a Word group, and never fails a conversion because of its pictures: on any picture error the plain import is written and the package's media are counted as not kept. Kept pictures share one memory budget and one decoded copy per target and size, and stop once the 256-page limit is certain. DOCX files may be 64 MiB with 96 MiB of media, read one at a time; other document types keep 8 MiB and 32 MiB (ADR 0109).
 
