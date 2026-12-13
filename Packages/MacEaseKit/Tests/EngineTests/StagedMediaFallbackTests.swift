@@ -289,6 +289,13 @@ private enum FallbackFixtures {
         #expect(args.contains("prores_videotoolbox"))
         #expect(args.contains("p210le"))
         #expect(!args.contains("yuv420p"))
+        for profile in [StagedMediaFallback.VideoProfile.proresStandard422, .prores4444, .prores4444Alpha] {
+            let arguments = StagedMediaFallback.videoTranscodeArguments(
+                for: URL(fileURLWithPath: "/tmp/in.mkv"), probe: probe, videoStream: stream422, audioStream: nil,
+                videoProfile: profile, audioProfile: nil, output: URL(fileURLWithPath: "/tmp/out.mov"))
+            #expect(arguments.contains(["-allow_sw", "1"]))
+            #expect(!arguments.contains("-require_sw"))
+        }
     }
 
     @Test func surround51And71AudioPreserveChannelLayouts() async throws {

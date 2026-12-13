@@ -267,7 +267,7 @@ public enum VideoSegmentReverser {
         var audioTempURL: URL?
         let hasAudio = input.audio != nil
         var stages: [any StreamStage] = []
-        let videoStage = try ReversedVideoStage(
+        let videoStage = ReversedVideoStage(
             frames: frames, range: range, frameRanges: frameRanges, encoding: encoding, processor: processor)
         stages.append(videoStage)
 
@@ -593,14 +593,15 @@ public enum VideoSegmentReverser {
         private let frameRanges: [Range<Int64>]
         private let durations: [Int64: Int64]
         private var remaining: Int
-        private var encoder: any VideoFrameEncoder
+        private var encoding: VideoEncoding
+        private var encoder: (any VideoFrameEncoder)?
         private let processor: FrameProcessor?
         private var finished = false
 
         init(
             frames: ReverseFrameSource, range: Range<Int64>, frameRanges: [Range<Int64>],
             encoding: VideoEncoding, processor: FrameProcessor?
-        ) throws {
+        ) {
             self.frames = frames
             self.range = range
             self.frameRanges = frameRanges
@@ -611,12 +612,12 @@ public enum VideoSegmentReverser {
                     return (start, end - start)
                 })
             remaining = frameRanges.count
-            encoder = try VideoEncoders.make(encoding, track: 1)
+            self.encoding = encoding
             self.processor = processor
         }
 
         var output: OutputTrack? {
-            guard encoder.formatDescription != nil else { return nil }
+            guard let encoder, encoder.formatDescription != nil else { return nil }
             return OutputTrack(track: encoder.track, format: encoder.formatDescription)
         }
 
@@ -627,21 +628,25 @@ public enum VideoSegmentReverser {
 
         func pull() async throws -> [MediaPacket] {
             try Task.checkCancellation()
-            guard !finished else { return [] }
-            guard remaining > 0 else {
-                finished = true
-                return try timed(encoder.finish())
-            }
+            guard !finished, remaining > 0 else { return [] }
             remaining -= 1
             let image = try await frames.image(at: remaining)
             return try autoreleasepool {
                 let buffer = try processor?.process(image) ?? image
+                var encoder: any VideoFrameEncoder
+                if let active = self.encoder {
+                    encoder = active
+                } else {
+                    encoding.matchNativeSDR(buffer)
+                    encoder = try VideoEncoders.make(encoding, track: 1)
+                }
                 let timestamp = outputTimestamp(at: remaining)
                 var packets = try encoder.encode(buffer, timestamp: timestamp)
                 if remaining == 0 {
                     finished = true
                     packets += try encoder.finish()
                 }
+                self.encoder = encoder
                 return try timed(packets)
             }
         }

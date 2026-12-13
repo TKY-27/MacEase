@@ -123,3 +123,4 @@ When a product or engineering decision changes, update **[../SPEC.md](../SPEC.md
 | [0110](0110-verification-boundaries.md) | 2026-12-12 | Verification boundaries | |
 | [0111](0111-copy-path-unification-and-apple-silicon-hot-paths.md) | 2026-12-12 | Copy Path unification, Create Icon removal, and Apple Silicon hot paths | |
 | [0112](0112-download-queue-and-finder-preview.md) | 2026-12-14 | Independent download queues and Finder preview placement | Refines 0095 and 0106 |
+| [0113](0113-video-color-and-prores.md) | 2026-12-14 | Video color and ProRes fallback | |

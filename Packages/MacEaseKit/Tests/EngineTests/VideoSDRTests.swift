@@ -520,6 +520,38 @@ import VideoToolbox
         #expect(context.warnings.contains(loss) == (outputMode == .newFile))
     }
 
+    @Test func highlightRollOffPreservesMidtonesAlphaAndReaderData() throws {
+        let ramp = Array(UInt8.min...UInt8.max)
+        let pixels: [UInt8] = ramp.flatMap { [$0, $0, $0, 255 - $0] }
+        var input: CVPixelBuffer?
+        try #require(CVPixelBufferCreate(nil, ramp.count, 1, kCVPixelFormatType_32BGRA, nil, &input) == 0)
+        let source = try #require(input)
+        try #require(CVPixelBufferLockBaseAddress(source, []) == 0)
+        do {
+            defer { CVPixelBufferUnlockBaseAddress(source, []) }
+            let base = try #require(CVPixelBufferGetBaseAddress(source))
+            try pixels.withUnsafeBytes { data in
+                base.copyMemory(from: try #require(data.baseAddress), byteCount: data.count)
+            }
+        }
+        let highlights = try SDRHighlightRollOff(size: PixelSize(width: ramp.count, height: 1))
+        let output = try highlights.apply(source)
+        func bytes(_ buffer: CVPixelBuffer) throws -> [UInt8] {
+            try #require(CVPixelBufferLockBaseAddress(buffer, .readOnly) == 0)
+            defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+            let base = try #require(CVPixelBufferGetBaseAddress(buffer))
+            return Array(UnsafeRawBufferPointer(start: base, count: pixels.count))
+        }
+        #expect(try bytes(source) == pixels)
+        let result = try bytes(output)
+        let levels = ramp.indices.map { result[4 * $0] }
+        #expect(levels.prefix(205).elementsEqual(ramp.prefix(205)))
+        #expect(zip(levels, levels.dropFirst()).allSatisfy { $1 >= $0 && Int($1) - Int($0) <= 1 })
+        #expect(levels[255] == 250 && levels[253] < levels[255])
+        #expect(ramp.indices.allSatisfy { result[4 * $0 + 3] == pixels[4 * $0 + 3] })
+        #expect(ramp.indices.allSatisfy { levels[$0] == result[4 * $0 + 1] && levels[$0] == result[4 * $0 + 2] })
+    }
+
     @Test(arguments: Transfer.allCases) func toneMapsTaggedMain10Video(transfer: Transfer) async throws {
         let directory = try folder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: directory) } }

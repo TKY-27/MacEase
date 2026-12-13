@@ -13,6 +13,27 @@ This log records measured macOS framework behavior, memory and latency experimen
 
 ---
 
+## Video color and ProRes fallback (2026-12-14)
+
+In [CI run 49131700926](https://github.com/TKY-27/MacEase/actions/runs/49131700926),
+the six frames in the late-GOP reversal had mean RGB errors of 11.53–12.30.
+On M5 with macOS 27.2.1, the decoder supplied BT.601 and SMPTE C while the
+encoder wrote BT.709. On this machine, the original errors were 7.49–8.14.
+Decoding to RGB first gave 0.90–0.97, while preserving the native matrix
+and primaries gave 0.14–0.25 and kept native buffers.
+
+The hosted PQ tests returned 253 or 254 for the brightest bar. On M5 the
+platform reference also reached 254. Direct NV12 tone mapping failed the
+neutrality bound on HLG. Retain BGRA and apply a smooth shoulder, leaving
+the first 205 levels unchanged. The 256-level ramp and both PQ and HLG
+fixtures passed with the original error, neutrality and temporal limits.
+
+With ProRes hardware denied in a test wrapper, five fallback tests reproduced
+all eight corresponding CI failures. With software ProRes forced, all five
+passed, including VP9 transparency and 129×127 output. Allowing software
+without forcing it gave identical decoded hashes to hardware-only for
+10-frame 128×128 BGRA, P410 and P210 clips on M5.
+
 ## Image orientation and font selection on Xcode 26 (2026-12-14)
 
 In [CI run 49131700926](https://github.com/TKY-27/MacEase/actions/runs/49131700926),

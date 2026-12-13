@@ -87,6 +87,13 @@ import Testing
         let backwards = try await allFrames(staged)
         #expect(original.count == 6 && backwards.count == 6)
         try compare(backwards, with: Array(original.reversed()))
+        let sourceFrame = try #require(original.last?.image)
+        let stagedTrack = try #require(try await AVURLAsset(url: staged).loadTracks(withMediaType: .video).first)
+        let format = try #require(try await stagedTrack.load(.formatDescriptions).first)
+        for key in [kCVImageBufferYCbCrMatrixKey, kCVImageBufferColorPrimariesKey] {
+            let expected = try #require(CVBufferCopyAttachment(sourceFrame, key, nil) as? String)
+            #expect(CMFormatDescriptionGetExtension(format, extensionKey: key) as? String == expected)
+        }
     }
 
     @Test func containerOpenGOPPreservesLeadingFramesAndVariableTiming() async throws {

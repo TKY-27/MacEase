@@ -1723,13 +1723,14 @@ enum StagedMediaFallback {
                 "-g", String(hevcKeyframeInterval), "-bf", "0", "-tag:v", "hvc1",
                 "-pix_fmt", "p010le",
             ]
-        case .proresStandard422:
+        case .proresStandard422, .prores4444, .prores4444Alpha:
             // Explicit pix_fmt avoids yuv420p ProRes corruption.
-            arguments = ["-c:v", "prores_videotoolbox", "-profile:v", "standard", "-pix_fmt", "p210le"]
-        case .prores4444:
-            arguments = ["-c:v", "prores_videotoolbox", "-profile:v", "4444", "-pix_fmt", "p410le"]
-        case .prores4444Alpha:
-            arguments = ["-c:v", "prores_videotoolbox", "-profile:v", "4444", "-pix_fmt", "bgra"]
+            let standard = profile == .proresStandard422
+            let pixelFormat = standard ? "p210le" : (profile == .prores4444Alpha ? "bgra" : "p410le")
+            arguments = [
+                "-c:v", "prores_videotoolbox", "-allow_sw", "1",
+                "-profile:v", standard ? "standard" : "4444", "-pix_fmt", pixelFormat,
+            ]
         }
         if let primaries = stream.colorPrimaries?.lowercased(), allowedColorPrimaries.contains(primaries) {
             arguments += ["-color_primaries", primaries]

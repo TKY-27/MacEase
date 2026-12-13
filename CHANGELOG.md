@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a track or saving a selected range.
 - Prevent a crash on macOS 26 when an HDR gain map has an invalid EXIF
   orientation.
+- Keep standard-definition colors when reversing clips, reserve highlight
+  detail in HDR to SDR conversion and allow ProRes intermediates on Macs
+  without a hardware ProRes encoder.
 - Update bundled audio file checksums after signing, so the installed audio
   tools match the manifest checked by MacEase.
 

@@ -1,4 +1,5 @@
 import AVFoundation
+import Accelerate
 import CoreMedia
 import CoreVideo
 import Formats
@@ -166,6 +167,58 @@ enum VideoSDR {
     }
 }
 
+/// Leave headroom for ringing near reference white.
+final class SDRHighlightRollOff {
+    private static let identity = Array(UInt8.min...UInt8.max)
+    private static let curve = identity.map { value in
+        let level = Double(value) / 255
+        let shoulder = max(0, (level - 0.8) / 0.2)
+        return UInt8(((level - 0.02 * shoulder * shoulder) * 255).rounded())
+    }
+    private let pool: CVPixelBufferPool
+
+    init(size: PixelSize) throws {
+        let attributes: [CFString: Any] = [
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey: size.width, kCVPixelBufferHeightKey: size.height,
+            kCVPixelBufferIOSurfacePropertiesKey: [:] as [CFString: Any],
+        ]
+        var created: CVPixelBufferPool?
+        guard CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &created) == kCVReturnSuccess,
+            let created
+        else { throw EngineError.encodeFailed("SDR buffer pool") }
+        pool = created
+    }
+
+    func apply(_ image: CVPixelBuffer) throws -> CVPixelBuffer {
+        var output: CVPixelBuffer?
+        guard CVPixelBufferGetPixelFormatType(image) == kCVPixelFormatType_32BGRA,
+            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &output) == kCVReturnSuccess, let output,
+            CVPixelBufferGetWidth(image) == CVPixelBufferGetWidth(output),
+            CVPixelBufferGetHeight(image) == CVPixelBufferGetHeight(output),
+            CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess
+        else { throw EngineError.encodeFailed("SDR input buffer") }
+        defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+        guard CVPixelBufferLockBaseAddress(output, []) == kCVReturnSuccess else {
+            throw EngineError.encodeFailed("SDR output buffer")
+        }
+        defer { CVPixelBufferUnlockBaseAddress(output, []) }
+        func pixels(_ frame: CVPixelBuffer) throws -> vImage_Buffer {
+            guard let base = CVPixelBufferGetBaseAddress(frame) else { throw EngineError.encodeFailed("SDR pixels") }
+            return vImage_Buffer(
+                data: base, height: vImagePixelCount(CVPixelBufferGetHeight(frame)),
+                width: vImagePixelCount(CVPixelBufferGetWidth(frame)), rowBytes: CVPixelBufferGetBytesPerRow(frame))
+        }
+        var source = try pixels(image)
+        var destination = try pixels(output)
+        let status = vImageTableLookUp_ARGB8888(
+            &source, &destination, Self.curve, Self.curve, Self.curve, Self.identity, vImage_Flags(kvImageNoFlags))
+        guard status == kvImageNoError else { throw EngineError.encodeFailed("SDR highlights") }
+        CVBufferPropagateAttachments(image, output)
+        return output
+    }
+}
+
 final class SDRFrameEncodeStage: StreamStage {
     static let maximumPendingFrames = 8
     private let reader: AssetTrackReader
@@ -173,6 +226,7 @@ final class SDRFrameEncodeStage: StreamStage {
     private let timingOffset: CMTime
     private var sourceDurations: [Int64: Int64] = [:]
     private var encoder: any VideoFrameEncoder
+    private let highlights: SDRHighlightRollOff
     private var durations: [Int64: Int64] = [:]
     private let size: PixelSize
     private var lastTimestamp: Int64?
@@ -187,6 +241,7 @@ final class SDRFrameEncodeStage: StreamStage {
         timing = try AssetTrackReader(asset: asset, track: track, number: 1, mode: .packets)
         encoder = try VideoEncoders.make(encoding, track: 1)
         size = PixelSize(width: encoding.width, height: encoding.height)
+        highlights = try SDRHighlightRollOff(size: size)
     }
 
     var output: OutputTrack? {
@@ -214,7 +269,7 @@ final class SDRFrameEncodeStage: StreamStage {
         }
         lastTimestamp = timestamp
         nextTime = timestamp
-        return try timed(encoder.encode(image, timestamp: timestamp))
+        return try timed(encoder.encode(highlights.apply(image), timestamp: timestamp))
     }
 
     /// Packets use media time; frames use edits.

@@ -75,6 +75,8 @@ public struct VideoEncoding: Sendable {
     /// ProRes 4444 keeps alpha regardless.
     public var alpha = false
     public var hdr: VideoHDRConfiguration?
+    fileprivate var sdrMatrix = kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String
+    fileprivate var sdrPrimaries = kCVImageBufferColorPrimaries_ITU_R_709_2 as String
     /// Off keeps variable source frame durations exact.
     public var allowsFrameReordering = true
 
@@ -84,6 +86,24 @@ public struct VideoEncoding: Sendable {
         self.height = height
         self.frameDuration = frameDuration
         self.bitrate = bitrate
+    }
+
+    /// Native YUV bypasses the RGB conversion.
+    package mutating func matchNativeSDR(_ image: CVPixelBuffer) {
+        guard hdr == nil,
+            CVPixelBufferGetPixelFormatType(image) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        else { return }
+        if CVBufferCopyAttachment(image, kCVImageBufferYCbCrMatrixKey, nil) as? String
+            == kCVImageBufferYCbCrMatrix_ITU_R_601_4 as String
+        {
+            sdrMatrix = kCVImageBufferYCbCrMatrix_ITU_R_601_4 as String
+        }
+        if let primaries = CVBufferCopyAttachment(image, kCVImageBufferColorPrimariesKey, nil) as? String,
+            [kCVImageBufferColorPrimaries_SMPTE_C as String, kCVImageBufferColorPrimaries_EBU_3213 as String]
+                .contains(primaries)
+        {
+            sdrPrimaries = primaries
+        }
     }
 
     var mediaCodec: MediaCodec {
@@ -171,9 +191,9 @@ final class ToolboxFrameEncoder: VideoFrameEncoder {
         var properties: [CFString: Any] = [
             kVTCompressionPropertyKey_RealTime: false,
             kVTCompressionPropertyKey_ExpectedFrameRate: Double(Nanoseconds.perSecond) / Double(settings.frameDuration),
-            kVTCompressionPropertyKey_ColorPrimaries: kCVImageBufferColorPrimaries_ITU_R_709_2,
+            kVTCompressionPropertyKey_ColorPrimaries: settings.sdrPrimaries,
             kVTCompressionPropertyKey_TransferFunction: kCVImageBufferTransferFunction_ITU_R_709_2,
-            kVTCompressionPropertyKey_YCbCrMatrix: kCVImageBufferYCbCrMatrix_ITU_R_709_2,
+            kVTCompressionPropertyKey_YCbCrMatrix: settings.sdrMatrix,
         ]
         if let hdr = settings.hdr {
             properties[kVTCompressionPropertyKey_ColorPrimaries] = kCVImageBufferColorPrimaries_ITU_R_2020

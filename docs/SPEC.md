@@ -1855,7 +1855,9 @@ resolution and saving wait meanwhile. Reversed clips carry a Reversed badge and
 keep the source name; reversing again restores the forward range, including
 trims made while reversed, without encoding again. The intermediate is HEVC at
 quality 0.95 (Main10 for HDR, HEVC with Alpha for transparent sources) with
-uncompressed 32-bit float audio. Decoding keeps at most 256 MiB of pixel
+uncompressed 32-bit float audio. When reversing native SDR YUV frames,
+preserve their BT.601 matrix and SMPTE C or EBU primaries. Decoding keeps
+at most 256 MiB of pixel
 buffers per group of pictures in memory and spills larger groups losslessly
 compressed to staging on the source volume. Before decoding, a capacity check
 estimates the largest group's spill, the audio, the output at uncompressed frame
@@ -2771,7 +2773,9 @@ checked before tone-mapping and alpha-inspection buffers. These checks do not
 replace the display and peak-memory acceptance gates.
 
 **Video to SDR.** AVFoundation/VideoToolbox performs HDR-to-SDR tone mapping
-into BT.709 primaries, transfer, and matrix. Only MOV, MP4, and M4V are candidate
+into BT.709 primaries, transfer, and matrix. Before encoding, roll off the
+top fifth of the RGB range to leave 2% headroom for highlights. Only MOV,
+MP4, and M4V are candidate
 containers for this path. Finder omits SDR for MKV, WebM, AVI, and FLV. The host
 rejects those inputs with the existing unsupported-file error before opening
 AVFoundation, including direct conversion requests (ADR 0022).
@@ -4704,7 +4708,8 @@ difference fails the item before the operation runs with "Couldn’t process
 (`hevc_videotoolbox`, quality 90, keyframe every 30 frames, no B-frames); 10-bit
 or PQ/HLG 4:2:0 as HEVC Main 10; 4:2:2 as ProRes 422; 4:4:4, RGB or odd
 dimensions as ProRes 4444; alpha as ProRes 4444 with alpha, decoding VP9 alpha
-with libvpx. Other alpha the decoder cannot read fails as unfaithful. Video
+with libvpx. VideoToolbox can encode ProRes in software when no hardware
+encoder is available. Other alpha the decoder cannot read fails as unfaithful. Video
 soundtracks become uncompressed PCM at 16, 24 or 32 bits or 32- or 64-bit
 float. Audio-only input becomes ALAC in M4A when the layout round-trips exactly
 (mono, stereo, 3.0, 4.0, 5.0, 5.1 or unlabeled up to two channels) at no more
@@ -4750,6 +4755,9 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-14: Keep native SDR color tags during reversal, leave highlight
+  headroom on video conversion to SDR and allow software ProRes (ADR 0113).
 
 - 2026-12-14: Queue URL analysis independently of downloads, remember download
   choices, resolve nested playlists, prefer Finder’s reserved preview area and
