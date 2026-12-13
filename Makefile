@@ -48,7 +48,9 @@ test:
 	$(MAKE) test-build
 	"$(MEDIA_TOOLS)/python3" -I -B scripts/verify-js-isolation.py "$(MEDIA_TOOLS)/qjs"
 	$(MAKE) test-age
-	MACEASE_MEDIA_TOOLS="$(MEDIA_TOOLS)" swift test --no-parallel --force-resolved-versions --package-path $(PACKAGE) $(if $(DEVICE_RESULTS),--xunit-output "$(DEVICE_RESULTS)/package.xml")
+	MACEASE_MEDIA_TOOLS="$(MEDIA_TOOLS)" swift test --no-parallel --force-resolved-versions --package-path $(PACKAGE) \
+		$(if $(DEVICE_RESULTS),--xunit-output "$(DEVICE_RESULTS)/package.xml") \
+		$(if $(TEST_EVENTS),--event-stream-output-path "$(TEST_EVENTS)")
 
 test-build:
 	python3 scripts/test-build-deps.py

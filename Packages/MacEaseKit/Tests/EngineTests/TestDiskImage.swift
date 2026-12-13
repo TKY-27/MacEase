@@ -56,6 +56,7 @@ final class TestDiskImage: Sendable {
     let directory: URL
     let mount: URL
     private let image: URL
+    private let honorsOwnership: Bool
     private let closed = Mutex(false)
 
     init(
@@ -66,6 +67,7 @@ final class TestDiskImage: Sendable {
             path: "\(Self.familyPrefix)\(getpid())-\(UUID().uuidString)")
         mount = directory.appending(path: "mount")
         image = directory.appending(path: "volume.sparseimage")
+        honorsOwnership = filesystem != "ExFAT" && filesystem != "MS-DOS FAT32"
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         TestTemporaryFolders.expectRemoval(directory)
@@ -128,9 +130,9 @@ final class TestDiskImage: Sendable {
     func attach(readOnly: Bool = false) throws {
         try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
         let options = readOnly ? ["-readonly"] : []
-        // Group and ACL tests need real ownership.
+        // FAT cannot store POSIX owners.
         _ = try Self.run(
-            ["attach", "-nobrowse", "-noautoopen", "-owners", "on"] + options
+            ["attach", "-nobrowse", "-noautoopen", "-owners", honorsOwnership ? "on" : "off"] + options
                 + ["-mountpoint", mount.path, image.path], in: directory)
     }
 

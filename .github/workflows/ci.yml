@@ -69,7 +69,21 @@ jobs:
         run: make bootstrap
 
       - name: Test
-        run: make test
+        timeout-minutes: 75
+        run: |
+          # SwiftPM buffers console output by bundle.
+          (
+            while sleep 180 >/dev/null 2>&1; do
+              for stream in "$RUNNER_TEMP/tests.jsonl" "$TMPDIR"/swiftpm-test-output-*/event-stream-*.jsonl; do
+                if [[ -s "$stream" ]]; then
+                  tail -n 1 "$stream" | jq -r '.payload | select(.testID) | [.kind, .testID] | @tsv'
+                fi
+              done
+            done
+          ) &
+          reporter=$!
+          trap 'kill "$reporter" 2>/dev/null || true' EXIT
+          make test TEST_EVENTS="$RUNNER_TEMP/tests.jsonl"
 
       - name: Build app
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
