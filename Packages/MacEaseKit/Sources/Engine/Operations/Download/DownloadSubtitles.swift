@@ -10,6 +10,7 @@ struct DownloadSubtitles {
         let bytes = try Data(contentsOf: url)
         guard let decoded = String(data: bytes, encoding: .utf8) else { throw invalid() }
         let text = decoded.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
             .trimmingPrefix("\u{FEFF}")
         guard
             !text.unicodeScalars.contains(where: {
@@ -22,7 +23,9 @@ struct DownloadSubtitles {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         var cursor = 0
         if vtt {
-            guard let header = lines.first, header == "WEBVTT" || header.hasPrefix("WEBVTT ") else { throw invalid() }
+            guard let header = lines.first,
+                header == "WEBVTT" || header.hasPrefix("WEBVTT ") || header.hasPrefix("WEBVTT\t")
+            else { throw invalid() }
             cursor = lines.firstIndex(of: "") ?? lines.endIndex
         }
         let expression = try NSRegularExpression(

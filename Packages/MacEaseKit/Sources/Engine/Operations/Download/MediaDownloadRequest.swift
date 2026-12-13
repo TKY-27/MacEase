@@ -21,6 +21,7 @@ public struct MediaSource: Identifiable, Hashable, Sendable {
     public let subtitles: [MediaSubtitle]
     public let isPlaylistEntry: Bool
     public let playlistIndex: Int?
+    var playlistParents: [Int] = []
     /// HTTPS only.
     public let thumbnailURL: URL?
     public let galleryCount: Int?
@@ -62,7 +63,7 @@ public struct MediaVideoDimensions: Hashable, Sendable {
     }
 }
 
-public enum MediaDownloadFormat: String, CaseIterable, Sendable {
+public enum MediaDownloadFormat: String, CaseIterable, Codable, Sendable {
     case source, mp4, mkv, webm, audio, m4a, mp3, wav, flac
 
     public var requiresReencoding: Bool { [.mp4, .webm, .m4a, .mp3, .wav, .flac].contains(self) }
@@ -70,7 +71,7 @@ public enum MediaDownloadFormat: String, CaseIterable, Sendable {
     public var audioOnly: Bool { [.audio, .m4a, .mp3, .wav, .flac].contains(self) }
 }
 
-public enum MediaSubtitleFormat: String, CaseIterable, Sendable {
+public enum MediaSubtitleFormat: String, CaseIterable, Codable, Sendable {
     case srt, vtt
 }
 

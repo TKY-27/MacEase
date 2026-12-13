@@ -6,7 +6,6 @@ import Synchronization
 public struct MediaDownloader: Sendable {
     enum Limits {
         static let urlBytes = 8_192
-        static let inputURLs = 100
         static let selections = MediaDownloader.selectionLimit
         static let nameBytes = 170
         static let languageCharacters = 64
@@ -38,6 +37,9 @@ public struct MediaDownloader: Sendable {
         deinit { staging.release(directory) }
     }
     private let tools: MediaDownloadTools
+    public static let inputLimit = 100
+    public static let analysisConcurrency = 2
+    private static let analysisGate = LaneGate(width: analysisConcurrency)
     public static let selectionLimit = 512
     public static let selectionLimitMessage = "Select at most 512 items to download"
     static let mkvSubtitleMessage = "MKV cannot hold one of this media’s subtitle tracks; choose Original Format"
@@ -70,25 +72,51 @@ public struct MediaDownloader: Sendable {
     }
 
     public func analyze(urls: [URL], images: Bool = false) async throws -> MediaAnalysis {
-        guard !urls.isEmpty, urls.count <= Limits.inputURLs else { throw EngineError.invalidInput(.emptyInput) }
-        var sources: [MediaSource] = []
-        var failures: [MediaAnalysisFailure] = []
-        for url in urls {
-            try Task.checkCancellation()
-            do {
-                if images {
-                    sources.append(try await GalleryDownloader(tools: tools).analyze(url))
-                } else {
-                    sources += try await metadata(url)
-                }
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                failures.append(MediaAnalysisFailure(url: url, message: Self.failureMessage(error)))
+        guard !urls.isEmpty, urls.count <= Self.inputLimit else { throw EngineError.invalidInput(.emptyInput) }
+        var requested = Set<URL>()
+        let pages = urls.filter { requested.insert($0).inserted }
+        if let first = pages.first, pages.count == 1 { return try await analyze(first, images: images) }
+        return try await withThrowingTaskGroup(of: (Int, MediaAnalysis).self) { group in
+            var results = [MediaAnalysis?](repeating: nil, count: pages.count)
+            var next = 0
+            func enqueue() {
+                guard next < pages.count else { return }
+                let index = next
+                next += 1
+                group.addTask { (index, try await analyze(pages[index], images: images)) }
             }
+            for _ in 0..<Self.analysisConcurrency { enqueue() }
+            for try await (index, result) in group {
+                results[index] = result
+                enqueue()
+            }
+            try Task.checkCancellation()
+            var seen = Set<String>()
+            let finished = results.compactMap { $0 }
+            return MediaAnalysis(
+                sources: finished.flatMap { $0.sources.filter { seen.insert($0.id).inserted } },
+                failures: finished.flatMap(\.failures))
         }
-        var seen = Set<String>()
-        return MediaAnalysis(sources: sources.filter { seen.insert($0.id).inserted }, failures: failures)
+    }
+
+    private func analyze(_ url: URL, images: Bool) async throws -> MediaAnalysis {
+        try await Self.analysisGate.acquire()
+        let result: MediaAnalysis
+        do {
+            try Task.checkCancellation()
+            let sources = try await images ? [GalleryDownloader(tools: tools).analyze(url)] : metadata(url)
+            var seen = Set<String>()
+            result = MediaAnalysis(sources: sources.filter { seen.insert($0.id).inserted }, failures: [])
+        } catch is CancellationError {
+            await Self.analysisGate.release()
+            throw CancellationError()
+        } catch {
+            result = MediaAnalysis(
+                sources: [], failures: [MediaAnalysisFailure(url: url, message: Self.failureMessage(error))])
+        }
+        await Self.analysisGate.release()
+        try Task.checkCancellation()
+        return result
     }
 
     public func makeBatch(
@@ -160,19 +188,13 @@ public struct MediaDownloader: Sendable {
         if decoded.exceededLimit == true { throw EngineError.decodeFailed("Playlist exceeds 512 entries") }
         // An unavailable child leaves a null entry.
         if let failure = result.failure {
-            guard ["playlist", "multi_video"].contains(decoded.type), let entries = decoded.entries,
+            guard ["playlist", "multi_video", "compat_list"].contains(decoded.type), let entries = decoded.entries,
                 (decoded.playlistCount ?? entries.count) == entries.count
             else { throw failure.legacyEngineError }
         }
         let sources = try decoded.sources(fallback: page)
         if sources.isEmpty, let failure = result.failure { throw failure.legacyEngineError }
-        return sources.map { source in
-            MediaSource(
-                id: source.id, webpageURL: source.webpageURL, title: source.title, duration: source.duration,
-                resolutions: source.resolutions, subtitles: source.subtitles, isPlaylistEntry: source.isPlaylistEntry,
-                availableFormats: source.availableFormats, playlistIndex: source.playlistIndex,
-                videoDimensions: source.videoDimensions, thumbnailURL: source.thumbnailURL, requestedPage: page)
-        }
+        return sources
     }
 
     private static let thumbnailBytes = 4_000_000
@@ -183,12 +205,13 @@ public struct MediaDownloader: Sendable {
     /// The socket guard checks every hop.
     private static let thumbnailFetch = """
 
-        import urllib.error, urllib.request
+        import urllib.error, urllib.parse, urllib.request
         class _HTTPSOnly(urllib.request.HTTPRedirectHandler):
             def redirect_request(self, request, response, code, message, headers, address):
                 # urllib would read the whole body.
                 response.close()
-                if not address.lower().startswith('https://'):
+                parsed = urllib.parse.urlsplit(address)
+                if parsed.scheme.lower() != 'https' or not parsed.hostname or parsed.username is not None or parsed.password is not None:
                     raise urllib.error.HTTPError(address, code, 'Insecure redirect', headers, response)
                 return super().redirect_request(request, response, code, message, headers, address)
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _HTTPSOnly)
@@ -283,7 +306,8 @@ public struct MediaDownloader: Sendable {
                 String(Limits.fragmentWorkers),
                 "--no-quiet", "--newline", "--progress",
                 "--progress-template",
-                "download:MACEASE:%(info.format_id)s:%(progress.downloaded_bytes)s:%(progress.total_bytes)s",
+                "download:MACEASE:V2:%(progress.downloaded_bytes)s:%(progress.total_bytes)s:"
+                    + "%(progress.fragment_index)s:%(progress.fragment_count)s:%(info.format_id)s",
                 "--progress-template", "postprocess:MACEASE:POST",
                 "--output", directory.appending(path: "download.%(ext)s").path,
             ] + Self.formatArguments(selection)
@@ -297,21 +321,22 @@ public struct MediaDownloader: Sendable {
         arguments += ["--", source.resolverPage.absoluteString]
         let measurement = Mutex((format: "", postprocessing: false))
         _ = try await invoke(
-            arguments, directory: directory, captureOutput: false, watchdogReset: .transfer(directory)
+            arguments, directory: directory, captureOutput: false, playlistParents: source.playlistParents,
+            watchdogReset: .transfer(directory)
         ) { line in
             measurement.withLock { stage in
                 if line == "MACEASE:POST" {
                     stage.postprocessing = true
                     context.phase(.converting)
+                    return
                 }
-                let components = line.split(separator: ":")
-                guard !stage.postprocessing, components.count == 4, components[0] == "MACEASE" else { return }
-                if stage.format != String(components[1]) {
-                    stage.format = String(components[1])
+                guard !stage.postprocessing, let parsed = Self.parseDownloadProgress(line) else { return }
+                if stage.format != parsed.format {
+                    stage.format = parsed.format
                     context.phase(.downloading)
                 }
-                if let bytes = Double(components[2]), let total = Double(components[3]), total > 0, bytes >= 0 {
-                    context.progress(bytes / total)
+                if let fraction = parsed.fraction {
+                    context.progress(fraction)
                 }
             }
         }
@@ -404,10 +429,24 @@ public struct MediaDownloader: Sendable {
         return .created(in: destination, outputs: staged)
     }
 
+    static func parseDownloadProgress(_ line: String) -> (format: String, fraction: Double?)? {
+        guard line.hasPrefix("MACEASE:") else { return nil }
+        let fields = line.split(separator: ":", maxSplits: 6, omittingEmptySubsequences: false)
+        func fraction(_ value: Substring, _ total: Substring) -> Double? {
+            guard let count = UInt64(value), let size = UInt64(total), size > 0 else { return nil }
+            return min(1, Double(count) / Double(size))
+        }
+        if fields.count == 4 { return (String(fields[1]), fraction(fields[2], fields[3])) }
+        guard fields.count == 7, fields[1] == "V2" else { return nil }
+        return (String(fields[6]), fraction(fields[2], fields[3]) ?? fraction(fields[4], fields[5]))
+    }
+
     static func transferFilters(identifier: String) -> [String] {
         let escaped = NSRegularExpression.escapedPattern(for: identifier)
             .replacingOccurrences(of: "'", with: "\\'")
             .replacingOccurrences(of: "&", with: "\\x26")
+            .replacingOccurrences(of: "\n", with: "\\n")
+            .replacingOccurrences(of: "\r", with: "\\r")
         let live = "!is_live & id ~= '^" + escaped + "$' & live_status!=?is_live & live_status!=?is_upcoming"
         // Filters OR; uncertain roots defer to formats.
         return ["--match-filters", live + " & !has_drm", "--match-filters", live + " & has_drm = maybe"]
@@ -419,7 +458,7 @@ public struct MediaDownloader: Sendable {
         return selection.format.audioOnly ? selector : selector + ["--format-sort", "height", "--format-sort-force"]
     }
 
-    /// yt-dlp 2026.11.23 fetches these without FFmpeg.
+    /// yt-dlp 2026.12.12 fetches these without FFmpeg.
     static let fetchableProtocols: Set = [
         "bunnycdn", "f4m", "http", "http_dash_segments", "http_dash_segments_generator", "https", "ism", "m3u8",
         "m3u8_native", "soopvod",
@@ -648,18 +687,29 @@ public struct MediaDownloader: Sendable {
 
     private func invoke(
         _ arguments: [String], directory: URL, captureOutput: Bool = true, keepsFailedOutput: Bool = false,
-        watchdogReset: MediaToolProcess.WatchdogReset = .output, line: @escaping @Sendable (String) -> Void = { _ in }
+        playlistParents: [Int] = [], watchdogReset: MediaToolProcess.WatchdogReset = .output,
+        line: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> MediaToolResult {
         return try await MediaToolProcess().run(
-            executable: tools.python, arguments: Self.toolArguments(tools, metadata: keepsFailedOutput) + arguments,
+            executable: tools.python,
+            arguments: Self.toolArguments(tools, metadata: keepsFailedOutput, playlistParents: playlistParents)
+                + arguments,
             directory: directory, tools: tools, captureOutput: captureOutput,
             noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout,
             watchdogReset: watchdogReset, keepsFailedOutput: keepsFailedOutput,
             line: line)
     }
 
-    static func toolArguments(_ tools: MediaDownloadTools, metadata: Bool = false) -> [String] {
-        PublicNetwork.pythonArguments(module: "yt_dlp") + (metadata ? ["macease-metadata"] : []) + [
+    static func toolArguments(_ tools: MediaDownloadTools, metadata: Bool = false, playlistParents: [Int] = [])
+        -> [String]
+    {
+        var launcher = PublicNetwork.pythonArguments(module: "yt_dlp")
+        if metadata {
+            launcher.append("macease-metadata")
+        } else if !playlistParents.isEmpty {
+            launcher += ["macease-nested", playlistParents.map(String.init).joined(separator: ",")]
+        }
+        return launcher + [
             "--ignore-config", "--no-plugin-dirs", "--no-update", "--no-cache-dir",
             "--no-remote-components", "--no-js-runtimes", "--js-runtimes", "quickjs:" + tools.quickJS.path,
             "--ffmpeg-location", tools.directory.path, "--socket-timeout", "30",
@@ -810,14 +860,17 @@ public struct MediaDownloader: Sendable {
         func sources(fallback: URL) throws -> [MediaSource] {
             var remaining = Limits.selections
             let collected = try collect(
-                fallback: fallback, requested: fallback, playlist: false, index: nil, depth: 0, remaining: &remaining)
+                fallback: fallback, requested: fallback, listPage: fallback, playlist: false, index: nil, parents: [],
+                depth: 0,
+                remaining: &remaining)
             if collected.sources.isEmpty, let skipped = collected.skipped { throw skipped }
             return collected.sources
         }
 
         /// Skips ineligible leaves; keeps first reason.
         private func collect(
-            fallback: URL, requested: URL, playlist: Bool, index: Int?, depth: Int, remaining: inout Int
+            fallback: URL, requested: URL, listPage: URL, playlist: Bool, index: Int?, parents: [Int], depth: Int,
+            remaining: inout Int
         ) throws -> (
             sources: [MediaSource], skipped: EngineError?
         ) {
@@ -828,6 +881,8 @@ public struct MediaDownloader: Sendable {
                 }
                 remaining -= entries.count
                 let parent = try MediaDownloader.validateURL(webpageURL ?? fallback.absoluteString)
+                let groupPage = depth == 0 ? requested : (parent == fallback ? listPage : parent)
+                let ancestors = groupPage == listPage ? parents + (index.map { [$0] } ?? []) : []
                 let pages = entries.map {
                     $0.flatMap { try? MediaDownloader.validateURL($0.webpageURL ?? parent.absoluteString) }
                 }
@@ -842,21 +897,24 @@ public struct MediaDownloader: Sendable {
                     }
                     let position = entry.playlistIndex.flatMap { $0 > 0 ? $0 : nil } ?? offset + 1
                     let child = try entry.collect(
-                        fallback: parent, requested: requested, playlist: true,
-                        index: shared == true ? position : nil, depth: depth + 1, remaining: &remaining)
+                        fallback: parent, requested: requested, listPage: groupPage, playlist: true,
+                        index: shared == true && type != "compat_list" ? position : nil, parents: ancestors,
+                        depth: depth + 1, remaining: &remaining)
                     found += child.sources
                     skipped = skipped ?? child.skipped
                 }
                 return (found, skipped)
             }
             do {
-                return ([try leaf(fallback: fallback, playlist: playlist, index: index)], nil)
+                var item = try leaf(fallback: fallback, requested: listPage, playlist: playlist, index: index)
+                if index != nil { item.playlistParents = parents }
+                return ([item], nil)
             } catch let error as EngineError where playlist {
                 return ([], error)
             }
         }
 
-        private func leaf(fallback: URL, playlist: Bool, index: Int?) throws -> MediaSource {
+        private func leaf(fallback: URL, requested: URL, playlist: Bool, index: Int?) throws -> MediaSource {
             guard isLive != true, liveStatus != "is_live", liveStatus != "is_upcoming", hasDRM != .protected,
                 pageDRM != "true"
             else {
@@ -873,7 +931,12 @@ public struct MediaDownloader: Sendable {
             else {
                 throw EngineError.decodeFailed("Media metadata is incomplete")
             }
-            let clear = renditions.filter { ($0.hasDRM ?? .clear) == .clear }
+            // Exclude storyboard and image-only renditions.
+            let media = renditions.filter { !($0.videoCodec == "none" && $0.audioCodec == "none") }
+            guard !media.isEmpty else {
+                throw EngineError.decodeFailed("The selected format or resolution is unavailable")
+            }
+            let clear = media.filter { ($0.hasDRM ?? .clear) == .clear }
             guard !clear.isEmpty else { throw EngineError.decodeFailed("DRM-protected media is unsupported") }
             let usable = clear.filter { $0.transport.map(MediaDownloader.fetchableProtocols.contains) ?? true }
             guard !usable.isEmpty else { throw EngineError.decodeFailed(MediaToolProcess.streamOnlyMessage) }
@@ -904,7 +967,7 @@ public struct MediaDownloader: Sendable {
                     ($0.language, $0.automatic ? 1 : 0) < ($1.language, $1.automatic ? 1 : 0)
                 }, isPlaylistEntry: playlist, availableFormats: extensions.sorted(), playlistIndex: index,
                 videoDimensions: dimensions.sorted { ($0.height, $0.width) > ($1.height, $1.width) },
-                thumbnailURL: thumbnail.flatMap(Self.thumbnailURL))
+                thumbnailURL: thumbnail.flatMap(Self.thumbnailURL), requestedPage: requested)
         }
     }
 }

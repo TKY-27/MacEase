@@ -267,10 +267,16 @@ env -i HOME="$work" PATH=/usr/bin:/bin "$runtime/bin/python3" -I -B -c \
 env -i HOME="$work" PATH=/usr/bin:/bin "$runtime/bin/python3" -I -B -m yt_dlp --ignore-config --version
 env -i HOME="$work" PATH=/usr/bin:/bin "$runtime/bin/qjs" --version
 "$runtime/bin/python3" -I -B "$root/scripts/verify-js-isolation.py" "$runtime/bin/qjs"
-"$runtime/bin/python3" -I -B -c \
-    'import yt_dlp_ejs.yt.solver as solver; print(solver.lib()); print("Object.assign(globalThis, lib);"); print(solver.core()); print("if (typeof jsc !== \"function\") throw new Error(\"Missing solver\")")' \
-    > "$work/solver-smoke.js"
-env -i HOME="$work" PATH=/usr/bin:/bin "$runtime/bin/qjs" --script "$work/solver-smoke.js"
+# Exercise the adapter shipped with this yt-dlp version.
+"$runtime/bin/python3" -I -B - > "$work/solver-smoke.js" <<'PYTHON'
+from types import SimpleNamespace
+from yt_dlp.extractor.youtube.jsc._builtin.ejs import EJSBaseJCP
+from yt_dlp_ejs.yt import solver
+scripts = SimpleNamespace(_lib_script=SimpleNamespace(code=solver.lib()), _core_script=SimpleNamespace(code=solver.core()))
+print(EJSBaseJCP._construct_stdin(scripts, '', True, []))
+PYTHON
+result="$(env -i HOME="$work" PATH=/usr/bin:/bin "$runtime/bin/qjs" --script "$work/solver-smoke.js")"
+[[ "$result" == '{"type":"result","responses":[]}' ]]
 rm "$work/solver-smoke.js"
 "$runtime/bin/python3" -I -B -c \
     'from yt_dlp.utils._jsruntime import QuickJsRuntime; import sys; runtime = QuickJsRuntime(sys.argv[1]).info; assert runtime and runtime.supported and runtime.version == sys.argv[2]' \

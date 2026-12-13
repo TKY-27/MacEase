@@ -73,6 +73,114 @@ final class MediaToolProcess: Sendable {
         }
     }
 
+    struct LineReader {
+        let limit: Int
+        private var buffer: [UInt8] = []
+        private var discardingOverlongLine = false
+        private static let retainedCapacityLimit = 4_096
+
+        init(limit: Int = MediaToolProcess.lineLimit) {
+            self.limit = max(0, limit)
+        }
+
+        var bufferedCount: Int { buffer.count }
+        var isDiscarding: Bool { discardingOverlongLine }
+
+        mutating func append(_ chunk: UnsafeBufferPointer<UInt8>, onLine: (String) -> Void) {
+            var cursor = 0
+            let count = chunk.count
+            while cursor < count {
+                let remaining = chunk[cursor..<count]
+                guard let newline = remaining.firstIndex(of: 10) else {
+                    if discardingOverlongLine { return }
+                    let segmentLength = count - cursor
+                    if segmentLength <= limit - buffer.count {
+                        buffer.append(contentsOf: remaining)
+                    } else {
+                        buffer.removeAll(keepingCapacity: false)
+                        discardingOverlongLine = true
+                    }
+                    return
+                }
+                if discardingOverlongLine {
+                    discardingOverlongLine = false
+                    cursor = newline + 1
+                    continue
+                }
+                let segment = chunk[cursor..<newline]
+                if buffer.isEmpty {
+                    if segment.count <= limit {
+                        onLine(String(decoding: segment, as: UTF8.self))
+                    }
+                } else if segment.count <= limit - buffer.count {
+                    buffer.append(contentsOf: segment)
+                    let text = String(decoding: buffer, as: UTF8.self)
+                    buffer.removeAll(keepingCapacity: buffer.capacity <= Self.retainedCapacityLimit)
+                    onLine(text)
+                } else {
+                    buffer.removeAll(keepingCapacity: false)
+                }
+                cursor = newline + 1
+            }
+        }
+    }
+
+    struct DiagnosticTail {
+        let limit: Int
+        private var bytes: [UInt8] = []
+        private var writeOffset = 0
+
+        init(limit: Int = MediaToolProcess.lineLimit) {
+            self.limit = max(0, limit)
+        }
+
+        var count: Int { bytes.count }
+
+        mutating func append(_ chunk: UnsafeBufferPointer<UInt8>) {
+            guard limit > 0, !chunk.isEmpty else { return }
+            if chunk.count >= limit {
+                let start = chunk.count - limit
+                bytes.removeAll(keepingCapacity: true)
+                bytes.append(contentsOf: chunk[start...])
+                writeOffset = 0
+                return
+            }
+            if bytes.count < limit {
+                let room = limit - bytes.count
+                if chunk.count <= room {
+                    bytes.append(contentsOf: chunk)
+                    return
+                }
+                bytes.append(contentsOf: chunk[..<room])
+                let overflow = chunk[room...]
+                bytes.replaceSubrange(0..<overflow.count, with: overflow)
+                writeOffset = overflow.count
+                return
+            }
+            let tailSpace = limit - writeOffset
+            if chunk.count <= tailSpace {
+                bytes.replaceSubrange(writeOffset..<(writeOffset + chunk.count), with: chunk)
+                writeOffset = (writeOffset + chunk.count) % limit
+            } else {
+                bytes.replaceSubrange(writeOffset..<limit, with: chunk[..<tailSpace])
+                let wrapCount = chunk.count - tailSpace
+                bytes.replaceSubrange(0..<wrapCount, with: chunk[tailSpace...])
+                writeOffset = wrapCount
+            }
+        }
+
+        func decodeUTF8() -> String {
+            guard writeOffset != 0 else {
+                return String(decoding: bytes, as: UTF8.self)
+            }
+            var ordered: [UInt8] = []
+            ordered.reserveCapacity(bytes.count)
+            ordered.append(contentsOf: bytes[writeOffset...])
+            ordered.append(contentsOf: bytes[..<writeOffset])
+            return String(decoding: ordered, as: UTF8.self)
+        }
+    }
+
     private struct FileActivity: Equatable {
         let size: Int64
         let seconds: Int
@@ -138,7 +246,7 @@ final class MediaToolProcess: Sendable {
     static let streamOnlyMessage =
         "This media is only offered in a streaming format MacEase does not download, such as RTMP"
     private static let captureLimit = 32 * 1_024 * 1_024
-    private static let lineLimit = 65_536
+    static let lineLimit = 65_536
     private static let readLength = 65_536
     private static let minimumMonitorInterval = Duration.milliseconds(50)
     private static let timeoutCheckDivisor: Int64 = 4
@@ -214,6 +322,21 @@ final class MediaToolProcess: Sendable {
         }
     }
 
+    private func recordLineProgress(for text: String, captures: Bool, watchdogReset: WatchdogReset?) {
+        if case .transfer = watchdogReset {
+            var since = SuspendingClock.now
+            if let wait = text.prefixMatch(
+                of: #/^\[download\] Sleeping ([0-9]{1,10}(?:\.[0-9]+)?) seconds /#),
+                let seconds = Double(wait.1)
+            {
+                since += .seconds(seconds)
+            }
+            state.withLock { $0.progressSince = max($0.progressSince ?? since, since) }
+        } else if captures, case .line(let matches, _) = watchdogReset, matches(text) {
+            state.withLock { $0.progressSince = .now }
+        }
+    }
+
     private static func timerInterval(timeout: Duration?, monitor: Duration?) -> Duration {
         var chosen = monitor ?? Duration.seconds(1)
         if let timeout {
@@ -250,7 +373,7 @@ final class MediaToolProcess: Sendable {
         // Overcommit queue survives a saturated pool.
         let queue = DispatchQueue(label: "MediaToolProcess", qos: .utility)
         let capture = Mutex(Data())
-        let diagnostics = Mutex(Data())
+        let diagnostics = Mutex(DiagnosticTail())
         // Two end-of-file events and termination.
         let pendingEvents = Mutex(3)
         let finish: @Sendable () -> Void = {
@@ -270,7 +393,7 @@ final class MediaToolProcess: Sendable {
                         throw Failure.signalled(child.terminationStatus)
                     }
                     guard child.terminationStatus == 0 else {
-                        let diagnosticsText = String(decoding: diagnostics.withLock { $0 }, as: UTF8.self)
+                        let diagnosticsText = diagnostics.withLock { $0.decodeUTF8() }
                         let failure = Self.classifyExitFailure(
                             diagnostics: diagnosticsText, status: child.terminationStatus)
                         guard keepsFailedOutput else { throw failure }
@@ -354,7 +477,7 @@ final class MediaToolProcess: Sendable {
         }
         for (pipe, captures) in [(standardOutput, true), (standardError, false)] {
             let reader = pipe.fileHandleForReading
-            let pending = Mutex(Data())
+            let lineReader = Mutex(LineReader())
             let channel = DispatchIO(type: .stream, fileDescriptor: reader.fileDescriptor, queue: queue) { _ in
                 // The file handle owns the descriptor.
                 withExtendedLifetime(reader) {}
@@ -367,44 +490,38 @@ final class MediaToolProcess: Sendable {
                     if let bytes, !bytes.isEmpty {
                         if case .output = watchdogReset { self.state.withLock { $0.progressSince = .now } }
                         received.withLock { $0 += bytes.count }
-                        let chunk = Data(bytes)
+                        var overflowed = false
                         if captures && captureOutput {
-                            let fits = capture.withLock {
-                                guard $0.count + chunk.count <= Self.captureLimit else { return false }
-                                $0.append(chunk)
+                            let fits = capture.withLock { collected in
+                                guard bytes.count <= Self.captureLimit - collected.count else { return false }
+                                bytes.enumerateBytes { segment, _, _ in
+                                    collected.append(segment)
+                                }
                                 return true
                             }
-                            if !fits { self.halt(\.overflowed) }
+                            if !fits {
+                                overflowed = true
+                                self.halt(\.overflowed)
+                            }
                         }
                         if !captures {
                             // The terminal cause comes last.
-                            diagnostics.withLock {
-                                $0.append(chunk)
-                                if $0.count > Self.lineLimit { $0.removeFirst($0.count - Self.lineLimit) }
+                            diagnostics.withLock { tail in
+                                bytes.enumerateBytes { segment, _, _ in
+                                    tail.append(segment)
+                                }
                             }
                         }
-                        pending.withLock { pending in
-                            pending.append(chunk)
-                            while let newline = pending.firstIndex(of: 10) {
-                                if newline <= Self.lineLimit {
-                                    let text = String(decoding: pending[..<newline], as: UTF8.self)
-                                    if case .transfer = watchdogReset {
-                                        var since = SuspendingClock.now
-                                        if let wait = text.prefixMatch(
-                                            of: #/^\[download\] Sleeping ([0-9]{1,10}(?:\.[0-9]+)?) seconds /#),
-                                            let seconds = Double(wait.1)
-                                        {
-                                            since += .seconds(seconds)
-                                        }
-                                        self.state.withLock { $0.progressSince = since }
-                                    } else if captures, case .line(let matches, _) = watchdogReset, matches(text) {
-                                        self.state.withLock { $0.progressSince = .now }
+                        if !overflowed {
+                            lineReader.withLock { pending in
+                                bytes.enumerateBytes { segment, _, _ in
+                                    pending.append(segment) { text in
+                                        self.recordLineProgress(
+                                            for: text, captures: captures, watchdogReset: watchdogReset)
+                                        line(text)
                                     }
-                                    line(text)
                                 }
-                                pending.removeSubrange(...newline)
                             }
-                            if pending.count > Self.lineLimit { pending.removeAll(keepingCapacity: true) }
                         }
                     }
                     guard done else { return }

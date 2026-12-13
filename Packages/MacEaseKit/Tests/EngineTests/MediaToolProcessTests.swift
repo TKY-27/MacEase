@@ -209,7 +209,12 @@ import os
         let folder = try Self.makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let tools = try Self.tools(in: folder)
-        let script = "echo '[download] Sleeping 1.00 seconds as required by the site...'; sleep 1; echo done"
+        let script = """
+            echo '[download] Sleeping 1.00 seconds as required by the site...'
+            echo 'another fragment finished'
+            sleep 1
+            echo done
+            """
         let result = try await MediaToolProcess().runTyped(
             executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools,
             noProgressTimeout: .milliseconds(300), watchdogReset: .transfer(folder))
@@ -378,5 +383,201 @@ import os
             try await MediaToolProcess().runTyped(
                 executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools)
         }
+    }
+
+    @Test func lineReaderIsInvariantAcrossChunkSplits() {
+        let limit = 32
+        let exactLimit = String(repeating: "x", count: limit)
+        let overlong = String(repeating: "y", count: limit + 1)
+        let overlongProgress = String(repeating: "z", count: limit + 10) + "out_time_us=1000000"
+        let overlongSleep =
+            String(repeating: "w", count: limit + 5)
+            + "[download] Sleeping 30.00 seconds as required by the site..."
+        let utf8Line = "日本語ライン"
+        let stream =
+            [
+                "",
+                "ok",
+                exactLimit,
+                overlong,
+                overlongProgress,
+                overlongSleep,
+                utf8Line,
+                "after-overlong",
+            ].joined(separator: "\n") + "\nunterminated-tail"
+        let payload = Array(stream.utf8)
+        let expected = ["", "ok", exactLimit, utf8Line, "after-overlong"]
+
+        let uniformSizes = [1, 2, 3, 7, 15, limit - 1, limit, limit + 1, 64, payload.count]
+        for size in uniformSizes {
+            var reader = MediaToolProcess.LineReader(limit: limit)
+            var emitted: [String] = []
+            var offset = 0
+            while offset < payload.count {
+                let end = min(offset + size, payload.count)
+                payload[offset..<end].withUnsafeBufferPointer { slice in
+                    reader.append(slice) { emitted.append($0) }
+                }
+                #expect(reader.bufferedCount <= limit)
+                offset = end
+            }
+            #expect(emitted == expected, "chunk size \(size) diverged")
+        }
+
+        // Split right before the fake progress suffix.
+        let prefixBytes = Array((String(repeating: "a", count: limit) + "b").utf8)
+        let suffixBytes = Array("out_time_us=1000000\nvalid\n".utf8)
+        var reader = MediaToolProcess.LineReader(limit: limit)
+        var emitted: [String] = []
+        prefixBytes.withUnsafeBufferPointer { reader.append($0) { emitted.append($0) } }
+        #expect(reader.isDiscarding)
+        #expect(reader.bufferedCount == 0)
+        suffixBytes.withUnsafeBufferPointer { reader.append($0) { emitted.append($0) } }
+        #expect(!reader.isDiscarding)
+        #expect(emitted == ["valid"])
+    }
+
+    @Test func lineReaderStaysBoundedAcrossHugeOverlongAndDenseLines() {
+        let limit = MediaToolProcess.lineLimit
+        var overlongReader = MediaToolProcess.LineReader(limit: limit)
+        let filler = [UInt8](repeating: 65, count: limit)
+        var emitted: [String] = []
+        for _ in 0..<32 {
+            filler.withUnsafeBufferPointer { overlongReader.append($0) { emitted.append($0) } }
+            #expect(overlongReader.bufferedCount <= limit)
+        }
+        #expect(overlongReader.isDiscarding)
+        #expect(overlongReader.bufferedCount == 0)
+        Array("out_time_us=5000000\nafter-huge\n".utf8).withUnsafeBufferPointer {
+            overlongReader.append($0) { emitted.append($0) }
+        }
+        #expect(emitted == ["after-huge"])
+
+        var denseReader = MediaToolProcess.LineReader(limit: limit)
+        let denseChunk = Array(String(repeating: "a\n", count: 20_000).utf8)
+        var denseCount = 0
+        for _ in 0..<5 {
+            denseChunk.withUnsafeBufferPointer { slice in
+                denseReader.append(slice) { text in
+                    if text == "a" { denseCount += 1 }
+                }
+            }
+            #expect(denseReader.bufferedCount == 0)
+        }
+        #expect(denseCount == 100_000)
+    }
+
+    @Test func diagnosticTailMatchesSuffixAcrossChunkSplits() {
+        let limit = 64
+        let stream =
+            String(repeating: "WARNING: 遅延ログ retrying fragment\n", count: 12)
+            + "ERROR: HTTP Error 429: Too Many Requests\n"
+        let payload = Array(stream.utf8)
+        let expected = String(decoding: payload.suffix(limit), as: UTF8.self)
+        for size in [1, 3, 7, limit - 1, limit, limit + 5, payload.count] {
+            var tail = MediaToolProcess.DiagnosticTail(limit: limit)
+            var offset = 0
+            while offset < payload.count {
+                let end = min(offset + size, payload.count)
+                payload[offset..<end].withUnsafeBufferPointer { tail.append($0) }
+                #expect(tail.count <= limit)
+                offset = end
+            }
+            #expect(tail.decodeUTF8() == expected, "chunk size \(size) diverged")
+        }
+    }
+
+    @Test func overlongLineTailDoesNotResetProgressWatchdog() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        // Separate writes force chunk boundaries before suffix.
+        let script = """
+            i=1; while [ $i -le 15 ]; do \
+            printf '%070000d' 0; sleep 0.05; printf 'out_time_us=%d000000\\n' $i; \
+            sleep 0.1; i=$((i+1)); done
+            """
+        let lines = Mutex<[String]>([])
+        let run = Task {
+            try await MediaToolProcess().runTyped(
+                executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools,
+                captureOutput: false, noProgressTimeout: .milliseconds(300),
+                watchdogReset: .mediaTime(in: folder)
+            ) { text in
+                lines.withLock { $0.append(text) }
+            }
+        }
+        guard let outcome = try await Self.outcome(of: run) else {
+            run.cancel()
+            Issue.record("The runner did not time out")
+            return
+        }
+        #expect(throws: MediaToolProcess.Failure.timedOut) { try outcome.get() }
+        #expect(lines.withLock { $0 }.isEmpty)
+    }
+
+    @Test func overlongLineTailDoesNotExtendTransferWait() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        let script = """
+            printf '%070000d' 0; sleep 0.05; \
+            printf '[download] Sleeping 5.00 seconds as required by the site...\\n'; \
+            sleep 2; echo done
+            """
+        let lines = Mutex<[String]>([])
+        let run = Task {
+            try await MediaToolProcess().runTyped(
+                executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools,
+                captureOutput: false, noProgressTimeout: .milliseconds(300),
+                watchdogReset: .transfer(folder)
+            ) { text in
+                lines.withLock { $0.append(text) }
+            }
+        }
+        guard let outcome = try await Self.outcome(of: run) else {
+            run.cancel()
+            Issue.record("The runner did not time out")
+            return
+        }
+        #expect(throws: MediaToolProcess.Failure.timedOut) { try outcome.get() }
+        #expect(lines.withLock { $0 }.isEmpty)
+    }
+
+    @Test func overlongLinePreservesRawStdoutAndDeliversSubsequentLines() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        let script = """
+            printf '%070000d' 0; sleep 0.05; \
+            printf 'out_time_us=1000000\\nnormal-after-long\\n'
+            """
+        let lines = Mutex<[String]>([])
+        let result = try await MediaToolProcess().runTyped(
+            executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools
+        ) { text in
+            lines.withLock { $0.append(text) }
+        }
+        let expectedStdout = Data(
+            (String(repeating: "0", count: 70_000) + "out_time_us=1000000\nnormal-after-long\n").utf8)
+        #expect(result.stdout == expectedStdout)
+        #expect(lines.withLock { $0 } == ["normal-after-long"])
+    }
+
+    @Test func denseShortLinesPreserveRawOutputAndLineCallbacks() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tools = try Self.tools(in: folder)
+        let lineCount = 30_000
+        let script = "/usr/bin/yes x | /usr/bin/head -n \(lineCount)"
+        let matched = Mutex(0)
+        let result = try await MediaToolProcess().runTyped(
+            executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools
+        ) { text in
+            if text == "x" { matched.withLock { $0 += 1 } }
+        }
+        let expectedStdout = Data(String(repeating: "x\n", count: lineCount).utf8)
+        #expect(result.stdout == expectedStdout)
+        #expect(matched.withLock { $0 } == lineCount)
     }
 }

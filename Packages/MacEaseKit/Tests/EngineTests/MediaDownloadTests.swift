@@ -453,6 +453,35 @@ import Testing
         #expect(throws: EngineError.self) { try MediaDownloader.thumbnailImage(from: Data("not an image".utf8)) }
     }
 
+    @Test func analysesRespectInputOrderAndDeduplicateBeforeLaunch() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.remove() }
+        let starts = fixture.root.appending(path: "requests")
+        let script = """
+            #!/bin/sh
+            for arg; do name=${arg##*/}; done
+            echo "$name" >> '\(starts.path)'
+            if [ "$name" = first ]; then
+                for i in 1 2 3 4 5; do
+                    [ -e '\(fixture.root.path)/second' ] && break
+                    sleep 0.1
+                done
+                test -e '\(fixture.root.path)/second' || exit 1
+            fi
+            touch "\(fixture.root.path)/$name"
+            printf '{"id":"%s","title":"%s","webpage_url":"%s"}' "$name" "$name" "$arg"
+            """
+        try Data(script.utf8).write(to: fixture.tools.python)
+        let urls = try ["first", "second", "first", "third"].map {
+            try MediaDownloader.validateURL("https://example.com/" + $0)
+        }
+        let result = try await MediaDownloader(tools: fixture.tools).analyze(urls: urls)
+        #expect(result.failures.isEmpty)
+        #expect(result.sources.map(\.title) == ["first", "second", "third"])
+        let recorded = try String(contentsOf: starts, encoding: .utf8)
+        #expect(recorded.split(separator: "\n").sorted() == ["first", "second", "third"])
+    }
+
     @Test func analyzesSubprocessMetadataAndSanitizesFailure() async throws {
         let fixture = try DownloadFixture()
         defer { fixture.remove() }
@@ -470,7 +499,7 @@ import Testing
         #expect(analysis.failures.count == 1)
         #expect(analysis.failures[0].message == "The website refused the request or applied a rate limit")
         #expect(!analysis.failures[0].message.contains("private"))
-        let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
+        let arguments = try String(contentsOf: fixture.root.appending(path: "failure-arguments"), encoding: .utf8)
         #expect(arguments.hasPrefix("-I\n-B\n-c\n" + PublicNetwork.launcher + "\nyt_dlp\n"))
         #expect(arguments.contains("--ignore-config\n--no-plugin-dirs\n--no-update"))
         #expect(arguments.contains("--no-remote-components"))
@@ -1304,7 +1333,10 @@ private struct DownloadFixture {
         let launcher = """
             #!/bin/sh
             fixture='\(self.root.path)'
-            printf '%s\\n' "$@" > "$fixture/arguments"
+            case "$*" in
+              *example.com/fail*) printf '%s\\n' "$@" > "$fixture/failure-arguments";;
+              *) printf '%s\\n' "$@" > "$fixture/arguments";;
+            esac
             echo call >> "$fixture/calls"
             case "$*" in
               *example.com/fail*) printf 'HTTP 403 https://private.example/?secret=private' >&2; exit 1;;
