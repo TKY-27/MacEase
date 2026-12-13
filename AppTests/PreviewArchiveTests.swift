@@ -515,6 +515,7 @@ final class PreviewArchiveTests: XCTestCase {
         XCTAssertGreaterThan(sortChecks, 0)
     }
 
+    @MainActor
     func testBrowseContentsButtonAppliesOnlyToZIP() {
         let directory = URL(fileURLWithPath: "/tmp")
         XCTAssertTrue(PreviewArchiveViewer.canBrowse(directory.appending(path: "pack.zip")))
@@ -797,6 +798,7 @@ final class PreviewArchiveTests: XCTestCase {
         XCTAssertEqual(outline.tableColumns.map(\.isHidden), [false, false, true, true])
     }
 
+    @MainActor
     private static func outline(in view: NSView?) -> NSOutlineView? {
         guard let view else { return nil }
         if let outline = view as? NSOutlineView { return outline }

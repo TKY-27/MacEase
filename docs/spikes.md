@@ -22,6 +22,13 @@ runs alternated order using the same bundled yt-dlp 2026.12.12. All decoded
 JSON results matched, at 1,453,236 bytes per document. The measurement
 includes JSON encoding and decoding and excludes extraction and network time.
 
+For four MP4 links on a loopback fixture with a 150 ms response delay,
+five pairs of analyses using the same downloader took a median 2.106 s
+one link at a time and 1.112 s with two analysis slots. All IDs and input
+positions matched. A separate analysis while two downloads ran reached four
+simultaneous requests. Both saved files matched the 1,171,930-byte fixture.
+The test-only loopback wrapper leaves the public URL policy unchanged.
+
 For the two-second HE-AAC v2 fixture, AVAssetReader emitted 962 extra
 silent frames in 11 of 200 reads and 822 in four more. HE-AAC v1 produced
 962 extra frames once in 200 reads. AAC-LC had no overruns in 200 reads.
