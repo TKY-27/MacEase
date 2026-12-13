@@ -13,6 +13,37 @@ This log records measured macOS framework behavior, memory and latency experimen
 
 ---
 
+## Playlist metadata and HE-AAC output length (2026-12-14)
+
+On an M5 with macOS 27.2.1, the metadata projection from `b9c8c651` took
+a median 524 ms (474–569 ms) for 512 synthetic entries with 24 formats each.
+Copying the approved fields directly took 32.7 ms (25.5–41.7 ms). Ten paired
+runs alternated order using the same bundled yt-dlp 2026.12.12. All decoded
+JSON results matched, at 1,453,236 bytes per document. The measurement
+includes JSON encoding and decoding and excludes extraction and network time.
+
+For the two-second HE-AAC v2 fixture, AVAssetReader emitted 962 extra
+silent frames in 11 of 200 reads and 822 in four more. HE-AAC v1 produced
+962 extra frames once in 200 reads. AAC-LC had no overruns in 200 reads.
+Clipping HE-AAC at the edited track or selection end gave exactly 88,200
+frames for each full read and 44,100 for each 0.5–1.5 s selection across
+200 reads per range and variant. Full-track PCM differed from AVAudioFile
+by at most 9.24 × 10⁻⁷ in absolute amplitude.
+
+## Finder preview area and photo adjustments (2026-12-13)
+
+On macOS 27.2.1, Finder exposed a standard window identified as `FinderWindow`,
+a direct `AXSplitGroup` and an `AXScrollArea` named `previewPaneScrollView`
+with **View > Show Preview** enabled in icon, list and gallery views. Column view
+used an `AXBrowser`. This observation establishes the lookup path, not real-world
+drag latency or compatibility with macOS 26.
+
+On an M5, seven paired exposure updates of a 960 px preview with 24 translucent
+300-point strokes took a median 1,192 ms without layer reuse and 5.01 ms with
+a warm layer. All seven pixel hashes matched. Parallel builds were running.
+This measures repeated adjustments with expensive annotations, not initial
+rendering, unannotated photos or export.
+
 ## Apple Silicon hot paths and shared OpenSSL media-tools (2026-12-12)
 
 Measured on an Apple M5 (Release build, [ADR 0111](adr/0111-copy-path-unification-and-apple-silicon-hot-paths.md)):

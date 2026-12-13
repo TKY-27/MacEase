@@ -7,7 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-14
+
+### Added
+
+- Analyze two links while two downloads run. Add links mid-batch, start
+  downloads as results arrive, or stop analysis and keep unfinished URLs.
+- Remember the last download tab, video and audio formats, audio quality
+  and subtitle file format. Video, audio and images default to Original Format.
+- Dock MacEase in the space Finder reserves with **View > Show Preview**
+  (⇧⌘P) in supported views. Otherwise, use the space beside Finder or
+  expand a tab at the edge of a crowded window.
+
+### Fixed
+
+- Resolve playlist items on Niconico and other sites, including nested
+  playlists. Show fragment progress when the total byte count is unknown.
+- Reduce Finder Preview flicker when moving windows and resizing panes.
+- Trim occasional extra silence at the end of HE-AAC audio when extracting
+  a track or saving a selected range.
+- Update bundled audio file checksums after signing, so the installed audio
+  tools match the manifest checked by MacEase.
+
 ### Changed
+
+- Update yt-dlp to 2026.12.12 and EJS to 0.9.0. Bound subprocess line buffers
+  and skip redundant metadata serialization.
+- Reuse rendered photo annotations across exposure, style and other adjustments.
 
 - Unified **Copy Path** into a single Finder command that copies shell-quoted
   paths (single-quoted only when needed, space-separated for multiple items) so

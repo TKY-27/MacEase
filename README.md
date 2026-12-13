@@ -38,8 +38,9 @@ To undo a conversion or compression, open MacEase in the menu bar, find the oper
 - **Convert PNG images to JPEG.** Select one or more PNG files and choose **Convert ▸ JPEG**. MacEase saves a separate JPEG for each image.
 - **Edit a photo or video before sharing it.** To hide a street address in a photo, choose **Edit Photo…**, press `X`, select **Solid**, and draw a rectangle over the address. The saved photo may still contain location metadata. In **Edit Video…**, you can cut unwanted scenes or remove silent pauses.
 - **Organize a folder.** Choose **Analyze…** to see what takes up space in a folder. **Remove Duplicates…** compares files byte for byte and keeps at least one copy of each. **Remove Empty Folders…** lets you review the folders before moving them to the Trash. With **Organize…**, you can review the folders Apple Intelligence suggests before moving any files.
-- **Change directories in Terminal.** Right-click a folder and choose **MacEase ▸ Copy Path**. If a submenu appears, choose **Copy Path for Terminal**. In Terminal, type `cd` followed by a space, paste the path, and press Return. MacEase adds shell quotes when needed, including for paths with spaces.
-- **Inspect a CSV or ZIP file.** Turn on **Show Finder Preview** and select a file in Finder. The preview panel lets you sort a CSV by column or list the files in a ZIP archive without extracting them.
+- **Change directories in Terminal.** Right-click a folder and choose **MacEase ▸ Copy Path**. In Terminal, type `cd` followed by a space, paste the path, and press Return. MacEase adds shell quotes when needed, including for paths with spaces.
+- **Inspect a CSV or ZIP file.** Turn on **Show Finder Preview**. In Finder, choose **View ▸ Show Preview** (⇧⌘P) to reserve room for the panel in supported views. You can sort CSV columns or browse a ZIP without extracting it.
+- **Download several videos.** Right-click the destination folder, choose **yt-dlp…**, and paste one public URL per line. Start downloads as results appear or add more links. Video and audio each remember your last format. All three modes start with the original format.
 
 See the [User Guide](docs/guide.md) for supported formats, settings, and which actions you can undo.
 

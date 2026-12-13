@@ -654,8 +654,8 @@ from source with a solver-only CLI and pinned by SHA-256 in
 `Vendor/media-tools.lock` (section 22), alongside CPython 3.14.10, OpenSSL
 3.5.10, FFmpeg 9.0.3, LAME 3.100, libvpx 1.17.0, dav1d 1.5.5 and Opus 1.6.1.
 Its patch, CLI source and license accompany
-the source distribution. The same manifest pins the Unlicense yt-dlp 2026.11.23
-source distribution and the matching EJS 0.8.0 package.
+the source distribution. The same manifest pins the Unlicense yt-dlp 2026.12.12
+source distribution and the matching EJS 0.9.0 package.
 
 Libraries linked into MacEase are permissively licensed and compatible with MIT
 distribution. Sections 22–25 permit separately licensed isolated tools and
@@ -1040,7 +1040,7 @@ for its tools and asks before closing with unsaved edits (section 8.1.1). They v
 actions. Forms are about 420 pt wide, media panels 600 pt, with content-driven
 heights that support larger text. Keyboard controls provide alternatives
 to dragging. Reduce Motion, Reduce Transparency, and Increase Contrast use
-system behavior. Values are remembered only for retained panels.
+system behavior. Remember values for retained panels and the download choices in section 22.1.
 
 | Panel | Used by | Contents |
 | --- | --- | --- |
@@ -3379,17 +3379,17 @@ that bound. Earlier whole-key results remain historical evidence in
   Exception measurements use ad-hoc signatures. Equal behavior with the
   self-signed release identity is inferred from its absent Apple Team ID;
   that identity was not used in the recorded validation.
-- **Release (`.github/workflows/release.yml`)** on tags `v*` on the `xcode-27`
-  image: build native dependencies and bundled runtimes, regenerate third-party
-  notices, archive Release for arm64, sign nested helpers, app and
-  extension (extension with its sandbox entitlements) with the release identity,
-  build `MacEase-<version>.dmg` with an Applications symlink and the install
-  window below via `scripts/make-dmg.sh`, sign and verify the DMG container with
-  the same identity, compute SHA-256 checksums for the DMG and corresponding
-  `MacEase-<version>-media-tools-sources.tar.xz` archive, stamp and detached-sign
-  `dist/install.sh` (`dist/install.sh.sig`), verify the installer signature, and
-  publish the GitHub Release with all six assets and the matching `CHANGELOG.md`
-  section as release notes. The workflow fails when the signing secrets are missing.
+- **Release (`.github/workflows/release.yml`)** runs on manual dispatch from
+  `main` on the `xcode-27` image. Build the pinned dependencies and notices,
+  archive Release for arm64 and sign the nested code, extension, app and DMG
+  with the existing MacEase Release identity. Before signing the audio tools,
+  verify every runtime file against its manifest. Refresh only the signed code
+  hashes and verify the complete manifest again. A missing key or mismatch fails
+  the build. Verify the DMG, corresponding media source archive, both SHA-256
+  files, stamped installer and detached signature. Exercise installation from
+  that DMG. Stage the six assets in a draft targeting the workflow commit, with
+  notes from the matching `CHANGELOG.md` section. Complete section 17 on the
+  signed candidate before publishing the same bytes under `v<version>`.
 - For v1.1.0 through v1.4.0, GitHub Actions remains disabled by owner instruction. Build the
   signed DMG locally from the tag commit and publish it with its SHA-256 and
   release notes. Verify anonymous downloads and `releases/latest`; do not
@@ -3648,7 +3648,14 @@ A native window starts with one URL field accepting newline-separated HTTP(S)
 URLs (scheme and host are lowercased; other bytes are kept; malformed percent
 escapes are refused); Return or Analyze (⌘R, shown in its tooltip) obtains titles, durations,
 dimensions and formats. While results are listed, Return in the field downloads
-the selection; editing the URLs clears the results, so Return analyzes again.
+the selection. Editing a completed submission clears its results and Return
+analyzes again. **Add Links** opens an empty field and keeps previous results.
+During analysis, editing or dropping links adds work without cancelling earlier
+requests. Analyze at most two URLs at once across windows, separately from the
+two download slots. Allow 100 distinct pending or listed input URLs per window.
+Show completed rows in input order as they arrive. **Stop Analysis** restores
+unfinished links ahead of any unsubmitted text. **Clear Results** never clears
+downloads.
 The idle state shows one line and, when applicable, Paste Link from Clipboard. Results
 list each source with a checkbox, host, duration, largest dimensions and playlist
 status. Options choose Video, Audio Only or Images; video/audio expose the
@@ -3656,7 +3663,7 @@ matching format, resolution and subtitles (Images uses section 24.1); the footer
 folder for this window through a directories-only open panel; batch planning
 revalidates it as a non-symlink directory. Playlist entries require
 explicit selection before download.
-Download keeps the window open, clears the URLs and lists each submitted item
+Download removes only submitted rows, preserves unsubmitted text and lists each item
 from JobCenter progress: queued, downloading or converting with progress, done
 with Show in Finder, cancelled, or failed with the one-line Activity reason and
 Retry. Retry resubmits only that failed, non-cancelled item. Closing the window
@@ -3665,6 +3672,12 @@ Each row receives its final result as that item finishes, without waiting for
 the remaining downloads in its batch.
 Independent invocations retain their own destination and draft. Native controls,
 lightweight tables and standard title bars follow Finder and Safari conventions.
+
+Start with Video and Original Format for all three modes. Remember changes to
+the tab, separate video and audio formats, audio quality and subtitle file format
+immediately. Images always keep their original format. Other open windows keep
+their own settings. Never store URLs, destination, resolution or subtitle language
+as panel preferences. Reset All Settings restores the defaults.
 
 Default to best available video in its source format, without unnecessary
 re-encoding. Muxed and video-only renditions compete on height before
@@ -3695,7 +3708,7 @@ clipboard probably holds a web URL without reading it; only then does it offer
 analysis, rows show the source's thumbnail: HTTPS-only URLs without credentials,
 fetched by the bundled Python through the same socket guard as the download
 helpers (no cookies, no proxies, HTTPS redirects only), at most 4 MB and 30
-seconds each, four at a time and 64 per analysis, decoded to 320 pixels.
+seconds each, four at a time and 64 per result list, decoded to 320 pixels.
 Failed thumbnails keep the placeholder. The guard checks the address each
 connection actually uses, on the first request and every redirect (ADR 0096).
 
@@ -3704,7 +3717,8 @@ four fragments concurrently per download. Cancel stops child processes and
 removes uncommitted staging. Retry only failed selections, never successful or
 explicitly cancelled ones; resolve fresh media URLs from the original page: the submitted URL for
 standalone and shared-page selections, the entry's own page for other playlist
-entries. Entries keep yt-dlp's own playlist position. An entry is on a shared
+entries. A nested list with a distinct page resolves there. Shared nested
+lists retain each level’s yt-dlp position, including unavailable siblings. An entry is on a shared
 page when its page is the playlist's, the submitted URL, or another listed
 entry's, counting entries analysis skips. When yt-dlp exits with an error but
 prints a complete playlist, analysis lists the available entries and leaves out
@@ -3713,8 +3727,8 @@ Completed downloads support Show in Finder and Undo through normal history.
 
 ### 22.2 Runtime and file safety
 
-Bundle source-distributed Unlicense yt-dlp 2026.11.23, a private Python runtime, EJS and a
-source-built QuickJS-NG 0.18.0 runtime. EJS 0.8.0 runs only through that explicit
+Bundle source-distributed Unlicense yt-dlp 2026.12.12, a private Python runtime, EJS and a
+source-built QuickJS-NG 0.18.0 runtime. EJS 0.9.0 runs only through that explicit
 runtime, without remote components or automatic fallback. Do not link the stock
 CLI or `quickjs-libc`. The solver CLI reads only its caller-selected input script
 before evaluation, exposes `console.log` and ordinary language/base64/clock
@@ -3788,7 +3802,7 @@ Refuse items with a positive section start or any specified section end during a
 
 Before downloading MP4 or WebM, explain that only the first video and audio tracks are retained. The staged inventory determines actual omissions. When MP4 or WebM would discard secondary audio, alternate video, or embedded subtitles, stop the item and retain its downloaded files without occupying a download slot. Activity offers one decision per distinct set of omissions in the batch. Closing the window preserves the choices. Continuing resubmits the identity-checked files for conversion; declining discards those downloads without saving them. Report the omitted kinds on the resumed result. Requested sidecars remain independent.
 
-Analysis emits only the page fields, rendition fields and caption extensions used for selection. yt-dlp output templates project the page and format records. Each submitted root has one 512-slot budget shared across all nested lists, including unavailable entries. The 32 MiB subprocess limit remains in force.
+Analysis emits only the page fields, rendition fields and caption extensions used for selection. Project allowed keys directly from yt-dlp’s resolved records before serializing JSON. Each submitted root has one 512-slot budget shared across all nested lists, including unavailable entries. The 32 MiB subprocess limit remains in force.
 
 Strict download verification and repair run in the download lane before the shared history commit gate. Capture the destination directory identity before verification. Carry it and the verified staging file’s identity, size and modification stamp into coordinated publication and check them again immediately before its exclusive move. Section 3.5 otherwise applies unchanged.
 
@@ -3850,6 +3864,8 @@ Decoded PCM from AVFoundation tracks uses the richest decodable layer of the
 track description, so HE-AAC SBR and parametric-stereo output rates and channels
 drive every encoder and timing check. A decoded buffer whose rate or channel
 count differs from the description fails instead of being retimed or dropped.
+For HE-AAC, discard decoder padding past the earlier of the edited audio
+track end and the requested range end, measured at the output sample rate.
 
 ### 23.2 Shared timeline interactions
 
@@ -4068,9 +4084,10 @@ or selecting in text or a rendered page makes the panel key, so a panel lying
 over Finder never takes Finder's keyboard focus when the selection changes.
 Beside Finder it sits flush against the window, clips its content to Finder's
 16-point continuous corner radius on the outer corners only and draws a
-one-pixel separator on the joined edge; over Finder it rounds all four corners.
+one-pixel separator on the joined edge; a manually expanded overlay rounds all four corners.
 The separator and the resize edge follow Finder's physical side, so
-right-to-left layouts do not mirror them. It keeps the system window shadow.
+right-to-left layouts do not mirror them. When placed in Finder’s own preview
+area the panel has no shadow, resize handle or separator.
 On attachment, Accessibility identifies the focused Finder window. Its PID,
 normal window layer and bounds identify the corresponding CGWindowID. MacEase
 keeps that ID until the target changes. Both panels take their frames from
@@ -4087,26 +4104,23 @@ making it key. Frame changes have no animation.
 MacEase never moves or resizes Finder windows: Accessibility only reads them,
 nothing sets an Accessibility attribute or performs an action on a Finder
 element, and no script sets a Finder window's bounds, position or size
-(ADR 0095). One pure function places the pane from Finder's frame, the
-visible frame of the display with the largest window intersection, the
-preferred width and the side the pane is on. When that side has room on the
-visible frame, the pane sits flush beside Finder there; otherwise it moves to
-the other side if that has room. A new pane, and one coming back from overlap,
-tries the right side first; coming back from overlap needs 8 points of room
-beyond the visible frame's edge. In choosing the display, the current one
-counts as 8 points larger on every side, so a slow drag across either
-threshold changes placement once. With no room on either side, native full
-screen included, the pane lies over Finder's right edge, clamped inside the
-visible frame. Its height is Finder's height cut to the visible frame, and a window
-with no vertical overlap with that frame hides the pane. Only in that overlap
-placement, a collapse button (`arrow.right.to.line`, "Collapse Preview") at the
-leading end of the header shrinks the pane to a 28 by 72 point tab centred on
-its trailing edge; the tab's `arrow.left.to.line` button ("Expand Preview")
-restores it. The collapsed state lasts until MacEase quits, applies again
-whenever the pane next overlaps Finder, and never affects a pane beside Finder
-or the permission window (ADR 0106). Global top-left
-coordinates use the primary screen's top for conversion to AppKit.
+(ADR 0095). Prefer the dedicated scroll area that Finder reserves when the user
+chooses **View > Show Preview** (ADR 0112). Accept only an identified right-hand
+preview pane at least 216 points wide and 120 points high, inside the tracked
+standard window. The splitter and file area belong to Finder. Read the pane off
+the main thread and follow window movement using relative insets. Ignore stale
+reads. Hide the panel if its reserved area is clipped below usable size.
 
+Without a recognized pane, place the panel beside Finder on the display holding
+most of the window. Prefer the right side when both fit. Keep the current side
+while 280 points still fit, temporarily narrowing the pane if needed. Require
+8 points of extra room to switch sides or leave overlap. Count the current
+display as 8 points larger on each side. Clip to the visible height and hide
+when there is no vertical overlap. If neither side fits, initially show only a
+28 by 72 point tab centred on the right edge. **Expand Preview** opens an
+overlay, **Collapse Preview** restores the tab. This choice resets when the
+target window changes. Convert global top-left coordinates using the primary
+screen's top.
 Preferred pane width defaults to 360 points, with a usual minimum of 280 and a
 cap of half the visible frame's width. Dragging the edge away from Finder
 changes it: the outer edge beside Finder, the leading edge over Finder. A pane
@@ -4735,6 +4749,10 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2026-12-14: Queue URL analysis independently of downloads, remember download
+  choices, resolve nested playlists, prefer Finder’s reserved preview area and
+  stage signed release candidates for acceptance (ADR 0112).
 
 - 2026-12-12: Unify Copy Path into one shell-quoted Finder command, remove Create Icon (`image.iconSet`) while keeping Convert > ICO/ICNS and historical record decoding, optimize Apple Silicon SIMD/vDSP/POSIX hot paths with property-based invariant tests, and link bundled Python against shared OpenSSL 3.5.10 while pruning unused C extensions and stdlib packages in `media-tools` (ADR 0111).
 

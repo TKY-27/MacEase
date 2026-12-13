@@ -121,18 +121,22 @@ Use the [repository map](docs/SPEC.md#32-repository-layout) to find a target and
 
 1. Bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION` if needed) in `project.yml`, and move `CHANGELOG.md`'s `Unreleased` notes under `## [<version>] - YYYY-MM-DD`.
 2. Run `make lint` and `make test-device` on a physical Apple Silicon Mac and resolve any failures.
-3. Package locally with `MACEASE_SIGNING_KEYCHAIN=<unlocked-keychain> make dmg` using the existing **MacEase Release** identity. Verify the DMG, Mach-O signatures, Finder Sync sandbox entitlements, bundled notices, `.sha256` checksums, and installer (`scripts/test-install-release.sh <version> <signed-dmg> <sha256>`).
-4. Complete the [manual release checklist](docs/spikes.md#manual-release-checklist) across supported macOS versions, push the reviewed commit to `main`, and confirm CI passes (or record full local build, lint, test, and packaging verification if hosted runners are unavailable).
-5. Tag and push `v<version>`. `.github/workflows/release.yml` (using `MACEASE_CERT_P12_BASE64` and `MACEASE_CERT_PASSWORD`) builds and publishes the six release assets (`MacEase-<version>.dmg`, `.dmg.sha256`, `MacEase-<version>-media-tools-sources.tar.xz`, `.tar.xz.sha256`, `dist/install.sh`, and `dist/install.sh.sig`) with notes extracted from `CHANGELOG.md`.
-   If Actions is disabled, publish those locally verified assets from the tagged commit with `gh release create --verify-tag` after checking the installer signature:
+3. Push the reviewed commit to `main`. Confirm CI passes, or record full local build, lint, test and packaging evidence if hosted runners are unavailable.
+4. Run **Actions → Release → Run workflow** on `main`. The workflow uses the existing **MacEase Release** identity in `MACEASE_CERT_P12_BASE64` and `MACEASE_CERT_PASSWORD`. It verifies signatures, entitlements, both checksums and the installer before creating a **draft** at the workflow commit. Download the six draft assets and verify that commit, the DMG, bundled notices and both checksums. Run the following in the checkout with the assets in `dist`.
 
    ```sh
+   version=$(awk -F'"' '/^    MARKETING_VERSION:/ { print $2 }' project.yml)
+   dmg="dist/MacEase-$version.dmg"
+   (cd dist && shasum -a 256 -c "MacEase-$version.dmg.sha256" "MacEase-$version-media-tools-sources.tar.xz.sha256")
+   read -r dmg_sha256 _ < "$dmg.sha256"
    scripts/stamp-installer.sh "$version" "$dmg_sha256" | cmp - dist/install.sh
    codesign --verify --strict --detached dist/install.sh.sig \
      -R='identifier "io.github.tky27.MacEase.install" and certificate leaf = H"9082dc4834d061b107dee9605c0c7fbabb5ca3c7"' dist/install.sh
+   scripts/test-install-release.sh "$version" "$dmg" "$dmg_sha256"
    ```
 
-   Never trigger automatic and manual publication for the same tag, and never retag a published version.
+   If Actions is unavailable, package that same commit locally with `MACEASE_SIGNING_KEYCHAIN=<unlocked-keychain> make dmg` using the existing identity, verify the same six files and upload them to a draft targeting that SHA. Ad-hoc builds are for local testing only.
+5. Complete the [manual release checklist](docs/spikes.md#manual-release-checklist) on supported macOS versions using the signed draft. Publish the verified draft as latest, with tag `v<version>` targeting the tested SHA. Never rebuild between acceptance and publication or retag a published version.
 6. Download the published assets anonymously, verify their checksums and installer signature, and confirm `releases/latest` resolves to `v<version>`.
 
 ## License

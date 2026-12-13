@@ -46,7 +46,7 @@ In Finder, select one or more files or folders, right-click the selection, and c
 
 Choose **MacEase > Show Finder Preview** in Finder, use the MacEase menu bar icon, or turn on the preview in **Settings > Finder Windows**. The read-only panel updates when you change the selection in the front Finder window.
 
-- **Panel position.** The panel opens to the right of the Finder window if it fits, then tries the left. If neither side has room, it covers the right edge of the window. Click the collapse button to reduce it to a tab. The Finder window keeps its size and position.
+- **Dock inside Finder.** Choose **View > Show Preview** (⇧⌘P) in Finder. In icon, list and gallery views, MacEase can use the space Finder reserves for its preview. Drag Finder’s divider to change its width. If the pane is too narrow or missing, MacEase uses the space beside the window. If neither side fits, click the small tab on the right edge to expand over the window. MacEase leaves Finder’s window size and preferences alone.
 - **Preview controls**: Header controls let you step through multi-file selections (`⌥⌘←` / `⌥⌘→`), open with the default app, or click **Edit in MacEase** on photos and videos. Press `⌘F` to search inside text, code, tables, Markdown, HTML, and PDFs, or `⌘W` to turn the preview off.
 - **File previews**
   - **Code & text**: Line numbers, syntax highlighting for 47 languages, encoding switcher (UTF-8/16/32, Shift_JIS, EUC-JP, GB18030, Big5, EUC-KR, and more), full-row diff tinting, and inline markers + warnings for hidden or bidirectional control characters.
@@ -74,7 +74,7 @@ Available directly in the **MacEase** menu (or promoted to Finder's top-level co
 | **Update Available** | Appears at the top of **MacEase** when a newer release is published, opening the Update window |
 | **Show / Hide Finder Preview** | Show or hide the preview of the current selection |
 | **New File** | Creates an untitled Text (`.txt`), Markdown (`.md`), Rich Text (`.rtf`), or Word (`.docx`) file in the target folder (supports Undo) |
-| **Copy Path** | Copies paths for use with `cd`, `open`, or `cat`. MacEase quotes each path as needed and separates multiple paths with spaces. If a submenu appears, choose **Copy Path for Terminal**. |
+| **Copy Path** | Copies paths for use with `cd`, `open`, or `cat`. MacEase quotes each path as needed and separates multiple paths with spaces. |
 | **Open Terminal Here** | Opens Terminal — or iTerm, Ghostty, Warp, WezTerm, kitty, or a custom app — at the selected folder |
 | **yt-dlp…** | Placed directly in Finder's context menu by default for folders and folder backgrounds to open Media Download |
 
@@ -185,7 +185,10 @@ The photo and video editors share keyboard shortcuts and menu commands. If you c
 
 Right-click a folder or folder background and choose **yt-dlp…**:
 
-- Paste or drop public HTTP(S) URLs, press `Return` (or `⌘R`) to **Analyze**, pick **Video**, **Audio Only**, or **Images**, choose format/resolution/subtitles, and press `Return` again to **Download**.
+- Choose **Video**, **Audio Only** or **Images**. Paste up to 100 public HTTP(S) links, one per line, then press Return or **Analyze** (⌘R). Dropping links starts analysis immediately.
+- Up to two links are analyzed at once. Check the items you want and press **Download** or Return. Playlist entries need an explicit selection. Two downloads can run alongside analysis.
+- Choose **Add Links** to keep the current results while entering more URLs, or drop more links at any time. **Stop Analysis** puts unfinished links back in the field. **Clear Results** leaves downloads alone. Closing the window lets downloads continue in Activity.
+- All modes start in **Original Format**. MacEase remembers the last tab, separate video and audio formats, audio quality and subtitle file format as soon as you choose them. Select **Original Format** to switch back. Each new window starts in the folder you clicked, without previous URLs, resolution or subtitle language.
 - **Formats**: **No Re-encoding** (Original Format, or MKV preserving all video/audio/subtitle tracks) and **Converts If Needed** (MP4, WebM, M4A, MP3, WAV, FLAC). Activity asks before MP4 or WebM omits extra audio or subtitle tracks.
 - **Images mode**: Uses isolated `gallery-dl` on a reviewed allowlist of single public posts, albums, and galleries (1–512 images, writing a `MacEase Source.json` origin record; profile/feed crawling is refused).
 - **Network access.** The download tools contact public sites directly. They do not use your browser cookies or system proxy, connect to local network addresses, sign in, bypass DRM, or record live streams. See [media-tools.md](media-tools.md) for details on the bundled tools.
