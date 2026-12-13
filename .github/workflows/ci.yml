@@ -77,4 +77,5 @@ jobs:
 
       - name: Test host
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        timeout-minutes: 45
         run: make test-app

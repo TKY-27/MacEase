@@ -70,7 +70,8 @@ bench-features:
 	scripts/bench-features.sh "$(BASELINE)" "$(CANDIDATE)" "$(FIXTURES)" "$(RESULTS)"
 
 test-app: project
-	$(XCODEBUILD) -configuration DebugTests test $(if $(DEVICE_RESULTS),-resultBundlePath "$(DEVICE_RESULTS)/app.xcresult")
+	$(XCODEBUILD) -configuration DebugTests test -test-timeouts-enabled YES \
+		$(if $(DEVICE_RESULTS),-resultBundlePath "$(DEVICE_RESULTS)/app.xcresult")
 
 # Missing capabilities fail here instead of skipping.
 test-device: build
