@@ -1,5 +1,6 @@
 import Engine
 import MenuCatalog
+import Speech
 import XCTest
 
 @testable import MacEase
@@ -20,12 +21,32 @@ final class MenuArrangementStoreTests: XCTestCase {
         return defaults
     }
 
-    private func menu(store: SettingsStore) -> MenuFile {
-        MenuFile(
+    private func menu(store: SettingsStore, speechAvailable: Bool = true) -> MenuFile {
+        let titles = MenuStrings.titles(settings: store.settings)
+        return MenuFile(
             token: "token", hostAvailable: true, visibleOperations: OperationID.allCases,
-            titles: MenuStrings.titles(settings: store.settings), hiddenEntries: store.hiddenEntries,
+            titles: MenuTitles(
+                operation: titles.operation, preset: titles.preset, kind: titles.kind,
+                speechAvailable: speechAvailable, tgaAvailable: titles.tgaAvailable),
+            hiddenEntries: store.hiddenEntries,
             extraRotationDegrees: store.settings.extraRotationEnabled ? store.settings.extraRotationDegrees : nil,
             arrangement: store.menuArrangement, commandTitles: [.preview: MenuStrings.previewTitle(open: false)])
+    }
+
+    func testSpeechAvailabilityFiltersSubtitlesWithoutChangingTheArrangement() throws {
+        let store = SettingsStore(defaults: try makeDefaults())
+        let arrangement = store.menuArrangement
+        let titles = MenuStrings.titles(settings: store.settings)
+        XCTAssertEqual(titles.speechAvailable, SpeechTranscriber.isAvailable)
+        let full = menu(store: store)
+        let restricted = menu(store: store, speechAvailable: false)
+        let subtitles: Set<OperationID> = [.videoSubtitles, .audioSubtitles]
+        for op in subtitles {
+            XCTAssertEqual(full.entries.filter { $0.op == op }.map(\.preset), ["srt", "vtt", "txt", "translated-srt"])
+        }
+        XCTAssertEqual(restricted.entries, full.entries.filter { !subtitles.contains($0.op) })
+        XCTAssertNotEqual(full.catalogVersion, restricted.catalogVersion)
+        XCTAssertEqual(store.menuArrangement, arrangement)
     }
 
     /// Group IDs in Finder order, per placement.
