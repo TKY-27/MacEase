@@ -248,7 +248,7 @@ final class TimelineScrollView: NSScrollView {
         let oldWidth = max(1, canvas.frame.width)
         if appliedZoom != configuration.zoom, anchor == nil {
             if let pointer = canvas.pointerInViewport, (0...viewportWidth).contains(pointer.x) {
-                anchor = ((contentView.bounds.minX + pointer.x) / oldWidth, pointer.x)
+                anchor = ((contentView.bounds.minX + pointer.x) / oldWidth, Double(pointer.x))
             }
             if anchor == nil {
                 let seconds = configuration.position
@@ -1125,7 +1125,7 @@ final class TimelineCanvas: NSView, NSDraggingSource {
                     && location.x <= handle.insetBy(dx: -Self.handleHitSlop, dy: 0).maxX
                 {
                     trimDrag = (
-                        location.x, start ? selection.lowerBound : selection.upperBound,
+                        Double(location.x), start ? selection.lowerBound : selection.upperBound,
                         configuration.duration / max(1, bounds.width),
                         configuration.clips.flatMap { [$0.range.lowerBound, $0.range.upperBound] }
                             + [configuration.position]

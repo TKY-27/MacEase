@@ -64,7 +64,7 @@ private enum FallbackFixtures {
             named: name, in: folder, video: "testsrc2=size=128x128:rate=24:duration=0.4",
             audio: "sine=frequency=440:sample_rate=48000:duration=0.4",
             encoding: [
-                "-c:v", "h264_videotoolbox", "-b:v", "400k",
+                "-c:v", "h264_videotoolbox", "-allow_sw", "1", "-b:v", "400k",
                 "-c:a", "dca", "-strict", "-2",
             ])
     }
@@ -74,7 +74,7 @@ private enum FallbackFixtures {
             named: name, in: folder, video: "testsrc2=size=128x128:rate=24:duration=0.4",
             audio: "sine=frequency=440:sample_rate=48000:duration=0.4",
             encoding: [
-                "-c:v", "h264_videotoolbox", "-b:v", "400k",
+                "-c:v", "h264_videotoolbox", "-allow_sw", "1", "-b:v", "400k",
                 "-c:a", "eac3",
             ])
     }
@@ -92,7 +92,8 @@ private enum FallbackFixtures {
         try await runFFmpeg(
             [
                 "-i", intermediate.path,
-                "-c:v", "h264_videotoolbox", "-b:v", "400k", "-c:a", "copy", "-strict", "-2", movie.path,
+                "-c:v", "h264_videotoolbox", "-allow_sw", "1", "-b:v", "400k",
+                "-c:a", "copy", "-strict", "-2", movie.path,
             ], in: folder, tools: tools)
         try? FileManager.default.removeItem(at: intermediate)
         return movie
@@ -1670,7 +1671,7 @@ private enum FallbackFixtures {
             [
                 "-f", "lavfi", "-i", "testsrc2=size=128x128:rate=24:duration=0.3",
                 "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=0.3",
-                "-c:v", "h264_videotoolbox", "-b:v", "400k",
+                "-c:v", "h264_videotoolbox", "-allow_sw", "1", "-b:v", "400k",
                 "-c:a", "dca", "-strict", "-2", movDTS.path,
             ], in: folder, tools: tools)
         var bytes = try Data(contentsOf: movDTS)
@@ -1755,7 +1756,7 @@ private enum FallbackFixtures {
         try await FallbackFixtures.runFFmpeg(
             [
                 "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24:duration=0.3",
-                "-c:v", "h264_videotoolbox", "-b:v", "400k", rawLandscape.path,
+                "-c:v", "h264_videotoolbox", "-allow_sw", "1", "-b:v", "400k", rawLandscape.path,
             ], in: folder, tools: tools)
         try await FallbackFixtures.runFFmpeg(
             [

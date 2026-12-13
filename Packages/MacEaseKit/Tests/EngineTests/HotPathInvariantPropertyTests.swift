@@ -125,31 +125,34 @@ import Testing
     }
 
     @Test func laneGatePreservesBoundedConcurrencyAndCancellationSafety() async {
+        final class Counts: Sendable {
+            let state = Mutex<(active: Int, peak: Int, completed: Int)>((0, 0, 0))
+        }
         for width in [1, 2, 4] {
             let gate = LaneGate(width: width)
-            let state = Mutex<(active: Int, peak: Int, completed: Int)>((0, 0, 0))
+            let counts = Counts()
             await withTaskGroup(of: Void.self) { group in
                 for index in 0..<40 {
                     group.addTask {
                         let task = Task {
                             try await gate.acquire()
-                            defer { Task { await gate.release() } }
-                            state.withLock {
+                            counts.state.withLock {
                                 $0.active += 1
                                 if $0.active > $0.peak { $0.peak = $0.active }
                             }
                             await Task.yield()
-                            state.withLock {
+                            counts.state.withLock {
                                 $0.active -= 1
                                 $0.completed += 1
                             }
+                            await gate.release()
                         }
                         if index % 5 == 0 { task.cancel() }
                         _ = try? await task.value
                     }
                 }
             }
-            let summary = state.withLock { $0 }
+            let summary = counts.state.withLock { $0 }
             #expect(summary.active == 0)
             #expect(summary.peak <= width)
             #expect(summary.completed > 0)

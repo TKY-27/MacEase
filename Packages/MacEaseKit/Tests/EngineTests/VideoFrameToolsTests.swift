@@ -1173,24 +1173,7 @@ private final class TaskHolder: Sendable {
                 OutputTrack(track: audioTrack, format: pcmFormat.formatDescription),
             ],
             transform: .identity)
-        var pendingVideo = videoPackets.sorted {
-            ($0.decodeTimestamp ?? $0.timestamp) < ($1.decodeTimestamp ?? $1.timestamp)
-        }
-        var pendingAudio = audioPackets
-        while !pendingVideo.isEmpty || !pendingAudio.isEmpty {
-            let videoTime = pendingVideo.first?.timestamp ?? .max
-            let audioTime = pendingAudio.first?.timestamp ?? .max
-            if !pendingVideo.isEmpty, videoTime <= audioTime || !sink.accepts(track: 2), sink.accepts(track: 1) {
-                try await sink.write(pendingVideo.removeFirst())
-            } else if !pendingAudio.isEmpty, sink.accepts(track: 2) {
-                try await sink.write(pendingAudio.removeFirst())
-            } else {
-                try await Task.sleep(for: .milliseconds(2))
-            }
-        }
-        sink.endTrack(1)
-        sink.endTrack(2)
-        try await sink.finish()
+        try await writeInterleaved(videoPackets, audioPackets, to: &sink)
     }
 
     private func writeDistinctFramesWithTone(
@@ -1247,23 +1230,40 @@ private final class TaskHolder: Sendable {
                 OutputTrack(track: audioTrack, format: nil),
             ],
             transform: .identity)
-        var pendingVideo = videoPackets.sorted {
+        try await writeInterleaved(videoPackets, audioPackets, to: &sink)
+    }
+
+    private func writeInterleaved(
+        _ video: [MediaPacket], _ audio: [MediaPacket], to sink: inout any PacketSink
+    ) async throws {
+        var frames = video.sorted {
             ($0.decodeTimestamp ?? $0.timestamp) < ($1.decodeTimestamp ?? $1.timestamp)
-        }
-        var pendingAudio = audioPackets
-        while !pendingVideo.isEmpty || !pendingAudio.isEmpty {
-            let videoTime = pendingVideo.first?.timestamp ?? .max
-            let audioTime = pendingAudio.first?.timestamp ?? .max
-            if !pendingVideo.isEmpty, videoTime <= audioTime || !sink.accepts(track: 2), sink.accepts(track: 1) {
-                try await sink.write(pendingVideo.removeFirst())
-            } else if !pendingAudio.isEmpty, sink.accepts(track: 2) {
-                try await sink.write(pendingAudio.removeFirst())
+        }[...]
+        var samples = audio[...]
+        if frames.isEmpty { sink.endTrack(1) }
+        if samples.isEmpty { sink.endTrack(2) }
+        var deadline = ContinuousClock.now + .seconds(30)
+        while !frames.isEmpty || !samples.isEmpty {
+            try await sink.checkHealth()
+            let audioReady = !samples.isEmpty && sink.accepts(track: 2)
+            if let frame = frames.first, sink.accepts(track: 1),
+                !audioReady || frame.timestamp <= (samples.first?.timestamp ?? .max)
+            {
+                try await sink.write(frames.removeFirst())
+                if frames.isEmpty { sink.endTrack(1) }
+            } else if audioReady {
+                try await sink.write(samples.removeFirst())
+                if samples.isEmpty { sink.endTrack(2) }
             } else {
+                guard ContinuousClock.now < deadline else {
+                    sink.cancel()
+                    throw EngineError.encodeFailed("fixture writer stalled")
+                }
                 try await Task.sleep(for: .milliseconds(2))
+                continue
             }
+            deadline = .now + .seconds(30)
         }
-        sink.endTrack(1)
-        sink.endTrack(2)
         try await sink.finish()
     }
 
