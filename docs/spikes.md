@@ -13,6 +13,18 @@ This log records measured macOS framework behavior, memory and latency experimen
 
 ---
 
+## Image orientation and font selection on Xcode 26 (2026-12-14)
+
+In [CI run 49131700926](https://github.com/TKY-27/MacEase/actions/runs/49131700926),
+Xcode 26.6 accepted EXIF orientation 9 as a CGImagePropertyOrientation.
+The gain-map transform then trapped on the unknown case. Xcode 27.2
+rejected the same raw value. Check the EXIF range 1 through 8 at the
+conversion boundary on both SDKs.
+
+Swift 6.3.3 also aborted during IR generation for the font picker in
+both Debug and DebugTests. The failing thunk converted an actor-isolated
+Int setter. An explicit closure lets the binding supply the isolation.
+
 ## Playlist metadata and HE-AAC output length (2026-12-14)
 
 On an M5 with macOS 27.2.1, the metadata projection from `b9c8c651` took

@@ -30,7 +30,7 @@ enum ImageJoin {
             }
             let orientation =
                 properties[kCGImagePropertyOrientation] as? UInt32 ?? CGImagePropertyOrientation.up.rawValue
-            guard let direction = CGImagePropertyOrientation(rawValue: orientation) else {
+            guard let direction = CGImagePropertyOrientation(exif: orientation) else {
                 throw EngineError.decodeFailed(url.lastPathComponent)
             }
             size =

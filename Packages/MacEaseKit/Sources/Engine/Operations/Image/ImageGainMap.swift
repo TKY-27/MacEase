@@ -124,7 +124,7 @@ struct ImageGainMap {
         } else {
             rawOrientation = inherited.rawValue
         }
-        guard let orientation = CGImagePropertyOrientation(rawValue: rawOrientation) else {
+        guard let orientation = CGImagePropertyOrientation(exif: rawOrientation) else {
             throw EngineError.imageGainMapUnsupported
         }
         guard orientation != .up else { return try upright() }

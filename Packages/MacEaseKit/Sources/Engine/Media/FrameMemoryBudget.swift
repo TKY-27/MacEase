@@ -45,7 +45,7 @@ struct FrameMemoryBudget {
         let componentBytes = depth > 16 ? 4 : depth > 8 ? 2 : 1
         let orientation =
             (properties[kCGImagePropertyOrientation] as? UInt32)
-            .flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
+            .flatMap(CGImagePropertyOrientation.init(exif:)) ?? .up
         let rotated = oriented && orientation.swapsAxes
         try reserve(
             width: rotated ? height : width, height: rotated ? width : height, bytesPerPixel: 4 * componentBytes)
@@ -64,6 +64,12 @@ struct FrameMemoryBudget {
 }
 
 extension CGImagePropertyOrientation {
+    // Older SDKs accept undefined enum values.
+    init?(exif: UInt32) {
+        guard (1...8).contains(exif) else { return nil }
+        self.init(rawValue: exif)
+    }
+
     var swapsAxes: Bool {
         switch self {
         case .left, .leftMirrored, .right, .rightMirrored: true

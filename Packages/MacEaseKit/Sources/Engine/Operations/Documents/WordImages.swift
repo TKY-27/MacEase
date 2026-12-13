@@ -218,7 +218,7 @@ enum WordImages {
             return nil
         }
         let orientation =
-            (properties[kCGImagePropertyOrientation] as? UInt32).flatMap(CGImagePropertyOrientation.init(rawValue:))
+            (properties[kCGImagePropertyOrientation] as? UInt32).flatMap(CGImagePropertyOrientation.init(exif:))
             ?? .up
         let oriented =
             orientation.swapsAxes

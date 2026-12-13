@@ -359,7 +359,7 @@ enum ImageEdits {
         else { throw EngineError.encodeFailed("conversion result dimensions") }
         let orientation =
             (properties[kCGImagePropertyOrientation] as? UInt32)
-            .flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
+            .flatMap(CGImagePropertyOrientation.init(exif:)) ?? .up
         switch orientation {
         case .left, .leftMirrored, .right, .rightMirrored: return (height, width)
         default: return (width, height)

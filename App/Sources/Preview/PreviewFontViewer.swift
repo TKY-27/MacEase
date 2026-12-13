@@ -27,7 +27,7 @@ struct PreviewFontViewer: View {
 
     @ViewBuilder private var faceControls: some View {
         if let face, face.faceCount > 1 {
-            Picker("Face", selection: Binding(get: { face.index }, set: select)) {
+            Picker("Face", selection: Binding(get: { face.index }, set: { select($0) })) {
                 ForEach(face.faceNames.indices, id: \.self) { index in
                     Text(verbatim: face.faceNames[index]).tag(index)
                 }

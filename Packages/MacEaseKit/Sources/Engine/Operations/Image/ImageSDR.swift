@@ -117,7 +117,7 @@ public enum ImageSDR {
 
     private static func orientation(_ properties: [CFString: Any]) throws -> CGImagePropertyOrientation {
         guard let raw = properties[kCGImagePropertyOrientation] else { return .up }
-        guard let value = raw as? UInt32, let orientation = CGImagePropertyOrientation(rawValue: value) else {
+        guard let value = raw as? UInt32, let orientation = CGImagePropertyOrientation(exif: value) else {
             throw EngineError.hdrConversionUnsupported
         }
         return orientation

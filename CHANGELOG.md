@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reduce Finder Preview flicker when moving windows and resizing panes.
 - Trim occasional extra silence at the end of HE-AAC audio when extracting
   a track or saving a selected range.
+- Prevent a crash on macOS 26 when an HDR gain map has an invalid EXIF
+  orientation.
 - Update bundled audio file checksums after signing, so the installed audio
   tools match the manifest checked by MacEase.
 

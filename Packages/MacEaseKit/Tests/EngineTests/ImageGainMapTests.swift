@@ -124,10 +124,11 @@ import UniformTypeIdentifiers
         #expect(orientedDescription[kCGImagePropertyOrientation] as? UInt32 == 1)
     }
 
-    @Test func invalidAuxiliaryOrientationRefuses() throws {
+    @Test(arguments: [UInt32(0), 9, .max])
+    func invalidAuxiliaryOrientationRefuses(_ orientation: UInt32) throws {
         var payload = try #require(Self.map().payload as? [CFString: Any])
         var description = try #require(payload[kCGImageAuxiliaryDataInfoDataDescription] as? [CFString: Any])
-        description[kCGImagePropertyOrientation] = UInt32(9)
+        description[kCGImagePropertyOrientation] = orientation
         payload[kCGImageAuxiliaryDataInfoDataDescription] = description
         let malformed = ImageGainMap(type: kCGImageAuxiliaryDataTypeHDRGainMap, payload: payload as CFDictionary)
         #expect(throws: EngineError.imageGainMapUnsupported) { try malformed.oriented(.up) }

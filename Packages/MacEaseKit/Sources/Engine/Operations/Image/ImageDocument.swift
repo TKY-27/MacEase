@@ -251,7 +251,7 @@ struct ImageDocument {
         let container = CGImageSourceCopyProperties(source, nil) as? [CFString: Any] ?? [:]
         let orientation =
             (properties[kCGImagePropertyOrientation] as? UInt32)
-            .flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
+            .flatMap(CGImagePropertyOrientation.init(exif:)) ?? .up
         let gainMaps = try ImageGainMap.read(source, at: primary).map { gainMap in
             try gainMap.oriented(orientation)
         }
@@ -277,7 +277,7 @@ struct ImageDocument {
             let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] ?? [:]
             let orientation =
                 (properties[kCGImagePropertyOrientation] as? UInt32)
-                .flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
+                .flatMap(CGImagePropertyOrientation.init(exif:)) ?? .up
             if toneMapsHDR {
                 let image = try ImageSDR.decodedSDR(
                     source, index: index, orientation: orientation, retaining: retained)
