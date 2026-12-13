@@ -58,6 +58,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     }
     private var targetID: CGWindowID?
     private var placement: FinderPreviewGeometry.Placement?
+    private var lastDock: FinderPreviewGeometry.Dock?
     private var trusted = false
     private var appliedEnabled = false
     private var trackingFailed = false
@@ -183,7 +184,9 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         // Same-turn off and on cancel out.
         guard settings.finderPreviewEnabled != appliedEnabled else { return }
         appliedEnabled = settings.finderPreviewEnabled
+        tracker?.readsPreview = appliedEnabled
         guard settings.finderPreviewEnabled else {
+            trackedWindow?.slot = nil
             reader.cancelConsentRequests()
             guard tracksFinder else { return detach() }
             mayAskConsent = false
@@ -234,6 +237,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         }
         let tracker = FinderWindowTracker()
         self.tracker = tracker
+        tracker.readsPreview = settings.finderPreviewEnabled
         tracker.changed = { [weak self] in
             guard let self else { return }
             self.trackedWindow = self.tracker?.target
@@ -248,6 +252,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             }
             self.readSelection(immediate: true)
         }
+        tracker.mouseDownOnFinder = { [weak self] in self?.finderClicked() }
         tracker.ended = { [weak self] in self?.finderEnded() }
         tracker.failed = { [weak self] in self?.trackingStopped() }
         if settings.finderStorageBarEnabled { storageBar.start() }
@@ -274,6 +279,8 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func dismissPanel() {
+        placement = nil
+        lastDock = nil
         guard let panel else { return }
         self.panel = nil
         panel.delegate = nil
@@ -289,6 +296,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         trackedWindow = nil
         targetID = nil
         placement = nil
+        lastDock = nil
         consecutiveSelectionFailures = 0
         storageBarAutomationDenied = false
         clearSelection()
@@ -328,7 +336,23 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
 
     private func finderEnded() {
         stopTracking()
+        if NSRunningApplication.runningApplications(withBundleIdentifier: Self.finderIdentifier)
+            .contains(where: { !$0.isTerminated })
+        {
+            attach(prompting: false)
+            return
+        }
         updatePresence()
+    }
+
+    private func finderClicked() {
+        guard placement?.dock.overFinder == true, let id = trackedWindow?.id else { return }
+        Task { @MainActor [weak self] in
+            guard let self, self.placement?.dock.overFinder == true, self.finderFrontmost,
+                self.trackedWindow?.id == id
+            else { return }
+            self.panel?.raiseAboveIfBehind(id)
+        }
     }
 
     private func trackingStopped() {
@@ -402,14 +426,19 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         }
         let panel = preparedPanel(docked: true)
         guard let target = trackedWindow, target.visible else { return }
-        guard
-            let placement = FinderPreviewGeometry.placement(
+        let next: FinderPreviewGeometry.Placement?
+        if let slot = target.slot {
+            next = slot.placement(window: target.frame, screen: target.screen)
+        } else {
+            next = FinderPreviewGeometry.fittedPlacement(
                 window: target.frame, screen: target.screen, width: panel.previewWidth,
-                preferring: self.placement?.dock)
-        else {
+                preferring: placement?.dock ?? lastDock)
+        }
+        guard let placement = next else {
             self.placement = nil
             return panel.orderOut(nil)
         }
+        lastDock = placement.dock
         let shown = state.tucked && placement.dock == .inset ? FinderPreviewGeometry.tucked(placement) : placement
         self.placement = shown
         if state.dock != placement.dock { state.dock = placement.dock }
@@ -450,7 +479,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func resize(by pointerDelta: CGFloat) {
-        guard let panel, let placement, let target = trackedWindow else { return }
+        guard let panel, let placement, placement.dock != .preview, let target = trackedWindow else { return }
         panel.setPreviewWidth(
             FinderPreviewGeometry.resize(placement, window: target.frame, screen: target.screen, delta: pointerDelta))
         followWindow()
@@ -463,7 +492,9 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             consecutiveSelectionFailures = 0
             clearSelection()
             targetID = windowID
+            state.tucked = true
             placement = nil
+            lastDock = nil
             if state.notice != .automation { state.notice = nil }
         }
         let wasVisible = panel?.isVisible == true || storageBar.wantsSelection
@@ -487,7 +518,9 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
 
     private func poll(immediate: Bool = false) {
         // Behind Finder, its close button is unreachable.
-        if placement?.dock == .inset, finderFrontmost, let id = trackedWindow?.id { panel?.raiseAboveIfBehind(id) }
+        if placement?.dock.overFinder == true, finderFrontmost, let id = trackedWindow?.id {
+            panel?.raiseAboveIfBehind(id)
+        }
         readSelection(immediate: immediate)
     }
 
@@ -571,6 +604,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             }
             return
         }
+        guard tracker?.isDragging != true else { return }
         consecutiveSelectionFailures += 1
         guard consecutiveSelectionFailures >= Self.transientFailureThreshold else { return }
         if forPreview {

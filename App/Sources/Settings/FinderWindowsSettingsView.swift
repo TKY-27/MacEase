@@ -12,8 +12,12 @@ struct FinderWindowsSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Finder Preview") {
-                Toggle("Show Finder Preview beside Finder windows", isOn: $store.finderPreviewEnabled)
+            Section {
+                Toggle("Show Finder Preview", isOn: $store.finderPreviewEnabled)
+            } header: {
+                Text("Finder Preview")
+            } footer: {
+                Text("To dock inside Finder, choose View > Show Preview (⇧⌘P) in icon, list or gallery view.")
             }
             Section {
                 Toggle("Show storage bar in Finder windows", isOn: $store.finderStorageBarEnabled)

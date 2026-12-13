@@ -8,12 +8,14 @@ final class FinderPreviewPanel: NSPanel {
     static let finderCornerRadius: CGFloat = 16
     private static let undockedSize = NSSize(width: FinderPreviewGeometry.defaultWidth, height: 600)
     private static let minimumSize = NSSize(width: FinderPreviewGeometry.minimumWidth, height: 420)
+    private static let frameEpsilon: CGFloat = 0.01
     private let defaults: UserDefaults
-    private let container = NSView()
+    private let container = ClippedBackgroundView()
     private(set) var previewWidth: CGFloat
     private(set) var displayedWidth: CGFloat
     let isDocked: Bool
-    private var dock = FinderPreviewGeometry.Dock.right
+    private var appliedDock: FinderPreviewGeometry.Dock?
+    private var appliedFrame: CGRect?
     private var orderedAbove: CGWindowID?
     var closeRequested: (() -> Void)?
 
@@ -40,6 +42,7 @@ final class FinderPreviewPanel: NSPanel {
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         container.wantsLayer = true
         container.layer?.cornerCurve = .continuous
+        container.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         content.frame = container.bounds
         content.autoresizingMask = [.width, .height]
         container.addSubview(content)
@@ -63,12 +66,44 @@ final class FinderPreviewPanel: NSPanel {
 
     func dock(_ placement: FinderPreviewGeometry.Placement, above windowID: CGWindowID) {
         displayedWidth = placement.frame.width
-        if placement.dock != dock || container.layer?.masksToBounds != true { roundOuterCorners(placement.dock) }
-        if frame != placement.frame { setFrame(placement.frame, display: false) }
-        if !isVisible || orderedAbove != windowID {
+        let cornersChanged = appliedDock != placement.dock || container.layer?.masksToBounds != true
+        let frameChanged = appliedFrame != placement.frame
+        let needsOrder = !isVisible || orderedAbove != windowID
+        let sameSize =
+            abs(frame.width - placement.frame.width) < Self.frameEpsilon
+            && abs(frame.height - placement.frame.height) < Self.frameEpsilon
+
+        if frameChanged && sameSize && !cornersChanged && !needsOrder {
+            // Origin-only move avoids resize and redraw.
+            setFrameOrigin(placement.frame.origin)
+            appliedFrame = placement.frame
+            return
+        }
+
+        if cornersChanged || frameChanged || needsOrder {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            if cornersChanged { roundOuterCorners(placement.dock) }
+            if frameChanged {
+                if sameSize {
+                    setFrameOrigin(placement.frame.origin)
+                } else {
+                    setFrame(placement.frame, display: false, animate: false)
+                }
+                appliedFrame = placement.frame
+            }
+            if needsOrder { layoutIfNeeded() }
+            CATransaction.commit()
+        }
+        if needsOrder {
             order(.above, relativeTo: Int(windowID))
             orderedAbove = windowID
         }
+    }
+
+    override func orderOut(_ sender: Any?) {
+        orderedAbove = nil
+        super.orderOut(sender)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -82,17 +117,28 @@ final class FinderPreviewPanel: NSPanel {
     }
 
     private func roundOuterCorners(_ dock: FinderPreviewGeometry.Dock) {
-        self.dock = dock
+        appliedDock = dock
         guard let layer = container.layer else { return }
-        layer.cornerRadius = Self.finderCornerRadius
+        hasShadow = dock != .preview
+        layer.cornerRadius = dock == .preview ? 0 : Self.finderCornerRadius
         layer.masksToBounds = true
         switch dock {
         case .right: layer.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
         case .left: layer.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner]
+        case .preview: layer.maskedCorners = []
         case .inset:
             layer.maskedCorners = [
                 .layerMinXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner,
             ]
+        }
+    }
+
+    // Solid backing prevents transparent resize flashes.
+    private final class ClippedBackgroundView: NSView {
+        override var wantsUpdateLayer: Bool { true }
+
+        override func updateLayer() {
+            layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         }
     }
 }

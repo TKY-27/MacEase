@@ -72,7 +72,12 @@ final class FinderPreviewHeaderTests: XCTestCase {
         let panel = try XCTUnwrap(
             NSApp.windows.first { $0 is FinderPreviewPanel && $0.isVisible && screen.contains($0.frame) })
         XCTAssertEqual(coordinator.state.dock, .inset)
+        XCTAssertTrue(coordinator.state.showsTab)
+        XCTAssertEqual(panel.frame.size, FinderPreviewGeometry.tabSize)
+        coordinator.tuck(false)
         let full = panel.frame
+        XCTAssertGreaterThan(full.width, FinderPreviewGeometry.tabSize.width)
+        XCTAssertEqual(full.height, screen.height)
         coordinator.tuck(true)
         XCTAssertEqual(panel.frame.size, FinderPreviewGeometry.tabSize)
         XCTAssertEqual(panel.frame.maxX, full.maxX)

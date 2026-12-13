@@ -134,13 +134,13 @@ struct FinderPreviewView: View {
         .previewShortcut(.previousFile) { step(by: -1) }
         .previewShortcut(.nextFile) { step(by: 1) }
         .overlay(alignment: physicalEdge(left: state.dock == .right)) {
-            if state.docked && state.dock != .inset {
+            if state.docked && !state.dock.overFinder {
                 Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1 / displayScale)
                     .accessibilityHidden(true)
             }
         }
         .overlay(alignment: physicalEdge(left: state.dock.resizesLeftEdge)) {
-            if state.docked { resizeEdge }
+            if state.docked && state.dock != .preview { resizeEdge }
         }
     }
 

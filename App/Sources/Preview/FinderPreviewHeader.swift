@@ -46,7 +46,10 @@ struct FinderPreviewHeader: View {
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(minWidth: Self.minimumNameWidth, maxWidth: .infinity, alignment: .leading)
+                    .frame(
+                        minWidth: state.dock == .preview ? 40 : Self.minimumNameWidth, maxWidth: .infinity,
+                        alignment: .leading
+                    )
                     .help(url.lastPathComponent)
                     .accessibilityAddTraits(.isHeader)
                 if let actions, actions.url == url {

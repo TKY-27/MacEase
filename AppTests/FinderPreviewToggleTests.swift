@@ -134,6 +134,203 @@ final class FinderPreviewToggleTests: XCTestCase {
         XCTAssertEqual(panel.previewWidth, 500)
     }
 
+    func testOriginOnlyDockMovesWithoutResizingContentAndKeepsSolidBacking() throws {
+        let defaults = try makeIsolatedDefaults()
+        let probe = LayoutProbeView()
+        let panel = FinderPreviewPanel(content: probe, docked: true, defaults: defaults)
+        addTeardownBlock { panel.close() }
+        XCTAssertNotNil(panel.contentView?.layer?.backgroundColor)
+
+        let start = FinderPreviewGeometry.Placement(
+            frame: CGRect(x: -5_400, y: 100, width: 360, height: 600), dock: .right)
+        panel.dock(start, above: 0)
+        XCTAssertEqual(panel.frame, start.frame)
+        let initialResizes = probe.resizeCount
+
+        for step in 1...20 {
+            let moved = FinderPreviewGeometry.Placement(
+                frame: CGRect(x: -5_400 + CGFloat(step * 8), y: 100 + CGFloat(step * 4), width: 360, height: 600),
+                dock: .right)
+            panel.dock(moved, above: 0)
+            XCTAssertEqual(panel.frame, moved.frame)
+        }
+        XCTAssertEqual(probe.resizeCount, initialResizes)
+
+        // Repeating the identical placement is a no-op.
+        let finalPlacement = FinderPreviewGeometry.Placement(
+            frame: CGRect(x: -5_240, y: 180, width: 360, height: 600), dock: .right)
+        panel.dock(finalPlacement, above: 0)
+        XCTAssertEqual(probe.resizeCount, initialResizes)
+
+        // Resizing updates the frame and content size.
+        let resized = FinderPreviewGeometry.Placement(
+            frame: CGRect(x: -5_240, y: 180, width: 300, height: 600), dock: .right)
+        panel.dock(resized, above: 0)
+        XCTAssertEqual(panel.frame, resized.frame)
+        XCTAssertGreaterThan(probe.resizeCount, initialResizes)
+
+        panel.orderOut(nil)
+        XCTAssertFalse(panel.isVisible)
+        panel.dock(resized, above: 0)
+        XCTAssertTrue(panel.isVisible)
+    }
+
+    func testFinderOwnsThePreviewFrameAndWidthAcrossMoves() throws {
+        let store = SettingsStore(defaults: try makeIsolatedDefaults())
+        store.finderPreviewEnabled = true
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: try PreviewFixtures.directory(self)),
+            storageBar: FinderStorageBar(readsStatusBar: { false }), isTrusted: { true },
+            finderIsFrontmost: { false }, frontWindowMatches: { false })
+        defer { coordinator.stop() }
+        let screen = CGRect(x: -6_000, y: 0, width: 1_600, height: 1_000)
+        let window = CGRect(x: 100, y: 80, width: 900, height: 640)
+        let pane = CGRect(x: 760, y: 140, width: 240, height: 520)
+        let slot = try XCTUnwrap(FinderPreviewGeometry.PreviewSlot(window: window, pane: pane))
+        for dx in stride(from: 0, through: 350, by: 7) {
+            let frame = window.offsetBy(dx: CGFloat(dx) + screen.minX, dy: 100)
+            coordinator.followTrackedWindow(.init(id: 33, frame: frame, screen: screen, visible: true, slot: slot))
+            let panel = try XCTUnwrap(
+                NSApp.windows.compactMap { $0 as? FinderPreviewPanel }.first {
+                    $0.isVisible && screen.contains($0.frame)
+                })
+            XCTAssertEqual(coordinator.state.dock, .preview)
+            XCTAssertEqual(panel.frame, CGRect(x: frame.maxX - 240, y: frame.minY + 60, width: 240, height: 520))
+            XCTAssertFalse(panel.hasShadow)
+            XCTAssertFalse(coordinator.state.showsTab)
+            XCTAssertFalse(panel.isKeyWindow)
+        }
+        let clipped = window.offsetBy(dx: screen.maxX - window.maxX + 100, dy: 0)
+        coordinator.followTrackedWindow(.init(id: 33, frame: clipped, screen: screen, visible: true, slot: slot))
+        XCTAssertFalse(NSApp.windows.contains { $0 is FinderPreviewPanel && $0.isVisible && screen.contains($0.frame) })
+        coordinator.followTrackedWindow(.init(id: 33, frame: screen, screen: screen, visible: true))
+        XCTAssertTrue(coordinator.state.showsTab)
+        coordinator.followTrackedWindow(
+            .init(id: 34, frame: window.offsetBy(dx: screen.minX, dy: 0), screen: screen, visible: true))
+        XCTAssertEqual(coordinator.state.dock, .right)
+        for invalid in [pane.offsetBy(dx: 1, dy: 0), pane.offsetBy(dx: -100, dy: 0), window, .zero, .null] {
+            XCTAssertNil(FinderPreviewGeometry.PreviewSlot(window: window, pane: invalid))
+        }
+        XCTAssertNil(slot.placement(window: window, screen: screen))
+    }
+
+    func testTrackerWindowMatchingToleratesSmallAnimationDrift() {
+        let pid: pid_t = 420
+        let targetBounds = CGRect(x: 200, y: 120, width: 900, height: 600)
+        let records: [[String: Any]] = [
+            [
+                kCGWindowOwnerPID as String: NSNumber(value: pid + 1),
+                kCGWindowLayer as String: NSNumber(value: 0),
+                kCGWindowNumber as String: NSNumber(value: 1),
+                kCGWindowBounds as String: targetBounds.dictionaryRepresentation,
+            ],
+            [
+                kCGWindowOwnerPID as String: NSNumber(value: pid),
+                kCGWindowLayer as String: NSNumber(value: 25),
+                kCGWindowNumber as String: NSNumber(value: 2),
+                kCGWindowBounds as String: targetBounds.dictionaryRepresentation,
+            ],
+            [
+                kCGWindowOwnerPID as String: NSNumber(value: pid),
+                kCGWindowLayer as String: NSNumber(value: 0),
+                kCGWindowNumber as String: NSNumber(value: 10),
+                kCGWindowBounds as String: CGRect(x: 206, y: 124, width: 900, height: 600).dictionaryRepresentation,
+            ],
+            [
+                kCGWindowOwnerPID as String: NSNumber(value: pid),
+                kCGWindowLayer as String: NSNumber(value: 0),
+                kCGWindowNumber as String: NSNumber(value: 11),
+                kCGWindowBounds as String: CGRect(x: 203, y: 121, width: 900, height: 600).dictionaryRepresentation,
+            ],
+        ]
+        XCTAssertEqual(FinderWindowTracker.matchWindowID(bounds: targetBounds, pid: pid, in: records), 11)
+        let farBounds = CGRect(x: 800, y: 500, width: 900, height: 600)
+        XCTAssertNil(FinderWindowTracker.matchWindowID(bounds: farBounds, pid: pid, in: records))
+    }
+
+    func testTrackerFiltersSingleFrameDragGlitchesAndTransientAXErrors() {
+        var glitches = 0
+        XCTAssertTrue(
+            FinderWindowTracker.resolveVisible(
+                recordPresent: true, rawOnscreen: false, hiddenOrMinimized: false, dragging: true,
+                previouslyVisible: true, offscreenGlitchCount: &glitches))
+        XCTAssertEqual(glitches, 1)
+        XCTAssertFalse(
+            FinderWindowTracker.resolveVisible(
+                recordPresent: true, rawOnscreen: false, hiddenOrMinimized: false, dragging: true,
+                previouslyVisible: true, offscreenGlitchCount: &glitches))
+        XCTAssertFalse(
+            FinderWindowTracker.resolveVisible(
+                recordPresent: true, rawOnscreen: false, hiddenOrMinimized: true, dragging: true,
+                previouslyVisible: true, offscreenGlitchCount: &glitches))
+        XCTAssertFalse(
+            FinderWindowTracker.resolveVisible(
+                recordPresent: true, rawOnscreen: false, hiddenOrMinimized: false, dragging: false,
+                previouslyVisible: true, offscreenGlitchCount: &glitches))
+
+        var errors = 0
+        XCTAssertTrue(
+            FinderWindowTracker.shouldIgnoreTransientError(
+                .cannotComplete, hasTarget: true, trusted: true, dragging: true, consecutiveCount: &errors))
+        XCTAssertEqual(errors, 0)
+        for _ in 0..<3 {
+            XCTAssertTrue(
+                FinderWindowTracker.shouldIgnoreTransientError(
+                    .cannotComplete, hasTarget: true, trusted: true, dragging: false, consecutiveCount: &errors))
+        }
+        XCTAssertFalse(
+            FinderWindowTracker.shouldIgnoreTransientError(
+                .cannotComplete, hasTarget: true, trusted: true, dragging: false, consecutiveCount: &errors))
+        errors = 0
+        XCTAssertFalse(
+            FinderWindowTracker.shouldIgnoreTransientError(
+                .apiDisabled, hasTarget: true, trusted: true, dragging: true, consecutiveCount: &errors))
+        XCTAssertFalse(
+            FinderWindowTracker.shouldIgnoreTransientError(
+                .cannotComplete, hasTarget: true, trusted: false, dragging: true, consecutiveCount: &errors))
+    }
+
+    func testCoordinatorFlexiblyUsesAdjacentMarginWithoutChangingPreferredWidth() throws {
+        let defaults = try makeIsolatedDefaults()
+        let store = SettingsStore(defaults: defaults)
+        store.finderPreviewEnabled = true
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil }, readSelection: { .success(.init(windowID: 0, urls: [])) })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: try PreviewFixtures.directory(self)),
+            storageBar: FinderStorageBar(readsStatusBar: { false }), reader: reader, isTrusted: { true },
+            finderIsFrontmost: { false }, frontWindowMatches: { false })
+        addTeardownBlock { @MainActor in coordinator.stop() }
+
+        let screen = CGRect(x: -6_000, y: 0, width: 1_600, height: 1_000)
+        let tight = CGRect(x: -5_900, y: 100, width: 1_200, height: 700)
+        coordinator.followTrackedWindow(.init(id: 77, frame: tight, screen: screen, visible: true))
+        let panel = try XCTUnwrap(
+            NSApp.windows.compactMap { $0 as? FinderPreviewPanel }.first { $0.isVisible && screen.contains($0.frame) })
+        XCTAssertEqual(coordinator.state.dock, .right)
+        XCTAssertEqual(panel.frame, CGRect(x: -4_700, y: 100, width: 300, height: 700))
+        XCTAssertFalse(panel.frame.intersects(tight))
+        XCTAssertEqual(panel.displayedWidth, 300)
+        XCTAssertEqual(panel.previewWidth, FinderPreviewGeometry.defaultWidth)
+
+        // Moving left restores full preferred width.
+        let roomy = CGRect(x: -5_960, y: 100, width: 1_100, height: 700)
+        coordinator.followTrackedWindow(.init(id: 77, frame: roomy, screen: screen, visible: true))
+        XCTAssertEqual(coordinator.state.dock, .right)
+        XCTAssertEqual(panel.frame, CGRect(x: -4_860, y: 100, width: 360, height: 700))
+
+        // Vertical clip remembers left side on return.
+        let leftSide = CGRect(x: -5_500, y: 100, width: 1_100, height: 700)
+        coordinator.followTrackedWindow(.init(id: 77, frame: leftSide, screen: screen, visible: true))
+        XCTAssertEqual(coordinator.state.dock, .left)
+        let clipped = CGRect(x: -5_500, y: -800, width: 1_100, height: 700)
+        coordinator.followTrackedWindow(.init(id: 77, frame: clipped, screen: screen, visible: true))
+        XCTAssertFalse(panel.isVisible)
+        let bothFit = CGRect(x: -5_600, y: 100, width: 800, height: 700)
+        coordinator.followTrackedWindow(.init(id: 77, frame: bothFit, screen: screen, visible: true))
+        XCTAssertEqual(coordinator.state.dock, .left)
+    }
+
     func testOverlappingPaneLeftBehindFinderIsRaisedOnTheNextPoll() throws {
         let store = SettingsStore(defaults: try makeIsolatedDefaults())
         store.finderPreviewEnabled = true
@@ -408,5 +605,14 @@ final class FinderPreviewToggleTests: XCTestCase {
             }
             try await Task.sleep(for: .milliseconds(10))
         }
+    }
+}
+
+private final class LayoutProbeView: NSView {
+    private(set) var resizeCount = 0
+
+    override func setFrameSize(_ newSize: NSSize) {
+        if frame.size != newSize { resizeCount += 1 }
+        super.setFrameSize(newSize)
     }
 }
