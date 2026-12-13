@@ -303,7 +303,7 @@ struct EditorMarkupPalette: View {
             VStack(alignment: .leading, spacing: 10) {
                 Picker(
                     "Redaction style",
-                    selection: Binding(get: { model.activeRedactionStyle }, set: model.setActiveRedactionStyle)
+                    selection: Binding(get: { model.activeRedactionStyle }, set: { model.setActiveRedactionStyle($0) })
                 ) {
                     ForEach(RedactionStyle.allCases, id: \.self) { Text($0.title).tag($0) }
                 }

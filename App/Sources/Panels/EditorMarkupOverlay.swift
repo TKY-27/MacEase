@@ -195,7 +195,7 @@ struct EditorMarkupOverlay: View {
             if case .redaction(_, let style) = selected.mark {
                 Picker(
                     "Redaction style",
-                    selection: Binding(get: { style }, set: model.setActiveRedactionStyle)
+                    selection: Binding(get: { style }, set: { model.setActiveRedactionStyle($0) })
                 ) {
                     ForEach(RedactionStyle.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
