@@ -192,9 +192,10 @@ class NoticeTests(unittest.TestCase):
         repo = Path(__file__).resolve().parent.parent
         self.generator = self.root / "scripts/generate-notices.sh"
         self.lock = self.root / "Vendor/deps.lock"
+        self.media = self.root / "Vendor/media-tools.lock"
         self.pins = self.root / "Packages/MacEaseKit/Package.resolved"
         header = self.pins.parent / "Sources/TOMLBridge/toml.hpp"
-        for path in (self.generator, self.lock, self.pins, header, self.root / "Vendor/JSONCompare/NOTICE"):
+        for path in (self.generator, self.lock, self.media, self.pins, header, self.root / "Vendor/JSONCompare/NOTICE"):
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(repo / path.relative_to(self.root), path)
         shutil.copytree(repo / "Vendor/licenses", self.root / "Vendor/licenses")
@@ -225,6 +226,17 @@ class NoticeTests(unittest.TestCase):
         result = self.generate()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("GPL-3.0-only", result.stderr)
+
+    def test_media_license_exceptions_are_package_specific(self):
+        pins = self.media.read_text()
+        for original, changed in (("gallery-dl ", "other-tool "), ("LGPL-2.1-or-later", "GPL-3.0-only"),
+                                  ("ejs-wheel ", "ejs-wheel 9.")):
+            with self.subTest(change=changed):
+                self.media.write_text(pins.replace(original, changed, 1))
+                result = self.generate()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("notices", result.stderr)
+                self.assertEqual(self.output.read_text(), "previous notices\n")
 
     def test_unlisted_swift_package_is_rejected(self):
         pins = json.loads(self.pins.read_text())

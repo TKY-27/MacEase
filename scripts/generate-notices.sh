@@ -57,16 +57,29 @@ approved = {
     "0BSD", "Apache-2.0", "Apache-2.0-with-Swift-exception", "BSD-2-Clause",
     "BSD-3-Clause", "MIT", "MIT-or-Apache-2.0", "Unicode-3.0",
 }
-seen = set()
-for line in Path(sys.argv[1]).read_text().splitlines():
-    if not line.strip() or line.lstrip().startswith("#"):
-        continue
-    name, version, license_id, digest, url, files = line.split()
-    if name in seen or not re.fullmatch("[0-9a-f]{64}", digest) or not url.startswith("https://"):
-        sys.exit(f"error: invalid or duplicate native pin: {name}")
-    if license_id not in approved or (files == "-" and name != "tomlplusplus"):
-        sys.exit(f"error: review license and notices for {name} ({license_id})")
-    seen.add(name)
+media_licenses = {
+    "gallery-dl": "GPL-2.0-only", "certifi": "MPL-2.0", "cpython": "PSF-2.0",
+    "ffmpeg": "LGPL-2.1-or-later", "lame": "LGPL-2.0-or-later", "yt-dlp": "Unlicense",
+    "ejs": "Unlicense+MIT+ISC", "ejs-wheel": "Unlicense+MIT+ISC",
+}
+native = Path(sys.argv[1])
+for manifest, exceptions, bundled in (
+    (native, {}, "tomlplusplus"),
+    (native.with_name("media-tools.lock"), media_licenses, "ejs-wheel"),
+):
+    seen = {}
+    for line in manifest.read_text().splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        name, version, license_id, digest, url, files = line.split()
+        if name in seen or not re.fullmatch("[0-9a-f]{64}", digest) or not url.startswith("https://"):
+            sys.exit(f"error: invalid or duplicate pin in {manifest.name}: {name}")
+        allowed = license_id == exceptions[name] if name in exceptions else license_id in approved
+        if not allowed or (files == "-" and name != bundled):
+            sys.exit(f"error: review license and notices for {name} ({license_id})")
+        seen[name] = version
+    if "ejs-wheel" in seen and seen.get("ejs") != seen["ejs-wheel"]:
+        sys.exit("error: EJS wheel requires matching source notices")
 
 pins = json.loads(Path(sys.argv[2]).read_text())["pins"]
 resolved = {pin["identity"]: pin["state"]["version"] for pin in pins}

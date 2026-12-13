@@ -74,10 +74,11 @@ ObjC.import('Foundation')
 function run(paths) {
     const installed = $.NSURL.fileURLWithPath(paths[0])
     const staged = $.NSURL.fileURLWithPath(paths[1])
-    const failure = Ref()
+    // Reading a Ref() error crashes osascript.
+    const failure = $()
     const replaced = $.NSFileManager.defaultManager.replaceItemAtURLWithItemAtURLBackupItemNameOptionsResultingItemURLError(
-        installed, staged, $(), $.NSFileManagerItemReplacementUsingNewMetadataOnly, Ref(), failure)
-    if (!replaced) throw Error(ObjC.unwrap(failure[0].localizedDescription))
+        installed, staged, $(), $.NSFileManagerItemReplacementUsingNewMetadataOnly, $(), failure)
+    if (!replaced) throw Error(ObjC.unwrap(failure.localizedDescription))
 }
 JXA
 else

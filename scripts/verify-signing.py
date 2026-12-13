@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import plistlib
@@ -51,7 +52,38 @@ def expected_entitlements(binary, configuration):
     return {}
 
 
-def verify(binary, configuration, adhoc):
+def sign(binary, arguments):
+    command = ["codesign", "--force", "--options", "runtime", "--timestamp=none", *arguments]
+    if expected_entitlements(binary, "Release") == LIBRARY_VALIDATION:
+        command.extend(["--entitlements", str(Path(__file__).parent / "entitlements/library-validation.plist")])
+    subprocess.run([*command, str(binary)], check=True)
+
+
+def audio_manifest(runtime, signed=()):
+    manifest = runtime / "manifest.json"
+    contents = json.loads(manifest.read_text())
+    expected = contents["bundled_sha256"]
+    for folder in ("bin", "lib", "models", "sources", "licenses"):
+        for binary in (runtime / folder).iterdir():
+            if binary.is_file() and str(binary.relative_to(runtime)) not in expected:
+                raise ValueError(f"Missing audio digest: {binary}")
+    for name, digest in expected.items():
+        path = runtime / name
+        if path.is_symlink() or not path.resolve().is_relative_to(runtime.resolve()):
+            raise ValueError(f"Invalid audio manifest path: {name}")
+        with path.open("rb") as source:
+            checksum = hashlib.sha256()
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                checksum.update(chunk)
+        if path in signed:
+            expected[name] = checksum.hexdigest()
+        elif checksum.hexdigest() != digest:
+            raise ValueError(f"Audio manifest mismatch: {name}")
+    if signed:
+        manifest.write_text(json.dumps(contents, indent=2) + "\n")
+
+
+def verify(binary, configuration, adhoc, pinned):
     signature = subprocess.run(
         ["codesign", "-d", "--verbose=4", "--entitlements", "-", "--xml", str(binary)],
         check=True, capture_output=True, text=True,
@@ -65,7 +97,9 @@ def verify(binary, configuration, adhoc):
     expected = expected_entitlements(binary, configuration)
     if plistlib.dumps(entitlements) != plistlib.dumps(expected):
         raise ValueError(f"Unexpected entitlements: {binary}: {entitlements}; expected {expected}")
-    subprocess.run(["codesign", "--verify", "--strict", str(binary)], check=True, capture_output=True, text=True)
+    requirement = ['-R=certificate leaf = H"9082dc4834d061b107dee9605c0c7fbabb5ca3c7"'] if pinned else []
+    subprocess.run(["codesign", "--verify", "--strict", *requirement, str(binary)],
+                   check=True, capture_output=True, text=True)
     return flags, entitlements
 
 
@@ -75,19 +109,30 @@ def main():
     parser.add_argument("--configuration", choices=("Debug", "Release"), default="Release")
     parser.add_argument("--adhoc", action="store_true")
     parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--pinned", action="store_true")
+    parser.add_argument("--resign", nargs=argparse.REMAINDER)
     options = parser.parse_args()
     if not options.code_path.exists():
         raise ValueError(f"Missing bundled code: {options.code_path}")
-    count = 0
-    for binary in binaries(options.code_path):
-        flags, entitlements = verify(binary, options.configuration, options.adhoc)
-        count += 1
+    code = list(binaries(options.code_path))
+    if not code:
+        raise ValueError(f"No Mach-O code: {options.code_path}")
+    resources = options.code_path
+    if resources.suffix == ".app":
+        resources = resources / "Contents/Resources"
+    audio = resources / "ai-audio"
+    if resources.name == "Resources":
+        audio_manifest(audio)
+    for binary in code:
+        if options.resign:
+            sign(binary, options.resign)
+        flags, entitlements = verify(binary, options.configuration, options.adhoc, options.pinned)
         if not options.quiet:
             print(f"{binary}: {flags}; entitlements={json.dumps(entitlements, sort_keys=True)}")
-    if count == 0:
-        raise ValueError(f"No Mach-O code: {options.code_path}")
+    if options.resign and resources.name == "Resources":
+        audio_manifest(audio, set(code))
     if not options.quiet:
-        print(f"Verified {count} Mach-O signatures and entitlement sets.")
+        print(f"Verified {len(code)} Mach-O signatures and entitlement sets.")
 
 
 if __name__ == "__main__":

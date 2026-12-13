@@ -1,17 +1,23 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Check signing secrets
         env:
@@ -31,7 +37,13 @@ jobs:
 
       - name: Extract release notes
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="$(awk -F'"' '/^    MARKETING_VERSION:/ { print $2 }' project.yml)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          existing="$(git ls-remote --tags origin "refs/tags/v$version")"
+          if [[ -n "$existing" ]]; then
+            echo "::error::v$version already exists"
+            exit 1
+          fi
           awk -v heading="## [$version]" '
             /^## \[/ { if (found) exit; found = index($0, heading) == 1; next }
             found
@@ -53,7 +65,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: Vendor/build
-          key: deps-xcode-27-${{ hashFiles('Vendor/*.lock', 'Vendor/patches/**', 'Vendor/JSONCompare/**', 'Native/HatchZip/**', 'scripts/build-*', 'scripts/*notices*', 'scripts/*sign*', 'scripts/entitlements/*', 'scripts/verify-js-isolation.py', 'Tests/JavaScriptIsolation/**', 'docs/media-tools.md', 'LICENSE') }}
+          key: release-xcode-27-${{ hashFiles('Vendor/*.lock', 'Vendor/patches/**', 'Vendor/JSONCompare/**', 'Native/HatchZip/**', 'scripts/build-*', 'scripts/*notices*', 'scripts/*sign*', 'scripts/entitlements/*', 'scripts/verify-js-isolation.py', 'Tests/JavaScriptIsolation/**', 'docs/media-tools.md', 'LICENSE') }}
 
       - name: Fetch the pinned API asset with the workflow token
         env:
@@ -89,16 +101,13 @@ jobs:
       - name: Build DMG
         run: make dmg
 
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify signed release and installer
         run: |
           dmg="dist/MacEase-$MACEASE_VERSION.dmg"
           sources="dist/MacEase-$MACEASE_VERSION-media-tools-sources.tar.xz"
-          assets=("$dmg" "$dmg.sha256" "$sources" "$sources.sha256" dist/install.sh dist/install.sh.sig)
-          for artifact in "${assets[@]}"; do
+          for artifact in "$dmg" "$dmg.sha256" "$sources" "$sources.sha256" dist/install.sh dist/install.sh.sig; do
             if [[ ! -s "$artifact" ]]; then
-              echo "::error::$artifact is missing or empty; check the packaged version against the tag"
+              echo "::error::$artifact is missing or empty; check the packaged version against project.yml"
               exit 1
             fi
           done
@@ -116,8 +125,7 @@ jobs:
           scripts/stamp-installer.sh "$MACEASE_VERSION" "$dmg_digest" | cmp - dist/install.sh
           codesign --verify --strict --detached dist/install.sh.sig \
             -R='identifier "io.github.tky27.MacEase.install" and certificate leaf = H"9082dc4834d061b107dee9605c0c7fbabb5ca3c7"' dist/install.sh
-          gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
-            --verify-tag --title "MacEase $MACEASE_VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
+          scripts/test-install-release.sh "$MACEASE_VERSION" "$dmg" "$dmg_digest"
 
       - name: Delete signing keychain
         if: always()
@@ -125,3 +133,13 @@ jobs:
           if [[ -n "${MACEASE_SIGNING_KEYCHAIN:-}" && -f "$MACEASE_SIGNING_KEYCHAIN" ]]; then
             security delete-keychain "$MACEASE_SIGNING_KEYCHAIN"
           fi
+
+      - name: Stage the verified files for manual acceptance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dmg="dist/MacEase-$MACEASE_VERSION.dmg"
+          sources="dist/MacEase-$MACEASE_VERSION-media-tools-sources.tar.xz"
+          gh release create "v$MACEASE_VERSION" --draft --target "$GITHUB_SHA" \
+            --title "MacEase $MACEASE_VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" \
+            "$dmg" "$dmg.sha256" "$sources" "$sources.sha256" dist/install.sh dist/install.sh.sig

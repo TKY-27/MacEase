@@ -11,14 +11,4 @@ if [[ $# -eq 2 && "$1" == --sign && "$2" == - ]] \
     exit 0
 fi
 
-find "$code_path" -type f -print0 | while IFS= read -r -d '' binary; do
-    if ! file -b "$binary" | grep -q '^Mach-O'; then continue; fi
-    sign_options=(--force --options runtime --timestamp=none "$@")
-    case "$binary" in
-        */media-tools/bin/python3.*|*/media-tools/bin/ffmpeg|*/media-tools/bin/ffprobe|\
-        */ai-audio/bin/sherpa-onnx-offline-denoiser|*/ai-audio/bin/sherpa-onnx-offline-source-separation)
-            sign_options+=(--entitlements "$root/scripts/entitlements/library-validation.plist") ;;
-    esac
-    codesign "${sign_options[@]}" "$binary"
-done
-python3 "$root/scripts/verify-signing.py" "$code_path"
+exec python3 "$root/scripts/verify-signing.py" "$code_path" --resign "$@"

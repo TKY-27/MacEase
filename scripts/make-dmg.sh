@@ -15,9 +15,11 @@ if [[ -n "${MACEASE_SIGNING_KEYCHAIN:-}" ]]; then
         echo "error: no \"$identity\" certificate in $MACEASE_SIGNING_KEYCHAIN" >&2
         exit 1
     fi
+    verify_args=(--pinned)
     sign_args+=(--sign "$identity" --keychain "$MACEASE_SIGNING_KEYCHAIN")
 elif [[ "${MACEASE_ALLOW_ADHOC:-}" == 1 ]]; then
     echo "warning: signing ad hoc; this DMG is for local testing only" >&2
+    verify_args=(--adhoc)
     sign_args+=(--sign -)
 else
     echo "error: no signing identity configured." >&2
@@ -47,7 +49,7 @@ appex="$app/Contents/PlugIns/MacEaseFinderSync.appex"
 codesign "${sign_args[@]}" --options runtime --preserve-metadata=entitlements "$appex"
 codesign "${sign_args[@]}" --options runtime --preserve-metadata=entitlements "$app"
 
-python3 "$root/scripts/verify-signing.py" "$app" --configuration Release
+python3 "$root/scripts/verify-signing.py" "$app" --configuration Release "${verify_args[@]}"
 codesign --verify --deep --strict --verbose=2 "$app"
 spctl --assess --type execute --verbose=4 "$app" \
     || echo "note: Gatekeeper rejects unnotarized builds until Open Anyway" >&2
