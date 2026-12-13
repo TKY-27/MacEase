@@ -124,6 +124,24 @@ import UniformTypeIdentifiers
         #expect(try await assetPackets(output).count > 0)
     }
 
+    @Test(arguments: [OutputContainer.mp4, .mov, .m4v])
+    func nativeAACEncodingSignalsPrimingToIndependentPlayers(container: OutputContainer) async throws {
+        let source = try fixture()
+        let input = try await MediaInput.open(source)
+        let output = source.deletingLastPathComponent().appending(path: "encoded.\(container.fileExtension)")
+        let plan = TranscodePlan(container: container, video: .copy, audio: .encode(.aac, kilobits: 128))
+        try await Transcoder.run(input, plan: plan, to: output) { _ in }
+
+        let reference = try await ffmpegAudio(source)
+        let converted = try await ffmpegAudio(output)
+        let first = try #require(reference.firstIndex { abs($0) > 0.03 })
+        let onset = try #require(converted.firstIndex { abs($0) > 0.03 })
+        let channels = 2
+        let tenMilliseconds = 480 * channels
+        #expect(abs(onset - first) <= tenMilliseconds)
+        #expect(abs(converted.count - reference.count) < 1_024 * channels)
+    }
+
     @Test func conversionCopiesCompatibleAudioWhileReencodingVideo() async throws {
         let fixture = try fixture()
         let input = try await MediaInput.open(fixture)

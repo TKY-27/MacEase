@@ -3144,6 +3144,8 @@ ignored until the next check.
   ten minutes of synthesized silence in total per operation. The remaining
   budget is checked before filling each gap so sparse malformed timelines
   cannot trigger unbounded output work.
+- When encoding AAC for MP4, MOV or M4V, pass PCM to the final asset writer
+  so the file signals the encoder delay and end padding (ADR 0115).
 - Native audio packet copies into MP4, MOV, M4V, and native audio extraction
   preserve source priming, end padding, and edited presentation times through
   edit lists and trim attachments. Matroska and WebM retain Opus CodecDelay and
@@ -4760,6 +4762,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-14: Signal AAC encoder priming on every MP4, MOV and M4V encode
+  to keep audio in sync across players (ADR 0115).
 - 2026-12-14: Read both ISO and Adobe RGB gain-map calibrations on macOS 26
   and use an SDR output profile for masked gain-map photos (ADR 0114).
 - 2026-12-14: Keep native SDR color tags during reversal, leave highlight

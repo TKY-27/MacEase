@@ -125,3 +125,4 @@ When a product or engineering decision changes, update **[../SPEC.md](../SPEC.md
 | [0112](0112-download-queue-and-finder-preview.md) | 2026-12-14 | Independent download queues and Finder preview placement | Refines 0095 and 0106 |
 | [0113](0113-video-color-and-prores.md) | 2026-12-14 | Video color and ProRes fallback | |
 | [0114](0114-gain-map-compatibility.md) | 2026-12-14 | RGB gain maps and masked SDR photos | Refines 0012 and 0103 |
+| [0115](0115-aac-priming.md) | 2026-12-14 | Signal encoder delay in native AAC output | |

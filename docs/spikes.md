@@ -13,6 +13,16 @@ This log records measured macOS framework behavior, memory and latency experimen
 
 ---
 
+## AAC onset in native containers (2026-12-14)
+
+On macOS 27.2.1, FFmpeg decoded the first audible sample 2,112 frames
+late and returned 2,240 extra frames at 48 kHz for MP4, MOV and M4V.
+The test copied the video from `ffmpeg-h264-aac.mp4` and encoded stereo
+AAC at 128 kbps. With the final asset writer encoding AAC, all three
+outputs met the 10 ms onset and sub-packet length bounds. For the
+separate late-audio, late-video and both-late fixtures, AVFoundation
+measured one sample of error at both markers.
+
 ## Media and disk images on macOS 26 (2026-12-14)
 
 On macOS 26.7.3 (25G342) with Xcode 26.6, the same Core Image JPEG

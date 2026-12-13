@@ -316,7 +316,8 @@ final class AudioEncodeStage: StreamStage {
             guard let track else { throw EngineError.decodeFailed("missing audio track") }
             source = try VideoPCMSource(input: input, track: track, start: start, end: end)
         }
-        nativeAAC = (sourceOverride != nil || volume != 1) && codec == .aac && destination.fileType != nil
+        // The writer must signal AAC encoder priming.
+        nativeAAC = codec == .aac && destination.fileType != nil
         self.start = start
         self.number = number
         position = start

@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Save masked HDR photos with an SDR profile even when the source uses Adobe RGB.
 - Trim occasional extra silence at the end of HE-AAC audio when extracting
   a track or saving a selected range.
+- Keep newly encoded AAC in sync with video in MP4, MOV and M4V files.
 - Prevent a crash on macOS 26 when an HDR gain map has an invalid EXIF
   orientation.
 - Keep standard-definition colors when reversing clips, reserve highlight
