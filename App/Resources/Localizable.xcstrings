@@ -81,6 +81,86 @@
         }
       }
     },
+    "Clear Results": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Results"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解析結果をクリア"
+          }
+        }
+      }
+    },
+    "Add more links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add more links"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のリンクを追加"
+          }
+        }
+      }
+    },
+    "Add Links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Links"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンクを追加"
+          }
+        }
+      }
+    },
+    "%lld waiting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld件待機中"
+          }
+        }
+      }
+    },
+    "Analyze up to 100 links at a time.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyze up to 100 links at a time."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一度に解析できるリンクは100件までです。"
+          }
+        }
+      }
+    },
     "Analyze Links (⌘R)": {
       "localizations": {
         "ja": {
@@ -16909,12 +16989,12 @@
         }
       }
     },
-    "Videos may be re-encoded to fit this format.": {
+    "May re-encode to match the selected format.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Videos may be re-encoded to fit this format."
+            "value": "May re-encode to match the selected format."
           }
         },
         "ja": {

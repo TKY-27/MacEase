@@ -196,7 +196,7 @@ private func id(_ name: String) -> MenuGroupID {
 
     @Test func oldArrangementKeepsOtherPlacementsAfterActionsAreRemoved() throws {
         let json = """
-            {"version":1,"scopes":{"jar":{"more":["jar.decompile"]},"image":{"menu":["image.traceSVG","image.ocr"]},
+            {"version":1,"scopes":{"jar":{"more":["jar.decompile"]},"image":{"menu":["image.traceSVG","image.iconSet","image.ocr"]},
             "any":{"menu":["files.finish","any.checksum"]}}}
             """
         let arrangement = try JSONDecoder().decode(MenuArrangement.self, from: Data(json.utf8))

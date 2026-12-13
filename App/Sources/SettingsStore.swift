@@ -168,7 +168,7 @@ final class SettingsStore {
         }
         let removed: Set<String> = [
             "video.trim", "text.edit", "image.copyBase64", "any.sourceInfo", "image.aiCustom", "video.aiCustom",
-            "audio.aiCustom", "image.traceSVG", "files.finish", "jar.decompile",
+            "audio.aiCustom", "image.traceSVG", "image.iconSet", "files.finish", "jar.decompile",
         ]
         hidden = hidden.filter { !removed.contains(String($0.prefix { $0 != "/" })) }
         defaults.set(hidden.sorted(), forKey: Key.hiddenEntries)
@@ -289,6 +289,7 @@ final class SettingsStore {
         terminalApplicationURL = Self.defaultTerminalApplicationURL
         enabledNewFileTemplates = Set(NewFileTemplate.BuiltIn.allCases)
         finderPreview = FinderPreviewSettings()
+        defaults.removeObject(forKey: panelKey(.folderDownloadMedia))
     }
 
     /// SPEC 4.4 defaults for new installs.
@@ -416,5 +417,36 @@ final class SettingsStore {
                 "Finder Preview settings encoding failed (\(failure.domain, privacy: .public) \(failure.code, privacy: .public)): \(failure.localizedDescription, privacy: .private)"
             )
         }
+    }
+}
+
+/// Last panel values per operation.
+extension SettingsStore {
+    func panelValue<Value: Codable>(for op: OperationID, default fallback: Value) -> Value {
+        guard let stored = defaults.data(forKey: panelKey(op)) else { return fallback }
+        do {
+            return try JSONDecoder().decode(Value.self, from: stored)
+        } catch {
+            let failure = error as NSError
+            logger.error(
+                "Panel values for \(op.rawValue, privacy: .public) unreadable (\(failure.domain, privacy: .public) \(failure.code, privacy: .public)): \(failure.localizedDescription, privacy: .private)"
+            )
+            return fallback
+        }
+    }
+
+    func remember<Value: Codable>(_ value: Value, for op: OperationID) {
+        do {
+            defaults.set(try JSONEncoder().encode(value), forKey: panelKey(op))
+        } catch {
+            let failure = error as NSError
+            logger.error(
+                "Panel values for \(op.rawValue, privacy: .public) not saved (\(failure.domain, privacy: .public) \(failure.code, privacy: .public)): \(failure.localizedDescription, privacy: .private)"
+            )
+        }
+    }
+
+    private func panelKey(_ op: OperationID) -> String {
+        "panel.\(op.rawValue)"
     }
 }

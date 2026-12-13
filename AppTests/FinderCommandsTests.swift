@@ -57,6 +57,12 @@ final class FinderCommandsTests: XCTestCase {
 
     func testRetiredOperationsDisplayTheirFormerTitles() throws {
         let japanese = try XCTUnwrap(Bundle.main.path(forResource: "ja", ofType: "lproj").flatMap(Bundle.init(path:)))
+        let icon = """
+            {"id":"\(UUID())","operation":"image.iconSet","date":0,"items":[],"undone":false}
+            """
+        XCTAssertEqual(
+            MenuStrings.operationName(try JSONDecoder().decode(BatchRecord.self, from: Data(icon.utf8))), "Make Icon")
+        XCTAssertEqual(japanese.localizedString(forKey: "menu.op.image.iconSet", value: nil, table: nil), "アイコンを作成")
         for (operation, title, translation) in [
             ("image.traceSVG", "Trace to SVG", "SVGにトレース"),
             ("files.finish", "Finish With Recipe", "レシピで仕上げる"),

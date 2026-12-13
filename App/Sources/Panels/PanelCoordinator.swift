@@ -117,7 +117,7 @@ final class PanelCoordinator {
     }
 
     private func showMediaDownload(_ destination: URL) {
-        let model = MediaDownloadModel(destination: destination)
+        let model = MediaDownloadModel(destination: destination, settings: store)
         featureHost.show(
             title: String(localized: "yt-dlp"), minimumSize: NSSize(width: 640, height: 520),
             initialSize: NSSize(width: 820, height: 640), onClose: { await model.close() }
@@ -319,14 +319,14 @@ final class PanelCoordinator {
     private func finish<Choice: Codable>(
         _ op: OperationID, _ choice: Choice, _ options: OperationOptions, _ inputs: [URL], close: () -> Void
     ) {
-        PanelMemory.remember(choice, for: op)
+        store.remember(choice, for: op)
         close()
         launch(op, options, inputs)
     }
 
     private func showSize(_ op: OperationID, _ inputs: [URL]) {
         let isVideo = op == .videoResize
-        let choice = PanelMemory.value(for: op, default: SizeChoice())
+        let choice = store.panelValue(for: op, default: SizeChoice())
         host.show(title: MenuStrings.operationName(op)) { close in
             SizePanel(isVideo: isVideo, firstFile: inputs[0], choice: choice, cancel: close) { choice in
                 guard let options = choice.options(isVideo: isVideo) else { return }
@@ -336,7 +336,7 @@ final class PanelCoordinator {
     }
 
     private func showTargetSize(_ op: OperationID, _ inputs: [URL]) {
-        let choice = PanelMemory.value(for: op, default: TargetSizeChoice())
+        let choice = store.panelValue(for: op, default: TargetSizeChoice())
         let settings = store.settings
         host.show(title: MenuStrings.operationName(op)) { close in
             TargetSizePanel(op: op, inputs: inputs, settings: settings, choice: choice, cancel: close) {
@@ -407,7 +407,7 @@ final class PanelCoordinator {
 
     private func showRename(_ op: OperationID, _ inputs: [URL]) {
         let folderSettings = store.settings.folder
-        let choice = PanelMemory.value(for: op, default: RenameChoice(settings: folderSettings))
+        let choice = store.panelValue(for: op, default: RenameChoice(settings: folderSettings))
         Task {
             let targets: [URL]
             do {
@@ -602,7 +602,7 @@ final class PanelCoordinator {
     private func showEncoding(
         _ op: OperationID, file: URL, operation: @escaping (SourceTextEncoding) -> TextOperation
     ) {
-        let encoding = PanelMemory.value(for: op, default: SourceTextEncoding.cp932)
+        let encoding = store.panelValue(for: op, default: SourceTextEncoding.cp932)
         host.show(title: MenuStrings.operationName(op)) { close in
             EncodingPanel(file: file, encoding: encoding, cancel: close) { source in
                 self.finish(op, source, .text(operation(source)), [file], close: close)
