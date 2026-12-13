@@ -427,7 +427,23 @@ final class MediaDownloadModelTests: XCTestCase {
         XCTAssertTrue(BatchSummary(outcome, fileNames: ["Concert"]).body.contains(expected))
     }
 
+    private nonisolated static func recognize(_ image: CGImage) throws -> String {
+        let recognition = VNRecognizeTextRequest()
+        recognition.recognitionLanguages = ["en-US"]
+        for (stage, devices) in try recognition.supportedComputeStageDevices {
+            for case .cpu(let cpu) in devices {
+                recognition.setComputeDevice(.cpu(cpu), for: stage)
+                break
+            }
+        }
+        try VNImageRequestHandler(cgImage: image).perform([recognition])
+        return (recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+    }
+
     func testMP4AndWebMExplainEmbeddedTracksBeforeDownload() async throws {
+        if let reason = try await TextRecognitionProbe.unavailableReason(recognize: { try Self.recognize($0) }) {
+            throw XCTSkip("Download panel text recognition unavailable: \(reason)")
+        }
         let model = MediaDownloadModel(destination: try fixtureFolder())
         addTeardownBlock { await model.close() }
         let frame = NSRect(x: -5000, y: 0, width: 820, height: 640)
@@ -457,12 +473,8 @@ final class MediaDownloadModelTests: XCTestCase {
             snapshot.name = "download-panel-" + format.rawValue
             snapshot.lifetime = .keepAlways
             add(snapshot)
-            let recognition = VNRecognizeTextRequest()
-            recognition.recognitionLanguages = ["en-US"]
             let bitmap = try XCTUnwrap(rendered.cgImage)
-            try VNImageRequestHandler(cgImage: bitmap).perform([recognition])
-            let words = (recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-            let visible = words.joined(separator: " ")
+            let visible = try Self.recognize(bitmap)
             XCTAssertEqual(visible.contains(notice), format != .source, visible)
         }
     }

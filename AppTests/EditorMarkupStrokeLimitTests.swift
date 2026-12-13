@@ -86,6 +86,8 @@ extension MediaEditorModelTests {
                 "budget \(budget): the stroke ends where drawing stopped")
             if budget > 1 { XCTAssertGreaterThan(cut, 0, "budget \(budget): more than a dot fits") }
             assertFollows(committed, Self.spiral[...cut], within: 0.5, "budget \(budget)")
+            // Finish this preview before loading the next.
+            await model.close()
         }
     }
 

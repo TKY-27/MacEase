@@ -52,9 +52,15 @@ extension MediaEditorModelTests {
         window.orderFront(nil)
         defer { window.close() }
         try await Task.sleep(for: .milliseconds(300))
+        let active = view.rootView.inspectorBinding
         model.category = .markup
+        let unavailable = view.rootView.inspectorBinding
+        XCTAssertFalse(unavailable.wrappedValue)
+        active.wrappedValue = false
+        XCTAssertTrue(model.inspectorShown)
         try await Task.sleep(for: .milliseconds(600))
         model.category = .adjust
+        unavailable.wrappedValue = false
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertTrue(model.inspectorShown, "Markup has no inspector; that is not the user hiding it")
     }

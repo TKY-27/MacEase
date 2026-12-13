@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Resolve playlist items on Niconico and other sites, including nested
   playlists. Show fragment progress when the total byte count is unknown.
 - Reduce Finder Preview flicker when moving windows and resizing panes.
+- Keep the photo inspector open after leaving Markup if it was open before.
 - Trim occasional extra silence at the end of HE-AAC audio when extracting
   a track or saving a selected range.
 - Prevent a crash on macOS 26 when an HDR gain map has an invalid EXIF

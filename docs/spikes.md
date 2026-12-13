@@ -13,6 +13,19 @@ This log records measured macOS framework behavior, memory and latency experimen
 
 ---
 
+## Hosted app checks (2026-12-14)
+
+In [CI run 49131700926](https://github.com/TKY-27/MacEase/actions/runs/49131700926)
+Vision reported no Neural Engine backend and threw `nilError` when reading
+the download panel. Request CPU recognition where supported and run the
+same request on a known word first. Keep checking the actual rendered
+notice for MP4, WebM and Original Format. The device gate rejects skips.
+
+The photo inspector also lost its visibility preference after returning
+from Markup. A delayed dismissal could write through a binding created
+while the inspector was unavailable. Give that state a constant binding.
+The regression test delivers the delayed write after the switch.
+
 ## Video color and ProRes fallback (2026-12-14)
 
 In [CI run 49131700926](https://github.com/TKY-27/MacEase/actions/runs/49131700926),
