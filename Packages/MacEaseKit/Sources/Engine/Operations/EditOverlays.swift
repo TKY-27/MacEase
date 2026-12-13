@@ -587,14 +587,22 @@ extension [EditOverlay] {
 
     func annotating(
         _ image: CIImage, geometry: EditGeometry, canvas: CGSize, includingCrop: Bool = true,
-        fullOutputSize: CGSize? = nil
+        fullOutputSize: CGSize? = nil, annotationCache: EditAnnotationCache? = nil
     ) throws -> CIImage {
         let extent = image.extent
-        guard
-            let layer = try annotationLayer(
+        let layer: CIImage?
+        if let annotationCache {
+            let outputSize =
+                fullOutputSize ?? (includingCrop ? geometry.outputSize(canvas) : geometry.canvasSize(canvas))
+            layer = try annotationCache.layer(
+                for: self, size: extent.size, geometry: geometry, canvas: canvas,
+                includingCrop: includingCrop, fullOutputSize: outputSize)
+        } else {
+            layer = try annotationLayer(
                 size: extent.size, geometry: geometry, canvas: canvas, includingCrop: includingCrop,
                 fullOutputSize: fullOutputSize)
-        else { return image }
+        }
+        guard let layer else { return image }
         let positioned =
             extent.origin == .zero
             ? layer
@@ -606,11 +614,22 @@ extension [EditOverlay] {
         size: CGSize, geometry: EditGeometry, canvas: CGSize, includingCrop: Bool = true,
         fullOutputSize: CGSize? = nil
     ) throws -> CIImage? {
-        let annotations = filter(\.isAnnotation)
+        try renderedAnnotationLayer(
+            size: size, geometry: geometry, canvas: canvas, includingCrop: includingCrop,
+            fullOutputSize: fullOutputSize)?.image
+    }
+
+    fileprivate func renderedAnnotationLayer(
+        size: CGSize, geometry: EditGeometry, canvas: CGSize, includingCrop: Bool = true,
+        fullOutputSize: CGSize? = nil
+    ) throws -> (image: CIImage, bytes: Int64)? {
+        let annotations = allSatisfy(\.isAnnotation) ? self : filter(\.isAnnotation)
         guard !annotations.isEmpty else { return nil }
-        let width = Int(size.width.rounded())
-        let height = Int(size.height.rounded())
-        guard width > 0, height > 0, canvas.width > 0, canvas.height > 0 else { return nil }
+        guard let width = Int(exactly: size.width.rounded()), let height = Int(exactly: size.height.rounded()),
+            width > 0, height > 0, canvas.width > 0, canvas.height > 0
+        else { return nil }
+        let outputSize = fullOutputSize ?? (includingCrop ? geometry.outputSize(canvas) : geometry.canvasSize(canvas))
+        guard outputSize.width > 0, outputSize.height > 0 else { return nil }
         guard
             let context = CGContext(
                 data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -618,7 +637,6 @@ extension [EditOverlay] {
         else { return nil }
         context.setAllowsAntialiasing(true)
         context.setShouldAntialias(true)
-        let outputSize = fullOutputSize ?? (includingCrop ? geometry.outputSize(canvas) : geometry.canvasSize(canvas))
         let pixelScale = CGFloat(width) / outputSize.width
         context.scaleBy(x: pixelScale, y: CGFloat(height) / outputSize.height)
         var strokes: [EditOverlay] = []
@@ -662,7 +680,7 @@ extension [EditOverlay] {
         }
         try drawStrokes(strokes)
         guard let rendered = context.makeImage() else { return nil }
-        return CIImage(cgImage: rendered)
+        return (CIImage(cgImage: rendered), Int64(rendered.bytesPerRow) * Int64(rendered.height))
     }
 }
 
@@ -680,31 +698,106 @@ extension CIImage {
 
 // Filter requests may render concurrently.
 final class EditAnnotationCache: @unchecked Sendable {
-    private struct Key: Equatable {
+    private struct ContentKey: Equatable {
         let overlays: [EditOverlay]
-        let size: CGSize
         let geometry: EditGeometry
+    }
+
+    private struct RenderKey: Equatable {
+        let width: Int
+        let height: Int
         let canvas: CGSize
+        let includingCrop: Bool
         let fullOutputSize: CGSize
     }
 
+    private struct Entry {
+        let key: RenderKey
+        let layer: CIImage
+        let bytes: Int64
+    }
+
     private let lock = NSLock()
-    private var cached: (key: Key, layer: CIImage)?
+    private let maximumBytes: Int64
+    private let maximumEntries: Int
+    private var contentKey: ContentKey?
+    private var entries: [Entry] = []
+    private var cachedBytes: Int64 = 0
+    private var buildTotal = 0
+
+    // Video keeps one full-resolution layer.
+    init(maximumBytes: Int64 = .max, maximumEntries: Int = 1) {
+        self.maximumBytes = max(0, maximumBytes)
+        self.maximumEntries = max(0, maximumEntries)
+    }
+
+    var buildCount: Int { lock.withLock { buildTotal } }
+    var entryCount: Int { lock.withLock { entries.count } }
+    var retainedBytes: Int64 { lock.withLock { cachedBytes } }
 
     func layer(
         for overlays: [EditOverlay], size: CGSize, geometry: EditGeometry, canvas: CGSize,
-        fullOutputSize: CGSize
+        includingCrop: Bool = true, fullOutputSize: CGSize
     ) throws -> CIImage? {
-        let annotations = overlays.filter(\.isAnnotation)
-        guard !annotations.isEmpty else { return nil }
-        let key = Key(
-            overlays: annotations, size: size, geometry: geometry, canvas: canvas, fullOutputSize: fullOutputSize)
-        if let layer = lock.withLock({ cached?.key == key ? cached?.layer : nil }) { return layer }
-        guard
-            let layer = try annotations.annotationLayer(
-                size: size, geometry: geometry, canvas: canvas, fullOutputSize: fullOutputSize)
+        let annotations = overlays.allSatisfy(\.isAnnotation) ? overlays : overlays.filter(\.isAnnotation)
+        guard !annotations.isEmpty else {
+            lock.withLock { clearLocked() }
+            return nil
+        }
+        guard let width = Int(exactly: size.width.rounded()), let height = Int(exactly: size.height.rounded()),
+            width > 0, height > 0, canvas.width > 0, canvas.height > 0,
+            fullOutputSize.width > 0, fullOutputSize.height > 0
         else { return nil }
-        lock.withLock { cached = (key, layer) }
-        return layer
+        let content = ContentKey(overlays: annotations, geometry: geometry)
+        let render = RenderKey(
+            width: width, height: height, canvas: canvas, includingCrop: includingCrop, fullOutputSize: fullOutputSize)
+        if let hit = lock.withLock({ lookupLocked(content: content, render: render) }) {
+            return hit
+        }
+        guard
+            let rendered = try annotations.renderedAnnotationLayer(
+                size: size, geometry: geometry, canvas: canvas, includingCrop: includingCrop,
+                fullOutputSize: fullOutputSize)
+        else { return nil }
+        lock.withLock {
+            buildTotal += 1
+            storeLocked(content: content, render: render, layer: rendered.image, bytes: rendered.bytes)
+        }
+        return rendered.image
+    }
+
+    private func lookupLocked(content: ContentKey, render: RenderKey) -> CIImage? {
+        guard contentKey == content else {
+            clearLocked()
+            return nil
+        }
+        guard let index = entries.firstIndex(where: { $0.key == render }) else { return nil }
+        if index != entries.count - 1 {
+            let entry = entries.remove(at: index)
+            entries.append(entry)
+        }
+        return entries.last?.layer
+    }
+
+    private func storeLocked(content: ContentKey, render: RenderKey, layer: CIImage, bytes: Int64) {
+        if contentKey != content {
+            clearLocked()
+        }
+        guard maximumEntries > 0, bytes <= maximumBytes else { return }
+        contentKey = content
+        if let existing = entries.firstIndex(where: { $0.key == render }) {
+            cachedBytes -= entries.remove(at: existing).bytes
+        }
+        while !entries.isEmpty && (entries.count >= maximumEntries || cachedBytes + bytes > maximumBytes) {
+            cachedBytes -= entries.removeFirst().bytes
+        }
+        entries.append(Entry(key: render, layer: layer, bytes: bytes))
+        cachedBytes += bytes
+    }
+
+    private func clearLocked() {
+        contentKey = nil
+        entries.removeAll()
+        cachedBytes = 0
     }
 }

@@ -900,6 +900,211 @@ import Testing
         #expect(painted > 20)
     }
 
+    @Test func photoAnnotationCacheReusesLayerAndMatchesFreshRendersAcrossTransitions() async throws {
+        let folder = try TestVolume.makeFolder()
+        let url = try ImageFixtures.write(
+            [try checkerboard(width: 480, height: 320, tile: 16)], as: .png,
+            to: folder.appending(path: "cached-source.png"))
+        let cached = try await PhotoEditorSource.open(url)
+        let maskID = UUID(uuid: (1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))
+        let pencilID = UUID(uuid: (2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2))
+        let markerID = UUID(uuid: (3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3))
+        let alternateMarkerID = UUID(uuid: (4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4))
+        let textID = UUID(uuid: (5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5))
+
+        func makeOverlays(maskX: Double, maskStyle: RedactionStyle, opacity: Double, secondID: UUID) -> [EditOverlay] {
+            [
+                EditOverlay(
+                    id: maskID,
+                    mark: .redaction(rect: EditCrop(x: maskX, y: 0.1, width: 0.3, height: 0.3), style: maskStyle)),
+                EditOverlay(
+                    id: pencilID,
+                    mark: .stroke(
+                        EditStroke(
+                            ink: .pencil, color: .red, size: .medium, opacity: opacity,
+                            points: (0..<24).map { EditPoint(x: 0.1 + Double($0) * 0.03, y: 0.45) }))),
+                EditOverlay(
+                    id: secondID,
+                    mark: .stroke(
+                        EditStroke(
+                            ink: .marker, color: .blue, size: .medium, opacity: 0.5,
+                            points: (0..<24).map { EditPoint(x: 0.45, y: 0.1 + Double($0) * 0.03) }))),
+                EditOverlay(
+                    id: textID,
+                    mark: .text("Cached", at: EditPoint(x: 0.5, y: 0.75), color: .yellow, size: .small)),
+            ]
+        }
+
+        func assertMatchesFresh(
+            _ edit: ImageEdit, maximumDimension: Int = 320, cropPreview: Bool = false, label: Comment
+        ) async throws {
+            let actual = try await cached.render(edit, maximumDimension: maximumDimension, cropPreview: cropPreview)
+            let fresh = try await PhotoEditorSource.open(url)
+            let expected = try await fresh.render(edit, maximumDimension: maximumDimension, cropPreview: cropPreview)
+            #expect(actual.width == expected.width && actual.height == expected.height, label)
+            #expect(try PixelBuffer(cgImage: actual).rgba == PixelBuffer(cgImage: expected).rgba, label)
+        }
+
+        var edit = ImageEdit()
+        edit.overlays = makeOverlays(maskX: 0.1, maskStyle: .solid, opacity: 0.5, secondID: markerID)
+        let cache = await cached.annotationCache
+        try await assertMatchesFresh(edit, label: "initial render")
+        #expect(cache.buildCount == 1)
+        #expect(cache.entryCount == 1)
+        #expect(cache.retainedBytes > 0)
+
+        edit.adjustments[.exposure] = 0.35
+        try await assertMatchesFresh(edit, label: "exposure change")
+        #expect(cache.buildCount == 1)
+
+        edit.adjustments.style = .dramatic
+        edit.autoEnhance = true
+        try await assertMatchesFresh(edit, label: "style and auto-enhance")
+        #expect(cache.buildCount == 1)
+
+        edit.overlays = makeOverlays(maskX: 0.3, maskStyle: .blur, opacity: 0.5, secondID: markerID)
+        try await assertMatchesFresh(edit, label: "moved redaction")
+        #expect(cache.buildCount == 1)
+
+        try await assertMatchesFresh(edit, maximumDimension: 160, label: "interactive dimension")
+        #expect(cache.buildCount == 2)
+        #expect(cache.entryCount == 2)
+
+        edit.adjustments[.exposure] = -0.25
+        try await assertMatchesFresh(edit, maximumDimension: 320, label: "settled dimension reuse")
+        #expect(cache.buildCount == 2)
+
+        _ = try await cached.thumbnail(edit, maximumDimension: 120)
+        #expect(cache.buildCount == 2)
+        #expect(cache.entryCount == 2)
+
+        edit.geometry.crop = EditCrop(x: 0.1, y: 0.15, width: 0.75, height: 0.7)
+        try await assertMatchesFresh(edit, cropPreview: false, label: "cropped render")
+        #expect(cache.buildCount == 3)
+        #expect(cache.entryCount == 1)
+
+        try await assertMatchesFresh(edit, cropPreview: true, label: "crop preview render")
+        #expect(cache.buildCount == 4)
+        #expect(cache.entryCount == 2)
+
+        edit.adjustments[.exposure] = 0.1
+        try await assertMatchesFresh(edit, cropPreview: false, label: "cropped reuse after crop preview")
+        #expect(cache.buildCount == 4)
+
+        edit.overlays.swapAt(1, 2)
+        try await assertMatchesFresh(edit, label: "reordered overlapping translucent strokes")
+        #expect(cache.buildCount == 5)
+        #expect(cache.entryCount == 1)
+
+        edit.overlays = makeOverlays(maskX: 0.3, maskStyle: .blur, opacity: 0.25, secondID: markerID)
+        try await assertMatchesFresh(edit, label: "changed stroke opacity")
+        #expect(cache.buildCount == 6)
+
+        edit.overlays = makeOverlays(maskX: 0.3, maskStyle: .blur, opacity: 0.25, secondID: alternateMarkerID)
+        try await assertMatchesFresh(edit, label: "changed stroke identifier")
+        #expect(cache.buildCount == 7)
+
+        edit.geometry.quarterTurns = 1
+        try await assertMatchesFresh(edit, label: "rotated geometry")
+        #expect(cache.buildCount == 8)
+
+        edit.geometry.flipHorizontal = true
+        try await assertMatchesFresh(edit, label: "flipped geometry")
+        #expect(cache.buildCount == 9)
+
+        edit.geometry.straighten = 12
+        try await assertMatchesFresh(edit, label: "straightened geometry")
+        #expect(cache.buildCount == 10)
+
+        edit.overlays = [
+            EditOverlay(
+                id: maskID,
+                mark: .redaction(rect: EditCrop(x: 0.2, y: 0.2, width: 0.3, height: 0.3), style: .solid))
+        ]
+        try await assertMatchesFresh(edit, label: "annotations removed")
+        #expect(cache.entryCount == 0)
+        #expect(cache.retainedBytes == 0)
+
+        edit.overlays = makeOverlays(maskX: 0.1, maskStyle: .solid, opacity: 0.5, secondID: markerID)
+        try await assertMatchesFresh(edit, label: "annotations restored")
+        #expect(cache.buildCount == 11)
+        #expect(cache.entryCount == 1)
+    }
+
+    @Test func annotationCacheEnforcesEntryAndByteBudgets() throws {
+        let canvas = CGSize(width: 200, height: 200)
+        let geometry = EditGeometry()
+        let firstMark = [
+            EditOverlay(
+                id: UUID(uuid: (10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)),
+                mark: .shape(
+                    .rectangle, rect: EditCrop(x: 0.1, y: 0.1, width: 0.8, height: 0.8), color: .red, size: .large))
+        ]
+        let secondMark = [
+            EditOverlay(
+                id: UUID(uuid: (10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2)),
+                mark: .shape(
+                    .ellipse, rect: EditCrop(x: 0.2, y: 0.2, width: 0.6, height: 0.6), color: .blue, size: .large))
+        ]
+
+        let boundedEntries = EditAnnotationCache(maximumBytes: 4 * 1024 * 1024, maximumEntries: 2)
+        for side in [80, 100, 120] {
+            let size = CGSize(width: side, height: side)
+            let layer = try boundedEntries.layer(
+                for: firstMark, size: size, geometry: geometry, canvas: canvas, fullOutputSize: canvas)
+            #expect(layer != nil)
+        }
+        #expect(boundedEntries.buildCount == 3)
+        #expect(boundedEntries.entryCount == 2)
+        // Oldest 80-pixel layer was evicted.
+        _ = try boundedEntries.layer(
+            for: firstMark, size: CGSize(width: 100, height: 100), geometry: geometry, canvas: canvas,
+            fullOutputSize: canvas)
+        #expect(boundedEntries.buildCount == 3)
+        _ = try boundedEntries.layer(
+            for: firstMark, size: CGSize(width: 80, height: 80), geometry: geometry, canvas: canvas,
+            fullOutputSize: canvas)
+        #expect(boundedEntries.buildCount == 4)
+        #expect(boundedEntries.entryCount == 2)
+
+        let budget: Int64 = 60_000
+        let boundedBytes = EditAnnotationCache(maximumBytes: budget, maximumEntries: 2)
+        let smallSize = CGSize(width: 100, height: 100)
+        let secondSmallSize = CGSize(width: 96, height: 96)
+        let oversized = CGSize(width: 200, height: 200)
+        #expect(
+            try boundedBytes.layer(
+                for: firstMark, size: smallSize, geometry: geometry, canvas: canvas, fullOutputSize: canvas) != nil)
+        #expect(boundedBytes.entryCount == 1)
+        #expect(boundedBytes.retainedBytes > 0 && boundedBytes.retainedBytes <= budget)
+
+        // Two 100-pixel layers exceed the budget.
+        #expect(
+            try boundedBytes.layer(
+                for: firstMark, size: secondSmallSize, geometry: geometry, canvas: canvas, fullOutputSize: canvas)
+                != nil)
+        #expect(boundedBytes.entryCount == 1)
+        #expect(boundedBytes.retainedBytes <= budget)
+
+        let largeLayer = try #require(
+            try boundedBytes.layer(
+                for: firstMark, size: oversized, geometry: geometry, canvas: canvas, fullOutputSize: canvas))
+        let uncachedLarge = try #require(
+            try firstMark.annotationLayer(size: oversized, geometry: geometry, canvas: canvas, fullOutputSize: canvas))
+        let reference = try ImageFixtures.canvas(width: 200, height: 200) { _ in }
+        #expect(
+            try PixelBuffer(cgImage: ImagePixels.render(largeLayer, like: reference)).rgba
+                == PixelBuffer(cgImage: ImagePixels.render(uncachedLarge, like: reference)).rgba)
+        #expect(boundedBytes.retainedBytes <= budget)
+
+        // Content change drops old layers first.
+        #expect(
+            try boundedBytes.layer(
+                for: secondMark, size: oversized, geometry: geometry, canvas: canvas, fullOutputSize: canvas) != nil)
+        #expect(boundedBytes.entryCount == 0)
+        #expect(boundedBytes.retainedBytes == 0)
+    }
+
     private func render(
         _ marks: [EditMark], background: CGColor, width: Int = 200, height: Int = 200,
         geometry: EditGeometry = EditGeometry()

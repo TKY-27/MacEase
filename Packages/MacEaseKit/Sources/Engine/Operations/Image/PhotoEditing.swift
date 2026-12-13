@@ -17,6 +17,7 @@ public actor PhotoEditorSource {
     private let document: ImageDocument
     private var sdr: ImageDocument?
     private let context = ImagePixels.sharedContext
+    let annotationCache = EditAnnotationCache(maximumBytes: 64 * 1024 * 1024, maximumEntries: 2)
     private var maskedSource: (sdr: Bool, redactions: [EditOverlay], image: CGImage)?
     private var automaticFilters: (sdr: Bool, redactions: [EditOverlay], filters: [CIFilter])?
     private var previewSource: (dimension: Int, sdr: Bool, redactions: [EditOverlay], image: CGImage)?
@@ -75,11 +76,14 @@ public actor PhotoEditorSource {
             reference.first, maximumDimension: sourceDimension, isSDR: usesSDR,
             interactive: maximumDimension <= 960, redactions: redactions)
         var prepared = edit
-        prepared.overlays.removeAll { !$0.isAnnotation }
+        if prepared.overlays.contains(where: { !$0.isAnnotation }) {
+            prepared.overlays.removeAll { !$0.isAnnotation }
+        }
         let image = try PhotoEditing.image(
             source, edit: prepared,
             automaticFilters: filters, includingCrop: !cropPreview,
-            maximumDimension: maximumDimension, annotationSize: output)
+            maximumDimension: maximumDimension, annotationSize: output,
+            annotationCache: annotationCache)
         guard
             let rendered = context.createCGImage(
                 image, from: image.extent.integral,
@@ -228,7 +232,7 @@ enum PhotoEditing {
     /// `nil` filters analyse the masked source.
     static func image(
         _ source: CGImage, edit: ImageEdit, automaticFilters: [CIFilter]? = nil, includingCrop: Bool = true,
-        maximumDimension: Int? = nil, annotationSize: CGSize? = nil
+        maximumDimension: Int? = nil, annotationSize: CGSize? = nil, annotationCache: EditAnnotationCache? = nil
     ) throws -> CIImage {
         // Everything below reads only the masked source.
         let masked = try ImagePixels.masked(source, by: edit.overlays)
@@ -251,7 +255,7 @@ enum PhotoEditing {
         }
         return try edit.overlays.annotating(
             image, geometry: edit.geometry, canvas: canvasSize, includingCrop: includingCrop,
-            fullOutputSize: fullOutputSize)
+            fullOutputSize: fullOutputSize, annotationCache: annotationCache)
     }
 
     static func run(_ edit: ImageEdit, url: URL, context: ItemContext) async throws -> ItemResult {
