@@ -13,6 +13,30 @@ This log records measured macOS framework behavior, memory and latency experimen
 
 ---
 
+## Media and disk images on macOS 26 (2026-12-14)
+
+On macOS 26.7.3 (25G342) with Xcode 26.6, the same Core Image JPEG
+exposed two 420f gain-map descriptions. The ISO entry used Apple’s
+HDRToneMap namespace and the second entry used Adobe’s hdr-gain-map
+namespace. macOS 27.2.1 returned only the ISO entry. With both calibrations
+retained, [12 JPEG and HEIC round trips](https://github.com/TKY-27/MacEase/actions/runs/49162000776)
+passed pixel and calibration verification on macOS 26. Use these results
+only for the synthetic fixtures.
+
+[ImageIO on macOS 26](https://github.com/TKY-27/MacEase/actions/runs/49161225344)
+kept the private test bytes on disk but returned a standard sRGB or P3
+profile for HEIC and gain-map JPEG. Adobe RGB exposed the original
+profile, revealing a masked export that failed SDR verification on the M5.
+Converting the masked base into the SDR output space fixed both formats.
+The MP4 writer exposed four ISO fields and omitted the six iTunes items.
+Its M4V writer declares mp42 compatibility. Promoting that brand in the
+test file retained all six values, the language tag and the ICC payload.
+
+The same runner mounted temporary exFAT and FAT32 images as UID
+4294967195 with owners enabled. Both returned EACCES on file creation.
+With owners disabled both mounted as the invoking UID 501 and accepted
+writes. APFS still uses real ownership for the ACL tests.
+
 ## Hosted app checks (2026-12-14)
 
 In [CI run 49131700926](https://github.com/TKY-27/MacEase/actions/runs/49131700926)

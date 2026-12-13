@@ -517,6 +517,8 @@ name when it changed (ADR 0106).
   including nested ISO channel metadata. Core Image decodes ISO RGB maps
   whose ImageIO payload exposes planar YCbCr without raster bytes; color
   management is disabled and ImageIO writes packed RGB auxiliary samples.
+  If ImageIO exposes the same planar auxiliary image with both ISO and
+  Adobe channel metadata, read and verify each calibration (ADR 0114).
   Explicit auxiliary orientation takes precedence over the base orientation,
   and pixel transforms normalize both to upright (see
   `adr/0012-gain-map-calibration-and-raster-decoding.md`).
@@ -1758,6 +1760,8 @@ altitude, time and error, which unmasked editor saves also keep. A colour
 profile the system did not make is never written: the pixels are converted to
 the narrowest of sRGB, Display P3 and Adobe RGB that holds the source's
 primaries, or Display P3 when none does, and that system profile is embedded.
+For masked HDR photos, the SDR output uses sRGB or Display P3 as in section
+8.12. A gain map discarded by masking cannot supply pixels to the conversion.
 A masked video keeps at most one creation date, make, model and ISO 6709
 location across the file, its tracks and their common, `mdta` and `udta`
 identifiers, and a three-letter language code per track but no extended
@@ -4756,6 +4760,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-14: Read both ISO and Adobe RGB gain-map calibrations on macOS 26
+  and use an SDR output profile for masked gain-map photos (ADR 0114).
 - 2026-12-14: Keep native SDR color tags during reversal, leave highlight
   headroom on video conversion to SDR and allow software ProRes (ADR 0113).
 

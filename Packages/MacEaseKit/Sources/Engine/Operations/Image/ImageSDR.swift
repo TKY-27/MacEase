@@ -146,6 +146,13 @@ public enum ImageSDR {
         return try rendered(calibrated, orientation: .up)
     }
 
+    static func outputSpace(for source: CGColorSpace?) throws -> CGColorSpace {
+        guard let source,
+            let space = CGColorSpace(name: source.isWideGamutRGB ? CGColorSpace.displayP3 : CGColorSpace.sRGB)
+        else { throw EngineError.hdrConversionUnsupported }
+        return space
+    }
+
     private static func rendered(
         _ decoded: CGImage, orientation: CGImagePropertyOrientation,
         retaining retained: FrameMemoryBudget = FrameMemoryBudget()
@@ -156,10 +163,8 @@ public enum ImageSDR {
             width: orientation.swapsAxes ? decoded.height : decoded.width,
             height: orientation.swapsAxes ? decoded.width : decoded.height,
             bytesPerPixel: decoded.bitsPerComponent > 8 ? 8 : 4, frameCount: 2)
-        guard let sourceSpace = decoded.colorSpace,
-            let outputSpace = CGColorSpace(
-                name: sourceSpace.isWideGamutRGB ? CGColorSpace.displayP3 : CGColorSpace.sRGB)
-        else { throw EngineError.hdrConversionUnsupported }
+        guard let sourceSpace = decoded.colorSpace else { throw EngineError.hdrConversionUnsupported }
+        let outputSpace = try outputSpace(for: sourceSpace)
         let geometry = GainMapGeometry.orientation(CGSize(width: decoded.width, height: decoded.height), orientation)
         let precision = decoded.bitsPerComponent > 8 ? 16 : 8
         let bitmap = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)

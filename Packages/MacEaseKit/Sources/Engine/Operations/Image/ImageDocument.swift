@@ -133,8 +133,12 @@ struct ImageDocument {
         var metadata = MaskedOutput.metadata(metadata)
         frame.image = try ImagePixels.masked(frame.image, by: overlays)
         frame.metadata = MaskedOutput.metadata(frame.metadata)
-        // Tone mapping gives HDR a system space.
-        if !containsHDRPixels, let space = try MaskedOutput.colorSpace(replacing: frame.image.colorSpace) {
+        // Masking removes the auxiliary gain map.
+        if !containsHDRPixels,
+            let space = try containsHDR
+                ? ImageSDR.outputSpace(for: frame.image.colorSpace)
+                : MaskedOutput.colorSpace(replacing: frame.image.colorSpace)
+        {
             frame.image = try ImagePixels.render(CIImage(cgImage: frame.image), like: frame.image, in: space)
             frame.metadata = try ImageSDR.metadataForSDR(frame.metadata, image: frame.image)
             metadata = try ImageSDR.metadataForSDR(metadata, image: frame.image)

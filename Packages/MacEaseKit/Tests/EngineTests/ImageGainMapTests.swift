@@ -478,6 +478,27 @@ private enum GainMapExif: UInt32, CaseIterable {
         )
     }
 
+    @Test(arguments: [GainMapFixture.isoRGBJPEG, .isoRGBHEIC])
+    func everyReportedRGBMapRetainsItsCalibration(_ fixture: GainMapFixture) throws {
+        let folder = try AudioSignals.temporaryFolder()
+        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
+        let input = folder.appending(path: fixture.heic ? "rgb.heic" : "rgb.jpg")
+        try Self.fixture(input, variant: .isoRGB, heic: fixture.heic)
+        let source = try ImageFixtures.source(input)
+        let maps = try ImageGainMap.read(source, at: 0)
+        var count = 0
+        for type in [kCGImageAuxiliaryDataTypeISOGainMap, kCGImageAuxiliaryDataTypeHDRGainMap] {
+            guard let raw = CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, type) else { continue }
+            count += 1
+            let map = try #require(maps.first { $0.type == type })
+            let description = try #require(
+                (map.payload as NSDictionary)[kCGImageAuxiliaryDataInfoDataDescription] as? [CFString: Any])
+            #expect(description[kCGImagePropertyPixelFormat] as? OSType == kCVPixelFormatType_24RGB)
+            #expect(try Self.calibrationProperties(raw) == Self.calibrationProperties(map.payload))
+        }
+        #expect(count > 0 && maps.count == count)
+    }
+
     private struct AuxiliaryRaster {
         let pixels: Data
         let width: Int

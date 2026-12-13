@@ -69,8 +69,15 @@ struct ImageGainMap {
         guard planarFormats.contains(pixelFormat) else { return payload }
         let rgbaChannels = 4
         let rgbChannels = 3
-        guard type == kCGImageAuxiliaryDataTypeISOGainMap,
-            let width = description[kCGImagePropertyWidth] as? Int,
+        // ImageIO also exposes Adobe RGB maps.
+        if type != kCGImageAuxiliaryDataTypeISOGainMap {
+            guard let calibration = try metadata(payload),
+                let channels = CGImageMetadataCopyTagWithPath(
+                    calibration, nil, "HDRToneMap:ChannelMetadata" as CFString),
+                CGImageMetadataTagCopyNamespace(channels) as String? == "http://ns.adobe.com/hdr-gain-map/1.0/"
+            else { throw EngineError.imageGainMapUnsupported }
+        }
+        guard let width = description[kCGImagePropertyWidth] as? Int,
             let height = description[kCGImagePropertyHeight] as? Int,
             width > 0, height > 0, width <= maximumRasterBytes / rgbaChannels,
             height <= maximumRasterBytes / (width * rgbaChannels)

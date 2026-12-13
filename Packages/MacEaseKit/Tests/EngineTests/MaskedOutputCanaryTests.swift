@@ -86,6 +86,7 @@ import UniformTypeIdentifiers
         for output in outputs {
             var oracle = CanaryOracle(canary, source: source)
             try oracle.searchImage(output)
+            #expect(try ImageSDR.classification(output) == .sdr)
             #expect(oracle.findings.isEmpty, "HDR \(type.identifier): \(oracle.findings)")
         }
         try Self.expectNoLeftovers(
@@ -399,7 +400,9 @@ import UniformTypeIdentifiers
         ]
         let destination = try #require(
             CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
-        let profiled = try #require(canary.picture.copy(colorSpace: try canary.profiledSpace()))
+        // ImageIO can substitute standard sRGB profiles.
+        let space = type == .heic || auxiliary ? CGColorSpace.adobeRGB1998 : CGColorSpace.sRGB
+        let profiled = try #require(canary.picture.copy(colorSpace: try canary.profiledSpace(like: space)))
         CGImageDestinationAddImageAndMetadata(destination, profiled, metadata, options as CFDictionary)
         if auxiliary { try addAuxiliaryImages(canary, to: destination, type: type) }
         try #require(CGImageDestinationFinalize(destination))
@@ -563,7 +566,14 @@ import UniformTypeIdentifiers
         async throws -> URL
     {
         let quickTime = url.pathExtension == "mov"
-        let writer = try AVAssetWriter(outputURL: url, fileType: quickTime ? .mov : .mp4)
+        // Older MP4 writers omit iTunes metadata.
+        let fileType: AVFileType
+        if #available(macOS 27, *) {
+            fileType = quickTime ? .mov : .mp4
+        } else {
+            fileType = quickTime ? .mov : .m4v
+        }
+        let writer = try AVAssetWriter(outputURL: url, fileType: fileType)
         let artwork = item(quickTime ? .quickTimeMetadataArtwork : .iTunesMetadataCoverArt, canary.jpeg as NSData)
         artwork.dataType = kCMMetadataBaseDataType_JPEG as String
         var planted: [AVMutableMetadataItem] = [
@@ -634,6 +644,15 @@ import UniformTypeIdentifiers
         }
         await writer.finishWriting()
         try #require(writer.status == .completed, "\(String(describing: writer.error))")
+        if fileType == .m4v {
+            // Keep MP4 branding and chunk offsets.
+            var bytes = try Data(contentsOf: url)
+            try #require(bytes.count >= 32 && bytes[4..<12] == Data("ftypM4V ".utf8))
+            try #require(bytes[16..<32] == Data("M4V M4A isommp42".utf8))
+            bytes.replaceSubrange(8..<12, with: "mp42".utf8)
+            bytes.replaceSubrange(28..<32, with: "M4V ".utf8)
+            try bytes.write(to: url)
+        }
         if tracks == 1 {
             let asset = AVURLAsset(url: url)
             try await requirePlanted(planted + (scoped.first ?? []), in: asset.load(.metadata), at: "file")
