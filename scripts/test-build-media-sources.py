@@ -114,6 +114,18 @@ class MediaSourceTests(unittest.TestCase):
         self.assertEqual(self.record.read_text(), hashlib.sha256(self.source.read_bytes()).hexdigest() + "\n")
         self.assertEqual(self.stamp.read_text(), "built\n")
 
+    def test_source_archive_excludes_local_metadata(self):
+        license_path = self.bundle / "LICENSE"
+        subprocess.run(["/usr/bin/xattr", "-w", "com.example.macease.source", "private", license_path], check=True)
+        result = self.shell(BUILD_TAIL)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with tarfile.open(self.source, "r:xz") as archive:
+            self.assertEqual({entry.name for entry in archive}, {".", "./LICENSE"})
+            for entry in archive:
+                self.assertEqual((entry.uid, entry.gid, entry.uname, entry.gname), (0, 0, "", ""))
+                self.assertFalse(any("xattr" in key.lower() for key in entry.pax_headers))
+            self.assertEqual(archive.extractfile("./LICENSE").read(), license_path.read_bytes())
+
     def test_cache_requires_digest_record_without_hashing_archive(self):
         driver = self.root / "scripts/build-media-tools.sh"
         driver.parent.mkdir()

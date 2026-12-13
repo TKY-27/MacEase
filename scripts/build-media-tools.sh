@@ -320,7 +320,8 @@ cp "$root/LICENSE" "$source_bundle/"
 cp "$root/docs/media-tools.md" "$source_bundle/docs/"
 source_staging="$(mktemp -d "$source_archive.XXXXXX")"
 trap 'rm -rf "$source_staging"' EXIT
-tar --options xz:compression-level=0,xz:threads=4 -cJf "$source_staging/archive.tar.xz" -C "$source_bundle" .
+tar --no-mac-metadata --no-xattrs --no-acls --no-fflags --uid 0 --gid 0 --numeric-owner \
+    --options xz:compression-level=0,xz:threads=4 -cJf "$source_staging/archive.tar.xz" -C "$source_bundle" .
 source_digest="$(shasum -a 256 < "$source_staging/archive.tar.xz")"
 printf '%s\n' "${source_digest%% *}" > "$source_staging/archive.sha256"
 mv "$source_staging/archive.tar.xz" "$source_archive"
