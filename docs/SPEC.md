@@ -4148,7 +4148,8 @@ current. Turning the preview off withdraws that permission from a waiting
 request, so a storage-bar read never asks. The two-second timeout applies only
 to selection reads. Polling runs every 250 ms only while the panel is docked and
 Finder is frontmost; turning on, window changes and focus changes request an
-immediate read. Window IDs and a selection generation reject stale results.
+immediate read. During a drag, defer selection reads and synchronous focus
+checks until mouse-up. Window IDs and a selection generation reject stale results.
 Timeouts, an unavailable Finder and window-ID races are retried quietly on the
 next poll while the current preview stays visible; after three consecutive
 failures (0.75 seconds) the panel shows the problem and backs off for two

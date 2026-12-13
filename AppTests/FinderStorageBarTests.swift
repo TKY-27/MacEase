@@ -820,6 +820,48 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.storageBar.model.showsStartupDisk)
     }
 
+    func testDraggingDefersFocusAndSelectionChecksUntilRelease() async throws {
+        let (store, _) = try makeStore()
+        store.finderPreviewEnabled = true
+        let directory = try PreviewFixtures.directory(self)
+        let note = directory.appendingPathComponent("note.txt")
+        try Data("hello".utf8).write(to: note)
+        let reads = AtomicCounter()
+        let focusChecks = AtomicCounter()
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil },
+            readSelection: {
+                reads.increment()
+                return .success(.init(windowID: 42, urls: [note], folder: directory, view: .list))
+            })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: directory),
+            storageBar: FinderStorageBar(readsStatusBar: { true }),
+            reader: reader, isTrusted: { true }, finderIsFrontmost: { true },
+            frontWindowMatches: {
+                focusChecks.increment()
+                return true
+            })
+        defer { coordinator.stop() }
+        var window = FinderWindowTracker.Target(
+            id: 42, frame: CGRect(x: 100, y: 100, width: 900, height: 600),
+            screen: CGRect(x: 0, y: 0, width: 1600, height: 1000), visible: true, dragging: true)
+        coordinator.followTrackedWindow(window)
+        for _ in 0..<FinderPreviewCoordinator.transientFailureThreshold {
+            coordinator.pollSelectionForTesting()
+            coordinator.applySelectionResult(.failure(.timedOut), trackedWindowID: 42)
+            await Task.yield()
+        }
+        XCTAssertNil(coordinator.state.notice)
+        XCTAssertEqual(focusChecks.value, 0)
+        XCTAssertEqual(reads.value, 0)
+        window.dragging = false
+        coordinator.followTrackedWindow(window)
+        try await waitUntil { coordinator.state.urls == [note] }
+        XCTAssertEqual(reads.value, 1)
+        XCTAssertGreaterThan(focusChecks.value, 0)
+    }
+
     func testReadRequestedWhileBusyRunsAfterTheStaleOneIsRejected() async throws {
         let releaseFirst = DispatchSemaphore(value: 0)
         let reads = AtomicCounter()

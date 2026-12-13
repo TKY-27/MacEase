@@ -11,6 +11,7 @@ final class FinderWindowTracker: NSObject {
         let screen: CGRect
         let visible: Bool
         var slot: FinderPreviewGeometry.PreviewSlot?
+        var dragging = false
     }
 
     private static let motionTail: CFTimeInterval = 0.2
@@ -56,7 +57,7 @@ final class FinderWindowTracker: NSObject {
     var failed: (() -> Void)?
 
     var finderIsFrontmost: Bool { finder?.isActive == true }
-    var isDragging: Bool { displayLink != nil && NSEvent.pressedMouseButtons & 1 != 0 }
+    private var isDragging: Bool { displayLink != nil && NSEvent.pressedMouseButtons & 1 != 0 }
 
     private static let appNotifications = [kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification]
     private static let windowNotifications = [
@@ -386,7 +387,9 @@ final class FinderWindowTracker: NSObject {
             dragging: isDragging,
             previouslyVisible: previous?.visible == true,
             offscreenGlitchCount: &offscreenGlitchCount)
-        target = Target(id: id, frame: frame, screen: screen.visibleFrame, visible: visible, slot: previous?.slot)
+        target = Target(
+            id: id, frame: frame, screen: screen.visibleFrame, visible: visible, slot: previous?.slot,
+            dragging: isDragging)
         lastFailure = nil
         consecutiveTransientErrors = 0
         if previous != target { changed?() }

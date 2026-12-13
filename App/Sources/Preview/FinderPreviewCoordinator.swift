@@ -116,8 +116,9 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
 
     func followTrackedWindow(_ window: FinderWindowTracker.Target?, trusted: Bool = true) {
         self.trusted = trusted
+        let released = trackedWindow?.dragging == true && window?.dragging == false
         trackedWindow = window
-        followWindow()
+        followWindow(forceSelectionRead: released && finderFrontmost)
     }
 
     func toggle() {
@@ -240,8 +241,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         tracker.readsPreview = settings.finderPreviewEnabled
         tracker.changed = { [weak self] in
             guard let self else { return }
-            self.trackedWindow = self.tracker?.target
-            self.followWindow()
+            self.followTrackedWindow(self.tracker?.target, trusted: self.trusted)
         }
         tracker.focused = { [weak self] in
             guard let self else { return }
@@ -525,7 +525,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func readSelection(immediate: Bool = false) {
-        guard let target = trackedWindow, target.visible else { return }
+        guard let target = trackedWindow, target.visible, !target.dragging else { return }
         let previewActive = settings.finderPreviewEnabled && previewDocked
         let storageBarActive = settings.finderStorageBarEnabled && storageBar.wantsSelection
         guard previewActive || storageBarActive else { return }
@@ -543,6 +543,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             isCurrent: { [weak self] in
                 // Stale requests never reach the tracker.
                 guard let self, generation == requestedGeneration, targetID == requestedWindowID,
+                    trackedWindow?.dragging == false,
                     self.frontWindowMatchesCheck?() ?? (self.tracker?.frontWindowMatchesTarget() == true)
                 else { return false }
                 if previewActive {
@@ -604,7 +605,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             }
             return
         }
-        guard tracker?.isDragging != true else { return }
+        guard trackedWindow?.dragging != true else { return }
         consecutiveSelectionFailures += 1
         guard consecutiveSelectionFailures >= Self.transientFailureThreshold else { return }
         if forPreview {
