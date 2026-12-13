@@ -39,8 +39,24 @@ final class PreviewSealedPageTests: XCTestCase {
         XCTAssertTrue(page.html)
         let probe = try await PreviewWebProbe.loading(.generated(page.text))
         try await probe.settle()
+        let displayed = try await probe.evaluate(
+            """
+            (() => {
+              const image = document.images[0];
+              const rect = image.getBoundingClientRect();
+              return image.complete && rect.width > 0 && rect.height > 0
+                  && getComputedStyle(image).objectFit === 'contain';
+            })()
+            """)
+        XCTAssertEqual(displayed as? Bool, true)
+
+        // WebKit 26 reports the scaled SVG dimensions.
+        _ = try await probe.evaluate("document.images[0].style.cssText = 'width:auto;height:auto'")
+        try await probe.nextFrame()
         let width = try await probe.evaluate("document.images[0].naturalWidth")
+        let height = try await probe.evaluate("document.images[0].naturalHeight")
         XCTAssertEqual(width as? Int, 40)
+        XCTAssertEqual(height as? Int, 20)
         let title = try await probe.evaluate("document.title")
         XCTAssertEqual(title as? String, "")
         XCTAssertEqual(listener.connectionCount, 0)

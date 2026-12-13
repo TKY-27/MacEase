@@ -13,6 +13,15 @@ This log records measured macOS framework behavior, memory and latency experimen
 
 ---
 
+## SVG dimensions in WebKit (2026-12-14)
+
+The preview fits a 40 × 20 SVG inside a 368 × 268 image box. On
+[macOS 26](https://github.com/TKY-27/MacEase/actions/runs/49180826619),
+WebKit reported 368 × 184 for `naturalWidth` and `naturalHeight`.
+On macOS 27 it reported 40 × 20. With both CSS dimensions set to
+`auto`, both returned 40 × 20. The test checks the fitted image in the
+production layout before measuring its intrinsic size in the same page.
+
 ## AAC onset in native containers (2026-12-14)
 
 On macOS 27.2.1, FFmpeg decoded the first audible sample 2,112 frames
