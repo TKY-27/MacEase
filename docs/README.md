@@ -1,6 +1,6 @@
 # MacEase Documentation
 
-Welcome! This directory holds both user-facing guides and the engineering records that keep MacEase predictable, safe with user files, and easy to maintain.
+For Finder commands and supported formats, start with the [user guide](guide.md). For implementation and review, check the [product specification](SPEC.md) and the [decision records](adr/README.md).
 
 ## Where to Start
 

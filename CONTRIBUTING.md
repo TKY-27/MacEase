@@ -1,18 +1,18 @@
 # Contributing to MacEase
 
-Thanks for taking the time to contribute! This guide walks through local setup, everyday commands, and what reviews look for so you can ship changes smoothly.
+Use this guide to set up a development build, run the checks for your change, and prepare a pull request.
 
 ## Ground Rules
 
 - **Be kind and constructive.** See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 - **Never lose a user's file.** Anything touching file output, replacement, or Undo must preserve the commit sequence in [docs/SPEC.md](docs/SPEC.md) section 3.5.
-- **Keep licensing boundaries clean.** You may read GPL, LGPL, or AGPL projects (such as FFmpeg, LAME, gifski, pngquant, or Clop) to understand ideas, **never** to copy, translate, or adapt code into MacEase ([ADR 0013](docs/adr/0013-flect-style-menu-first-direction.md)). Document new native libraries in [SPEC §3.7](docs/SPEC.md#37-native-dependencies), pin them in `Vendor/deps.lock` and review their permissive licenses and generated notices. Retain Flect’s Apache-2.0 license and notices if reusing its code. Isolated helper binaries are limited to the exceptions in `SPEC.md` sections 22–25.
+- **Check licenses before reusing code.** You may read GPL, LGPL, or AGPL projects (such as FFmpeg, LAME, gifski, pngquant, or Clop) to understand ideas, **never** to copy, translate, or adapt code into MacEase ([ADR 0013](docs/adr/0013-flect-style-menu-first-direction.md)). Document new native libraries in [SPEC §3.7](docs/SPEC.md#37-native-dependencies), pin them in `Vendor/deps.lock` and review their permissive licenses and generated notices. Retain Flect’s Apache-2.0 license and notices if reusing its code. Isolated helper binaries are limited to the exceptions in `SPEC.md` sections 22–25.
 - **Own what you submit.** AI-assisted work is welcome as long as you understand, verify, and stand behind every line.
 
 ## Before Writing Code
 
 - **Bugs**: Search existing issues first, then open one with the bug template.
-- **New features**: Start with a feature request. MacEase keeps its Finder menu focused, so new menu entries benefit from quick design alignment before implementation.
+- **New features**: Start with a feature request. If you propose a Finder command, describe where it should appear and which selections should show it.
 - **Small fixes** (typos, localization tweaks, clear regressions): Feel free to open a pull request directly.
 
 ## Local Setup

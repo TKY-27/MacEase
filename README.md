@@ -6,52 +6,62 @@
 
 **English | [日本語](README.ja.md)**
 
-**Right-click any file or folder in Finder — convert, compress, preview, edit, and clean up right where you work.**
+**Convert, compress, and edit files with a right-click.**
 
-100% on-device · Keeps originals safe by default · Instant Undo from the menu bar · Built natively for Apple Silicon (macOS 26+)
+Files are processed on your Mac. Requires Apple Silicon and macOS 26 or later.
 
 </div>
 
 ---
 
-MacEase puts an everyday file toolkit directly inside Finder's context menu. There is no separate workspace to import files into and no cloud upload to wait on: pick an action, get a verified output beside your original (or replace via Trash), and undo anytime.
+Select files or folders in Finder, right-click, and choose an action from **MacEase**. You can convert or compress files without importing them into another app or uploading them to a service. By default, MacEase keeps the original and saves the result in the same folder.
+
+To undo a conversion or compression, open MacEase in the menu bar, find the operation, and click **Undo**.
 
 <div align="center">
 <table>
 <tr>
-<td align="center" width="44%">
-<img src="docs/images/folder-en.png" width="360" alt="MacEase inside Finder's right-click menu"><br>
-<sub><b>Right inside Finder</b> — tailored actions for whatever you select</sub>
+<td align="center" width="40%">
+<img src="docs/images/convert-en.png" width="270" alt="Finder’s MacEase menu with JPEG selected under Convert for a PNG image">
 </td>
-<td align="center" width="30%">
-<img src="docs/images/compress-en.png" width="250" alt="Target-size compression panel"><br><br>
-<img src="docs/images/activity-done-en.png" width="250" alt="Completed Activity card with Undo"><br>
-<sub><b>Exact byte targets</b> — with non-intrusive progress</sub>
-</td>
-<td align="center" width="26%">
-<img src="docs/images/menubar-en.png" width="210" alt="MacEase menu bar with Undo and Show in Finder"><br>
-<sub><b>One-click Undo</b> — right from the menu bar</sub>
+<td align="center" width="60%">
+<img src="docs/images/compress-en.png" width="410" alt="A 5 MB target for a 13.4 MB image"><br><br>
+<img src="docs/images/activity-done-en.png" width="410" alt="Activity after compression with Compare, Undo, and Show in Finder">
 </td>
 </tr>
 </table>
 </div>
 
-## Everyday Examples
+## Examples
 
-- **Jump straight into Terminal**: Right-click a folder (even one with spaces, quotes, or Japanese characters), choose **MacEase ▸ Copy Path**, and type `cd <paste>` in Terminal — paths are automatically shell-quoted when needed so they work immediately with `cd`, `open`, or `cat`.
-- **Fit Discord, X, or email limits in one click**: Right-click a large screen recording or photo and pick **Compress ▸ Discord** or **X**, or set an exact megabyte budget in **Custom Size…**. Your original file stays untouched.
-- **Inspect anything with Finder Preview**: Toggle **Show Finder Preview** to dock a read-only viewer flush beside Finder — syntax-highlighted code (47 languages), sortable CSV/TSV tables, Markdown, PDFs, fonts, ZIP/TAR contents, and non-native media like MKV or FLAC — without ever resizing your Finder window.
-- **Trim, mark up, and redact before sharing**: Open stills or clips in **Edit Photo…** / **Edit Video…** to cut segments, remove silent pauses, draw annotations, or apply privacy-hardened redactions that scrub both covered pixels and identifying metadata.
-- **Tidy up cluttered folders**: Run byte-verified **Remove Duplicates…** (never deleting the last copy), **Remove Empty Folders…**, **Analyze…**, or local Apple Intelligence **Organize…** on a messy Downloads folder, with full batch **Undo**.
+- **Compress a photo or screen recording.** Choose a preset such as **Discord** or **X** under **Compress**. For a 5 MB attachment limit, choose **Compress ▸ Custom Size…** and enter `5`.
+- **Convert PNG images to JPEG.** Select one or more PNG files and choose **Convert ▸ JPEG**. MacEase saves a separate JPEG for each image.
+- **Edit a photo or video before sharing it.** To hide a street address in a photo, choose **Edit Photo…**, press `X`, select **Solid**, and draw a rectangle over the address. The saved photo may still contain location metadata. In **Edit Video…**, you can cut unwanted scenes or remove silent pauses.
+- **Organize a folder.** Choose **Analyze…** to see what takes up space in a folder. **Remove Duplicates…** compares files byte for byte and keeps at least one copy of each. **Remove Empty Folders…** lets you review the folders before moving them to the Trash. With **Organize…**, you can review the folders Apple Intelligence suggests before moving any files.
+- **Change directories in Terminal.** Right-click a folder and choose **MacEase ▸ Copy Path**. If a submenu appears, choose **Copy Path for Terminal**. In Terminal, type `cd` followed by a space, paste the path, and press Return. MacEase adds shell quotes when needed, including for paths with spaces.
+- **Inspect a CSV or ZIP file.** Turn on **Show Finder Preview** and select a file in Finder. The preview panel lets you sort a CSV by column or list the files in a ZIP archive without extracting them.
 
-See the **[User Guide & Supported Formats](docs/guide.md)** for the complete list of image, video, audio, PDF, document, archive, encryption, and media-download tools.
+See the [User Guide](docs/guide.md) for supported formats, settings, and which actions you can undo.
+
+<details>
+<summary>View folder commands, conversion progress, and settings</summary>
+
+<p>
+<img src="docs/images/folder-en.png" width="205" alt="MacEase commands for a folder">
+<img src="docs/images/activity-run-en.png" width="420" alt="Activity after converting 41 of 48 images">
+</p>
+
+<img src="docs/images/settings-general-en.png" width="640" alt="Save options in General settings"><br>
+<img src="docs/images/settings-finder-en.png" width="640" alt="Finder Menu settings for images">
+
+</details>
 
 ## Install
 
 Requires an **Apple Silicon Mac** running **macOS 26 or later**.
 
-1. Download `MacEase-<version>.dmg` from the [official download page](https://macease-site.pages.dev/#download) (verify its SHA-256 checksum if you like), open it, and drag **MacEase** to **Applications**.
-2. Open **MacEase**. Because release builds are self-signed rather than Apple-notarized (preserving your macOS privacy permissions across updates), macOS pauses the first launch — click **Open Anyway** in **System Settings > Privacy & Security**.
+1. Download `MacEase-<version>.dmg` from the [official download page](https://macease-site.pages.dev/#download) and optionally verify its SHA-256 checksum. Open the DMG and drag **MacEase** to **Applications**.
+2. Open **MacEase**. Release builds are self-signed and have not been notarized by Apple. If macOS blocks the first launch, click **Open Anyway** in **System Settings > Privacy & Security**.
 3. Click **Turn On** in the Welcome window to enable the Finder extension, then right-click any file or folder in Finder and choose **MacEase**.
 
 <details>

@@ -6,31 +6,27 @@
 
 **[English](README.md) | 日本語**
 
-**Finder の右クリックメニューから、変換・圧縮・プレビュー・編集・整理をいつもの場所でサッと完結。**
+**右クリックで完結。**
 
-すべて Mac 上でローカル処理 · 元のファイルを自動で保護 · メニューバーからすぐ「取り消す」 · Apple Silicon ネイティブ設計（macOS 26 以降）
+ファイルの変換・圧縮・編集はすべて Mac 上で行います。Apple Silicon 搭載の Mac（macOS 26 以降）に対応しています。
 
 </div>
 
 ---
 
-MacEase は、日々のファイル作業を Finder のコンテキストメニューに統合するツールキットです。専用ウインドウへの読み込みやクラウドへのアップロードは不要。右クリックから操作を選ぶだけで元のファイルの隣に検証済みの結果を保存し（ゴミ箱経由の置き換えにも対応）、いつでも取り消せます。
+Finder でファイルやフォルダを右クリックし、**MacEase** から操作を選びます。変換や圧縮のためにファイルを別のアプリに読み込んだり、外部サービスにアップロードしたりする必要はありません。初期設定では、元のファイルを残して同じフォルダに新しいファイルを保存します。
+
+変換や圧縮を取り消すには、メニューバーの MacEase から対象の操作を選び、**取り消す** をクリックします。
 
 <div align="center">
 <table>
 <tr>
-<td align="center" width="44%">
-<img src="docs/images/folder-ja.png" width="360" alt="Finder の右クリックメニューに表示された MacEase"><br>
-<sub><b>Finder から直感操作</b> — 選択した項目に合うメニューだけを表示</sub>
+<td align="center" width="40%">
+<img src="docs/images/convert-ja.png" width="270" alt="Finder で PNG 画像を右クリックし、MacEase の「変換」で JPEG を選択">
 </td>
-<td align="center" width="30%">
-<img src="docs/images/compress-ja.png" width="250" alt="目標サイズ指定の圧縮パネル"><br><br>
-<img src="docs/images/activity-done-ja.png" width="250" alt="処理完了時のアクティビティ表示"><br>
-<sub><b>サイズぴったりの圧縮</b> — 作業を邪魔しない進行表示</sub>
-</td>
-<td align="center" width="26%">
-<img src="docs/images/menubar-ja.png" width="210" alt="メニューバーからの取り消しと Finder で表示"><br>
-<sub><b>ワンクリックで取り消す</b> — メニューバーからいつでも復元</sub>
+<td align="center" width="60%">
+<img src="docs/images/compress-ja.png" width="410" alt="13.4 MB の画像の目標サイズを 5 MB に設定"><br><br>
+<img src="docs/images/activity-done-ja.png" width="410" alt="圧縮後のアクティビティで「比較…」「取り消す」「Finder で表示」を選べる">
 </td>
 </tr>
 </table>
@@ -38,21 +34,35 @@ MacEase は、日々のファイル作業を Finder のコンテキストメニ�
 
 ## 使用例
 
-- **右クリックからターミナルへ即移動**: フォルダやファイルを選び **MacEase ▸ パスをコピー** をクリックして、ターミナルで `cd <ペースト>` や `open <ペースト>` を実行するだけ。空白・引用符・日本語を含むパスも必要に応じて自動でシェルクォートされます。
-- **Discord や X の容量制限にワンクリック圧縮**: 大きすぎる画面収録や写真を右クリックして **圧縮 ▸ Discord** / **X** を選ぶか、**サイズを指定…** で目標 MB を入力すれば、元のファイルを残したまま上限内に収めます。
-- **Finder の隣でそのまま中身を確認**: **Finderプレビューを表示** をオンにすると、Finder ウインドウのサイズを変えずに読み取り専用パネルが追従。47言語のコードハイライト、並べ替え可能な CSV/TSV 表、Markdown、PDF、フォント、ZIP/TAR の中身、MKV や FLAC などのメディアまでその場で確認できます。
-- **共有前のトリミング・注釈・墨消し**: **写真を編集…** / **動画を編集…** でセグメントのカットや無音部分の除去、ペンでの書き込みが可能。墨消しは対象ピクセルを処理前に上書きし、撮影情報以外の自由記述メタデータやサムネイルも自動で除去します。
-- **散らかったフォルダを安全に整理**: バイト単位で一致を確認する **重複ファイルを削除…**（最後の1つは必ず保持）、**空のフォルダを削除…**、容量レポートの **分析…**、Apple Intelligence によるローカル自動仕分け **整理…** まで、すべて一括の **取り消す** に対応しています。
+- **写真や画面収録を圧縮する**　**圧縮** から **Discord** や **X** を選びます。添付先の上限が 5 MB なら、**圧縮 ▸ カスタムサイズ…** に `5` と入力します。
+- **PNG 画像を JPEG に変換する**　画像を選んで **変換 ▸ JPEG** をクリックします。複数の画像を選ぶと、それぞれを別の JPEG ファイルとして保存します。
+- **共有前に写真や動画を編集する**　写真に写った住所を隠すには、**写真を編集…** で `X` キーを押し、**塗りつぶし** を選んで住所を囲みます。保存後も画像の位置情報は残ることがあります。**動画を編集…** では不要な場面や無音部分を削除できます。
+- **フォルダを整理する**　**分析…** で容量の内訳を確認し、**重複ファイルを削除…** で内容が完全に一致するファイルを探します。同じ内容のファイルは必ず 1 つ以上残ります。**空のフォルダを削除…** では、対象を確認してからゴミ箱に移せます。**整理…** では、Apple Intelligence が提案する仕分け先を移動前に確認できます。
+- **選択したフォルダに `cd` で移動する**　フォルダを右クリックし、**MacEase ▸ パスをコピー** を選びます。サブメニューが表示されたら **ターミナル用にパスをコピー** を選びます。ターミナルで `cd` と半角スペースを入力し、パスを貼り付けて Return キーを押します。空白などを含むパスには必要な引用符が付きます。
+- **CSV や ZIP の中身を確認する**　**Finderプレビューを表示** をオンにすると、Finder で選んだファイルの内容がパネルに表示されます。CSV は列ごとに並べ替えられ、ZIP は展開せずにファイル一覧を確認できます。
 
-画像・動画・オーディオ・PDF・書類・アーカイブ・暗号化・メディアダウンロードの全機能と対応形式は **[User Guide & Supported Formats](docs/guide.md)** をご覧ください。
+[ユーザーガイド（英語）](docs/guide.md)に、対応形式、設定、操作を取り消せる条件をまとめています。
+
+<details>
+<summary>フォルダの操作、変換の進捗、設定画面を見る</summary>
+
+<p>
+<img src="docs/images/folder-ja.png" width="205" alt="フォルダを右クリックしたときの MacEase メニュー">
+<img src="docs/images/activity-run-ja.png" width="420" alt="48 枚中 31 枚の変換が完了したアクティビティ">
+</p>
+
+<img src="docs/images/settings-general-ja.png" width="640" alt="一般設定で保存方法を選択"><br>
+<img src="docs/images/settings-finder-ja.png" width="640" alt="画像の右クリックメニューに表示する操作を選択">
+
+</details>
 
 ## インストール
 
 **Apple Silicon 搭載の Mac**（**macOS 26 以降**）で動作します。
 
-1. [公式ダウンロードページ](https://macease-site.pages.dev/ja/#download)から `MacEase-<version>.dmg` をダウンロードして開き（必要に応じて SHA-256 チェックサムを確認）、**MacEase** を **アプリケーション** にドラッグします（DMG ファイルのマウント時に確認が求められる場合があります）。
-2. **MacEase** を開きます。リリース版はアップデート時も macOS の権限設定を引き継げるよう自己署名（Apple の公証なし）で配布しているため、初回起動時に確認が求められます。**システム設定 > プライバシーとセキュリティ** の **このまま開く** をクリックしてください。
-3. ウェルカムウインドウで Finder 拡張機能の **オンにする** をクリックすれば準備完了です。Finder でファイルやフォルダを右クリックし、**MacEase** から操作を選べます。
+1. [公式ダウンロードページ](https://macease-site.pages.dev/ja/#download)から `MacEase-<version>.dmg` をダウンロードします。必要に応じて SHA-256 チェックサムを確認し、DMG を開いて **MacEase** を **アプリケーション** にドラッグします。DMG を開くときに macOS が確認を求める場合があります。
+2. **MacEase** を開きます。リリース版は自己署名で、Apple の公証を受けていません。初回起動を macOS がブロックした場合は、**システム設定 > プライバシーとセキュリティ** の **このまま開く** をクリックしてください。
+3. ウェルカムウインドウで Finder 拡張機能の **オンにする** をクリックします。Finder でファイルやフォルダを右クリックし、**MacEase** から操作を選べます。
 
 <details>
 <summary>ターミナルからインストールする（リリース証明書を自動検証）</summary>
@@ -95,8 +105,8 @@ make test          # ビルドスクリプト・分離検証・Go ブリッジ�
 詳細ドキュメントは英語で管理しています。
 
 - **[User Guide & Supported Formats](docs/guide.md)** — 機能一覧、Finderプレビュー、写真・動画エディタ、対応フォーマット表、設定、FAQ
-- **[Documentation Index](docs/README.md)** — 設計・同梱ランタイム・検証記録など `docs/` 配下の案内図
-- **[Product Specification](docs/SPEC.md)** — 製品仕様と動作定義のマスタードキュメント
+- **[Documentation Index](docs/README.md)** — 設計・同梱ランタイム・検証記録など `docs/` 内の文書一覧
+- **[Product Specification](docs/SPEC.md)** — 各機能の動作と受け入れ条件
 - **[Architecture Decision Records](docs/adr/README.md)** — 技術・UX 上の意思決定の記録
 - **[Contributing](CONTRIBUTING.md)** — コマンド一覧、コードスタイル、テスト方針、リリース手順
 - **[Security Policy](SECURITY.md)** — 脆弱性の報告窓口、署名方式、実行時の境界設計

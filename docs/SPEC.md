@@ -41,17 +41,19 @@ through Trash and Undo. There is no main document window workflow.
 
 Principles:
 
-- **Right-click and done.** Every operation starts from the Finder context
-  menu. Preset and format leaves run immediately. Custom menu entries are
+- **Finder commands.** Users start file operations from the Finder context
+  menu. Choosing a preset or format starts the operation immediately. Custom menu entries are
   limited to Resize, Compress and Playback Speed. Other windows collect essential input,
   confirm destructive work, or present results.
-- **Never lose a file.** An original is never modified or removed until the
-  output is fully written and verified. HatchZip is the explicit exception:
-  verified, durable output replaces archive bytes progressively (section 8.5). Replaced originals go to the Trash and
-  every batch can be undone.
-- **Local only.** All processing is on-device. No telemetry. The network is
-  used for update checks, explicitly requested media downloads, temporary
-  user-started private-LAN sharing, and OS-managed model and asset downloads.
+- **File replacement.** MacEase keeps the original in place until the
+  output is fully written and verified. HatchZip is an exception:
+  verified, durable output replaces archive bytes progressively (section 8.5).
+  Undo restores replaced originals from the Trash. Permanent deletion and
+  in-place HatchZip extraction cannot be undone.
+- **Processing and network access.** File processing runs on the Mac. MacEase
+  sends no telemetry. It uses the network for update checks, requested media downloads,
+  temporary LAN sharing started by the user, and HTML previews granted network access.
+  macOS may also download models and assets.
   The v3 enhancement models ship with the app; no runtime model download or
   model-installation UI is required. Other local file operations remain offline.
 - **Native.** Apple frameworks first, permissive C libraries where Apple has no
@@ -1216,9 +1218,8 @@ or OK buttons. Language changes ask before relaunch because active jobs stop.
 | Advanced | Concurrency, Security: Create New Token, History: Clear History…, Reset All Settings… with confirmation, Troubleshooting: Logs (Open Console), Copy Diagnostics. Full Disk Access stays on Folder Access. Reset preserves history and preset overrides unless explicitly selected. |
 | About | Version, links, MIT license, third-party notices. |
 
-Rarely changed options sit one click deeper: duplicate matching filters
-behind **Matching**, pinned keys and primitive-array sorting behind **More
-Sort Options**. Numeric menu values keep invalid text visible beside an inline
+Open **Matching** to change duplicate matching filters. Open **More Sort
+Options** to pin keys or sort arrays of primitive values. Numeric menu values keep invalid text visible beside an inline
 message and never save it.
 
 Per-preset visibility uses stable operation/preset IDs and preserves hidden

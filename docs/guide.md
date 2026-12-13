@@ -1,6 +1,6 @@
 # MacEase User Guide
 
-MacEase lives inside Finder's right-click menu. Select one or more files or folders, right-click, and pick an action — no separate main window or drag-and-drop workflow required.
+In Finder, select one or more files or folders, right-click the selection, and choose **MacEase**. The menu lists actions for the selected file types.
 
 ## Contents
 
@@ -28,13 +28,15 @@ MacEase lives inside Finder's right-click menu. Select one or more files or fold
 
 ## How It Works
 
-- **Tailored menus per selection**: Choosing files of one kind shows that kind's operations directly; mixed selections group choices by kind and count. Items you use most sit in **MacEase**, and everything else stays tidy under **More**.
-- **Preset leaves run immediately**: Picking a format or preset starts the job right away. Items ending in **`…`** open a focused window for input, preview, or confirmation.
-- **Originals stay safe by default**: Unless you switch **Settings > General > Save results** to **Replace original**, MacEase writes a new file beside the source (adding ` (2)`, ` (3)` on name collisions) and never overwrites existing files. In **Replace original** mode, MacEase verifies the output first and moves the original to the Trash so you can still **Undo**.
-- **Works even without the Finder extension**: In iCloud-managed folders that suppress Finder Sync menus (or whenever the extension is off), Release builds also expose **Finder > Services > MacEase…** (`MacEase Dev` Debug builds omit the Services item so Finder never lists duplicates).
+- **Menu contents.** If you select several file types, MacEase groups actions by type and shows the number of files in each group. Use **Settings > Finder Menu** to choose which commands appear directly under **MacEase** and which appear under **More**.
+- **Formats and presets.** Choose **Convert > JPEG** to start converting the selected images immediately. An ellipsis (…) means the command opens a window for settings, a preview, or confirmation.
+
+  <img src="images/convert-en.png" width="273" alt="JPEG selected in the Convert submenu for a PNG image">
+- **Saving results.** By default, conversions and edits create a file in the source folder. If the name is taken, MacEase adds ` (2)`, ` (3)`, and so on. If you choose **Settings > General > Save results > Replace original**, MacEase verifies the output before moving the original to the Trash. **Undo** restores it while it remains there.
+- **If the menu is missing.** In the release build, use **Finder > Services > MacEase…** when the extension is off or an iCloud folder hides extension menus. MacEase Dev omits this service to avoid duplicate entries.
 
 > [!IMPORTANT]
-> **Extract with HatchZip** is the one intentional exception to original retention: it extracts supported local archives in place while progressively reclaiming archive disk space, without confirmation or Undo. Keep a backup first if you still need the archive file.
+> **Extract with HatchZip** normally reclaims archive space as it extracts files. Archives with CP932 filenames are extracted to a new folder and kept intact. There is no confirmation prompt or Undo. Make a copy first if you need to keep the archive.
 
 ---
 
@@ -42,22 +44,22 @@ MacEase lives inside Finder's right-click menu. Select one or more files or fold
 
 ### Finder Preview
 
-Turn on **Finder Preview** from the Finder **MacEase** menu, the menu bar icon, or **Settings > Finder Windows**. A lightweight read-only panel follows the front Finder window without ever moving or resizing Finder itself:
+Choose **MacEase > Show Finder Preview** in Finder, use the MacEase menu bar icon, or turn on the preview in **Settings > Finder Windows**. The read-only panel updates when you change the selection in the front Finder window.
 
-- **Smart placement**: Docks flush beside Finder when the screen has room (right side first, or left if only the left fits). When space is tight — including full screen — it overlays Finder's right edge and offers a collapse button to tuck into a small edge tab.
-- **Quick actions**: Header controls let you step through multi-file selections (`⌥⌘←` / `⌥⌘→`), open with the default app, or click **Edit in MacEase** on photos and videos. Press `⌘F` to search inside text, code, tables, Markdown, HTML, and PDFs, or `⌘W` to turn the preview off.
-- **Rich built-in viewers**:
+- **Panel position.** The panel opens to the right of the Finder window if it fits, then tries the left. If neither side has room, it covers the right edge of the window. Click the collapse button to reduce it to a tab. The Finder window keeps its size and position.
+- **Preview controls**: Header controls let you step through multi-file selections (`⌥⌘←` / `⌥⌘→`), open with the default app, or click **Edit in MacEase** on photos and videos. Press `⌘F` to search inside text, code, tables, Markdown, HTML, and PDFs, or `⌘W` to turn the preview off.
+- **File previews**
   - **Code & text**: Line numbers, syntax highlighting for 47 languages, encoding switcher (UTF-8/16/32, Shift_JIS, EUC-JP, GB18030, Big5, EUC-KR, and more), full-row diff tinting, and inline markers + warnings for hidden or bidirectional control characters.
   - **Structured data & web**: **Table** / **Source** toggle for CSV and TSV (sortable columns, up to 50,000 rows × 256 columns); **Formatted** / **Source** for JSON and plists; **Preview** / **Source** for Markdown, SVG, and HTML.
   - **Images, PDFs & fonts**: Fit / 100% zoom, double-click zoom, Live Text, alpha checkerboard, animated playback, and metadata popover for images; TOC, zoom, and password unlock for PDFs; multi-size specimen and face switcher for font files and collections.
-  - **Archives & media**: Zero-extraction contents browser for ZIP, TAR, and compressed TAR; inline audio player with artwork and volume; native video player; and on-demand **Convert and Play** for non-native formats (such as MKV, WebM, Ogg, FLAC, WMV, or WMA — up to 10 min video / 30 min audio, 512 MiB input, 5-minute conversion timeout, local non-quarantined files only).
+  - **Archives & media**: Browse ZIP, TAR, and compressed TAR archives without extracting them; inline audio player with artwork and volume; native video player; and on-demand **Convert and Play** for non-native formats (such as MKV, WebM, Ogg, FLAC, WMV, or WMA — up to 10 min video / 30 min audio, 512 MiB input, 5-minute conversion timeout, local non-quarantined files only).
 
 > [!NOTE]
 > **Untrusted & downloaded HTML stays offline by default.** HTML opens in **Source**, and its **Preview** blocks scripts, links, forms, and network loads unless you click **Run Scripts with Network Access** for that file version or add its parent to **Trusted Folders**. Files carrying macOS internet quarantine stay restricted even inside a trusted folder.
 
 ### Storage Bar
 
-When Finder's status bar is visible (**View > Show Status Bar**), MacEase overlays a clean strip showing the volume name, an accent-colored capacity gauge, free space, and the selected item count (leaving Finder's icon-size slider uncovered in icon view). It never inspects selected files, avoiding unexpected permission prompts. Toggle it in **Settings > Finder Windows**.
+When Finder's status bar is visible (**View > Show Status Bar**), MacEase displays a bar showing the volume name, an accent-colored capacity gauge, free space, and the selected item count (leaving Finder's icon-size slider uncovered in icon view). It never inspects selected files, avoiding unexpected permission prompts. Toggle it in **Settings > Finder Windows**.
 
 ---
 
@@ -70,9 +72,9 @@ Available directly in the **MacEase** menu (or promoted to Finder's top-level co
 | Command | What it does |
 | --- | --- |
 | **Update Available** | Appears at the top of **MacEase** when a newer release is published, opening the Update window |
-| **Show / Hide Finder Preview** | Toggles the docked Finder Preview panel on or off |
+| **Show / Hide Finder Preview** | Show or hide the preview of the current selection |
 | **New File** | Creates an untitled Text (`.txt`), Markdown (`.md`), Rich Text (`.rtf`), or Word (`.docx`) file in the target folder (supports Undo) |
-| **Copy Path** | Copies space-separated, shell-quoted paths ready to paste directly into Terminal (`cd`, `open`, `cat`) |
+| **Copy Path** | Copies paths for use with `cd`, `open`, or `cat`. MacEase quotes each path as needed and separates multiple paths with spaces. If a submenu appears, choose **Copy Path for Terminal**. |
 | **Open Terminal Here** | Opens Terminal — or iTerm, Ghostty, Warp, WezTerm, kitty, or a custom app — at the selected folder |
 | **yt-dlp…** | Placed directly in Finder's context menu by default for folders and folder backgrounds to open Media Download |
 
@@ -80,7 +82,7 @@ Available directly in the **MacEase** menu (or promoted to Finder's top-level co
 
 | Operation | Summary |
 | --- | --- |
-| **Edit Photo…** | Batch or single-photo darkroom editor with adjustments, styles, crop, straighten, redactions, and ink/shape markup |
+| **Edit Photo…** | Adjust color and exposure, apply styles, crop, straighten, cover sensitive details, or add drawings and shapes to one or more photos |
 | **Convert** | PNG, JPEG, HEIC, WebP, AVIF, JPEG XL, GIF, TIFF, BMP, TGA, ICO, ICNS, SVG (traced or embedded PNG), PDF, and **SDR** for HDR photos |
 | **Compress** | Platform presets (Discord, X, Instagram, Email, Web), quality levels, or an exact decimal **Custom Size…** target |
 | **Resolution** | Scale by percentage, long-edge pixels (down to 360 px without enlarging smaller inputs), or **Custom Size…** |
@@ -109,16 +111,17 @@ Available directly in the **MacEase** menu (or promoted to Finder's top-level co
 | **Rotate / Background** | 90° turns, custom angle, flips, or person/subject background removal, blur, and solid backdrops |
 
 > [!NOTE]
-> **Broad input decoding.** Formats that macOS and MacEase's native demuxers cannot read directly (such as WMV, MPEG, VOB, M2TS, MXF, RealMedia, WMA, DTS, WavPack, or Monkey's Audio) decode into a verified staged intermediate via the bundled FFmpeg first, and **always save as a new file** so your original is untouched.
+> **Formats that require FFmpeg.** Formats that macOS and MacEase's native demuxers cannot read directly (such as WMV, MPEG, VOB, M2TS, MXF, RealMedia, WMA, DTS, WavPack, or Monkey's Audio) decode into a verified staged intermediate via the bundled FFmpeg first, and **always save as a new file** so your original is untouched.
 
 ### Photo & Video Editor
 
-The shared dark-mode workspace follows familiar macOS conventions (Photos and Keynote shortcuts, menu bar commands while open, and standard unsaved-changes protection on close or quit):
+The photo and video editors share keyboard shortcuts and menu commands. If you close the editor or quit with unsaved changes, MacEase asks whether to save them.
 
 - **Tools & shortcuts**: `A` Adjust (Light, Color, Detail), `S` Styles (live thumbnail previews), `C` Crop (or select segment under playhead in video), hold `M` to compare with original, `Z` toggle 100% zoom, `⌘R` / `⌥⌘R` rotate, `⌘E` auto-enhance photo, `⌥⌘I` toggle inspector.
 - **Video timeline**: `Space` play/pause, `J` / `K` / `L` shuttle (up to 8×), `I` / `O` set trim points, `⌘B` split, `⌫` ripple delete, `⌥F` insert freeze frame (0.1–30 s), `⇧⌘S` save current frame, **Reverse** (segments up to 60 s), **Remove Silence…**, and **Add Music…** (with automatic 1 s end fade).
 - **Markup & Redaction**: Floating palette with Select (`V`), Pen (`P`), Marker (`H`), Pencil (`N`), Eraser (`E`), Ruler (`R`), Redact (`X` — Mosaic, Blur, or Solid), Text (`T`), shapes/arrows, standard color well + 8 recent colors + screen eyedropper, cross-editor copy/paste, and Keynote Arrange shortcuts (`⇧⌘F` / `⇧⌘B`).
-- **Privacy-hardened redactions**: Solid redactions overwrite covered source pixels *before* any geometry, scaling, or color filter runs, and saving any edit with a redaction strips free-text metadata, embedded thumbnails, cover art, gain maps, Finder tags/comments, and custom ICC profiles (retaining only a strict allowlist of dates, dimensions, camera/exposure facts, and location). Cover lossy/compressed content with a small margin, and empty the Trash if using **Replace Original**.
+- **Hiding information in a photo or video.** Press `X`, choose **Solid**, and draw a rectangle slightly larger than the text or object. MacEase replaces the covered pixels before cropping, scaling, or filtering. In a video, check the entire time range in which the object appears.
+- **What remains in the file.** Saving with **Solid**, **Mosaic**, or **Blur** removes free-text metadata, embedded thumbnails, cover art, gain maps, Finder tags and comments, and custom ICC profiles. Dates, dimensions, camera settings, and **location** can remain. Check these fields before sharing. **Replace original** moves the unedited file to the Trash.
 
 ### Audio
 
@@ -154,7 +157,7 @@ The shared dark-mode workspace follows familiar macOS conventions (Photos and Ke
 
 ### Folders & Automatic Organization
 
-<img src="images/folder-en.png" width="460" alt="Finder context menu on a folder showing MacEase folder actions">
+<img src="images/folder-en.png" width="219" alt="MacEase commands for a folder, including Organize, Analyze, and Remove Duplicates">
 
 | Operation | Summary |
 | --- | --- |
@@ -163,14 +166,14 @@ The shared dark-mode workspace follows familiar macOS conventions (Photos and Ke
 | **Rename… / AI Rename…** | Prefix/suffix, find/replace, numbering, and date rules with live preview, or Apple Intelligence naming for direct images and PDFs |
 | **Analyze…** | Combined disk-usage report across selected folders with CSV, JSON, HTML, TXT, and Markdown export |
 | **Folder Tree** | Copy a Unicode tree diagram to the clipboard or save as `.txt` / `.md` |
-| **Remove Duplicates…** | Byte-verified duplicate finder (size + SHA-256 + byte comparison, never deleting the last copy) |
+| **Remove Duplicates…** | Checks file sizes and SHA-256 hashes, then compares matching files byte for byte. Keeps at least one copy of each file |
 | **Remove Empty Folders…** | Scan and confirm moving empty directory trees to the Trash |
 
 ### Archives & General Utilities
 
 | Operation | Summary |
 | --- | --- |
-| **Extract with HatchZip** | In-place durable extraction for local ZIP, 7z, TAR, `tar.gz`/`tgz`, and `.NNN` split volumes (`hatchzip-core` 0.1.10) with Pause/Resume; archives using Japanese Windows (CP932) filenames automatically extract to a new folder and keep the archive |
+| **Extract with HatchZip** | Extracts files in place and reclaims space from local ZIP, 7z, TAR, `tar.gz`/`tgz`, and `.NNN` split volumes (`hatchzip-core` 0.1.10) with Pause/Resume; archives using Japanese Windows (CP932) filenames automatically extract to a new folder and keep the archive |
 | **Extract** | Non-destructive RAR extraction into a new folder |
 | **Browse Contents…** | Inspect, search, preview, and selectively save files from a ZIP archive without unpacking everything |
 | **Share with QR Code…** | Temporary 15-minute private-LAN HTTP server with a 32-byte random token for 1–20 files (unencrypted HTTP — use on trusted Wi-Fi/Ethernet only; stays active while the window is open) |
@@ -185,22 +188,20 @@ Right-click a folder or folder background and choose **yt-dlp…**:
 - Paste or drop public HTTP(S) URLs, press `Return` (or `⌘R`) to **Analyze**, pick **Video**, **Audio Only**, or **Images**, choose format/resolution/subtitles, and press `Return` again to **Download**.
 - **Formats**: **No Re-encoding** (Original Format, or MKV preserving all video/audio/subtitle tracks) and **Converts If Needed** (MP4, WebM, M4A, MP3, WAV, FLAC). Activity asks before MP4 or WebM omits extra audio or subtitle tracks.
 - **Images mode**: Uses isolated `gallery-dl` on a reviewed allowlist of single public posts, albums, and galleries (1–512 images, writing a `MacEase Source.json` origin record; profile/feed crawling is refused).
-- **Boundaries**: Bundled `yt-dlp`, `gallery-dl`, Python, QuickJS-NG, and `ffmpeg` run offline-configured with no user cookies, login, DRM bypass, live-stream recording, local/LAN fetches, or system proxy traversal. See [media-tools.md](media-tools.md).
+- **Network access.** The download tools contact public sites directly. They do not use your browser cookies or system proxy, connect to local network addresses, sign in, bypass DRM, or record live streams. See [media-tools.md](media-tools.md) for details on the bundled tools.
 
 ---
 
 ## Activity, Undo & Menu Bar
 
 <img src="images/compress-en.png" width="400" alt="Custom Size compression panel"><br>
-<img src="images/activity-run-en.png" width="400" alt="Activity window running"><br>
-<img src="images/activity-done-en.png" width="400" alt="Activity window completed">
+<img src="images/activity-run-en.png" width="400" alt="Activity showing 41 of 48 images converted"><br>
+<img src="images/activity-done-en.png" width="400" alt="Completed compression with Compare, Undo, and Show in Finder">
 
-- **Non-intrusive progress**: **Activity** appears automatically without stealing Finder focus when a job runs longer than 2 seconds. Closing the window never cancels running work.
-- **Clear outcomes**: Completed rows separate clean successes (with expandable notes if format differences occurred), stream-omission confirmation questions, **Compare…** (synchronized side-by-side viewer for compressed/converted still images), and **Retry Failed…**.
+- **Progress.** By default, **Activity** opens when a job takes longer than two seconds without taking focus from Finder. Closing it leaves the job running.
+- **Results.** Expand a note to review format changes. Use **Compare…** to view an original still image and its compressed or converted copy together. If a file fails, choose **Retry Failed…**. If the selected format cannot preserve all tracks, Activity may ask whether to continue without the unsupported tracks.
 - **Decimal targets**: Custom size targets use decimal megabytes (`10 MB` = `10,000,000` bytes).
-- **Menu bar extras**: Access active jobs, recent batches with **Undo** and **Show in Finder**, **Finder Preview**, and **Pick Color from Screen** (copies `#RRGGBB` and keeps **Last Color** for RGB/HSL copies during the session). Hide the menu bar icon anytime in **Settings > General** — launching MacEase again opens **Settings**.
-
-<img src="images/menubar-en.png" width="300" alt="MacEase menu bar menu">
+- **Menu bar.** Click the MacEase icon to view active jobs or choose **Undo** or **Show in Finder** for a recent result. You can also toggle **Finder Preview** or use **Pick Color from Screen** to copy `#RRGGBB`. **Last Color** lets you copy RGB or HSL values until you quit. If you hide the icon in **Settings > General**, open MacEase again to return to Settings.
 
 ---
 
@@ -233,7 +234,7 @@ Right-click a folder or folder background and choose **yt-dlp…**:
 
 ## Settings
 
-Open **Settings** (`⌘,`) from the menu bar icon — changes take effect immediately.
+Open **Settings** (`⌘,`) from the menu bar icon. Language changes require a relaunch.
 
 <img src="images/settings-general-en.png" width="600" alt="MacEase General Settings"><br>
 <img src="images/settings-finder-en.png" width="600" alt="MacEase Finder Menu Settings">
@@ -264,7 +265,7 @@ VoiceOver is not a supported or verified interaction mode, though native accessi
 
 ## Updating MacEase
 
-MacEase checks GitHub Releases at launch and once a day (disable anytime in **Settings > General**). It never downloads or installs updates behind your back. When a new release is out, click **Update Available** in the Finder menu or menu bar to open the Update window, then either run the verified Terminal installer from the [README](../README.md#install) or replace `MacEase.app` in `/Applications` from the new DMG.
+MacEase checks GitHub Releases at launch and once a day unless you disable update checks in **Settings > General**. You choose when to download and install a release. Click **Update Available** in Finder or the menu bar, then follow the [installation instructions](../README.md#install) for the DMG or the signed Terminal installer.
 
 ---
 
@@ -294,6 +295,6 @@ Releases are signed with a stable self-signed certificate (so your macOS privacy
 <details>
 <summary><b>Does MacEase send my files anywhere?</b></summary>
 
-No. File conversions, edits, OCR, upscaling, audio enhancement, and AI organization all run locally on your Mac. Network access happens only when you explicitly download media URLs, check GitHub for app updates (optional), share selected files over your local LAN via QR code, or run an HTML preview after granting it network access.
+Conversion, editing, text recognition, upscaling, audio enhancement, and folder organization run on your Mac. **Share with QR Code…** makes selected files available on your local network. Media downloads, update checks, and interactive HTML previews with network access can contact external sites. macOS may also download models and language assets.
 
 </details>
