@@ -18,6 +18,7 @@ struct MediaInput {
     let hasMultipleTracks: Bool
     let skippedStreams: Set<SkippedMediaStream>
     let duration: Int64
+    var heAudioEnd: CMTime?
     var hasContainerDescriptiveMetadata = false
     var hasContainerTrackMetadata = false
     var disabledTrackNumbers: Set<Int> = []
@@ -260,10 +261,20 @@ struct MediaInput {
             }
             var audio: MediaTrack?
             if let audioTrack { audio = try await AssetTracks.describe(audioTrack, number: 2) }
+            var audioEnd: CMTime?
+            if let audioTrack, audio?.codec == .aac,
+                let format = try await audioTrack.load(.formatDescriptions).first,
+                let codec = CMAudioFormatDescriptionGetRichestDecodableFormat(format)?.pointee.mASBD.mFormatID,
+                codec == kAudioFormatMPEG4AAC_HE || codec == kAudioFormatMPEG4AAC_HE_V2
+            {
+                let range = try await audioTrack.load(.timeRange)
+                if range.end.isNumeric, range.duration > .zero { audioEnd = range.end }
+            }
             return MediaInput(
                 url: url, backend: .asset(asset, video: videoTrack, audio: audioTrack), video: video, audio: audio,
                 hasMultipleTracks: videoTracks.count > 1 || audioTracks.count > 1, skippedStreams: skippedStreams,
-                duration: duration, hasContainerDescriptiveMetadata: false, hasContainerTrackMetadata: false,
+                duration: duration, heAudioEnd: audioEnd, hasContainerDescriptiveMetadata: false,
+                hasContainerTrackMetadata: false,
                 transform: transform)
         } catch {
             if UntrustedMediaAsset.isReferenceForbidden(error) {

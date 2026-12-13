@@ -340,6 +340,24 @@ import UniformTypeIdentifiers
         #expect(try Data(contentsOf: source) == originalBytes)
     }
 
+    @Test(arguments: ["ffmpeg-h264-heaac.mp4", "ffmpeg-h264-heaac-v2.mp4"])
+    func heAACStopsAtRequestedFrame(name: String) async throws {
+        let source = try fixture(name)
+        let input = try await MediaInput.open(source)
+        let audio = try #require(input.audio)
+        let end: Int64 = 1_500_000_000
+        let stream = try VideoPCMSource(input: input, track: audio, start: 500_000_000, end: end)
+        var lastFrame: Int64 = 0
+        var total = 0
+        while let chunk = try await stream.next() {
+            let frames = chunk.samples.count / stream.channels
+            total += frames
+            lastFrame = Int64((Double(chunk.timestamp) * stream.sampleRate / 1e9).rounded()) + Int64(frames)
+        }
+        #expect(lastFrame == 66_150)
+        #expect(total == 44_100)
+    }
+
     @Test(arguments: ["wav", "flac", "mp3", "m4a-aac"], ["ffmpeg-h264-heaac.mp4", "ffmpeg-h264-heaac-v2.mp4"])
     func extractionDecodesHEAACAtItsOutputRate(preset: String, name: String) async throws {
         let source = try fixture(name)

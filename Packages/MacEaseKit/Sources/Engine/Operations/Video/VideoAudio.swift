@@ -62,6 +62,7 @@ final class VideoPCMSource {
     }
 
     private var source: Source
+    private var presentationEnd: CMTime?
     private let decoder: AudioPacketDecoder?
     private let start: Int64
     private let end: Int64
@@ -86,6 +87,9 @@ final class VideoPCMSource {
         case .asset(let asset, _, let audio):
             guard let audio else { throw EngineError.decodeFailed("missing audio track") }
             let range = Transcoder.readerRange(start: start, end: end, track: track)
+            if let limit = input.heAudioEnd, let rate = CMTimeScale(exactly: sampleRate) {
+                presentationEnd = min(limit, range.end).convertScale(rate, method: .roundHalfAwayFromZero)
+            }
             source = .asset(
                 try AssetTrackReader(asset: asset, track: audio, number: track.number, mode: .pcm, range: range))
             decoder = nil
@@ -145,7 +149,17 @@ final class VideoPCMSource {
                 guard bytes.isMultiple(of: MemoryLayout<Float>.size) else {
                     throw EngineError.decodeFailed("invalid PCM sample length")
                 }
-                var samples = [Float](repeating: 0, count: bytes / MemoryLayout<Float>.size)
+                var count = bytes / MemoryLayout<Float>.size
+                // HE-AAC sometimes flushes beyond the edit.
+                if let presentationEnd {
+                    let first = sample.presentationTimeStamp.convertScale(
+                        presentationEnd.timescale, method: .roundHalfAwayFromZero)
+                    let remaining = presentationEnd - first
+                    guard remaining.isNumeric else { throw EngineError.decodeFailed("invalid PCM timestamp") }
+                    if remaining.value <= 0 { continue }
+                    if remaining.value < Int64(count / channels) { count = Int(remaining.value) * channels }
+                }
+                var samples = [Float](repeating: 0, count: count)
                 let status = samples.withUnsafeMutableBytes { bytes in
                     guard let destination = bytes.baseAddress else {
                         return OSStatus(kCMBlockBufferBadLengthParameterErr)
