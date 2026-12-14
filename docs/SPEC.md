@@ -3157,9 +3157,11 @@ ignored until the next check.
   Matroska CodecDelay audio copied into AVI, FLV or extracted audio, uses whole
   packets on the edited presentation timeline, starting at or after the trim
   origin without negative timestamps or trailing padding. Its start may differ
-  by up to one audio frame. Native copies of Matroska CodecDelay audio keep every
-  packet and currently play the priming, because AVAssetWriter ignores trims on
-  container packets. Rate-changing audio edits fail with an unsupported-timing
+  by up to one audio frame. For full Matroska copies into MP4, MOV or M4V,
+  keep every packet and signal one contiguous 1,024-frame AAC-LC priming
+  packet using the native timing bridge (ADR 0116). Other Matroska CodecDelay
+  layouts retain the previous native copy behavior and may play the priming.
+  Rate-changing audio edits fail with an unsupported-timing
   error before their packets are appended (ADRs 0023, 0024 and 0056).
 - AVI indexes reject duplicate or overlapping OpenDML chunk references.
   Index reads are capped at the smaller of the file size and 128 MiB;
@@ -4762,6 +4764,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2026-12-14: Preserve one packet of AAC-LC priming and the audible range
+  when copying a full Matroska track to MP4, MOV or M4V (ADR 0116).
 - 2026-12-14: Signal AAC encoder priming on every MP4, MOV and M4V encode
   to keep audio in sync across players (ADR 0115).
 - 2026-12-14: Read both ISO and Adobe RGB gain-map calibrations on macOS 26

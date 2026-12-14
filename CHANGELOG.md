@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Trim occasional extra silence at the end of HE-AAC audio when extracting
   a track or saving a selected range.
 - Keep newly encoded AAC in sync with video in MP4, MOV and M4V files.
+- Preserve the first AAC packet and audio timing when copying MKV files
+  with one packet of AAC-LC priming to MP4, MOV or M4V.
 - Prevent a crash on macOS 26 when an HDR gain map has an invalid EXIF
   orientation.
 - Keep standard-definition colors when reversing clips, reserve highlight

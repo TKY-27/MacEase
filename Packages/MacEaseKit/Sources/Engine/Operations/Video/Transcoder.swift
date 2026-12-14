@@ -111,7 +111,7 @@ enum Transcoder {
                     stages.append(
                         try await PacketCopyStage(
                             input: input, track: track, number: number, start: start, end: end,
-                            destination: plan.container))
+                            destination: plan.container, stagingDirectory: url.deletingLastPathComponent()))
                 case .encode(let codec, let kilobits):
                     if plan.playbackSpeed == 1 {
                         stages.append(
@@ -333,12 +333,14 @@ final class PacketCopyStage: StreamStage {
     private var audibleStart: Int64?
     private var containerShift: Int64?
     private var aacPacketDuration: Int64?
+    private var prerollDirectory: URL?
+    private var nativePreroll: (start: Int64, delay: Int64)?
     private let preservesVideoPresentation: Bool
     private(set) var output: OutputTrack?
 
     init(
         input: MediaInput, track: MediaTrack, number: Int, start: Int64, end: Int64,
-        destination: OutputContainer? = nil, preservesVideoPresentation: Bool = false
+        destination: OutputContainer? = nil, preservesVideoPresentation: Bool = false, stagingDirectory: URL? = nil
     ) async throws {
         self.number = number
         self.start = start
@@ -375,6 +377,9 @@ final class PacketCopyStage: StreamStage {
                 if start == 0 { pendingPriming = track.codecDelay }
             }
             source = .container(demuxer, sourceTrack: track.number)
+            if destination?.fileType != nil, start == 0, end == .max, track.codec == .aac, track.codecDelay > 0 {
+                prerollDirectory = stagingDirectory
+            }
             output = OutputTrack(track: described, format: nil)
             synthesizesDecodeTimes = Self.reorderingCodecs.contains(track.codec)
         }
@@ -423,6 +428,16 @@ final class PacketCopyStage: StreamStage {
         if primingStart != nil, codecDelay == nil { window = [] }
         guard !window.isEmpty else { return [] }
         if reorderShift == nil { reorderShift = synthesizesDecodeTimes ? try shift(for: window) : 0 }
+        if let prerollDirectory {
+            self.prerollDirectory = nil
+            if let track = output?.track, window.count >= 2,
+                let packet = try await NativeAACPreroll.recover(
+                    track: track, first: window[0], next: window[1], directory: prerollDirectory)
+            {
+                window[0] = packet
+                nativePreroll = (packet.timestamp, track.codecDelay)
+            }
+        }
         // Keep late frames that earlier frames reference.
         guard window.contains(where: { ($0.outputTimestamp ?? $0.timestamp) < end }) else {
             window = []
@@ -430,6 +445,10 @@ final class PacketCopyStage: StreamStage {
             return []
         }
         var packet = window.removeFirst()
+        if let nativePreroll {
+            packet.outputTimestamp = max(
+                nativePreroll.start, try Self.delayed(packet.timestamp, by: -nativePreroll.delay))
+        }
         if synthesizesDecodeTimes, packet.decodeTimestamp == nil {
             packet.decodeTimestamp = try decodeTime(for: packet)
         }

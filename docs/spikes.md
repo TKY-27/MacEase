@@ -13,6 +13,21 @@ This log records measured macOS framework behavior, memory and latency experimen
 
 ---
 
+## Matroska AAC-LC preroll (2026-12-14)
+
+The [macOS 26 conversion](https://github.com/TKY-27/MacEase/actions/runs/49173785337)
+read 96 packets after copying 95 from Matroska. The first packet appeared
+twice. The macOS 27.2.1 reader returned 95 packets but reported an edit
+starting at 2,112 frames and a duration of 94,848 frames at 48 kHz.
+
+The [two-packet comparison](https://github.com/TKY-27/MacEase/actions/runs/49181912059)
+used the same first two AAC packets and edit with and without a roll
+recovery group. Only the version with the group preserved all 95 packets,
+a 1,024-frame edit and 96,000 audible frames across MP4, MOV and M4V on
+both systems. The macOS 27 engine test also compared all stereo samples
+from the bundled FFmpeg decoder against the source. The samples matched
+exactly. The SDK's public decoder refresh count was 1 in both variants.
+
 ## SVG dimensions in WebKit (2026-12-14)
 
 The preview fits a 40 × 20 SVG inside a 368 × 268 image box. On

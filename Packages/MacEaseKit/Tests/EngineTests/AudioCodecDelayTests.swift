@@ -168,6 +168,38 @@ extension VideoAudioTests {
 }
 
 extension AudioCopyTimingTests {
+    @Test func nativeAACPrerollRequiresOneContinuousPrimingPacket() async throws {
+        let directory = try AudioSignals.temporaryFolder()
+        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: directory) } }
+        let original = try #require(
+            Bundle.module.url(forResource: "ffmpeg-h264-aac.mp4", withExtension: nil, subdirectory: "Resources"))
+        let source = directory.appending(path: "preroll.mkv")
+        try await Transcoder.run(
+            try await MediaInput.open(original),
+            plan: TranscodePlan(container: .mkv, video: nil, audio: .copy), to: source
+        ) { _ in }
+        var demuxer = try MatroskaDemuxer(url: source)
+        let track = try #require(demuxer.tracks.first)
+        var first = try #require(try demuxer.nextPacket())
+        var next = try #require(try demuxer.nextPacket())
+        let gap = 100 * Nanoseconds.perMillisecond
+        next.timestamp += gap
+        #expect(try await NativeAACPreroll.recover(track: track, first: first, next: next, directory: directory) == nil)
+        first.timestamp += gap
+        let delayed = try #require(
+            try await NativeAACPreroll.recover(track: track, first: first, next: next, directory: directory))
+        #expect(delayed.payload == first.payload)
+        #expect(delayed.outputTimestamp == gap)
+        #expect(delayed.trimDurationAtStart == track.codecDelay)
+        var partial = track
+        partial.codecDelay /= 2
+        #expect(
+            try await NativeAACPreroll.recover(track: partial, first: first, next: next, directory: directory) == nil)
+        first.payload = Data(count: 65_537)
+        #expect(try await NativeAACPreroll.recover(track: track, first: first, next: next, directory: directory) == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == [source.lastPathComponent])
+    }
+
     @Test func matroskaCodecDelayCopyPreservesGapAfterPriming() async throws {
         let directory = try AudioSignals.temporaryFolder()
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -142,6 +142,36 @@ import UniformTypeIdentifiers
         #expect(abs(converted.count - reference.count) < 1_024 * channels)
     }
 
+    @Test(arguments: [OutputContainer.mp4, .mov, .m4v])
+    func matroskaAACCopyKeepsPacketsAndDecodedSamples(container: OutputContainer) async throws {
+        let original = try fixture()
+        let directory = original.deletingLastPathComponent()
+        let source = directory.appending(path: "audio.mkv")
+        let output = directory.appending(path: "copy.\(container.fileExtension)")
+        try await Transcoder.run(
+            try await MediaInput.open(original),
+            plan: TranscodePlan(container: .mkv, video: .copy, audio: .copy), to: source
+        ) { _ in }
+        let expected = try containerPackets(source)
+        try #require(expected.count == 95)
+        try await Transcoder.run(
+            try await MediaInput.open(source),
+            plan: TranscodePlan(container: container, video: .copy, audio: .copy), to: output
+        ) { _ in }
+        let after = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        #expect(!after.contains { $0.hasSuffix(".m4a") })
+        #expect(try await assetPackets(output) == expected)
+        let audio = try #require(try await AVURLAsset(url: output).loadTracks(withMediaType: .audio).first)
+        let edit = try #require(try await audio.load(.segments).first { !$0.isEmpty })
+        #expect(edit.timeMapping.source.start == CMTime(value: 1_024, timescale: 48_000))
+        #expect(edit.timeMapping.target == CMTimeRange(start: .zero, duration: CMTime(value: 2, timescale: 1)))
+        let reference = try await ffmpegAudio(original)
+        let decoded = try await ffmpegAudio(output)
+        #expect(reference.count == 96_000 * 2)
+        let identical = decoded.elementsEqual(reference)
+        #expect(identical)
+    }
+
     @Test func conversionCopiesCompatibleAudioWhileReencodingVideo() async throws {
         let fixture = try fixture()
         let input = try await MediaInput.open(fixture)
