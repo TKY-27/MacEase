@@ -127,7 +127,11 @@ extension MediaEditorModelTests {
         window.orderFront(nil)
         defer { window.close() }
         view.layoutSubtreeIfNeeded()
+        // macOS 26 drops same-turn clicks.
+        try await Task.sleep(for: .milliseconds(100))
         let point = NSPoint(x: view.bounds.maxX - 8, y: view.bounds.midY)
+        let button = try XCTUnwrap(view.hitTest(view.convert(point, to: view.superview)) as? NSButton)
+        XCTAssertTrue(button.isEnabled)
         func event(_ type: NSEvent.EventType) throws -> NSEvent {
             try XCTUnwrap(
                 NSEvent.mouseEvent(
@@ -321,10 +325,12 @@ extension MediaEditorModelTests {
         return try XCTUnwrap(window.attachedSheet)
     }
 
-    private func closeFlowEventually(_ condition: () -> Bool) async throws {
+    private func closeFlowEventually(
+        file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool
+    ) async throws {
         let deadline = ContinuousClock.now + .seconds(10)
         while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertTrue(condition(), "Timed out waiting for the close flow")
+        XCTAssertTrue(condition(), "Timed out waiting for the close flow", file: file, line: line)
     }
 
     private static func texts(in view: NSView?) -> [String] {

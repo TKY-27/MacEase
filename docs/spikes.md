@@ -87,6 +87,15 @@ On macOS 27.2.1, delivering a dismissal through the binding captured
 Entering photo Markup now invalidates that binding. The regression test
 also verifies that the restored inspector still accepts user changes.
 
+On [macOS 26.7.3](https://github.com/TKY-27/MacEase/actions/runs/49226728122)
+the save cancellation button was enabled and hit-tested correctly, but
+all three clicks delivered immediately after ordering the window were
+lost. Forcing display or making the window key gave the same result.
+Clicks after 20 or 100 ms succeeded in all six trials. On 27.2.1 all 21
+trials succeeded. Allow 100 ms for initial display in this one test.
+Queue mouse-up before sending mouse-down so synchronous tracking can
+complete. Keep the actual click and the original ten-second deadline.
+
 ## Video color and ProRes fallback (2026-12-14)
 
 In [CI run 49131700926](https://github.com/TKY-27/MacEase/actions/runs/49131700926),
