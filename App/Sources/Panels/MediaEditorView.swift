@@ -107,8 +107,10 @@ struct MediaEditorView: View {
     /// Markup's absent inspector isn't a choice.
     var inspectorBinding: Binding<Bool> {
         guard model.inspectorAvailable else { return .constant(false) }
+        let generation = model.inspectorGeneration
         return Binding(
-            get: { model.inspectorShown }, set: { if model.inspectorAvailable { model.inspectorShown = $0 } })
+            get: { model.inspectorShown },
+            set: { if model.inspectorGeneration == generation { model.inspectorShown = $0 } })
     }
 
     private var showsMarkupPalette: Bool { model.category == .markup && !model.original && model.ready }

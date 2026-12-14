@@ -79,10 +79,13 @@ the download panel. Request CPU recognition where supported and run the
 same request on a known word first. Keep checking the actual rendered
 notice for MP4, WebM and Original Format. The device gate rejects skips.
 
-The photo inspector also lost its visibility preference after returning
-from Markup. A delayed dismissal could write through a binding created
-while the inspector was unavailable. Give that state a constant binding.
-The regression test delivers the delayed write after the switch.
+The photo inspector lost its visibility preference after returning from
+Markup. A constant binding while Markup was active blocked dismissals
+from that tool, but the [hosted check failed again](https://github.com/TKY-27/MacEase/actions/runs/49196034634).
+On macOS 27.2.1, delivering a dismissal through the binding captured
+*before* entering Markup reproduced the failure after returning to Adjust.
+Entering photo Markup now invalidates that binding. The regression test
+also verifies that the restored inspector still accepts user changes.
 
 ## Video color and ProRes fallback (2026-12-14)
 

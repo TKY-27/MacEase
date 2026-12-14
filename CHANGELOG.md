@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the photo inspector open when a delayed dismissal arrives after
+  switching back from Markup.
+
 ## [5.1.0] - 2026-12-14
 
 ### Added

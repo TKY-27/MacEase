@@ -61,7 +61,14 @@ extension MediaEditorModelTests {
         try await Task.sleep(for: .milliseconds(600))
         model.category = .adjust
         unavailable.wrappedValue = false
+        active.wrappedValue = false
+        XCTAssertTrue(model.inspectorShown, "A dismissal from before Markup must not hide the restored inspector")
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertTrue(model.inspectorShown, "Markup has no inspector; that is not the user hiding it")
+        let restored = view.rootView.inspectorBinding
+        restored.wrappedValue = false
+        XCTAssertFalse(model.inspectorShown)
+        restored.wrappedValue = true
+        XCTAssertTrue(model.inspectorShown)
     }
 }

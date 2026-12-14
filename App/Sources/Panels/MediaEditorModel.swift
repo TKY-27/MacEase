@@ -103,7 +103,13 @@ final class MediaEditorModel {
     let staging: StagingArea
     var values = EditorValues()
     var initialVideoRange: ClosedRange<Double>?
-    var category: EditorCategory
+    var category: EditorCategory {
+        didSet {
+            if !isVideo, category == .markup, oldValue != .markup { inspectorGeneration += 1 }
+        }
+    }
+    /// Dismissals can outlive a Markup round-trip.
+    private(set) var inspectorGeneration = 0
     var original = false
     /// Remembered for this window only.
     var inspectorShown = true
