@@ -128,13 +128,17 @@ extension MediaEditorModelTests {
         defer { window.close() }
         view.layoutSubtreeIfNeeded()
         let point = NSPoint(x: view.bounds.maxX - 8, y: view.bounds.midY)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = try XCTUnwrap(
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(
                 NSEvent.mouseEvent(
-                    with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                    with: type, location: view.convert(point, to: nil), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime,
                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-            window.sendEvent(event)
         }
+        let down = try event(.leftMouseDown)
+        // AppKit may track synchronously until mouse-up.
+        NSApp.postEvent(try event(.leftMouseUp), atStart: false)
+        window.sendEvent(down)
         try await closeFlowEventually { presses == 1 }
 
         let model = try await photoModel()
