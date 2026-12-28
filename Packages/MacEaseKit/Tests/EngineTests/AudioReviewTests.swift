@@ -41,7 +41,7 @@ import Testing
         #expect(samples.suffix(4).allSatisfy { $0 < 0 })
     }
 
-    @Test func targetSizeIncludesTextTagsAndSearchesPastSixBitrates() async throws {
+    @Test func targetSizeDoesNotReserveSpaceForSourceTags() async throws {
         let folder = try AudioSignals.temporaryFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let source = folder.appending(path: "tagged.opus")
@@ -64,8 +64,10 @@ import Testing
         }
         let size = try #require(staged.url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
         #expect(Int64(size) <= target)
-        #expect(try await AudioInput(url: staged.url).tags() == tags)
-        #expect(FileManager.default.fileExists(atPath: source.path))
+        #expect(Int64(size) > target - 24_000)
+        #expect(try await AudioInput(url: staged.url).tags().isEmpty)
+        #expect(context.warnings.isEmpty)
+        #expect(try await AudioInput(url: source).tags() == tags)
     }
 
     @Test func targetSizeReachesMinimumBitrateAcrossContainerOverhead() async throws {
@@ -123,7 +125,7 @@ import Testing
             AudioFormat.opus.supportedKilobits(sampleRate: input.sampleRate, channels: input.channels).first)
         let baseline = try AudioFileEncoder(
             url: minimum, target: AudioTarget(format: .opus, kilobits: lowest), sampleRate: input.sampleRate,
-            channels: input.channels, bitDepth: input.bitDepth, isFloat: input.isFloat, tags: tags)
+            channels: input.channels, bitDepth: input.bitDepth, isFloat: input.isFloat)
         let decoded = try input.open()
         while let chunk = try decoded.read() { try await baseline.write(chunk) }
         try await baseline.finish()

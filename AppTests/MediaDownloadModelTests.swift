@@ -7,6 +7,308 @@ import XCTest
 
 @MainActor
 final class MediaDownloadModelTests: XCTestCase {
+    func testDownloadRequestErrorsUseTheTranslatedReasonWithoutAnEmptyFilename() throws {
+        let japanese = try XCTUnwrap(Bundle.main.path(forResource: "ja", ofType: "lproj").flatMap(Bundle.init(path:)))
+        let reasons = [
+            "Image galleries keep their original formats": "ギャラリーの画像は元の形式で保存されます",
+            "Subtitle language is unavailable": "選択した言語の字幕は利用できません",
+            "Gallery route lookup failed": "ギャラリーの取得方法を確認できませんでした",
+            "The audio track headers are incomplete": "オーディオトラックのヘッダに欠落があります",
+            "The remuxed media is incomplete": "トラックをまとめ直したファイルに欠落があります",
+        ]
+        for (key, translation) in reasons {
+            XCTAssertEqual(japanese.localizedString(forKey: key, value: nil, table: nil), translation)
+        }
+        let reason = "Subtitle language is unavailable"
+        XCTAssertEqual(
+            UserMessages.describeDownloadRequestError(EngineError.invalidInput(.malformed(reason))),
+            String(localized: "Subtitle language is unavailable"))
+    }
+
+    func testMultipleLinkSeparatorsPreservePathsAndRedirectQueries() throws {
+        let known = try XCTUnwrap(URL(string: "https://example.com/old"))
+        let intake = MediaLinkIntake(
+            "HTTPS://EXAMPLE.COM/old https://EXAMPLE.com/a,b?q=1,2&next=https://other.test/x%20y%2Cz"
+                + ",HTTP://Example.COM/b\tbad\nhttps://example.com/c\r\nhttp://example.com/b",
+            existing: [known])
+        XCTAssertEqual(
+            intake.additions.map(\.absoluteString),
+            [
+                "https://example.com/a,b?q=1,2&next=https://other.test/x%20y%2Cz",
+                "http://example.com/b", "https://example.com/c",
+            ])
+        XCTAssertEqual(intake.invalid, [4])
+        XCTAssertFalse(intake.exceedsLimit)
+    }
+
+    func testDistinctLinkLimitIncludesAlreadyQueuedPages() throws {
+        let pages = (0..<101).map { "https://example.com/\($0)" }
+        let queued = try XCTUnwrap(URL(string: pages[0]))
+        let repeated = Array(repeating: pages[1], count: 105)
+        let within = MediaLinkIntake((repeated + pages.prefix(100)).joined(separator: " "), existing: [queued])
+        XCTAssertFalse(within.exceedsLimit)
+        XCTAssertEqual(within.additions.map(\.absoluteString), Array(pages[1..<100]))
+        let over = MediaLinkIntake(pages.dropFirst().joined(separator: "\t"), existing: [queued])
+        XCTAssertTrue(over.exceedsLimit)
+    }
+
+    func testFailedLinkCanBeAddedAgainAndStillCountsTowardTheLimit() async throws {
+        let root = try fixtureFolder()
+        let tools = try fakeTools(in: root)
+        let model = MediaDownloadModel(destination: root, tools: tools)
+        addTeardownBlock { await model.close() }
+        let script = """
+            #!/bin/sh
+            for page; do :; done
+            if [ "$page" = "https://example.com/again" ] && [ ! -e '\(root.path)/ready' ]; then exit 1; fi
+            name=$(basename "$page")
+            printf '{"id":"%s","title":"%s","webpage_url":"%s"}' "$name" "$name" "$page"
+            """
+        try Data(script.utf8).write(to: tools.python)
+        let failed = try XCTUnwrap(URL(string: "https://example.com/again"))
+        model.editURLs("https://example.com/kept \(failed)")
+        try await eventually { !model.isAnalyzing }
+        XCTAssertEqual(model.failures.map(\.url), [failed])
+        model.prepareForMoreLinks()
+        model.editURLs((1...99).map { "https://example.com/\($0)" }.joined(separator: " "))
+        XCTAssertNotNil(model.error)
+        XCTAssertTrue(model.pending.isEmpty)
+        XCTAssertEqual(model.failures.map(\.url), [failed])
+        try Data().write(to: root.appending(path: "ready"))
+        model.urls = "\(failed) \(failed) https://example.com/kept"
+        model.analyze()
+        XCTAssertEqual(model.pending, [failed])
+        XCTAssertTrue(model.failures.isEmpty)
+        try await eventually { !model.isAnalyzing }
+        XCTAssertEqual(model.sources.map(\.title), ["kept", "again"])
+        XCTAssertTrue(model.failures.isEmpty)
+    }
+
+    func testMixedClipboardAndDropKeepValidLinksInOrderAcrossModes() async throws {
+        let root = try fixtureFolder()
+        let tools = try fakeTools(in: root)
+        let script = """
+            #!/bin/sh
+            for argument; do page="$argument"; done
+            case "$*" in
+              *--dump-json*) printf '[[2,{"title":"Gallery"}],[3,"http://cdn.invalid/i.jpg",{"extension":"jpg"}]]';;
+              *"from gallery_dl import extractor"*) printf '["directlink:"]';;
+              *) printf '{"id":"video","title":"Video","webpage_url":"%s"}' "$page";;
+            esac
+            """
+        try Data(script.utf8).write(to: tools.python)
+        let pasteboard = NSPasteboard(name: .init("MediaLinks-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let pages = try ["a", "b", "c", "d", "e"].map { try XCTUnwrap(URL(string: "https://example.com/" + $0)) }
+        pasteboard.clearContents()
+        pasteboard.setString(
+            "\(pages[0]) \(pages[1])\thttps://user:secret@example.com/?private=123\n\(pages[2]),\(pages[3])",
+            forType: .string)
+        for kind in [MediaDownloadKind.video, .audio, .images] {
+            let model = MediaDownloadModel(destination: root, tools: tools)
+            addTeardownBlock { await model.close() }
+            model.kind = kind
+            if kind == .video {
+                model.editURLs(try XCTUnwrap(pasteboard.string(forType: .string)))
+            } else {
+                model.pasteClipboardURLs(pasteboard.name)
+            }
+            XCTAssertEqual(model.pending, Array(pages.prefix(4)))
+            XCTAssertEqual(model.waitingCount, 2)
+            let warning = try XCTUnwrap(model.error)
+            XCTAssertTrue(warning.contains("3"))
+            XCTAssertFalse(warning.contains("secret") || warning.contains("private"))
+            try await eventually { !model.isAnalyzing }
+            XCTAssertEqual(model.sources.map(\.webpageURL), Array(pages.prefix(4)))
+            XCTAssertEqual(model.error, warning)
+            model.addDroppedLinks(["\(pages[0])\t\(pages[4]),\(pages[4])"])
+            XCTAssertEqual(model.pending, [pages[4]])
+            try await eventually { !model.isAnalyzing }
+            XCTAssertEqual(model.sources.map(\.webpageURL), pages)
+            XCTAssertEqual(model.selectedIDs.count, kind == .images ? 0 : 5)
+        }
+    }
+
+    func testNameDraftCommitsOnReturnFocusChangeAndDownloadButCancelsOnEscape() async throws {
+        let root = try fixtureFolder()
+        let model = MediaDownloadModel(destination: root, tools: try fakeTools(in: root, count: 2))
+        addTeardownBlock { await model.close() }
+        model.urls = "https://example.com/list"
+        model.analyze()
+        try await eventually { model.sources.count == 2 }
+        let first = model.sources[0]
+        let second = model.sources[1]
+        model.selectedIDs = [first.id]
+        model.editName(first)
+        model.nameDraft = " ..旅行の記録. "
+        model.submitURLs { _ in
+            XCTFail("Return started a download"); throw CancellationError()
+        }
+        XCTAssertNil(model.editingID)
+        XCTAssertEqual(model.customNames[first.id], "旅行の記録")
+        XCTAssertEqual(model.selectedIDs, [first.id])
+        model.editName(first)
+        model.nameDraft = "Discard"
+        model.cancelName()
+        XCTAssertEqual(model.customNames[first.id], "旅行の記録")
+        model.selectedIDs.removeAll()
+        model.kind = .audio
+        model.selectedIDs = [first.id]
+        model.editName(first)
+        XCTAssertEqual(model.nameDraft, "旅行の記録")
+        model.nameDraft = " ... "
+        model.editName(second)
+        XCTAssertNil(model.customNames[first.id])
+        model.nameDraft = "Remaining"
+        model.editName(first)
+        XCTAssertEqual(model.customNames[second.id], "Remaining")
+        model.nameDraft = "Downloaded"
+        model.download { request in
+            XCTAssertEqual(request.selections.map(\.customName), ["Downloaded"])
+            XCTAssertTrue(request.selections.allSatisfy { $0.format.audioOnly })
+            return (UUID(), Task { nil })
+        }
+        XCTAssertNil(model.editingID)
+        XCTAssertEqual(model.customNames, [second.id: "Remaining"])
+        model.clearResults()
+        XCTAssertTrue(model.customNames.isEmpty)
+    }
+
+    func testTrimsOnlyOverrideTheEditedVideo() async throws {
+        let model = try await selectedDownloads(in: fixtureFolder(), count: 2)
+        let first = model.sources[0]
+        let ranges = [0.5..<2, 5..<8.5]
+        let captions = try XCTUnwrap(first.subtitles.first)
+        model.format = .mkv
+        model.subtitle = captions
+        model.selectedIDs.remove(first.id)
+        model.setVideoRanges(ranges, for: first)
+        model.kind = .audio
+        model.download { request in
+            XCTAssertTrue(request.selections.allSatisfy { $0.videoRanges.isEmpty && $0.format == .audio })
+            throw CancellationError()
+        }
+        model.kind = .video
+        model.editName(first)
+        model.nameDraft = "Highlights"
+        model.download { request in
+            XCTAssertEqual(request.selections.map(\.videoRanges), [ranges, []])
+            XCTAssertEqual(request.selections.map(\.format), [.mp4, .mkv])
+            XCTAssertEqual(request.selections.map(\.subtitle), [nil, captions])
+            XCTAssertEqual(request.selections.map(\.customName), ["Highlights", nil])
+            return (UUID(), Task { nil })
+        }
+        XCTAssertTrue(model.videoRanges.isEmpty)
+    }
+
+    func testTrimSheetSplitsAndDeletesBeforeDownload() async throws {
+        let model = try await selectedDownloads(in: fixtureFolder(), count: 1)
+        let source = try XCTUnwrap(model.sources.first)
+        let host = NSHostingView(
+            rootView: DownloadTrimSheet(source: source, ranges: []) { model.setVideoRanges($0, for: source) }
+                .background(Color(nsColor: .windowBackgroundColor)))
+        let window = hostedWindow(host, frame: NSRect(origin: .zero, size: host.fittingSize))
+        window.level = .belowDesktop
+        window.orderFront(nil)
+        defer { window.close() }
+        try await PreviewFixtures.withAccessibilityEnabled {
+            for title in [String(localized: "Split"), String(localized: "Delete Segment"), String(localized: "Apply")] {
+                try await HostedControl.press(title, in: host)
+                if title == String(localized: "Split") {
+                    host.layoutSubtreeIfNeeded()
+                    let rendered = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                    host.cacheDisplay(in: host.bounds, to: rendered)
+                    let snapshot = XCTAttachment(
+                        data: try XCTUnwrap(rendered.representation(using: .png, properties: [:])),
+                        uniformTypeIdentifier: "public.png")
+                    snapshot.name = "trim-panel"
+                    snapshot.lifetime = .keepAlways
+                    add(snapshot)
+                }
+            }
+        }
+        XCTAssertEqual(model.videoRanges[source.id], [0..<5])
+        XCTAssertTrue(model.downloads.isEmpty)
+    }
+
+    func testHostedNameEditorHandlesReturnEscapeAndDownload() async throws {
+        let root = try fixtureFolder()
+        let model = MediaDownloadModel(destination: root, tools: try fakeTools(in: root))
+        addTeardownBlock { await model.close() }
+        model.urls = "https://example.com/video"
+        model.analyze()
+        try await eventually { model.canDownload }
+        let source = try XCTUnwrap(model.sources.first)
+        var requests: [MediaDownloadRequest] = []
+        var closed = false
+        let host = NSHostingView(
+            rootView: MediaDownloadView(
+                model: model, close: { closed = true },
+                start: { request in
+                    requests.append(request)
+                    return (UUID(), Task { nil })
+                }, progress: { _ in nil }))
+        let window = hostedWindow(host, frame: NSRect(x: 0, y: 0, width: 820, height: 640))
+        window.level = .belowDesktop
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        try await eventually { window.isVisible && host.bounds.width > 0 }
+
+        func field(in view: NSView, named name: String) -> NSTextField? {
+            if let text = view as? NSTextField, text.isEditable, text.stringValue == name { return text }
+            for child in view.subviews {
+                if let found = field(in: child, named: name) { return found }
+            }
+            return nil
+        }
+        func edit(_ replacement: String) async throws -> NSTextField {
+            model.editName(source)
+            let name = model.nameDraft
+            try await eventually {
+                host.layoutSubtreeIfNeeded()
+                return field(in: host, named: name)?.currentEditor() != nil
+            }
+            let text = try XCTUnwrap(field(in: host, named: name))
+            let editor = try XCTUnwrap(text.currentEditor() as? NSTextView)
+            XCTAssertTrue(window.firstResponder === editor)
+            editor.enabledTextCheckingTypes = 0
+            editor.insertText(replacement, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+            try await eventually { model.nameDraft == replacement && text.stringValue == replacement }
+            await Task.yield()
+            host.layoutSubtreeIfNeeded()
+            XCTAssertTrue(window.firstResponder === editor)
+            // SwiftUI reconfigures text checking during layout.
+            editor.enabledTextCheckingTypes = 0
+            return text
+        }
+        func send(_ key: String, code: UInt16) throws {
+            let event = try XCTUnwrap(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                    context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+            window.sendEvent(event)
+        }
+        let submitted = try await edit("Return name")
+        try send("\r", code: 36)
+        try await eventually { model.editingID == nil && submitted.window == nil }
+        XCTAssertEqual(model.customNames[source.id], "Return name")
+        XCTAssertTrue(requests.isEmpty)
+        let cancelled = try await edit("Discard this")
+        try send("\u{1b}", code: 53)
+        try await eventually { model.editingID == nil && cancelled.window == nil }
+        XCTAssertEqual(model.customNames[source.id], "Return name")
+        XCTAssertTrue(window.isVisible)
+        XCTAssertFalse(closed)
+        XCTAssertTrue(requests.isEmpty)
+        _ = try await edit("Save this")
+        try await PreviewFixtures.withAccessibilityEnabled {
+            try await HostedControl.press(String(localized: "Download"), in: host)
+        }
+        try await eventually { !requests.isEmpty }
+        XCTAssertEqual(requests.flatMap(\.selections).map(\.customName), ["Save this"])
+        XCTAssertNil(model.editingID)
+    }
+
     func testDownloadOmissionsAppearAsDecisionsInActivity() {
         let outcome = BatchOutcome(
             batchID: UUID(), operation: .folderDownloadMedia, inputs: [[], []],
@@ -17,6 +319,24 @@ final class MediaDownloadModelTests: XCTestCase {
         XCTAssertEqual(result.status, .awaitingConfirmation)
         XCTAssertEqual(result.confirmations.map(\.file), ["One", "Two"])
         XCTAssertTrue(result.problems.isEmpty)
+    }
+
+    func testDiagnosticsRetainOnlyTheFirstRealDownloadFailure() async throws {
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        settings.notificationsEnabled = false
+        let jobs = JobCenter(
+            engine: try JobEngine(supportDirectory: makeTemporaryFolder(), concurrency: 1),
+            settings: settings, notifier: BatchNotifier(settings: settings))
+        let decision = WorkItem(inputs: []) { _ in throw EngineError.invalidInput(.unpreservedStreams([.audio])) }
+        let cancelled = WorkItem(inputs: []) { _ in throw EngineError.cancelled }
+        let denied = WorkItem(inputs: []) { _ in throw EngineError.permissionDenied(.downloads) }
+        let full = WorkItem(inputs: []) { _ in throw EngineError.protectionDiskFull }
+        _ = await jobs.run(batch: Batch(operation: .folderDownloadMedia, items: [decision, cancelled, denied, full]))
+            .value
+        XCTAssertEqual(jobs.recentDownloadFailure, .permissionDenied)
+        _ = await jobs.run(batch: Batch(operation: .folderDownloadMedia, items: [decision, cancelled])).value
+        _ = await jobs.run(batch: Batch(operation: .folderRename, items: [full])).value
+        XCTAssertEqual(jobs.recentDownloadFailure, .permissionDenied)
     }
 
     func testClosingActivityRetainsDownloadsUntilGroupIsDeclined() async throws {
@@ -37,12 +357,12 @@ final class MediaDownloadModelTests: XCTestCase {
         let jobs = JobCenter(
             engine: try JobEngine(supportDirectory: root.appending(path: "support"), concurrency: 1),
             settings: store, notifier: notifier)
-        let activity = ActivityWindow(jobs: jobs, settings: store, notifier: notifier)
+        let activity = ActivityWindow(jobs: jobs, notifier: notifier)
         jobs.onStart = { [weak activity] in activity?.started($0) }
         jobs.showsFinished = { [weak activity] in activity?.finished($0, outcome: $1) ?? false }
         let request = MediaDownloadRequest(
             destination: root, selections: Array(repeating: .init(source: source, format: .mp4), count: 3))
-        let (id, task) = try jobs.runDownloads(request, tools: tools)
+        let (id, task) = try jobs.runDownload(request, tools: tools)
         _ = await task.value
         XCTAssertTrue(jobs.active.isEmpty)
         let registry = root.appending(path: "support/staging.json")
@@ -158,8 +478,15 @@ final class MediaDownloadModelTests: XCTestCase {
         try await eventually { !model.sources.isEmpty }
         XCTAssertTrue(requests.isEmpty)
 
+        let selected = try XCTUnwrap(model.sources.first)
+        model.editName(selected)
+        model.nameDraft = "再試行"
+        model.submitURLs(start)
+        XCTAssertTrue(requests.isEmpty)
         model.submitURLs(start)
         XCTAssertEqual(requests.map(\.selections.count), [1])
+        XCTAssertEqual(requests.first?.selections.first?.customName, "再試行")
+        XCTAssertTrue(model.customNames.isEmpty)
         XCTAssertEqual(requests.first?.destination, root)
         XCTAssertTrue(model.urls.isEmpty)
         let download = try XCTUnwrap(model.downloads.first)
@@ -169,6 +496,12 @@ final class MediaDownloadModelTests: XCTestCase {
         running.itemPhases = [.downloading]
         running.stageFractions = [0.4]
         XCTAssertEqual(model.status(of: download, progress: running), .running(.downloading, fraction: 0.4))
+        running.itemOutcomes = [.skipped(.alreadyDone)]
+        XCTAssertEqual(
+            model.status(of: download, progress: running),
+            .skipped(UserMessages.describe(.alreadyDone, file: "Fixture")))
+        model.retry(download.id, progress: running, start)
+        XCTAssertEqual(requests.count, 1)
 
         try await eventually { model.downloads.first?.outcome != nil }
         XCTAssertEqual(
@@ -180,6 +513,565 @@ final class MediaDownloadModelTests: XCTestCase {
         XCTAssertEqual(model.downloads.count, 1)
         try await eventually { model.downloads.first?.outcome != nil }
         XCTAssertEqual(model.status(of: try XCTUnwrap(model.downloads.first), progress: nil), .done([root]))
+    }
+
+    func testFailedSubtitleSaveWithRetainedVideoCannotBeRetried() async throws {
+        let root = try fixtureFolder()
+        let model = MediaDownloadModel(destination: root, tools: try fakeTools(in: root, count: 2))
+        addTeardownBlock { await model.close() }
+        model.urls = "https://example.com/list"
+        model.analyze()
+        try await eventually { model.sources.count == 2 }
+        model.selectedIDs = Set(model.sources.map(\.id))
+        let video = root.appending(path: "Fixture.mp4")
+        try Data("video".utf8).write(to: video)
+        var details = ItemDetails()
+        details.outputStamps[video] = try FileStamp(of: video)
+        let batchID = UUID()
+        let failure = ItemOutcome.failed(.commitFailed("subtitle"))
+        let result = BatchOutcome(
+            batchID: batchID, operation: .folderDownloadMedia, inputs: [[], []], outcomes: [failure, failure],
+            clipboardText: nil, reportText: nil, record: nil, historyFailed: false, details: [details, ItemDetails()])
+        model.download { request in
+            let receipt = MediaDownloadReceipt(dimensions: nil, videoCodec: "h264", audioCodec: nil)
+            request.receipts.withLock {
+                $0[0] = receipt
+                $0[1] = receipt
+            }
+            return (batchID, Task { result })
+        }
+        let row = try XCTUnwrap(model.downloads.first)
+        var progress = JobCenter.ActiveBatch(
+            id: UUID(), batchID: batchID, operation: .folderDownloadMedia, fileNames: ["A", "B"])
+        progress.itemOutcomes = [failure, failure]
+        XCTAssertFalse(model.canRetry(row, progress: progress))
+        try await eventually { model.downloads.first?.outcome == failure }
+        let finished = try XCTUnwrap(model.downloads.first)
+        guard case .failed = model.status(of: finished, progress: nil) else { return XCTFail("Missing failure") }
+        XCTAssertFalse(model.canRetry(finished, progress: nil))
+        XCTAssertTrue(model.canRetry(try XCTUnwrap(model.downloads.last), progress: nil))
+        model.retry(finished.id) { _ in
+            XCTFail("Retry would save a duplicate video")
+            throw CancellationError()
+        }
+        XCTAssertEqual(model.downloads.first?.batchID, batchID)
+    }
+
+    private func selectedDownloads(in root: URL, count: Int) async throws -> MediaDownloadModel {
+        let model = MediaDownloadModel(destination: root, tools: try fakeTools(in: root, count: count))
+        addTeardownBlock { await model.close() }
+        model.urls = "https://example.com/list"
+        model.analyze()
+        try await eventually { model.sources.count == count }
+        model.selectedIDs = Set(model.sources.map(\.id))
+        return model
+    }
+
+    func testReusedOutputPathKeepsDownloadOrderThroughPendingRenamesAndUndo() async throws {
+        let root = try fixtureFolder().resolvingSymlinksInPath()
+        let model = try await selectedDownloads(in: root, count: 3)
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        settings.notificationsEnabled = false
+        let engine = try JobEngine(supportDirectory: root.appending(path: "support"), concurrency: 4)
+        let jobs = JobCenter(engine: engine, settings: settings, notifier: BatchNotifier(settings: settings))
+        jobs.downloadRenames[UUID()] = model.applyRenamedURLs
+        let held = AsyncStream<Void>.makeStream()
+        defer { held.continuation.finish() }
+        let shared = root.appending(path: "Shared.mp4")
+        let middle = root.appending(path: "Middle.mp4")
+        let work = [shared, middle, shared].enumerated().map { index, output in
+            WorkItem(inputs: []) { context in
+                if index == 2 { for await _ in held.stream { break } }
+                let staged = try context.stagingURL(for: root, name: output.lastPathComponent)
+                try Data("row-\(index)".utf8).write(to: staged)
+                return .created(
+                    in: root, outputs: [.init(url: staged, name: output.lastPathComponent, check: .text(.utf8))])
+            }
+        }
+        let batch = Batch(operation: .folderDownloadMedia, items: work)
+        model.download { _ in (batch.id, jobs.run(batch: batch)) }
+        try await eventually { jobs.active.first { $0.batchID == batch.id }?.completedItems == 2 }
+        let progress = try XCTUnwrap(jobs.active.first { $0.batchID == batch.id })
+        let first = try XCTUnwrap(model.downloads.first)
+        XCTAssertEqual(model.finderURLs(for: first.id, progress: progress), [shared])
+        let next = root.appending(path: "Intermediate.mp4")
+        let final = root.appending(path: "First.mp4")
+        let extra = root.appending(path: "Temporary.mp4")
+        for (from, to) in [(shared, next), (next, final), (final, extra)] {
+            let rename = OperationRequest(
+                op: .folderRename, options: .rename([.init(url: from, newName: to.lastPathComponent)]), inputs: [from])
+            let result = await jobs.run(rename).value
+            let id = try XCTUnwrap(result?.record?.id)
+            XCTAssertEqual(model.finderURLs(for: first.id, progress: progress), [to])
+            if to == extra {
+                let restored = try await jobs.undoBatch(id)
+                XCTAssertEqual(restored, [.restored])
+            }
+        }
+        XCTAssertEqual(model.finderURLs(for: first.id, progress: progress), [final])
+        XCTAssertFalse(model.canRenameDownloads)
+        try await engine.history.clear()
+        held.continuation.finish()
+        try await eventually { model.canRenameDownloads }
+        let targets = model.downloadedRenameTargets().map(\.primary)
+        XCTAssertEqual(targets, [final, middle, shared])
+        XCTAssertEqual(try targets.map { try String(contentsOf: $0, encoding: .utf8) }, ["row-0", "row-1", "row-2"])
+        XCTAssertEqual(model.finderURLs(for: first.id, progress: nil), [final])
+        XCTAssertEqual(model.downloads.first?.displayName, "First.mp4")
+    }
+
+    func testReusedPathExcludesExternalMovesAndConflictingOrAmbiguousReceipts() async throws {
+        let root = try fixtureFolder()
+        let model = try await selectedDownloads(in: root, count: 8)
+        let shared = root.appending(path: "Shared.mp4")
+        let middle = root.appending(path: "Middle.mp4")
+        let disputed = root.appending(path: "Disputed.mp4")
+        let duplicate = root.appending(path: "Duplicate.mp4")
+        for url in [shared, middle, disputed, duplicate] { try Data("first".utf8).write(to: url) }
+        let first = try FileStamp(of: shared, includingIdentity: true)
+        try FileManager.default.moveItem(at: shared, to: root.appending(path: "Moved.mp4"))
+        try Data("last".utf8).write(to: shared)
+        let last = try FileStamp(of: shared, includingIdentity: true)
+        let other = try FileStamp(of: middle, includingIdentity: true)
+        let repeated = try FileStamp(of: duplicate, includingIdentity: true)
+        let record = BatchRecord(
+            id: UUID(), operation: .folderDownloadMedia, date: Date(),
+            items: [
+                .derived(output: shared.path, stamp: first), .derived(output: middle.path, stamp: other),
+                .derived(output: shared.path, stamp: last), .derived(output: duplicate.path, stamp: repeated),
+                .derived(output: disputed.path, stamp: try FileStamp(of: disputed, includingIdentity: true)),
+            ], undone: false)
+        let urls = [shared, middle, shared, shared, disputed, duplicate, duplicate, duplicate]
+        let stamps: [FileStamp?] = [first, other, last, nil, other, repeated, repeated, nil]
+        let details = zip(urls, stamps).map { url, stamp in
+            var detail = ItemDetails()
+            detail.outputStamps[url] = stamp
+            return detail
+        }
+        let result = BatchOutcome(
+            batchID: record.id, operation: .folderDownloadMedia, inputs: urls.map { _ in [] },
+            outcomes: urls.map { .succeeded(outputs: [$0], warnings: []) }, clipboardText: nil, reportText: nil,
+            record: record, historyFailed: false, details: details)
+        model.download { _ in (record.id, Task { result }) }
+        try await eventually { model.canRenameDownloads }
+        XCTAssertEqual(model.downloadedRenameTargets().map(\.primary), [middle, shared])
+        XCTAssertEqual(model.downloads.first?.outputStamps[shared], first)
+        XCTAssertTrue(model.downloads.dropFirst(3).allSatisfy { $0.outputStamps.isEmpty })
+        XCTAssertTrue(model.finderURLs(for: try XCTUnwrap(model.downloads.first).id, progress: nil).isEmpty)
+        XCTAssertEqual(model.finderURLs(for: model.downloads[2].id, progress: nil), [shared])
+    }
+
+    func testPendingRenameDoesNotFollowAnotherLinkAtTheReusedPath() async throws {
+        let root = try fixtureFolder()
+        let model = try await selectedDownloads(in: root, count: 1)
+        let original = root.appending(path: "A.mp4")
+        let moved = root.appending(path: "B.mp4")
+        let other = root.appending(path: "C.mp4")
+        try Data("video".utf8).write(to: original)
+        let stamp = try FileStamp(of: original, includingIdentity: true)
+        let record = BatchRecord(
+            id: UUID(), operation: .folderDownloadMedia, date: Date(),
+            items: [.derived(output: original.path, stamp: stamp)], undone: false)
+        let result = BatchOutcome(
+            batchID: record.id, operation: .folderDownloadMedia, inputs: [[]],
+            outcomes: [.succeeded(outputs: [original], warnings: [])], clipboardText: nil, reportText: nil,
+            record: record, historyFailed: false, details: [ItemDetails()])
+        model.download { _ in (record.id, Task { result }) }
+        let row = try XCTUnwrap(model.downloads.first)
+        var progress = JobCenter.ActiveBatch(
+            id: UUID(), batchID: record.id, operation: .folderDownloadMedia, fileNames: ["A"])
+        progress.itemOutcomes = result.outcomes
+        progress.downloadStamps[0] = [original: stamp]
+        try FileManager.default.moveItem(at: original, to: moved)
+        model.applyRenamedURLs([original: moved])
+        XCTAssertEqual(model.finderURLs(for: row.id, progress: progress), [moved])
+        try FileManager.default.linkItem(at: moved, to: original)
+        try FileManager.default.moveItem(at: original, to: other)
+        model.applyRenamedURLs([original: other])
+        XCTAssertTrue(model.finderURLs(for: row.id, progress: progress).isEmpty)
+        try await eventually { model.downloads.first?.outcome != nil }
+        XCTAssertTrue(model.finderURLs(for: row.id, progress: nil).isEmpty)
+        XCTAssertTrue(model.downloadedRenameTargets().isEmpty)
+    }
+
+    func testRenamingOnlyMediaPreservesDownloadedSubtitleLanguage() async throws {
+        let root = try fixtureFolder()
+        let model = try await selectedDownloads(in: root, count: 1)
+        model.subtitle = try XCTUnwrap(model.subtitles.first { $0.language == "ja" })
+        let movie = root.appending(path: "Title.mp4")
+        let captions = root.appending(path: "Title.ja.vtt")
+        let outputs = [movie, captions]
+        for url in outputs { try Data(url.lastPathComponent.utf8).write(to: url) }
+        let record = BatchRecord(
+            id: UUID(), operation: .folderDownloadMedia, date: Date(),
+            items: try outputs.map { .derived(output: $0.path, stamp: try FileStamp(of: $0, includingIdentity: true)) },
+            undone: false)
+        let result = BatchOutcome(
+            batchID: record.id, operation: .folderDownloadMedia, inputs: [[]],
+            outcomes: [.succeeded(outputs: outputs, warnings: [])], clipboardText: nil, reportText: nil,
+            record: record, historyFailed: false, details: [ItemDetails()])
+        model.download { _ in (record.id, Task { result }) }
+        try await eventually { model.canRenameDownloads }
+        var current = movie
+        for name in ["Title.ja.mp4", "Other.mp4"] {
+            let moved = root.appending(path: name)
+            try FileManager.default.moveItem(at: current, to: moved)
+            model.applyRenamedURLs([current: moved])
+            let inventory = try RenameInventory(
+                scope: .downloadedItems(model.downloadedRenameTargets()), settings: FolderSettings())
+            let preview = try inventory.preview(sequence: .init())
+            XCTAssertEqual(preview.changes.map(\.source), [moved, captions])
+            XCTAssertEqual(preview.changes.map(\.destinationName), ["1.mp4", "1.ja.vtt"])
+            current = moved
+        }
+    }
+
+    func testFolderRenameAndUndoFollowOnlyVerifiedDescendants() async throws {
+        let root = try fixtureFolder().resolvingSymlinksInPath()
+        let model = try await selectedDownloads(in: root, count: 2)
+        let folder = root.appending(path: "Media", directoryHint: .isDirectory)
+        let renamed = root.appending(path: "Renamed", directoryHint: .isDirectory)
+        let video = folder.appending(path: "day/Title.mp4")
+        let captions = folder.appending(path: "day/Title.en.vtt")
+        let other = root.appending(path: "Media Extra/Other.mp4")
+        let alias = root.appending(path: "Renamed Extra/Other.mp4")
+        for url in [video, other, alias] {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
+        for url in [video, captions, other] { try Data(url.lastPathComponent.utf8).write(to: url) }
+        try FileManager.default.linkItem(at: other, to: alias)
+        let record = BatchRecord(
+            id: UUID(), operation: .folderDownloadMedia, date: Date(),
+            items: try [video, captions, other].map {
+                .derived(output: $0.path, stamp: try FileStamp(of: $0, includingIdentity: true))
+            }, undone: false)
+        let result = BatchOutcome(
+            batchID: record.id, operation: .folderDownloadMedia, inputs: [[], []],
+            outcomes: [
+                .succeeded(outputs: [video, captions], warnings: []), .succeeded(outputs: [other], warnings: []),
+            ],
+            clipboardText: nil, reportText: nil, record: record, historyFailed: false,
+            details: [ItemDetails(), ItemDetails()])
+        model.download { _ in (record.id, Task { result }) }
+        try await eventually { model.canRenameDownloads }
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        settings.notificationsEnabled = false
+        let engine = try JobEngine(supportDirectory: root.appending(path: "support"), concurrency: 1)
+        let jobs = JobCenter(engine: engine, settings: settings, notifier: BatchNotifier(settings: settings))
+        jobs.downloadRenames[UUID()] = model.applyRenamedURLs
+        let rename = OperationRequest(
+            op: .folderRename, options: .rename([.init(url: folder, newName: renamed.lastPathComponent)]),
+            inputs: [folder])
+        let movedVideo = renamed.appending(path: "day/Title.mp4")
+        let movedCaptions = renamed.appending(path: "day/Title.en.vtt")
+        let first = try XCTUnwrap(model.downloads.first).id
+        let moved = await jobs.run(rename).value
+        let id = try XCTUnwrap(moved?.record?.id)
+        XCTAssertEqual(model.downloadedRenameTargets().map(\.primary), [movedVideo, other])
+        XCTAssertEqual(model.downloadedRenameTargets().first?.sidecars, [movedCaptions])
+        XCTAssertEqual(model.finderURLs(for: first, progress: nil), [movedVideo, movedCaptions])
+        let restored = try await jobs.undoBatch(id)
+        XCTAssertEqual(restored, [.restored])
+        XCTAssertEqual(model.downloadedRenameTargets().map(\.primary), [video, other])
+        XCTAssertEqual(model.finderURLs(for: first, progress: nil), [video, captions])
+
+        try Data("replacement".utf8).write(to: captions, options: .atomic)
+        _ = await jobs.run(rename).value
+        XCTAssertEqual(model.downloadedRenameTargets().first?.sidecars, [])
+        XCTAssertNil(model.downloads.first?.outputStamps[movedCaptions])
+        XCTAssertEqual(model.finderURLs(for: first, progress: nil), [movedVideo])
+    }
+
+    func testRenameUsesSavedRowsAndUpdatesFinderTargetsThroughUndo() async throws {
+        let root = try fixtureFolder().resolvingSymlinksInPath()
+        let tools = try fakeTools(in: root, count: 4)
+        let model = MediaDownloadModel(destination: root, tools: tools)
+        addTeardownBlock { await model.close() }
+        model.urls = "https://example.com/list"
+        model.analyze()
+        try await eventually { model.sources.count == 4 }
+        model.selectedIDs = Set(model.sources.map(\.id))
+        let video = root.appending(path: "Z.mp4")
+        let subtitle = root.appending(path: "Z.ja.vtt")
+        let other = root.appending(path: "A.mkv")
+        let unstamped = root.appending(path: "NoRecord.mp4")
+        for url in [video, subtitle, other, unstamped] { try Data(url.lastPathComponent.utf8).write(to: url) }
+        let first = ItemOutcome.succeeded(outputs: [video, subtitle], warnings: [.videoToneMappedToSDR])
+        let failure = ItemOutcome.failed(.protectionDiskFull)
+        let last = ItemOutcome.succeeded(outputs: [other], warnings: [])
+        let videoStamp = try FileStamp(of: video, includingIdentity: true)
+        let subtitleStamp = try FileStamp(of: subtitle, includingIdentity: true)
+        let otherStamp = try FileStamp(of: other, includingIdentity: true)
+        let record = BatchRecord(
+            id: UUID(), operation: .folderDownloadMedia, date: Date(),
+            items: [
+                .derived(output: video.path, stamp: videoStamp), .derived(output: subtitle.path, stamp: subtitleStamp),
+                .derived(output: other.path, stamp: otherStamp),
+            ], undone: false)
+        var details = ItemDetails()
+        details.outputStamps = [video: videoStamp, subtitle: subtitleStamp]
+        var missingRecord = ItemDetails()
+        missingRecord.outputStamps[unstamped] = try FileStamp(of: unstamped, includingIdentity: true)
+        let result = BatchOutcome(
+            batchID: record.id, operation: .folderDownloadMedia, inputs: [[], [], [], []],
+            outcomes: [first, failure, last, .succeeded(outputs: [unstamped], warnings: [])],
+            clipboardText: nil, reportText: nil, record: record, historyFailed: false,
+            details: [details, ItemDetails(), ItemDetails(), missingRecord])
+        model.download { _ in (result.batchID, Task { result }) }
+        XCTAssertFalse(model.canRenameDownloads)
+        XCTAssertTrue(model.downloadedRenameTargets().isEmpty)
+        try await eventually { model.canRenameDownloads }
+        let targets = model.downloadedRenameTargets()
+        XCTAssertEqual(targets.map(\.primary), [video, other])
+        XCTAssertTrue(try XCTUnwrap(model.downloads.last).outputStamps.isEmpty)
+        XCTAssertEqual(targets.first?.sidecars, [subtitle])
+        XCTAssertEqual(targets.first?.stamps, details.outputStamps)
+        XCTAssertEqual(targets.last?.stamps[other], try FileStamp(of: other, includingIdentity: true))
+        XCTAssertEqual(model.downloads.first?.displayName, "Z.mp4")
+        var requested: [DownloadedRenameTarget]?
+        model.onRequestRename = { requested = $0 }
+        let failed = try XCTUnwrap(model.downloads.first { $0.outcome == failure })
+        model.retry(failed.id) { _ in (UUID(), Task { nil }) }
+        XCTAssertFalse(model.canRenameDownloads)
+        XCTAssertEqual(model.downloadedRenameTargets(), targets)
+        model.requestRename()
+        XCTAssertNil(requested)
+        try await eventually { model.canRenameDownloads }
+        model.requestRename()
+        XCTAssertEqual(requested, targets)
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        settings.notificationsEnabled = false
+        let engine = try JobEngine(supportDirectory: makeTemporaryFolder(), concurrency: 1)
+        let jobs = JobCenter(engine: engine, settings: settings, notifier: BatchNotifier(settings: settings))
+        jobs.downloadRenames[UUID()] = model.applyRenamedURLs
+        let inventory = try RenameInventory(scope: .downloadedItems(targets), settings: FolderSettings())
+        let changes = try inventory.preview(sequence: .init()).changes
+        let request = OperationRequest(
+            op: .folderRename, options: .sequentialRename(changes), inputs: changes.map(\.source))
+        let renamed = await jobs.run(request).value
+        let renameRecord = try XCTUnwrap(renamed?.record)
+        let numbered = root.appending(path: "1.mp4")
+        let captions = root.appending(path: "1.ja.vtt")
+        let second = root.appending(path: "2.mkv")
+        XCTAssertEqual(try Data(contentsOf: numbered), Data("Z.mp4".utf8))
+        XCTAssertEqual(try Data(contentsOf: captions), Data("Z.ja.vtt".utf8))
+        let row = try XCTUnwrap(model.downloads.first)
+        XCTAssertEqual(row.displayName, "1.mp4")
+        XCTAssertEqual(row.outcome, .succeeded(outputs: [numbered, captions], warnings: [.videoToneMappedToSDR]))
+        XCTAssertEqual(row.outputStamps, [numbered: videoStamp, captions: subtitleStamp])
+        XCTAssertEqual(model.status(of: row, progress: nil), .done([numbered, captions]))
+        XCTAssertEqual(model.downloadedRenameTargets().map(\.primary), [numbered, second])
+        let restored = try await jobs.undoBatch(renameRecord.id)
+        XCTAssertEqual(restored, [.restored, .restored, .restored])
+        XCTAssertEqual(try Data(contentsOf: video), Data("Z.mp4".utf8))
+        XCTAssertEqual(try Data(contentsOf: subtitle), Data("Z.ja.vtt".utf8))
+        let original = try XCTUnwrap(model.downloads.first)
+        XCTAssertEqual(original.displayName, "Z.mp4")
+        XCTAssertEqual(model.status(of: original, progress: nil), .done([video, subtitle]))
+        XCTAssertEqual(original.outcome, first)
+        XCTAssertEqual(model.downloadedRenameTargets(), targets)
+
+        let next = await jobs.run(request).value
+        let nextID = try XCTUnwrap(next?.record?.id)
+        try Data("occupied".utf8).write(to: subtitle, options: .withoutOverwriting)
+        let partial = try await jobs.undoBatch(nextID)
+        XCTAssertEqual(partial.count, 3)
+        XCTAssertEqual(partial.filter { $0 == .restored }.count, 1)
+        XCTAssertEqual(model.downloadedRenameTargets().map(\.primary), [numbered, other])
+        XCTAssertEqual(
+            model.status(of: try XCTUnwrap(model.downloads.first), progress: nil), .done([numbered, captions]))
+        XCTAssertEqual(try Data(contentsOf: subtitle), Data("occupied".utf8))
+    }
+
+    func testOpenWindowFollowsFinderEditNameAndConsecutiveUndosWithoutRequestingRename() async throws {
+        let root = try fixtureFolder().resolvingSymlinksInPath()
+        let support = root.appending(path: "support")
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        settings.notificationsEnabled = false
+        let jobs = JobCenter(
+            engine: try JobEngine(supportDirectory: support, concurrency: 1),
+            settings: settings, notifier: BatchNotifier(settings: settings))
+        let organization = OrganizationController(jobs: jobs, store: settings, supportDirectory: support)
+        let panels = PanelCoordinator(jobs: jobs, store: settings, organization: organization)
+        let existing = Set(HostConfiguration.registeredCompanionWindows())
+        let model = panels.showMediaDownload(root, tools: try fakeTools(in: root))
+        let window = try XCTUnwrap(HostConfiguration.registeredCompanionWindows().first { !existing.contains($0) })
+        defer { if window.isVisible { window.close() } }
+        XCTAssertEqual(jobs.downloadRenames.count, 1)
+        model.urls = "https://example.com/video"
+        model.analyze()
+        try await eventually { model.canDownload }
+        let original = root.appending(path: "Title.mp4")
+        let numbered = root.appending(path: "1.mp4")
+        let clip = root.appending(path: "clip-1.mp4")
+        try Data("video".utf8).write(to: original)
+        let stamp = try FileStamp(of: original, includingIdentity: true)
+        let download = BatchRecord(
+            id: UUID(), operation: .folderDownloadMedia, date: Date(),
+            items: [.derived(output: original.path, stamp: stamp)], undone: false)
+        let result = BatchOutcome(
+            batchID: download.id, operation: .folderDownloadMedia, inputs: [[]],
+            outcomes: [.succeeded(outputs: [original], warnings: [])], clipboardText: nil, reportText: nil,
+            record: download, historyFailed: false, details: [ItemDetails()])
+        model.download { _ in (download.id, Task { result }) }
+        try await eventually { model.canRenameDownloads }
+
+        let inventory = try RenameInventory(
+            scope: .downloadedItems(model.downloadedRenameTargets()), settings: FolderSettings())
+        let changes = try inventory.preview(sequence: .init()).changes
+        let first = await jobs.run(
+            OperationRequest(op: .folderRename, options: .sequentialRename(changes), inputs: [original])
+        ).value
+        let firstID = try XCTUnwrap(first?.record?.id)
+        XCTAssertEqual(model.downloads.first?.displayName, "1.mp4")
+        let edit = OperationRequest(
+            op: .folderRename, options: .rename([.init(url: numbered, newName: clip.lastPathComponent)]),
+            inputs: [numbered])
+        let second = await jobs.run(edit).value
+        let secondID = try XCTUnwrap(second?.record?.id)
+        let renamed = try XCTUnwrap(model.downloads.first)
+        XCTAssertEqual(renamed.displayName, "clip-1.mp4")
+        XCTAssertEqual(model.status(of: renamed, progress: nil), .done([clip]))
+
+        var restores: [URL] = []
+        let observer = UUID()
+        jobs.downloadRenames[observer] = { restores.append(contentsOf: $0.values) }
+        jobs.undo(secondID)
+        jobs.undo(secondID)
+        jobs.undo(firstID)
+        try await jobs.prepareForTermination()
+        XCTAssertEqual(restores, [numbered, original])
+        XCTAssertEqual(try Data(contentsOf: original), Data("video".utf8))
+        let restored = try XCTUnwrap(model.downloads.first)
+        XCTAssertEqual(restored.displayName, "Title.mp4")
+        XCTAssertEqual(model.status(of: restored, progress: nil), .done([original]))
+        XCTAssertEqual(model.downloadedRenameTargets().map(\.primary), [original])
+        jobs.downloadRenames[observer] = nil
+        window.close()
+        try await eventually { jobs.downloadRenames.isEmpty }
+    }
+
+    func testRenameRejectsMissingSidecarIdentitiesAndImpostorsButFollowsTheSameInode() async throws {
+        let root = try fixtureFolder()
+        let model = MediaDownloadModel(destination: root, tools: try fakeTools(in: root))
+        addTeardownBlock { await model.close() }
+        model.urls = "https://example.com/video"
+        model.analyze()
+        try await eventually { model.canDownload }
+        let video = root.appending(path: "Video.mp4")
+        let sidecar = root.appending(path: "Video.ja.vtt")
+        let unstamped = root.appending(path: "Video.en.vtt")
+        let destination = root.appending(path: "Renamed.mp4")
+        let outputs = [video, sidecar, unstamped]
+        for url in outputs { try Data("saved".utf8).write(to: url) }
+        let stamp = try FileStamp(of: video, includingIdentity: true)
+        let record = BatchRecord(
+            id: UUID(), operation: .folderDownloadMedia, date: Date(),
+            items: [
+                .derived(output: video.path, stamp: stamp),
+                .derived(output: sidecar.path, stamp: try FileStamp(of: sidecar, includingIdentity: true)),
+                .derived(output: unstamped.path, stamp: try FileStamp(of: unstamped, includingIdentity: false)),
+            ], undone: false)
+        let result = BatchOutcome(
+            batchID: record.id, operation: .folderDownloadMedia, inputs: [[]],
+            outcomes: [.succeeded(outputs: outputs, warnings: [])], clipboardText: nil, reportText: nil,
+            record: record, historyFailed: false, details: [ItemDetails()])
+        model.download { _ in (record.id, Task { result }) }
+        try await eventually { model.canRenameDownloads }
+        XCTAssertEqual(model.downloadedRenameTargets().first?.sidecars, [sidecar])
+        XCTAssertNil(model.downloads.first?.outputStamps[unstamped])
+        let id = try XCTUnwrap(model.downloads.first).id
+        XCTAssertEqual(model.finderURLs(for: id, progress: nil), [video, sidecar])
+        try FileManager.default.moveItem(at: video, to: destination)
+        try FileManager.default.moveItem(at: sidecar, to: video)
+        model.applyRenamedURLs([sidecar: video])
+        XCTAssertTrue(model.downloadedRenameTargets().isEmpty, "A subtitle cannot become the primary video")
+        try FileManager.default.moveItem(at: video, to: sidecar)
+        try FileManager.default.moveItem(at: destination, to: video)
+        try Data("other".utf8).write(to: sidecar, options: .atomic)
+        XCTAssertEqual(model.downloadedRenameTargets(), [.init(primary: video, stamps: [video: stamp])])
+        XCTAssertEqual(model.finderURLs(for: id, progress: nil), [video])
+        try FileManager.default.copyItem(at: video, to: destination)
+        model.applyRenamedURLs([video: destination])
+        XCTAssertEqual(model.downloads.first?.savedFile, video)
+        try FileManager.default.removeItem(at: destination)
+        try FileManager.default.moveItem(at: video, to: destination)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 100)], ofItemAtPath: destination.path)
+        model.applyRenamedURLs([video: destination])
+        XCTAssertEqual(model.downloads.first?.savedFile, destination)
+        XCTAssertEqual(
+            model.downloads.first?.outputStamps[destination], try FileStamp(of: destination, includingIdentity: true))
+    }
+
+    func testImageDownloadsRemainExcludedAfterSwitchingBackToVideo() async throws {
+        let root = try fixtureFolder()
+        let tools = try fakeTools(in: root)
+        let script = """
+            #!/bin/sh
+            case "$*" in
+              *--dump-json*) printf '[[2,{"title":"Gallery"}],[3,"http://cdn.invalid/i.jpg",{"extension":"jpg"}]]';;
+              *"from gallery_dl import extractor"*) printf '["directlink:"]';;
+            esac
+            """
+        try Data(script.utf8).write(to: tools.python)
+        let model = MediaDownloadModel(destination: root, tools: tools)
+        addTeardownBlock { await model.close() }
+        model.kind = .images
+        model.urls = "https://example.com/gallery"
+        model.analyze()
+        try await eventually { model.sources.count == 1 }
+        let gallery = try XCTUnwrap(model.sources.first)
+        XCTAssertEqual(gallery.galleryCount, 1)
+        model.selectedIDs = [gallery.id]
+        let result = BatchOutcome(
+            batchID: UUID(), operation: .folderDownloadMedia, inputs: [[]],
+            outcomes: [.succeeded(outputs: [root], warnings: [])], clipboardText: nil, reportText: nil,
+            record: nil, historyFailed: false, details: [ItemDetails()])
+        model.download { _ in (result.batchID, Task { result }) }
+        model.kind = .video
+        try await eventually { model.downloads.first?.outcome != nil }
+        XCTAssertFalse(model.hasSavedFiles)
+        XCTAssertFalse(model.canRenameDownloads)
+        XCTAssertTrue(model.downloadedRenameTargets().isEmpty)
+        XCTAssertEqual(model.status(of: try XCTUnwrap(model.downloads.first), progress: nil), .done([root]))
+        XCTAssertEqual(model.finderURLs(for: try XCTUnwrap(model.downloads.first).id, progress: nil), [root])
+    }
+
+    func testCommitStampProtectsOutputReplacedBeforeBatchCompletion() async throws {
+        let root = try fixtureFolder()
+        let model = MediaDownloadModel(destination: root, tools: try fakeTools(in: root))
+        addTeardownBlock { await model.close() }
+        model.kind = .audio
+        model.urls = "https://example.com/audio"
+        model.analyze()
+        try await eventually { model.canDownload }
+        let audio = root.appending(path: "Title.m4a")
+        try Data("first".utf8).write(to: audio)
+        let stamp = try FileStamp(of: audio, includingIdentity: true)
+        let record = BatchRecord(
+            id: UUID(), operation: .folderDownloadMedia, date: Date(),
+            items: [.derived(output: audio.path, stamp: stamp)], undone: false)
+        try Data("replacement".utf8).write(to: audio, options: .atomic)
+        let result = BatchOutcome(
+            batchID: record.id, operation: .folderDownloadMedia, inputs: [[]],
+            outcomes: [.succeeded(outputs: [audio], warnings: [])], clipboardText: nil, reportText: nil,
+            record: record, historyFailed: false, details: [ItemDetails()])
+        model.download { _ in (record.id, Task { result }) }
+        try await eventually { model.canRenameDownloads }
+        XCTAssertTrue(model.downloadedRenameTargets().isEmpty)
+        XCTAssertEqual(model.downloads.first?.outputStamps, [audio: stamp])
+        model.onRequestRename = { _ in XCTFail("The saved audio was replaced") }
+        model.requestRename()
+        XCTAssertEqual(model.error, String(localized: "No files to rename."))
+        XCTAssertTrue(model.finderURLs(for: try XCTUnwrap(model.downloads.first).id, progress: nil).isEmpty)
+        XCTAssertEqual(model.error, UserMessages.describeActivity(ActivityAvailability.unavailable))
+        let stale = DownloadedRenameTarget(primary: audio, stamps: [audio: stamp])
+        let inventory = try RenameInventory(scope: .downloadedItems([stale]), settings: FolderSettings())
+        let preview = try inventory.preview(sequence: .init())
+        XCTAssertEqual(preview.excluded, 1)
+        XCTAssertFalse(preview.canRun)
     }
 
     func testItemOutcomesAndRetryArriveBeforeTheBatchFinishes() async throws {
@@ -263,6 +1155,70 @@ final class MediaDownloadModelTests: XCTestCase {
         XCTAssertEqual(model.status(of: model.downloads[0], progress: nil), .done([retried]))
         XCTAssertEqual(model.status(of: model.downloads[1], progress: nil), .done([output]))
         XCTAssertEqual(model.status(of: model.downloads[2], progress: nil), .cancelled)
+    }
+
+    func testPanelRetryForwardsOriginalIndexInEitherCompletionOrder() async throws {
+        for retryFirst in [true, false] {
+            let root = try fixtureFolder()
+            let model = MediaDownloadModel(destination: root, tools: try fakeTools(in: root, count: 2))
+            addTeardownBlock { await model.close() }
+            model.urls = "https://example.com/list"
+            model.analyze()
+            try await eventually { model.sources.count == 2 }
+            model.selectedIDs = Set(model.sources.map(\.id))
+            let parent = UUID()
+            let child = UUID()
+            let completed = ItemOutcome.succeeded(outputs: [root], warnings: [])
+            let failure = ItemOutcome.failed(.protectionDiskFull)
+            func pending(_ id: UUID, outcomes: [ItemOutcome], until gate: AsyncStream<Void>) -> Task<
+                BatchOutcome?, Never
+            > {
+                Task {
+                    for await _ in gate { break }
+                    return BatchOutcome(
+                        batchID: id, operation: .folderDownloadMedia, inputs: outcomes.map { _ in [] },
+                        outcomes: outcomes,
+                        clipboardText: nil, reportText: nil, record: nil, historyFailed: false,
+                        details: outcomes.map { _ in ItemDetails() })
+                }
+            }
+            let original = AsyncStream<Void>.makeStream()
+            let retry = AsyncStream<Void>.makeStream()
+            defer {
+                original.continuation.finish()
+                retry.continuation.finish()
+            }
+            model.download { _ in (parent, pending(parent, outcomes: [completed, failure], until: original.stream)) }
+            let failed = model.downloads[1]
+            var progress = JobCenter.ActiveBatch(
+                id: UUID(), batchID: parent, operation: .folderDownloadMedia, fileNames: ["A", "B"])
+            progress.itemOutcomes = [nil, failure]
+            model.onRetryFromBatch = { request, parentID, indices in
+                XCTAssertEqual(parentID, parent)
+                XCTAssertEqual(indices, [1])
+                XCTAssertEqual(request.selections, [failed.selection])
+                return (child, pending(child, outcomes: [completed], until: retry.stream))
+            }
+            model.retry(failed.id, progress: progress) { _ in
+                XCTFail("Retry lost its parent")
+                throw CancellationError()
+            }
+            XCTAssertEqual(model.downloads[1].batchID, child)
+            XCTAssertEqual(model.downloads[1].index, 0)
+            if retryFirst {
+                retry.continuation.finish()
+                try await eventually { model.downloads[1].outcome == completed }
+                XCTAssertNil(model.downloads[0].outcome)
+                original.continuation.finish()
+            } else {
+                original.continuation.finish()
+                try await eventually { model.downloads[0].outcome == completed }
+                XCTAssertNil(model.downloads[1].outcome)
+                retry.continuation.finish()
+            }
+            try await eventually { model.downloads.allSatisfy { $0.outcome == completed } }
+            XCTAssertEqual(model.downloads[1].id, failed.id)
+        }
     }
 
     func testReadyLinksCanDownloadWhileOtherLinksWaitAndMoreArrive() async throws {
@@ -490,7 +1446,7 @@ final class MediaDownloadModelTests: XCTestCase {
         let bin = root.appending(path: "bin", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: false)
         var metadata =
-            #"{"id":"fixture","title":"Fixture","webpage_url":"https://example.com/video","duration":10,"formats":[{"height":720,"ext":"mp4"}]}"#
+            #"{"id":"fixture","title":"Fixture","webpage_url":"https://example.com/video","duration":10,"formats":[{"height":720,"ext":"mp4"}],"subtitles":{"ja":[{"ext":"vtt"}]}}"#
         if count > 1 {
             let entries = (0..<count).map {
                 metadata.replacingOccurrences(of: "fixture", with: "fixture-\($0)")

@@ -280,13 +280,7 @@ import Testing
             return
         }
         let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
-        let clear =
-            "[has_drm!=?maybe][protocol~='^(bunnycdn|f4m|http|http_dash_segments|http_dash_segments_generator"
-            + "|https|ism|m3u8|m3u8_native|soopvod)$']"
-        #expect(
-            arguments.contains(
-                "bv*\(clear)[height=720]+ba\(clear)/b\(clear)[height=720]/bv*\(clear)[height=720]"
-                    + "\n--format-sort\nheight\n--format-sort-force"))
+        #expect(arguments.contains("--format\nmacease-video-720\n"))
         #expect(arguments.contains("--abort-on-unavailable-fragments"))
         #expect(arguments.contains("--xff\nnever"))
         #expect(arguments.contains("--downloader\nnative"))
@@ -359,38 +353,39 @@ import Testing
                     + rendition + flags[Int(random.next() % 4)] + "}"
             }
             let single = #","url":"https://media.invalid/\#(number)","height":720,"# + rendition
-            let info =
+            let entry =
                 #"{"id":"v","title":"V","webpage_url":"https://example.com/video","extractor":"generic","#
                 + #""extractor_key":"Generic""# + root
                 + (formats.isEmpty ? single : #","formats":["# + formats.joined(separator: ",") + "]") + "}"
-            cases.append(info)
+            cases.append(entry)
         }
         let arguments =
             MediaDownloader.transferFilters(identifier: "v")
             + MediaDownloader.formatArguments(MediaDownloadSelection(source: Self.fixtureSource))
         // Analysis reads what the pinned tool prints.
-        let harness = """
-            import copy, json, sys, yt_dlp
-            analysis, transfer = json.loads(sys.argv[2]), json.loads(sys.argv[3])
-            for info in json.load(open(sys.argv[1])):
-                parameters = yt_dlp.parse_options(analysis).ydl_opts
-                parameters.update(quiet=True, no_warnings=True, check_formats=False)
-                with yt_dlp.YoutubeDL(parameters) as ydl:
-                    try:
-                        printed = ydl.sanitize_info(ydl.process_ie_result(copy.deepcopy(info), download=False))
-                    except Exception:
-                        printed = None
-                parameters = yt_dlp.parse_options(transfer).ydl_opts
-                parameters.update(quiet=True, no_warnings=True, simulate=True, check_formats=False)
-                accepted = []
-                with yt_dlp.YoutubeDL(parameters) as ydl:
-                    ydl.process_info = lambda resolved: accepted.append(ydl._match_entry(resolved) is None)
-                    try:
-                        ydl.process_ie_result(info, download=True)
-                    except Exception:
-                        pass
-                print(json.dumps([printed, accepted == [True]]))
-            """
+        let harness =
+            MediaDownloadPolicyTests.selectorPrelude + """
+                import copy, json, sys, yt_dlp
+                analysis, transfer = json.loads(sys.argv[2]), json.loads(sys.argv[3])
+                for entry in json.load(open(sys.argv[1])):
+                    parameters = yt_dlp.parse_options(analysis).ydl_opts
+                    parameters.update(quiet=True, no_warnings=True, check_formats=False)
+                    with yt_dlp.YoutubeDL(parameters) as ydl:
+                        try:
+                            printed = ydl.sanitize_info(ydl.process_ie_result(copy.deepcopy(entry), download=False))
+                        except Exception:
+                            printed = None
+                    parameters = yt_dlp.parse_options(transfer).ydl_opts
+                    parameters.update(quiet=True, no_warnings=True, simulate=True, check_formats=False)
+                    accepted = []
+                    with yt_dlp.YoutubeDL(parameters) as ydl:
+                        ydl.process_info = lambda resolved: accepted.append(ydl._match_entry(resolved) is None)
+                        try:
+                            ydl.process_ie_result(entry, download=True)
+                        except Exception:
+                            pass
+                    print(json.dumps([printed, accepted == [True]]))
+                """
         let output = try await MediaDownloadPolicyTests.python(
             harness,
             [
@@ -403,12 +398,12 @@ import Testing
         let lines = output.split(separator: "\n")
         try #require(lines.count == cases.count, "seed \(seed)")
         var offered: Set<Bool> = []
-        for (info, line) in zip(cases, lines) {
+        for (entry, line) in zip(cases, lines) {
             let stages = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [Any])
             let printed = try JSONSerialization.data(withJSONObject: stages[0], options: .fragmentsAllowed)
             try printed.write(to: fixture.root.appending(path: "metadata"))
             let analyzed = try await !downloader.analyze(urls: [page]).sources.isEmpty
-            #expect(analyzed == (stages[1] as? Bool), "seed \(seed): \(info)")
+            #expect(analyzed == (stages[1] as? Bool), "seed \(seed): \(entry)")
             offered.insert(analyzed)
         }
         #expect(offered == [true, false], "seed \(seed)")
@@ -541,18 +536,20 @@ import Testing
         #expect(try String(contentsOf: original, encoding: .utf8) == "original")
     }
 
-    @Test(arguments: [false, true])
-    func subtitlesShareMediaCollisionSuffix(sidecarOccupied: Bool) async throws {
+    @Test(arguments: [false, true], ["", " .  . ", "  ..旅の記録.. ", "../../外部:名前\\保存"])
+    func subtitlesShareMediaCollisionSuffix(sidecarOccupied: Bool, customName: String) async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
         defer { fixture.remove() }
         let downloader = try MediaDownloader(tools: fixture.tools)
         let page = try #require(URL(string: "https://example.com/video"))
         let analysis = try await downloader.analyze(urls: [page])
         let source = try #require(analysis.sources.first)
-        let occupied = fixture.destination.appending(path: sidecarOccupied ? "Fixture.en.vtt" : "Fixture.mp4")
+        let base = customName.contains("旅") ? "旅の記録" : (customName.contains("/") ? "_.._外部_名前_保存" : "Fixture")
+        let occupied = fixture.destination.appending(path: base + (sidecarOccupied ? ".en.vtt" : ".mp4"))
         try Data("original".utf8).write(to: occupied)
         let selection = MediaDownloadSelection(
-            source: source, subtitle: MediaSubtitle(language: "en", automatic: false))
+            source: source, subtitle: MediaSubtitle(language: "en", automatic: false), customName: customName)
+        if base == "Fixture" { #expect(selection.customName == nil) }
         let request = MediaDownloadRequest(destination: fixture.destination, selections: [selection])
         let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
         let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
@@ -560,7 +557,10 @@ import Testing
             Issue.record("Grouped download failed: \(outcome.outcomes)")
             return
         }
-        #expect(outputs.map(\.lastPathComponent) == ["Fixture (2).mp4", "Fixture (2).en.vtt"])
+        #expect(outputs.map(\.lastPathComponent) == [base + " (2).mp4", base + " (2).en.vtt"])
+        let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
+        #expect(arguments.contains("download.%(ext)s"))
+        if base != "Fixture" { #expect(!arguments.contains(base)) }
         for output in outputs {
             let attribute = try FinderAttributes.extendedAttribute("com.apple.metadata:kMDItemWhereFroms", of: output)
             let encoded = try #require(attribute)
@@ -609,6 +609,47 @@ import Testing
         #expect(outcome.record == nil)
     }
 
+    @Test func splitPacketChecksOverlapAndRejectAnEmptySoundtrackBeforeMerging() async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try MediaDownloader.validateURL("https://example.com/video")
+        let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let transfer = """
+            #!/bin/sh
+            cat > selected.json <<'JSON'
+            {"id":"fixture","title":"Pair","webpage_url":"https://example.com/video",
+             "macease_components":["download.mp4","download.m4a"]}
+            JSON
+            echo picture > download.mp4
+            echo soundtrack > download.m4a
+            """
+        try Data(transfer.utf8).write(to: fixture.tools.python)
+        let probe = """
+            #!/bin/sh
+            case "$*" in
+              *-count_packets*download.mp4*) kind=video; other=audio; count=3;;
+              *-count_packets*download.m4a*) kind=audio; other=video; count=0;;
+              *) exit 1;;
+            esac
+            touch "$kind.ready"
+            remaining=100
+            while [ ! -e "$other.ready" ]; do
+              remaining=$((remaining-1))
+              [ "$remaining" -gt 0 ] || exit 2
+              sleep 0.05
+            done
+            printf '{"streams":[{"codec_type":"%s","nb_read_packets":"%s"}]}' "$kind" "$count"
+            """
+        try Data(probe.utf8).write(to: fixture.tools.ffprobe)
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let request = MediaDownloadRequest(destination: fixture.destination, selections: [.init(source: source)])
+        let result = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        #expect(result.outcomes == [.failed(.decodeFailed("Downloaded media has no valid packets"))])
+        #expect(!FileManager.default.fileExists(atPath: fixture.root.appending(path: "conversion-arguments").path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
+    }
+
     @Test(arguments: [true, false])
     func eachStagedInputIsDecodedOnce(audioOnly: Bool) async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
@@ -639,9 +680,14 @@ import Testing
             try String(contentsOf: invocations, encoding: .utf8).split(separator: "\n").count == (audioOnly ? 1 : 2))
     }
 
-    @Test func compatibleMP4StreamsAreCopied() async throws {
+    @Test(arguments: ["h264", "vp9"])
+    func mp4CopiesCompatibleStreamsAndTranscodesSDRAtHighQuality(codec: String) async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
         defer { fixture.remove() }
+        if codec == "vp9" {
+            let script = try String(contentsOf: fixture.tools.ffprobe, encoding: .utf8)
+            try Data(script.replacingOccurrences(of: "h264", with: codec).utf8).write(to: fixture.tools.ffprobe)
+        }
         let downloader = try MediaDownloader(tools: fixture.tools)
         let page = try #require(URL(string: "https://example.com/video"))
         let analysis = try await downloader.analyze(urls: [page])
@@ -655,10 +701,71 @@ import Testing
             return
         }
         let arguments = try String(contentsOf: fixture.root.appending(path: "conversion-arguments"), encoding: .utf8)
-        #expect(arguments.contains("-c:v\ncopy\n-c:a\ncopy"))
+        if codec == "h264" {
+            #expect(arguments.contains("-c:v\ncopy\n-c:a\ncopy"))
+            #expect(!arguments.contains("h264_videotoolbox"))
+        } else {
+            #expect(arguments.contains("-c:v\nh264_videotoolbox"))
+            #expect(arguments.contains("-q:v\n82\n"))
+            #expect(arguments.contains("-fps_mode\npassthrough"))
+            #expect(arguments.contains("-enc_time_base:v\ndemux"))
+            #expect(arguments.contains("-c:a\ncopy"))
+        }
         #expect(arguments.contains("-protocol_whitelist\nfile\n-format_whitelist\n"))
         #expect(arguments.contains(",webvtt,srt\n-i\nfile:"))
-        #expect(!arguments.contains("h264_videotoolbox"))
+    }
+
+    @Test(arguments: ["mux", "decode", "dimensions", "both"])
+    func rejectedHVC1MergeRetriesWithInBandHEVC(failure: String) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let probe = """
+            #!/bin/sh
+            case "$*" in
+              *converted.mp4*) tag=hvc1; width=\(failure == "dimensions" ? 304 : 320);;
+              *) tag=hev1; width=320;;
+            esac
+            echo '{"streams":[{"codec_type":"video","codec_name":"hevc","codec_tag_string":"'"$tag"'","width":'"$width"',"height":180,"nb_read_packets":"3"}]}'
+            """
+        try Data(probe.utf8).write(to: fixture.tools.ffprobe)
+        let converter = """
+            #!/bin/sh
+            for argument; do output="$argument"; done
+            case "$*" in
+              *"-f framehash "*) echo "0, 0, 0, 1, 4, abc";;
+              *"-bsf:v hevc_mp4toannexb -tag:v hvc1"*)
+                echo incomplete > "$output"
+                touch attempted
+                if [ "\(failure)" = mux ]; then exit 234; fi;;
+              *"-tag:v hev1"*) test -f attempted && test ! -e converted.mp4 && cp download.mp4 "$output";;
+              *converted.mp4*"-f null -") if [ "\(failure)" != dimensions ]; then exit 235; fi;;
+              *in-band.mp4*"-f null -") if [ "\(failure)" = both ]; then exit 236; fi;;
+              *) exit 1;;
+            esac
+            """
+        try Data(converter.utf8).write(to: fixture.tools.ffmpeg)
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try #require(URL(string: "https://example.com/video"))
+        let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let request = MediaDownloadRequest(
+            destination: fixture.destination, selections: [.init(source: source, format: .mp4)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let result = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        if failure == "both" {
+            guard case .failed(.decodeFailed) = result.outcomes.first else {
+                Issue.record("Broken fallback was published: \(result.outcomes)")
+                return
+            }
+            #expect(request.receipt(at: 0) == nil)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
+            return
+        }
+        guard case .succeeded(let outputs, _) = result.outcomes.first, let saved = outputs.first else {
+            Issue.record("HEVC fallback failed: \(result.outcomes)")
+            return
+        }
+        #expect(try String(contentsOf: saved, encoding: .utf8) == "fixture-media")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path) == ["Fixture.mp4"])
     }
 
     @Test func requestedAudioBitrateReplacesDefaultMP3QualityAndIsValidated() async throws {

@@ -303,6 +303,50 @@ import Testing
         #expect(await store.records.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: output.path))
     }
+
+    @Test func clearingHistoryDuringRenameRecoveryDoesNotBlockThePresenter() async throws {
+        let fixtures = HistoryCommitRecoveryTests()
+        let (_, journal, _, root) = try fixtures.renameFixture()
+        let move = try fixtures.interruptRename(in: root, journal: journal)
+        try Data("occupied".utf8).write(to: move.source, options: .withoutOverwriting)
+        let support = journal.snapshotURL.deletingLastPathComponent()
+        let store = HistoryStore(supportDirectory: support)
+        try await store.record([.renamed(from: "/old", to: "/new")], batch: UUID(), operation: .folderRename)
+        try FileManager.default.removeItem(at: move.source)
+        let presenter = ClearHistoryPresenter(url: move.destination, store: store)
+        NSFileCoordinator.addFilePresenter(presenter)
+        defer { NSFileCoordinator.removeFilePresenter(presenter) }
+
+        try await store.prepareForExtraction()
+        #expect(presenter.relinquished.withLock { $0 })
+        try #require(presenter.clearResult.withLock { $0 }).get()
+        #expect(move.sourceStamp.matchesIdentity(move.source.path))
+        #expect(try listing(root) == ["a.txt", "b.txt"])
+        #expect(try journal.loadRenameIntent() == nil)
+        #expect(await store.records.isEmpty)
+        #expect(await HistoryStore(supportDirectory: support).records.isEmpty)
+    }
+
+    @Test func clearingHistoryDuringSequentialUndoKeepsRestoredNames() async throws {
+        let (engine, journal, batch, root) = try HistoryCommitRecoveryTests().renameFixture()
+        let completed = await engine.run(batch, settings: Settings()) { _ in }
+        let record = try #require(completed.record)
+        let presenter = ClearHistoryPresenter(url: root.appending(path: "1.txt"), store: engine.history)
+        NSFileCoordinator.addFilePresenter(presenter)
+        defer { NSFileCoordinator.removeFilePresenter(presenter) }
+
+        #expect(try await engine.undo(record.id) == [.restored, .restored])
+        #expect(presenter.relinquished.withLock { $0 })
+        try #require(presenter.clearResult.withLock { $0 }).get()
+        #expect(await engine.history.records.isEmpty)
+        #expect(try journal.loadRenameIntent() == nil)
+        let reopened = HistoryStore(supportDirectory: journal.snapshotURL.deletingLastPathComponent())
+        #expect(await reopened.records.isEmpty)
+        #expect(try listing(root) == ["a.txt", "b.txt"])
+        #expect(try String(contentsOf: root.appending(path: "a.txt"), encoding: .utf8) == "first")
+        #expect(try String(contentsOf: root.appending(path: "b.txt"), encoding: .utf8) == "second")
+    }
+
     @Test func copiedOutputHistorySurvivesRestartAndUndoKeepsEditedOutput() async throws {
         let destination = try TestVolume.makeFolder()
         let root = FileManager.default.temporaryDirectory.appending(path: "MacEaseMoveHistory-\(UUID().uuidString)")
@@ -410,7 +454,7 @@ private final class ClearHistoryPresenter: NSObject, NSFilePresenter, Sendable {
             }
             completed.signal()
         }
-        completed.wait()
+        #expect(completed.wait(timeout: .now() + 10) == .success)
         writer(nil)
     }
 }

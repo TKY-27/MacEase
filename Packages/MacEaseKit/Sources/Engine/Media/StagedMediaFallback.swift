@@ -1,14 +1,12 @@
 import AVFoundation
 import Formats
 import Foundation
-import ImageIO
 import OSLog
 import Synchronization
 
 struct FallbackSourceDescription: Sendable {
     let originalURL: URL
     let containerFormat: String?
-    let formatTags: [String: String]
     let videoCodec: String?
     let audioCodec: String?
     let sampleFormat: String?
@@ -30,78 +28,19 @@ struct FallbackSourceDescription: Sendable {
     let audioEnabled: Bool?
     let videoVolume: Float?
     let audioVolume: Float?
+    let fullFrameRatePlaybackIntent: UInt8?
     let hasAlternateGroups: Bool
     let trackAttributesUnknown: Bool
     let videoTags: [String: String]
     let audioTags: [String: String]
-    let attachedPictureCount: Int
-    let attachedPicture: Artwork?
-    let attachedPictureDropped: Bool
-    let unreadableMetadataBlock: Bool
 
     private static let interlacedFieldOrders: Set<String> = ["tt", "bb", "tb", "bt"]
-    static let supportedAudioTextKeys = ["title", "artist", "album"]
-    private static let supportedAudioTagKeys: Set<String> = [
-        "title", "artist", "album", "cover art (front)",
-    ]
-    private static let ignoredAudioTagKeys: Set<String> = [
-        "encoder", "software", "vendor", "writing_application", "writing_library",
-        "compatible_brands", "major_brand", "minor_version", "duration",
-        "handler_name", "vendor_id", "bps", "number_of_frames", "number_of_bytes",
-    ]
 
     var isInterlacedFieldOrderChanged: Bool {
         guard let original = originalFieldOrder?.lowercased(),
             Self.interlacedFieldOrders.contains(original)
         else { return false }
         return intermediateFieldOrder?.lowercased() != original
-    }
-
-    var hasUnsupportedAudioTags: Bool {
-        if attachedPictureDropped || unreadableMetadataBlock || resolvedAudioTags().droppedDuplicateValues {
-            return true
-        }
-        let allTags = formatTags.merging(audioTags) { current, _ in current }
-        return allTags.contains { key, value in
-            let lowered = key.lowercased()
-            guard !value.isEmpty else { return false }
-            if Self.supportedAudioTagKeys.contains(lowered) || Self.ignoredAudioTagKeys.contains(lowered) {
-                return false
-            }
-            return !lowered.hasPrefix("_statistics_")
-        }
-    }
-
-    var fallbackAudioTags: AudioTags {
-        resolvedAudioTags().tags
-    }
-
-    /// Container values win; distinct stream values warn.
-    func resolvedAudioTags() -> (tags: AudioTags, droppedDuplicateValues: Bool) {
-        var tags = AudioTags()
-        var droppedDuplicateValues = false
-        for targetKey in Self.supportedAudioTextKeys {
-            var values: [String] = []
-            for source in [formatTags, audioTags] {
-                for key in source.keys.sorted() where key.caseInsensitiveCompare(targetKey) == .orderedSame {
-                    if let value = source[key], !value.isEmpty {
-                        values.append(value)
-                    }
-                }
-            }
-            guard let kept = values.first else { continue }
-            if values.dropFirst().contains(where: { $0 != kept }) {
-                droppedDuplicateValues = true
-            }
-            switch targetKey {
-            case "title": tags.title = kept
-            case "artist": tags.artist = kept
-            case "album": tags.album = kept
-            default: break
-            }
-        }
-        tags.artwork = attachedPictureDropped ? nil : attachedPicture
-        return (tags, droppedDuplicateValues)
     }
 }
 
@@ -111,6 +50,7 @@ enum StagedMediaFallback {
         var audioEnabled: Bool?
         var videoVolume: Float?
         var audioVolume: Float?
+        var fullFrameRatePlaybackIntent: UInt8?
         var hasAlternateGroups = false
         var trackAttributesUnknown = false
     }
@@ -510,9 +450,8 @@ enum StagedMediaFallback {
                 return [lowered]
             }
 
-            var isM4ACompatibleImage: Bool {
-                guard let codec = codecName?.lowercased() else { return false }
-                return codec == "mjpeg" || codec == "png"
+            var languageTags: [String: String] {
+                tags?.filter { $0.key.caseInsensitiveCompare("language") == .orderedSame && !$0.value.isEmpty } ?? [:]
             }
 
             var preferredAlphaInputDecoder: String? {
@@ -556,21 +495,38 @@ enum StagedMediaFallback {
             streams.filter { $0.codecType == "video" && $0.isAttachedPicture }
         }
 
+        var hasUnpreservedPictures: Bool {
+            let pictures = attachedPictureStreams
+            guard let picture = pictures.first else { return false }
+            guard pictures.count == 1, picture.disposition?.timedThumbnails != 1, let codec = picture.codecName
+            else { return true }
+            // Matroska exposes arbitrary illustrations as attached pictures.
+            if isMatroskaFamily {
+                guard let name = picture.tags?["filename"]?.lowercased(),
+                    let cover = name.wholeMatch(of: /(?:small_)?cover(?:_land)?\.(png|jpe?g)/)
+                else { return true }
+                return codec != (cover.1 == "png" ? "png" : "mjpeg")
+            }
+            if isQuickTimeFamily { return !["mjpeg", "png", "bmp"].contains(codec) }
+            guard ["mjpeg", "png", "gif", "bmp", "webp", "tiff", "jpeg2000"].contains(codec) else { return true }
+            return picture.tags?.contains { key, value in
+                key.caseInsensitiveCompare("Cover Art (Front)") == .orderedSame
+                    || (key.caseInsensitiveCompare("comment") == .orderedSame
+                        && value.caseInsensitiveCompare("Cover (front)") == .orderedSame)
+            } != true
+        }
+
         func sourceDescription(
             originalURL: URL,
             intermediateProbe: Probe? = nil,
             trackAttributes: OriginalTrackAttributes = OriginalTrackAttributes(),
-            hasVariableFrameTiming: Bool = false,
-            attachedPicture: Artwork? = nil,
-            attachedPictureDropped: Bool = false,
-            unreadableMetadataBlock: Bool = false
+            hasVariableFrameTiming: Bool = false
         ) -> FallbackSourceDescription {
             let video = videoStreams.first
             let audio = audioStreams.first
             return FallbackSourceDescription(
                 originalURL: originalURL,
                 containerFormat: format?.formatName,
-                formatTags: StagedMediaFallback.userTags(from: format?.tags),
                 videoCodec: video?.codecName,
                 audioCodec: audio?.codecName,
                 sampleFormat: audio?.sampleFormat,
@@ -592,14 +548,11 @@ enum StagedMediaFallback {
                 audioEnabled: trackAttributes.audioEnabled,
                 videoVolume: trackAttributes.videoVolume,
                 audioVolume: trackAttributes.audioVolume,
+                fullFrameRatePlaybackIntent: trackAttributes.fullFrameRatePlaybackIntent,
                 hasAlternateGroups: trackAttributes.hasAlternateGroups,
                 trackAttributesUnknown: trackAttributes.trackAttributesUnknown,
-                videoTags: StagedMediaFallback.userTags(from: video?.tags),
-                audioTags: StagedMediaFallback.userTags(from: audio?.tags),
-                attachedPictureCount: attachedPictureStreams.count,
-                attachedPicture: attachedPicture,
-                attachedPictureDropped: attachedPictureDropped,
-                unreadableMetadataBlock: unreadableMetadataBlock)
+                videoTags: video?.languageTags ?? [:],
+                audioTags: audio?.languageTags ?? [:])
         }
     }
 
@@ -686,16 +639,6 @@ enum StagedMediaFallback {
     static let diskMonitorInterval = Duration.seconds(1)
     static let maximumALACBitDepth = 24
     static let diskHeadroomBytes: Int64 = 512_000_000
-    static let maximumArtworkBytes = Artwork.maximumBytes
-    static let maximumArtworkPixels = Artwork.maximumPixels
-    static let maximumArtworkDimension = 16_384
-    /// FFmpeg skips APEv2 tags over 16 MiB.
-    static let ffmpegAPETagSizeLimit: UInt32 = 16 * 1_024 * 1_024
-    private static let apeTagPreamble: [UInt8] = Array("APETAGEX".utf8)
-    private static let apeHeaderFlag: UInt32 = 1 << 29
-    private static let apeFooterLength: UInt64 = 32
-    private static let id3v1TagLength: UInt64 = 128
-    private static let id3v1Preamble: [UInt8] = Array("TAG".utf8)
     /// Relative interval deviation signalling variable timing.
     static let variableFrameTimingTolerance = 0.15
     /// Ignores 1 ms Matroska timestamp quantization.
@@ -795,11 +738,6 @@ enum StagedMediaFallback {
     private static let chroma422Prefixes = ["yuv422", "yuvj422", "uyvy", "yuyv", "p210", "p216", "v210"]
     private static let highBitDepthTokens = ["10", "12", "14", "16", "p010", "p016"]
     private static let hdrTransfers: Set<String> = ["smpte2084", "arib-std-b67"]
-    private static let ignoredMetadataTagKeys: Set<String> = [
-        "encoder", "writing_application", "writing_library", "compatible_brands", "major_brand", "minor_version",
-        "muxingapp", "writingapp", "duration", "handler_name", "vendor_id", "bps", "number_of_frames",
-        "number_of_bytes", "alpha_mode", "rotate",
-    ]
     private static let allowedColorPrimaries: Set<String> = [
         "bt709", "bt470m", "bt470bg", "smpte170m", "smpte240m", "film", "bt2020", "smpte428", "smpte431", "smpte432",
     ]
@@ -811,18 +749,6 @@ enum StagedMediaFallback {
         "rgb", "bt709", "fcc", "bt470bg", "smpte170m", "smpte240m", "bt2020nc", "bt2020c",
     ]
     private static let allowedColorRanges: Set<String> = ["tv", "pc"]
-
-    static func userTags(from tags: [String: String]?) -> [String: String] {
-        guard let tags else { return [:] }
-        var filtered: [String: String] = [:]
-        for (key, value) in tags where !value.isEmpty {
-            let lowered = key.lowercased()
-            if ignoredMetadataTagKeys.contains(lowered) || lowered.hasPrefix("_statistics_") { continue }
-            if lowered == "creation_time", value.lowercased() == "1970-01-01t00:00:00.000000z" { continue }
-            filtered[key] = value
-        }
-        return filtered
-    }
 
     static func resolveTools(
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -850,7 +776,14 @@ enum StagedMediaFallback {
             "-protocol_whitelist", "file",
             "-format_whitelist", formatWhitelist,
             "-enable_drefs", "0", "-use_absolute_path", "0",
-            "-show_format", "-show_streams", "-show_chapters",
+            "-show_entries",
+            "format=format_name,duration,size:format_tags=timecode"
+                + ":stream=index,codec_type,codec_name,codec_tag_string,width,height,pix_fmt,bits_per_raw_sample,"
+                + "bits_per_sample,color_primaries,color_transfer,color_space,color_range,field_order,nb_frames,"
+                + "r_frame_rate,channels,channel_layout,sample_fmt,sample_rate,start_time,duration"
+                + ":stream_disposition=attached_pic,timed_thumbnails:stream_side_data=side_data_type,rotation"
+                + ":stream_tags=language,alpha_mode,rotate,duration,handler_name,timecode,filename,comment,"
+                + "Cover Art (Front):chapter=id",
             "-of", "json",
             "-i", fileURI(for: input),
         ]
@@ -870,10 +803,16 @@ enum StagedMediaFallback {
             arguments += ["-an"]
         }
         arguments += [
-            "-sn", "-dn", "-map_chapters", "-1", "-map_metadata", "0",
+            "-sn", "-dn", "-map_chapters", "-1", "-map_metadata", "-1", "-map_metadata:s", "-1",
             "-fps_mode", "passthrough",
             "-max_muxing_queue_size", String(maxMuxingQueueSize),
         ]
+        for (type, stream) in [("v", videoStream), ("a", audioStream)] {
+            guard let tags = stream?.languageTags, tags.count == 1, let language = tags.values.first,
+                language.utf8.count == 3, language.allSatisfy({ $0.isASCII && $0.isLetter })
+            else { continue }
+            arguments += ["-metadata:s:\(type):0", "language=\(language.lowercased())"]
+        }
         arguments += videoCodecArguments(for: videoProfile, stream: videoStream)
         if let audioProfile {
             arguments += ["-c:a", audioProfile.ffmpegCodec]
@@ -889,22 +828,10 @@ enum StagedMediaFallback {
         var arguments = hardenedInputArguments(for: input, isQuickTimeFamily: probe.isQuickTimeFamily)
         arguments += [
             "-map", "0:\(audioStream.index)",
-            "-vn", "-sn", "-dn", "-map_chapters", "-1", "-map_metadata", "0",
+            "-vn", "-sn", "-dn", "-map_chapters", "-1", "-map_metadata", "-1", "-map_metadata:s", "-1",
             "-max_muxing_queue_size", String(maxMuxingQueueSize),
             "-c:a", profile.ffmpegCodec,
             "-progress", "pipe:1", "-nostats", "-f", profile.muxerFormat, fileURI(for: output),
-        ]
-        return arguments
-    }
-
-    static func pictureExtractArguments(
-        for input: URL, probe: Probe, pictureStream: Probe.Stream, output: URL
-    ) -> [String] {
-        var arguments = hardenedInputArguments(for: input, isQuickTimeFamily: probe.isQuickTimeFamily)
-        arguments += [
-            "-map", "0:\(pictureStream.index)", "-an", "-sn", "-dn", "-frames:v", "1",
-            "-c:v", pictureStream.isM4ACompatibleImage ? "copy" : "png",
-            "-f", "rawvideo", fileURI(for: output),
         ]
         return arguments
     }
@@ -1192,28 +1119,29 @@ enum StagedMediaFallback {
         if !allowMultipleTracks, probe.videoStreams.count > 1 || probe.audioStreams.count > 1 {
             throw EngineError.invalidInput(.multipleTracks)
         }
-        var found: Set<UnpreservedStream> = []
-        if probe.videoStreams.count > 1 { found.insert(.video) }
-        if probe.audioStreams.count > 1 { found.insert(.audio) }
-        if !probe.attachedPictureStreams.isEmpty { found.insert(.attachment) }
-        if !(probe.chapters ?? []).isEmpty { found.insert(.chapter) }
-        for stream in probe.streams where stream.codecType != "video" && stream.codecType != "audio" {
-            found.insert(unpreservedKind(for: stream))
-        }
-        return UnpreservedStream.allCases.filter(found.contains)
+        return unpreservedStreams(in: probe, omittingVideo: probe.videoStreams.count > 1)
     }
 
     static func audioUnpreservedStreams(in probe: Probe) throws -> [UnpreservedStream] {
         guard !probe.audioStreams.isEmpty else {
             throw EngineError.decodeFailed("no audio track")
         }
+        return unpreservedStreams(in: probe, omittingVideo: !probe.videoStreams.isEmpty)
+    }
+
+    private static func unpreservedStreams(in probe: Probe, omittingVideo: Bool) -> [UnpreservedStream] {
         var found: Set<UnpreservedStream> = []
         if probe.audioStreams.count > 1 { found.insert(.audio) }
-        if !probe.videoStreams.isEmpty { found.insert(.video) }
-        if probe.attachedPictureStreams.count > 1 { found.insert(.attachment) }
+        if omittingVideo { found.insert(.video) }
+        if probe.hasUnpreservedPictures { found.insert(.attachment) }
         if !(probe.chapters ?? []).isEmpty { found.insert(.chapter) }
-        for stream in probe.streams where stream.codecType != "video" && stream.codecType != "audio" {
-            found.insert(unpreservedKind(for: stream))
+        if hasTimecode(in: probe.format?.tags) { found.insert(.timecode) }
+        for stream in probe.streams {
+            if stream.codecType == "video" || stream.codecType == "audio" {
+                if hasTimecode(in: stream.tags) { found.insert(.timecode) }
+            } else {
+                found.insert(unpreservedKind(for: stream))
+            }
         }
         return UnpreservedStream.allCases.filter(found.contains)
     }
@@ -1298,8 +1226,6 @@ enum StagedMediaFallback {
         noProgressTimeout: Duration = transcodeNoProgressTimeout,
         probeNoProgressTimeout: Duration = Self.probeNoProgressTimeout,
         diskMonitorInterval: Duration = Self.diskMonitorInterval,
-        maximumArtworkBytes: Int = Self.maximumArtworkBytes,
-        maximumArtworkPixels: Int = Self.maximumArtworkPixels,
         nativeError: EngineError? = nil
     ) async throws -> StagedAudio {
         let resolvedTools = try tools ?? resolveTools()
@@ -1325,14 +1251,6 @@ enum StagedMediaFallback {
         let stagingDirectory = try context.stagingDirectory(for: originalURL)
         let outputURL = stagingDirectory.appending(
             path: "fallback.\(profile.fileExtension)", directoryHint: .notDirectory)
-        var attachedPictureStream = probed.attachedPictureStreams.count == 1 ? probed.attachedPictureStreams.first : nil
-        var attachedPictureDropped = false
-        if let picture = attachedPictureStream, let width = picture.width, let height = picture.height,
-            !artworkFitsPixelLimit(width: width, height: height, maximumPixels: maximumArtworkPixels)
-        {
-            attachedPictureStream = nil
-            attachedPictureDropped = true
-        }
         let arguments = audioTranscodeArguments(
             for: originalURL, probe: probed, audioStream: audioStream, profile: profile, output: outputURL)
         context.phase(.convertingInput)
@@ -1348,26 +1266,10 @@ enum StagedMediaFallback {
             outputURL, workingDirectory: stagingDirectory, tools: resolvedTools,
             noProgressTimeout: probeNoProgressTimeout)
         try verifyIntermediate(original: probed, intermediate: intermediateProbe, kind: .audio)
-        var extractedArtwork: Artwork?
-        if let attachedPictureStream {
-            extractedArtwork = try await extractAttachedPicture(
-                from: originalURL, probe: probed, stream: attachedPictureStream,
-                workingDirectory: stagingDirectory, tools: resolvedTools,
-                availableBytes: availableBytes, noProgressTimeout: noProgressTimeout,
-                diskMonitorInterval: diskMonitorInterval,
-                maximumBytes: maximumArtworkBytes, maximumPixels: maximumArtworkPixels)
-            if extractedArtwork == nil {
-                attachedPictureDropped = true
-            }
-        }
-        let unreadableMetadataBlock = try hasUnreadableAPETag(in: originalURL, probe: probed)
         if !omitted.isEmpty { context.warnStreamsOmitted(omitted) }
         return StagedAudio(
             originalURL: originalURL, stagedURL: outputURL, profile: profile,
-            origin: probed.sourceDescription(
-                originalURL: originalURL, intermediateProbe: intermediateProbe,
-                attachedPicture: extractedArtwork, attachedPictureDropped: attachedPictureDropped,
-                unreadableMetadataBlock: unreadableMetadataBlock),
+            origin: probed.sourceDescription(originalURL: originalURL, intermediateProbe: intermediateProbe),
             omittedStreams: omitted)
     }
 
@@ -1454,6 +1356,11 @@ enum StagedMediaFallback {
         var attributes = OriginalTrackAttributes()
         if probe.isQuickTimeFamily {
             let asset = UntrustedMediaAsset.make(originalURL)
+            do {
+                attributes.fullFrameRatePlaybackIntent = try await VideoMetadata.playbackIntent(in: asset)
+            } catch {
+                try handleQuickTimeAttributeError(error, attributes: &attributes)
+            }
             do {
                 if let videoTrack = try await asset.loadTracks(withMediaType: .video).first {
                     attributes.videoEnabled = try await videoTrack.load(.isEnabled)
@@ -1546,148 +1453,6 @@ enum StagedMediaFallback {
         return nsError.domain == NSOSStatusErrorDomain
     }
 
-    static func artworkFitsPixelLimit(width: Int, height: Int, maximumPixels: Int = maximumArtworkPixels) -> Bool {
-        guard width > 0, height > 0, width <= maximumArtworkDimension, height <= maximumArtworkDimension else {
-            return false
-        }
-        let (pixels, overflow) = width.multipliedReportingOverflow(by: height)
-        return !overflow && pixels <= maximumPixels
-    }
-
-    private static func artworkFitsLimits(_ bytes: Data, maximumBytes: Int, maximumPixels: Int) -> Bool {
-        guard !bytes.isEmpty, bytes.count <= maximumBytes else { return false }
-        guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-            let width = properties[kCGImagePropertyPixelWidth] as? Int,
-            let height = properties[kCGImagePropertyPixelHeight] as? Int
-        else { return false }
-        return artworkFitsPixelLimit(width: width, height: height, maximumPixels: maximumPixels)
-    }
-
-    private static func extractAttachedPicture(
-        from input: URL, probe: Probe, stream: Probe.Stream, workingDirectory: URL, tools: MediaDownloadTools,
-        availableBytes: (@Sendable (URL) throws -> Int64)?,
-        noProgressTimeout: Duration, diskMonitorInterval: Duration,
-        maximumBytes: Int, maximumPixels: Int
-    ) async throws -> Artwork? {
-        let coverURL = workingDirectory.appending(path: "cover.bin", directoryHint: .notDirectory)
-        let runner = MediaToolProcess()
-        let exceededDisk = Mutex<(required: Int64, available: Int64)?>(nil)
-        let exceededArtwork = Mutex(false)
-        let checkLimits: @Sendable () -> Void = {
-            do {
-                let live = try currentDiskBudget(in: workingDirectory, availableBytes: availableBytes)
-                if live.availableBytes < live.headroomBytes {
-                    exceededDisk.withLock {
-                        if $0 == nil { $0 = (required: live.headroomBytes, available: max(0, live.availableBytes)) }
-                    }
-                    runner.cancel()
-                    return
-                }
-            } catch {
-                logger.error("Artwork disk budget check failed: \(error.localizedDescription, privacy: .private)")
-            }
-            if FileManager.default.fileExists(atPath: coverURL.path) {
-                do {
-                    let attributes = try FileManager.default.attributesOfItem(atPath: coverURL.path)
-                    if let size = attributes[.size] as? Int64, size > Int64(maximumBytes) {
-                        exceededArtwork.withLock { $0 = true }
-                        runner.cancel()
-                    }
-                } catch {
-                    logger.error("Artwork size check failed: \(error.localizedDescription, privacy: .private)")
-                }
-            }
-        }
-        do {
-            _ = try await runner.runTyped(
-                executable: tools.ffmpeg,
-                arguments: pictureExtractArguments(for: input, probe: probe, pictureStream: stream, output: coverURL),
-                directory: workingDirectory,
-                tools: tools,
-                captureOutput: false,
-                includeTLSCertificate: false,
-                noProgressTimeout: noProgressTimeout,
-                monitor: MediaToolProcess.Monitor(interval: diskMonitorInterval, tick: checkLimits))
-        } catch is CancellationError {
-            if let breach = exceededDisk.withLock({ $0 }) {
-                throw EngineError.insufficientDiskSpace(
-                    requiredBytes: breach.required, availableBytes: breach.available)
-            }
-            if exceededArtwork.withLock({ $0 }) { return nil }
-            throw CancellationError()
-        } catch MediaToolProcess.Failure.exited {
-            // Drop undecodable covers instead of failing conversion.
-            return nil
-        } catch let failure as MediaToolProcess.Failure {
-            throw failure.engineError(path: input.path)
-        }
-        guard FileManager.default.fileExists(atPath: coverURL.path) else { return nil }
-        let attributes = try FileManager.default.attributesOfItem(atPath: coverURL.path)
-        guard let written = attributes[.size] as? Int64, written > 0, written <= Int64(maximumBytes) else {
-            return nil
-        }
-        let bytes = try Data(contentsOf: coverURL)
-        guard artworkFitsLimits(bytes, maximumBytes: maximumBytes, maximumPixels: maximumPixels) else { return nil }
-        let mimeType: String
-        if bytes.starts(with: [0x89, 0x50, 0x4E, 0x47]) {
-            mimeType = "image/png"
-        } else if bytes.starts(with: [0xFF, 0xD8, 0xFF]) {
-            mimeType = "image/jpeg"
-        } else {
-            return nil
-        }
-        return Artwork(data: bytes, mimeType: mimeType)
-    }
-
-    static func hasUnreadableAPETag(in url: URL, probe: Probe) throws -> Bool {
-        let reader = try FileHandle(forReadingFrom: url)
-        defer {
-            do {
-                try reader.close()
-            } catch {
-                logger.error("APE tag probe close failed: \(error.localizedDescription, privacy: .private)")
-            }
-        }
-        let fileSize = try reader.seekToEnd()
-        guard fileSize >= apeFooterLength else { return false }
-        let readLength = min(fileSize, apeFooterLength + id3v1TagLength)
-        try reader.seek(toOffset: fileSize - readLength)
-        guard let tailBytes = try reader.read(upToCount: Int(readLength)),
-            tailBytes.count >= Int(apeFooterLength)
-        else { return false }
-        var footerOffsets = [tailBytes.count - Int(apeFooterLength)]
-        if tailBytes.count >= Int(apeFooterLength + id3v1TagLength) {
-            let id3Start = tailBytes.count - Int(id3v1TagLength)
-            if tailBytes[id3Start..<(id3Start + id3v1Preamble.count)].elementsEqual(id3v1Preamble) {
-                footerOffsets.append(id3Start - Int(apeFooterLength))
-            }
-        }
-        let probeHasNoMetadata = (probe.format?.tags ?? [:]).isEmpty && probe.attachedPictureStreams.isEmpty
-        for offset in footerOffsets {
-            let footer = tailBytes[offset..<(offset + Int(apeFooterLength))]
-            guard footer.starts(with: apeTagPreamble) else { continue }
-            let version = readLittleEndianUInt32(footer, at: 8)
-            guard version == 1_000 || version == 2_000 else { continue }
-            let tagSize = readLittleEndianUInt32(footer, at: 12)
-            let itemCount = readLittleEndianUInt32(footer, at: 16)
-            let flags = readLittleEndianUInt32(footer, at: 20)
-            guard (flags & apeHeaderFlag) == 0, tagSize >= UInt32(apeFooterLength) else { continue }
-            if tagSize > ffmpegAPETagSizeLimit || (itemCount > 0 && probeHasNoMetadata) {
-                return true
-            }
-        }
-        return false
-    }
-
-    private static func readLittleEndianUInt32(_ slice: Data, at relativeOffset: Int) -> UInt32 {
-        let base = slice.startIndex + relativeOffset
-        return UInt32(slice[base])
-            | (UInt32(slice[base + 1]) << 8)
-            | (UInt32(slice[base + 2]) << 16)
-            | (UInt32(slice[base + 3]) << 24)
-    }
-
     // Shared hardened prefix for fallback ffmpeg.
     private static func hardenedInputArguments(
         for input: URL, isQuickTimeFamily: Bool, videoInputDecoder: String? = nil
@@ -1747,6 +1512,10 @@ enum StagedMediaFallback {
         return arguments
     }
 
+    private static func hasTimecode(in tags: [String: String]?) -> Bool {
+        tags?.keys.contains { $0.caseInsensitiveCompare("timecode") == .orderedSame } == true
+    }
+
     private static func unpreservedKind(for stream: Probe.Stream) -> UnpreservedStream {
         switch stream.codecType {
         case "subtitle":
@@ -1757,7 +1526,7 @@ enum StagedMediaFallback {
         case "data":
             let tag = stream.codecTagString?.lowercased() ?? ""
             let handler = stream.tags?["handler_name"]?.lowercased() ?? ""
-            if tag == "tmcd" || stream.tags?["timecode"] != nil || handler.contains("timecode") {
+            if tag == "tmcd" || hasTimecode(in: stream.tags) || handler.contains("timecode") {
                 return .timecode
             }
             if tag == "mebx" || handler.contains("metadata") {

@@ -8,7 +8,7 @@ import Testing
 
 @Suite(TestTemporaryFolders()) struct AudioPreservationTests {
     @Test(arguments: [AudioFormat.wav, .aiff, .aac, .cafPCM, .cafALAC])
-    func replacementRefusesTagLossBeforeStaging(format: AudioFormat) async throws {
+    func replacementStagesTaglessFormatsWithoutWarnings(format: AudioFormat) async throws {
         let folder = try AudioSignals.temporaryFolder()
         let source = folder.appending(path: "tagged.flac")
         try await AudioSignals.write(
@@ -21,16 +21,21 @@ import Testing
             settings: settings, staging: StagingArea(supportDirectory: folder), progress: { _ in })
         defer { context.removeStaging() }
 
-        await #expect(throws: EngineError.audioMetadataUnsupported) {
-            try await AudioJob.run(.convert(format), on: source, context: context)
+        let result = try await AudioJob.run(.convert(format), on: source, context: context)
+        guard case .replace(let input, let output) = result else {
+            Issue.record("expected a staged audio replacement")
+            return
         }
-
+        #expect(input == source)
+        let (decoded, samples) = try AudioSignals.decode(output.url)
+        #expect(decoded.exactFormat == format)
+        #expect(try await decoded.tags().isEmpty)
+        #expect(!samples.isEmpty)
         #expect(context.warnings.isEmpty)
         #expect(try Data(contentsOf: source) == original)
-        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "staging.json").path))
     }
 
-    @Test func newFileTagLossWarnsAndCommitsDerivedOutput() async throws {
+    @Test func newFileCommitsUntaggedDerivedOutputWithoutWarnings() async throws {
         let folder = try AudioSignals.temporaryFolder()
         let source = folder.appending(path: "tagged.flac")
         try await AudioSignals.write(
@@ -45,9 +50,12 @@ import Testing
         ) { _ in }
 
         let output = folder.appending(path: "tagged.wav")
-        #expect(outcome.outcomes == [.succeeded(outputs: [output], warnings: [.metadataDropped])])
+        #expect(outcome.outcomes == [.succeeded(outputs: [output], warnings: [])])
         #expect(try Data(contentsOf: source) == original)
-        #expect(try !AudioSignals.decode(output).samples.isEmpty)
+        let (decoded, samples) = try AudioSignals.decode(output)
+        #expect(try await decoded.tags().isEmpty)
+        #expect(!samples.isEmpty)
+        #expect(try samples == AudioSignals.decode(source).samples)
         let record = try #require(outcome.record)
         guard case .derived(let path, _) = record.items.first else {
             Issue.record("expected a derived history record")
@@ -57,7 +65,7 @@ import Testing
     }
 
     @Test(arguments: [Settings.OutputMode.replace, .newFile])
-    func unreadableTagsRespectOriginalRetention(mode: Settings.OutputMode) async throws {
+    func unreadableTagsDoNotPreventConversion(mode: Settings.OutputMode) async throws {
         let folder = try AudioSignals.temporaryFolder()
         let source = folder.appending(path: "unreadable.flac")
         try await AudioSignals.write(
@@ -74,20 +82,16 @@ import Testing
             settings: settings, staging: StagingArea(supportDirectory: folder), progress: { _ in })
         defer { context.removeStaging() }
 
-        if mode == .replace {
-            await #expect(throws: EngineError.audioMetadataUnsupported) {
-                try await AudioJob.run(.convert(.wav), on: source, context: context)
-            }
-            #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "staging.json").path))
-        } else {
-            let result = try await AudioJob.run(.convert(.wav), on: source, context: context)
-            guard case .replace(_, let output) = result else {
-                Issue.record("expected a staged audio output")
-                return
-            }
-            #expect(try !AudioSignals.decode(output.url).samples.isEmpty)
-            #expect(context.warnings == [.metadataDropped])
+        let result = try await AudioJob.run(.convert(.wav), on: source, context: context)
+        guard case .replace(_, let output) = result else {
+            Issue.record("expected a staged audio output")
+            return
         }
+        let (decoded, samples) = try AudioSignals.decode(output.url)
+        #expect(try await decoded.tags().isEmpty)
+        #expect(!samples.isEmpty)
+        #expect(try samples == AudioSignals.decode(source).samples)
+        #expect(context.warnings.isEmpty)
         #expect(try Data(contentsOf: source) == original)
     }
 

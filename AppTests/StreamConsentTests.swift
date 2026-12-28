@@ -2,6 +2,7 @@ import AVFoundation
 import AppKit
 import CoreMedia
 import MenuCatalog
+import SwiftUI
 import Synchronization
 import UserNotifications
 import XCTest
@@ -18,7 +19,6 @@ final class StreamConsentTests: XCTestCase {
         try FileManager.default.copyItem(at: try fixture(), to: plain)
         let original = try Data(contentsOf: timecoded)
         let (jobs, activity, store) = try makeActivity(in: directory)
-        store.activityClosesAfterFailure = true
 
         let first = try await runSpeed([timecoded, plain], jobs: jobs, settings: store.planning)
         guard case .failed(.invalidInput(.unpreservedStreams([.timecode]))) = first.outcomes[0],
@@ -31,10 +31,19 @@ final class StreamConsentTests: XCTestCase {
         XCTAssertFalse(result.isFailure)
         XCTAssertEqual(result.confirmations.map(\.file), ["timecoded.mov"])
         XCTAssertEqual(result.summary, "Done. 1 file needs your confirmation.")
+        let completed = try XCTUnwrap(jobs.completed.first)
+        XCTAssertFalse(completed.hasFailures)
+        XCTAssertEqual(
+            completed.summary.body, "1 done\n“timecoded.mov” contains timecode, which MacEase can’t carry over.")
         XCTAssertTrue(jobs.canContinueWithoutStreams(first.batchID))
         XCTAssertFalse(jobs.canRetry(first.batchID), "a plain retry would only fail again")
-        let panel = try XCTUnwrap(NSApp.windows.first { $0.title == "MacEase Activity" })
-        XCTAssertTrue(panel.isVisible, "a pending choice stays visible despite closing after failure")
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === activity })
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertFalse(activity.windowShouldClose(panel))
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertTrue(jobs.canContinueWithoutStreams(first.batchID))
+        activity.show(activating: false)
+        XCTAssertTrue(panel.isVisible)
         XCTAssertEqual(try Data(contentsOf: timecoded), original)
         XCTAssertEqual(try files(in: directory), ["engine", "plain.mp4", "plain_speed2x.mp4", "timecoded.mov"])
 
@@ -47,10 +56,12 @@ final class StreamConsentTests: XCTestCase {
         XCTAssertEqual(warnings, [.streamsOmitted([.timecode])])
         XCTAssertEqual(outputs.count, 1)
         XCTAssertEqual(try Data(contentsOf: timecoded), original)
-        XCTAssertEqual(jobs.sessions[first.batchID]?.approvedStreamOmission, true)
+        XCTAssertTrue(jobs.sessions.isEmpty)
         XCTAssertTrue(jobs.active.isEmpty)
         XCTAssertFalse(jobs.canContinueWithoutStreams(first.batchID), "one consent runs once")
-        activity.dismissBatch(first.batchID)
+        XCTAssertFalse(panel.isVisible)
+        activity.show(activating: false)
+        XCTAssertFalse(panel.isVisible)
     }
 
     func testDismissingTheQuestionWritesNothing() async throws {
@@ -86,6 +97,10 @@ final class StreamConsentTests: XCTestCase {
         let result = ActivityResult(first, awaitingConsent: session)
         XCTAssertEqual(result.status, .awaitingConfirmation)
         XCTAssertEqual(result.statusText, "6 files need your confirmation.")
+        let completed = try XCTUnwrap(jobs.completed.first)
+        XCTAssertFalse(completed.hasFailures)
+        XCTAssertEqual(completed.summary.title, MenuStrings.operationName(.videoSpeed))
+        XCTAssertFalse(completed.summary.details.contains("failed"))
         XCTAssertEqual(result.confirmations.map(\.file), clips.map(\.lastPathComponent))
         XCTAssertTrue(result.confirmations.allSatisfy { $0.streams == [.timecode] })
 
@@ -96,11 +111,554 @@ final class StreamConsentTests: XCTestCase {
         activity.dismissBatch(first.batchID)
     }
 
+    func testLastDownloadDecisionClearsOnlyItsOwnGroupAndHidesActivity() async throws {
+        let directory = try workspace()
+        let receipt = #"{"id":"fixture","title":"Fixture","webpage_url":"https://example.com/video"}"#
+        let probe = #"{"streams":[{"codec_type":"video","nb_read_packets":"1"},{"codec_type":"subtitle"}]}"#
+        for (name, script) in [
+            "python3": "echo '\(receipt)' > selected.json\necho video > download.mp4",
+            "qjs": "exit 0", "ffprobe": "echo '\(probe)'",
+            "ffmpeg": "case \"$*\" in *download.mp4*) echo converted > converted.mp4;; esac",
+        ] {
+            let executable = directory.appending(path: name)
+            try Data("#!/bin/sh\n\(script)\n".utf8).write(to: executable)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        }
+        let tools = try MediaDownloadTools(directory: directory)
+        let page = try XCTUnwrap(URL(string: "https://example.com/video"))
+        let source = MediaSource(
+            id: page.absoluteString + "#fixture", webpageURL: page, title: "Fixture", duration: nil, resolutions: [],
+            subtitles: [], isPlaylistEntry: false)
+        let request = MediaDownloadRequest(
+            destination: directory, selections: Array(repeating: .init(source: source, format: .mp4), count: 2))
+        let (jobs, activity, _) = try makeActivity(in: directory)
+        for approvesLast in [false, true] {
+            let (id, task) = try jobs.runDownload(request, tools: tools)
+            _ = await task.value
+            let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === activity })
+            XCTAssertTrue(panel.isVisible)
+            XCTAssertEqual(jobs.downloadSessions[id]?.pending, [0, 1])
+            jobs.resolveDownloads(id, indices: [0], approve: false)
+            XCTAssertEqual(jobs.downloadSessions[id]?.pending, [1])
+            XCTAssertTrue(panel.isVisible)
+            jobs.resolveDownloads(id, indices: [1], approve: approvesLast)
+            if approvesLast {
+                try await eventually { jobs.completed.count == 3 }
+                XCTAssertEqual(jobs.completed.first?.hasFailures, false)
+            }
+            XCTAssertTrue(jobs.downloadSessions.isEmpty)
+            XCTAssertFalse(panel.isVisible)
+            activity.show(activating: false)
+            XCTAssertFalse(panel.isVisible)
+            XCTAssertEqual(
+                FileManager.default.fileExists(atPath: directory.appending(path: "Fixture.mp4").path), approvesLast)
+        }
+    }
+
+    func testRetryAfterStagingRecoversClearsBothRows() async throws {
+        let directory = try workspace()
+        let clip = directory.appending(path: "plain.mov")
+        try FileManager.default.copyItem(at: try fixture(), to: clip)
+        let (jobs, activity, store) = try makeActivity(in: directory)
+        store.settings.outputMode = .newFile
+        let registry = directory.appending(path: "engine/staging.json")
+        try Data("invalid".utf8).write(to: registry)
+        let first = await jobs.run(
+            OperationRequest(op: .videoConvert, options: .video(.convert(.mp4)), inputs: [clip])
+        ).value
+        let failure = try XCTUnwrap(first)
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === activity })
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertTrue(jobs.canRetry(failure.batchID))
+        try FileManager.default.removeItem(at: registry)
+        jobs.retry(failure.batchID)
+        try await eventually { jobs.completed.count == 2 }
+        XCTAssertEqual(jobs.completed.map(\.hasFailures), [false, true])
+        XCTAssertTrue(jobs.sessions.isEmpty)
+        XCTAssertFalse(panel.isVisible)
+        activity.show(activating: false)
+        XCTAssertFalse(panel.isVisible)
+        let records = await jobs.engine.history.records
+        XCTAssertEqual(records.count, 1)
+        XCTAssertTrue(records.first?.canUndo == true)
+    }
+
+    func testFinishingATrimRetryDoesNotUnlockAnotherFileInTheSameBatch() async throws {
+        let directory = try workspace()
+        let (jobs, activity, _) = try makeActivity(in: directory)
+        let clip = directory.appending(path: "long.mp4")
+        try FileManager.default.copyItem(at: fixture(), to: clip)
+        let broken = try brokenMovie(in: directory)
+        var preset = try XCTUnwrap(PresetLibrary.bundledPresets.first { $0.id == "line" })
+        preset.video?.maxDurationSeconds = 0.01
+        let options = OperationOptions.video(.compress(VideoCompression(goal: .platform(preset))))
+        var trim: JobCenter.RetryOrigin?
+        jobs.askAgain = { [weak jobs] _, files, reason in
+            guard files == [clip], case .tooLong = reason else { return false }
+            trim = jobs?.promptOrigin
+            return true
+        }
+        let result = await jobs.run(OperationRequest(op: .videoCompress, options: options, inputs: [clip, broken]))
+            .value
+        let parent = try XCTUnwrap(result?.batchID)
+        defer { activity.dismissBatch(parent) }
+        let origin = try XCTUnwrap(trim)
+        XCTAssertEqual(origin.itemIndices, [0])
+        XCTAssertEqual(jobs.retryableIndices(parent), [1])
+
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        let held = expectation(description: "Video lane occupied")
+        let barrier = WorkItem(inputs: [], lane: .hardwareVideo) { _ in
+            held.fulfill()
+            for await _ in gate.stream { break }
+            return .skipped(.alreadyDone)
+        }
+        let blocker = jobs.run(batch: Batch(operation: .videoEdit, items: [barrier]))
+        await fulfillment(of: [held], timeout: 5)
+        let trimmed = jobs.run(
+            OperationRequest(op: .videoCompress, options: options, inputs: [clip]), retryOrigin: origin)
+        jobs.retry(parent)
+        try await eventually { jobs.active.count == 3 }
+        let retry = try XCTUnwrap(jobs.active.first { $0.fileNames == [broken.lastPathComponent] })
+        XCTAssertFalse(jobs.canRetry(parent))
+        trimmed.cancel()
+        let stopped = await trimmed.value
+        XCTAssertEqual(stopped?.outcomes, [.failed(.cancelled)])
+        XCTAssertTrue(jobs.active.contains { $0.id == retry.id })
+        XCTAssertFalse(jobs.canRetry(parent))
+        jobs.cancel(retry.id)
+        try await eventually { jobs.canRetry(parent) }
+        gate.continuation.finish()
+        _ = await blocker.value
+    }
+
+    func testSavingAgainInTheSamePhotoVideoOrLINEEditorClearsItsFailure() async throws {
+        for op in [OperationID.imageEdit, .videoEdit, .videoCompress] {
+            let directory = try workspace()
+            let (jobs, activity, store) = try makeActivity(in: directory)
+            store.settings.outputMode = .newFile
+            let panels = makePanels(jobs: jobs, store: store, in: directory)
+            let source = directory.appending(path: op == .imageEdit ? "image.png" : "clip.mp4")
+            if op == .imageEdit {
+                let image = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 80, height: 60))
+                let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+                try CIContext().writePNGRepresentation(of: image, to: source, format: .RGBA8, colorSpace: space)
+            } else {
+                try FileManager.default.copyItem(at: try fixture(), to: source)
+            }
+            if op == .videoCompress {
+                let options = try XCTUnwrap(OperationPlanner.options(for: op, preset: "line", settings: store.planning))
+                let request = OperationRequest(op: op, options: options, inputs: [source])
+                XCTAssertTrue(panels.askAgain(request, files: [source], reason: .tooLong(limitSeconds: 2)))
+            } else {
+                panels.present(MenuEntry(op: op, preset: nil, path: ["Edit"]), inputs: [source])
+            }
+            let view = try XCTUnwrap(visiblePanel(MediaEditorView.self))
+            let model = view.model
+            try await eventually { model.ready || model.failure != nil }
+            XCTAssertNil(model.failure)
+            model.change { $0.photo.geometry.quarterTurns = 1 }
+            try await eventually { model.canSave }
+            let registry = directory.appending(path: "engine/staging.json")
+            try Data("invalid".utf8).write(to: registry)
+            let failed = await model.saveEdits(replacingOriginal: false, run: view.save)
+            XCTAssertFalse(failed)
+            XCTAssertNotNil(model.saveFailure)
+            let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === activity })
+            XCTAssertTrue(panel.isVisible)
+            if op == .videoEdit {
+                await model.saveFrame(run: view.runFrame)
+                guard case .failed = model.frameNote else { return XCTFail("Expected frame save failure") }
+            }
+            try FileManager.default.removeItem(at: registry)
+            if op == .videoEdit {
+                await model.saveFrame(run: view.runFrame)
+                guard case .saved = model.frameNote else { return XCTFail("Frame retry failed") }
+                XCTAssertTrue(panel.isVisible, "Saving a frame must leave the failed video export visible")
+            }
+            let saved = await model.saveEdits(replacingOriginal: false, run: view.save)
+            XCTAssertTrue(saved, "\(op) \(model.saveFailure ?? "")")
+            XCTAssertFalse(panel.isVisible)
+            if op == .videoCompress {
+                try await eventually { jobs.completed.first?.operation == .videoCompress }
+                XCTAssertEqual(jobs.completed.first?.hasFailures, false)
+            }
+            activity.show(activating: false)
+            XCTAssertFalse(panel.isVisible)
+            await panels.closeFeatureWindows()
+        }
+    }
+
+    func testPanelRetryClearsTheFailureInEitherCompletionOrder() async throws {
+        try await exerciseDownloadRetry(retryFirst: true, fromActivity: false)
+        try await exerciseDownloadRetry(retryFirst: false, fromActivity: false)
+    }
+
+    func testActivityRetryUpdatesTheOpenDownloadAndItsVerifiedReceipt() async throws {
+        try await exerciseDownloadRetry(retryFirst: false, fromActivity: true)
+    }
+
+    func testCancellingAnActivityRetryEndsTheFailureInBothWindows() async throws {
+        try await exerciseDownloadRetry(retryFirst: false, fromActivity: true, cancelRetry: true)
+    }
+
+    private func exerciseDownloadRetry(retryFirst: Bool, fromActivity: Bool, cancelRetry: Bool = false) async throws {
+        let directory = try workspace()
+        let release = directory.appending(path: "release")
+        let retry = directory.appending(path: "retry")
+        let transfer = """
+            for page; do :; done
+            case " $* " in
+              *" --skip-download "*)
+                printf '{"id":"fixture","title":"%s","webpage_url":"%s"}' "${page##*/}" "$page"
+                exit 0 ;;
+            esac
+            case "$page" in
+              */first)
+                test -f '\(retry.path)' || exit 1
+                attempts=0
+                while test -f '\(directory.path)/wait'; do
+                  attempts=$((attempts + 1))
+                  test "$attempts" -lt 600 || exit 2
+                  /bin/sleep 0.05
+                done ;;
+              */second)
+                attempts=0
+                while ! test -f '\(release.path)'; do
+                  attempts=$((attempts + 1))
+                  test "$attempts" -lt 600 || exit 2
+                  /bin/sleep 0.05
+                done ;;
+            esac
+            printf '{"id":"fixture","title":"%s","webpage_url":"%s"}' "${page##*/}" "$page" > selected.json
+            echo video > download.mp4
+            """
+        let probe =
+            #"{"streams":[{"codec_type":"video","codec_name":"h264","width":640,"height":360,"nb_read_packets":"1"}]}"#
+        for (name, script) in [
+            "python3": transfer, "qjs": "exit 0", "ffprobe": "echo '\(probe)'", "ffmpeg": "exit 0",
+        ] {
+            let executable = directory.appending(path: name)
+            try Data("#!/bin/sh\n\(script)\n".utf8).write(to: executable)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        }
+        let tools = try MediaDownloadTools(directory: directory)
+        let selections = try ["first", "second"].map { name in
+            let page = try XCTUnwrap(URL(string: "https://example.com/" + name))
+            return MediaDownloadSelection(
+                source: MediaSource(
+                    id: page.absoluteString + "#fixture", webpageURL: page, title: name, duration: nil,
+                    resolutions: [], subtitles: [], isPlaylistEntry: false))
+        }
+        var banners: [String] = []
+        let (jobs, activity, store) = try makeActivity(in: directory) { request, completion in
+            banners.append(request.content.body)
+            completion(nil)
+        }
+        let panels = makePanels(jobs: jobs, store: store, in: directory)
+        panels.showMediaDownload(directory, tools: tools)
+        let view = try XCTUnwrap(visiblePanel(MediaDownloadView.self))
+        let model = view.model
+        model.urls = selections.map { $0.source.webpageURL.absoluteString }.joined(separator: " ")
+        model.analyze()
+        try await eventually { !model.isAnalyzing }
+        XCTAssertEqual(model.sources.map(\.title), ["first", "second"])
+        model.selectedIDs = Set(model.sources.map(\.id))
+        var transferTask: Task<BatchOutcome?, Never>?
+        model.download { request in
+            let started = try view.start(request)
+            transferTask = started.task
+            return started
+        }
+        let task = try XCTUnwrap(transferTask)
+        defer { task.cancel() }
+        let failed = try XCTUnwrap(model.downloads.first)
+        let parent = failed.batchID
+        XCTAssertEqual(model.downloads.map(\.selection), selections)
+        try await eventually {
+            guard let running = jobs.active.first(where: { $0.batchID == parent }),
+                running.itemOutcomes.count == 2, case .failed = running.itemOutcomes[0]
+            else { return false }
+            return running.itemOutcomes[1] == nil
+        }
+        if !retryFirst {
+            try Data().write(to: release)
+            _ = await task.value
+            try await eventually { model.downloads.first?.outcome != nil }
+            XCTAssertEqual(jobs.retryableIndices(parent), [0])
+            XCTAssertTrue(NSApp.windows.contains { $0.delegate === activity && $0.isVisible })
+        }
+        try Data().write(to: retry)
+        if fromActivity {
+            let wait = directory.appending(path: "wait")
+            try Data().write(to: wait)
+            jobs.retry(parent)
+            XCTAssertNil(model.downloads.first?.outcome)
+            try await eventually {
+                guard let row = model.downloads.first else { return false }
+                return model.status(of: row, progress: view.progress(row.batchID))
+                    == .running(.downloading, fraction: nil)
+            }
+            model.retry(failed.id, progress: view.progress(parent), view.start)
+            if cancelRetry {
+                let running = try XCTUnwrap(jobs.active.first)
+                XCTAssertNotEqual(running.batchID, parent)
+                jobs.cancel(running.id)
+                try await eventually { model.downloads.first?.outcome == .failed(.cancelled) }
+                let cancelled = try XCTUnwrap(model.downloads.first)
+                XCTAssertEqual(model.status(of: cancelled, progress: nil), .cancelled)
+                XCTAssertFalse(model.canRetry(cancelled, progress: nil))
+                XCTAssertFalse(jobs.canRetry(parent))
+                XCTAssertTrue(jobs.downloadSessions.isEmpty)
+                XCTAssertFalse(jobs.hasActivity)
+                activity.show(activating: false)
+                XCTAssertFalse(NSApp.windows.contains { $0.delegate === activity && $0.isVisible })
+                await panels.closeFeatureWindows()
+                return
+            }
+            try FileManager.default.removeItem(at: wait)
+        } else {
+            model.retry(failed.id, progress: view.progress(parent), view.start)
+        }
+        XCTAssertNotEqual(model.downloads.first?.batchID, parent)
+        XCTAssertFalse(jobs.canRetry(parent))
+        jobs.retry(parent)
+        try await eventually { model.downloads.first?.outcome != nil }
+        guard case .succeeded = model.downloads.first?.outcome else { return XCTFail("Retry failed") }
+        let row = try XCTUnwrap(model.downloads.first)
+        XCTAssertEqual(row.id, failed.id)
+        XCTAssertEqual(model.status(of: row, progress: nil), .done([directory.appending(path: "first.mp4")]))
+        XCTAssertEqual(row.receipt?.dimensions, MediaVideoDimensions(width: 640, height: 360))
+        XCTAssertEqual(row.receipt?.videoCodec, "h264")
+        if retryFirst {
+            XCTAssertEqual(jobs.active.map(\.batchID), [parent])
+            XCTAssertEqual(jobs.resolvedIndices[parent], [0])
+            try Data().write(to: release)
+        }
+        let original = await task.value
+        guard case .succeeded = original?.outcomes.last else { return XCTFail("Second transfer failed") }
+        XCTAssertTrue(jobs.downloadSessions.isEmpty)
+        XCTAssertTrue(jobs.resolvedIndices.isEmpty)
+        XCTAssertTrue(jobs.active.isEmpty)
+        XCTAssertEqual(jobs.completed.count, 2)
+        XCTAssertFalse(banners.contains { $0.contains("failed") })
+        if retryFirst {
+            XCTAssertFalse(NSApp.windows.contains { $0.delegate === activity })
+            XCTAssertEqual(jobs.completed.first?.hasFailures, false)
+        }
+        activity.show(activating: false)
+        XCTAssertFalse(NSApp.windows.contains { $0.delegate === activity && $0.isVisible })
+        await panels.closeFeatureWindows()
+    }
+
+    func testActivityDownloadDecisionsUpdateOnlyTheirOwnRows() async throws {
+        let directory = try workspace()
+        let transfer = """
+            for page; do :; done
+            receipt=$(printf '{"id":"fixture","title":"%s","webpage_url":"%s"}' "$(basename "$page")" "$page")
+            case " $* " in
+              *" --skip-download "*) echo "$receipt" ;;
+              *) echo "$receipt" > selected.json; echo video > download.mp4 ;;
+            esac
+            """
+        let video = #"{"codec_type":"video","codec_name":"h264","nb_read_packets":"1","width":720,"height":480}"#
+        let audio = #"{"codec_type":"audio","codec_name":"aac","nb_read_packets":"1"}"#
+        let probe = """
+            case "$*" in
+              *converted.mp4*) echo '{"streams":[\(video),\(audio)]}' ;;
+              *) echo '{"streams":[\(video),{"codec_type":"subtitle"}]}' ;;
+            esac
+            """
+        let conversion = """
+            test ! -e '\(directory.path)/fail' || exit 1
+            case "$*" in *download.mp4*) echo converted > converted.mp4;; esac
+            """
+        for (name, script) in ["python3": transfer, "qjs": "exit 0", "ffprobe": probe, "ffmpeg": conversion] {
+            let executable = directory.appending(path: name)
+            try Data("#!/bin/sh\n\(script)\n".utf8).write(to: executable)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        }
+        let (jobs, activity, store) = try makeActivity(in: directory)
+        let panels = makePanels(jobs: jobs, store: store, in: directory)
+        panels.showMediaDownload(directory, tools: try MediaDownloadTools(directory: directory))
+        let view = try XCTUnwrap(visiblePanel(MediaDownloadView.self))
+        let model = view.model
+        let names = ["decline", "approve", "fail", "dismiss"]
+        model.urls = names.map { "https://example.com/\($0)" }.joined(separator: " ")
+        model.analyze()
+        try await eventually { !model.isAnalyzing }
+        XCTAssertEqual(model.sources.map(\.title), names)
+        model.format = .mp4
+        model.download(view.start)
+        let parent = try XCTUnwrap(model.downloads.first?.batchID)
+        try await eventually { jobs.downloadSessions[parent]?.pending == [0, 1, 2, 3] }
+        func status(_ index: Int) -> MediaDownloadModel.DownloadStatus {
+            let row = model.downloads[index]
+            return model.status(of: row, progress: view.progress(row.batchID))
+        }
+        try await eventually { model.downloads.allSatisfy { $0.outcome != nil } }
+        XCTAssertEqual(names.indices.map(status), Array(repeating: .decision, count: 4))
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === activity })
+        XCTAssertFalse(activity.windowShouldClose(panel))
+        XCTAssertEqual(status(0), .decision)
+        activity.show(activating: false)
+        jobs.resolveDownloads(parent, indices: [0], approve: false)
+        XCTAssertEqual(status(0), .cancelled)
+        jobs.resolveDownloads(parent, indices: [1], approve: true)
+        XCTAssertEqual(status(1), .queued)
+        let output = directory.appending(path: "approve.mp4")
+        try await eventually { status(1) == .done([output]) }
+        XCTAssertEqual(try String(contentsOf: output, encoding: .utf8), "converted\n")
+        let approved = model.downloads[1]
+        XCTAssertEqual(approved.selection.source.title, "approve")
+        XCTAssertEqual(approved.receipt?.dimensions, MediaVideoDimensions(width: 720, height: 480))
+        XCTAssertEqual(approved.receipt?.videoCodec, "h264")
+        XCTAssertEqual(approved.receipt?.audioCodec, "aac")
+        try Data().write(to: directory.appending(path: "fail"))
+        jobs.resolveDownloads(parent, indices: [2], approve: true)
+        try await eventually {
+            if case .failed = status(2) { return true }
+            return false
+        }
+        let failure = model.downloads[2].batchID
+        XCTAssertTrue(jobs.canRetry(failure))
+        XCTAssertEqual(status(3), .decision)
+        activity.dismissBatch(parent)
+        XCTAssertEqual(status(3), .cancelled)
+        XCTAssertEqual(status(1), .done([output]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appending(path: "dismiss.mp4").path))
+        activity.dismissBatch(failure)
+        XCTAssertFalse(panel.isVisible)
+    }
+
+    func testEncodingPanelConvertsAmbiguousInputWithoutLeavingAnActivityFailure() async throws {
+        let directory = try workspace()
+        let source = directory.appending(path: "ambiguous.txt")
+        try Data([0xA4, 0xA2]).write(to: source)
+        let (jobs, activity, store) = try makeActivity(in: directory)
+        store.settings.outputMode = .newFile
+        _ = makePanels(jobs: jobs, store: store, in: directory)
+        let parent = await jobs.run(
+            OperationRequest(op: .textEncoding, options: .text(.encoding(.utf8, source: nil)), inputs: [source])
+        ).value
+        XCTAssertEqual(parent?.outcomes, [.failed(.invalidInput(.textEncodingUndetected))])
+        let prompt = try XCTUnwrap(visiblePanel(EncodingPanel.self))
+        XCTAssertEqual(prompt.file, source)
+        XCTAssertNil(jobs.promptOrigin)
+        prompt.run(.eucJP)
+        try await eventually { jobs.completed.count == 1 }
+        XCTAssertEqual(jobs.completed.first?.hasFailures, false)
+        let records = await jobs.engine.history.records
+        let path = try XCTUnwrap(records.last?.outputPaths.first)
+        XCTAssertEqual(try String(contentsOf: URL(filePath: path), encoding: .utf8), "あ")
+        XCTAssertTrue(jobs.sessions.isEmpty)
+        activity.show(activating: false)
+        XCTAssertFalse(NSApp.windows.contains { $0.delegate === activity && $0.isVisible })
+    }
+
+    func testPasswordPanelRecoversFromWrongPasswordWithoutLeavingAnActivityFailure() async throws {
+        let directory = try workspace()
+        let archive = directory.appending(path: "locked.zip")
+        let note = directory.appending(path: "note.txt")
+        let contents = Data("Archive contents".utf8)
+        try contents.write(to: note)
+        let writer = Process()
+        writer.executableURL = URL(filePath: "/usr/bin/zip")
+        writer.arguments = ["-q", "-j", "-P", "fixture-password", archive.path, note.path]
+        try writer.run()
+        writer.waitUntilExit()
+        XCTAssertEqual(writer.terminationStatus, 0)
+        let (jobs, activity, store) = try makeActivity(in: directory)
+        _ = makePanels(jobs: jobs, store: store, in: directory)
+        let parent = await jobs.run(
+            OperationRequest(op: .archiveExtract, options: .archive(.extract(password: nil)), inputs: [archive])
+        ).value
+        XCTAssertEqual(parent?.outcomes, [.failed(.invalidInput(.passwordRequired))])
+        let prompt = try XCTUnwrap(visiblePanel(PasswordPanel.self))
+        XCTAssertEqual(prompt.archives, [archive])
+        XCTAssertFalse(prompt.wasWrong)
+        prompt.run("incorrect", false)
+        try await eventually { self.visiblePanel(PasswordPanel.self)?.wasWrong == true }
+        let second = try XCTUnwrap(visiblePanel(PasswordPanel.self))
+        XCTAssertTrue(second.wasWrong)
+        XCTAssertNil(jobs.promptOrigin)
+        second.run("fixture-password", true)
+        try await eventually { jobs.completed.count == 1 }
+        XCTAssertEqual(jobs.completed.first?.hasFailures, false)
+        XCTAssertEqual(try Data(contentsOf: directory.appending(path: "locked/note.txt")), contents)
+        XCTAssertTrue(jobs.sessions.isEmpty)
+        activity.show(activating: false)
+        XCTAssertFalse(NSApp.windows.contains { $0.delegate === activity && $0.isVisible })
+    }
+
+    func testEncodingPromptOwnsTheQuestionUntilSubmissionOrCancellation() async throws {
+        let directory = try workspace()
+        let source = directory.appending(path: "ambiguous.txt")
+        try Data([0xA4, 0xA2]).write(to: source)
+        var notices: [String] = []
+        let (jobs, activity, store) = try makeActivity(in: directory) { request, completion in
+            notices.append(request.content.body)
+            completion(nil)
+        }
+        store.settings.outputMode = .newFile
+        let request = OperationRequest(
+            op: .textEncoding, options: .text(.encoding(.utf8, source: nil)), inputs: [source])
+        var captured: JobCenter.RetryOrigin?
+        jobs.askAgain = { [weak jobs] _, files, reason in
+            XCTAssertEqual(files, [source])
+            XCTAssertEqual(reason, .textEncodingUndetected)
+            captured = jobs?.promptOrigin
+            return true
+        }
+        for submit in [false, true] {
+            let outcome = await jobs.run(request).value
+            let parent = try XCTUnwrap(outcome)
+            XCTAssertEqual(parent.outcomes, [.failed(.invalidInput(.textEncodingUndetected))])
+            let origin = try XCTUnwrap(captured)
+            XCTAssertEqual(origin, JobCenter.RetryOrigin(parentBatchID: parent.batchID, itemIndices: [0]))
+            XCTAssertNil(jobs.promptOrigin)
+            XCTAssertTrue(jobs.sessions.isEmpty)
+            XCTAssertTrue(jobs.resolvedIndices.isEmpty)
+            XCTAssertTrue(notices.isEmpty)
+            activity.show(activating: false)
+            XCTAssertFalse(NSApp.windows.contains { $0.delegate === activity })
+            if !submit { continue }
+            let chosen = OperationRequest(
+                op: .textEncoding, options: .text(.encoding(.utf8, source: .eucJP)), inputs: [source])
+            let child = await jobs.run(chosen, retryOrigin: origin).value
+            guard case .succeeded = child?.outcomes.first else { return XCTFail("Encoding failed") }
+            XCTAssertEqual(notices, ["1 done"])
+            XCTAssertTrue(jobs.sessions.isEmpty)
+            XCTAssertTrue(jobs.resolvedIndices.isEmpty)
+        }
+        let missing = directory.appending(path: "missing.txt")
+        let mixed = await jobs.run(
+            OperationRequest(op: .textEncoding, options: request.options, inputs: [missing, source])
+        ).value
+        let retained = try XCTUnwrap(mixed)
+        XCTAssertEqual(captured, JobCenter.RetryOrigin(parentBatchID: retained.batchID, itemIndices: [1]))
+        XCTAssertEqual(jobs.remainingIndices(retained), [0])
+        let result = jobs.activityResult(for: retained)
+        XCTAssertTrue(result.isFailure)
+        XCTAssertEqual(result.itemCount, 1)
+        XCTAssertFalse(result.details.contains(source.lastPathComponent))
+        activity.dismissBatch(retained.batchID)
+        XCTAssertTrue(jobs.sessions.isEmpty)
+        XCTAssertTrue(jobs.resolvedIndices.isEmpty)
+
+        jobs.askAgain = { _, _, _ in false }
+        let refused = await jobs.run(request).value
+        let failed = try XCTUnwrap(refused)
+        XCTAssertNotNil(jobs.sessions[failed.batchID])
+        XCTAssertTrue(NSApp.windows.contains { $0.delegate === activity && $0.isVisible })
+        activity.dismissBatch(failed.batchID)
+    }
+
     func testRealFailuresStayDistinctFromQuestionsAndRetryFailedSkipsQuestions() async throws {
         let directory = try workspace()
         let timecoded = try await timecodedClip(in: directory)
-        let broken = directory.appending(path: "broken.mov")
-        try (Data([0, 0, 0, 0x14]) + Data("ftypqt  ".utf8) + Data(repeating: 0, count: 2_048)).write(to: broken)
+        let broken = try brokenMovie(in: directory)
         let (jobs, activity, store) = try makeActivity(in: directory)
         store.settings.outputMode = .newFile
         let options = try XCTUnwrap(
@@ -118,7 +676,106 @@ final class StreamConsentTests: XCTestCase {
         XCTAssertEqual(result.confirmations.map(\.file), ["timecoded.mov"])
         XCTAssertEqual(result.statusText, "Finished with 1 problem.")
         XCTAssertEqual(result.summary, "Finished with 1 problem. 1 file needs your confirmation.")
-        activity.dismissBatch(first.batchID)
+        let completed = try XCTUnwrap(jobs.completed.first)
+        XCTAssertTrue(completed.hasFailures)
+        XCTAssertTrue(completed.summary.body.hasPrefix("0 done and 1 failed\n"))
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === activity })
+        let retried = try await continueAndWait(first.batchID, jobs: jobs)
+        guard case .succeeded = retried.outcome.outcomes.first else {
+            return XCTFail("the confirmed file should succeed")
+        }
+        XCTAssertEqual(jobs.remainingIndices(first), [0])
+        XCTAssertTrue(jobs.canRetry(first.batchID))
+        XCTAssertFalse(jobs.canContinueWithoutStreams(first.batchID))
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertFalse(activity.windowShouldClose(panel))
+        XCTAssertTrue(jobs.sessions.isEmpty)
+        XCTAssertFalse(panel.isVisible)
+    }
+
+    func testClosingMixedResultKeepsOnlyTheUnansweredQuestion() async throws {
+        let directory = try workspace()
+        let timecoded = try await timecodedClip(in: directory)
+        let broken = try brokenMovie(in: directory)
+        let (jobs, activity, store) = try makeActivity(in: directory)
+        store.settings.outputMode = .newFile
+        let result = await jobs.run(
+            OperationRequest(op: .videoConvert, options: .video(.convert(.mp4)), inputs: [broken, timecoded])
+        ).value
+        let outcome = try XCTUnwrap(result)
+        XCTAssertEqual(jobs.retryableIndices(outcome.batchID), [0])
+        XCTAssertTrue(jobs.canContinueWithoutStreams(outcome.batchID))
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === activity })
+        XCTAssertFalse(activity.windowShouldClose(panel))
+        XCTAssertFalse(jobs.canRetry(outcome.batchID))
+        XCTAssertEqual(jobs.remainingIndices(outcome), [1])
+        let remaining = jobs.activityResult(for: outcome)
+        XCTAssertEqual(remaining.status, .awaitingConfirmation)
+        XCTAssertEqual(remaining.confirmations.map(\.file), ["timecoded.mov"])
+        XCTAssertTrue(remaining.problems.isEmpty)
+        XCTAssertFalse(remaining.details.contains("broken.mov"))
+        activity.show(activating: false)
+        XCTAssertTrue(panel.isVisible)
+        let retry = try await continueAndWait(outcome.batchID, jobs: jobs)
+        XCTAssertEqual(retry.request.inputs, [timecoded])
+        guard case .succeeded = retry.outcome.outcomes.first else { return XCTFail("Continuation failed") }
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertTrue(jobs.sessions.isEmpty)
+    }
+
+    func testFailedRetryAtCapacityReplacesParentWithoutEvictingAnotherFailure() async throws {
+        let directory = try workspace()
+        let broken = try brokenMovie(in: directory)
+        let (jobs, activity, _) = try makeActivity(in: directory)
+        let request = OperationRequest(op: .videoConvert, options: .video(.convert(.mp4)), inputs: [broken])
+        var ids: [UUID] = []
+        for _ in 0..<20 {
+            let result = await jobs.run(request).value
+            ids.append(try XCTUnwrap(result?.batchID))
+        }
+        XCTAssertEqual(Set(jobs.sessions.keys), Set(ids))
+        let parent = try XCTUnwrap(ids.last)
+        XCTAssertTrue(jobs.canRetry(parent))
+        jobs.retry(parent)
+        try await eventually { jobs.sessions[parent] == nil }
+        XCTAssertEqual(jobs.sessions.count, 20)
+        XCTAssertTrue(Set(ids.dropLast()).isSubset(of: jobs.sessions.keys))
+        let replacement = try XCTUnwrap(Set(jobs.sessions.keys).subtracting(ids).first)
+        XCTAssertTrue(jobs.canRetry(replacement))
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === activity })
+        XCTAssertFalse(activity.windowShouldClose(panel))
+        XCTAssertTrue(jobs.sessions.isEmpty)
+    }
+
+    func testUnansweredQuestionSurvivesTheLimitUntilItsRemainingFailureBecomesEvictable() async throws {
+        let directory = try workspace()
+        let timecoded = try await timecodedClip(in: directory)
+        let broken = try brokenMovie(in: directory)
+        let (jobs, activity, store) = try makeActivity(in: directory)
+        store.settings.outputMode = .newFile
+        let outcome = await jobs.run(
+            OperationRequest(op: .videoConvert, options: .video(.convert(.mp4)), inputs: [broken, timecoded])
+        ).value
+        let parent = try XCTUnwrap(outcome)
+        XCTAssertEqual(jobs.retryableIndices(parent.batchID), [0])
+        XCTAssertTrue(jobs.canContinueWithoutStreams(parent.batchID))
+        for _ in 0..<20 {
+            let batch = JobCenter.ActiveBatch(
+                id: UUID(), batchID: UUID(), operation: .videoConvert, fileNames: ["bad.mov"])
+            activity.started(batch)
+            let failure = BatchOutcome(
+                batchID: batch.batchID, operation: batch.operation, inputs: [[broken]],
+                outcomes: [.failed(.encodeFailed("fixture"))],
+                clipboardText: nil, reportText: nil, record: nil, historyFailed: false, details: [ItemDetails()])
+            XCTAssertTrue(activity.finished(batch, outcome: failure))
+        }
+        XCTAssertTrue(jobs.canContinueWithoutStreams(parent.batchID))
+        let child = try await continueAndWait(parent.batchID, jobs: jobs)
+        guard case .succeeded = child.outcome.outcomes.first else { return XCTFail("Consent failed") }
+        XCTAssertNil(jobs.sessions[parent.batchID])
+        XCTAssertNil(jobs.resolvedIndices[parent.batchID])
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === activity })
+        XCTAssertFalse(activity.windowShouldClose(panel))
     }
 
     func testConsentedReplaceUndoRestoresTheOriginalWithItsTimecode() async throws {
@@ -194,75 +851,71 @@ final class StreamConsentTests: XCTestCase {
         XCTAssertEqual(reports[1].warnings, ["3 files: Left out, as you confirmed: timecode."])
     }
 
-    func testMixedAutomaticOmissionIsOneBatchAndOneNotificationDespiteActivityClosing() async throws {
-        let closingChoices = [(false, false, false), (true, false, false), (false, true, false), (false, false, true)]
-        for (success, cancel, failure) in closingChoices {
-            for closesWindow in [false, true] {
-                let directory = try workspace()
-                let timecoded = try await timecodedClip(in: directory)
-                let plain = directory.appending(path: "plain.mov")
-                try FileManager.default.copyItem(at: try fixture(), to: plain)
-                let broken = directory.appending(path: "broken.mov")
-                try (Data([0, 0, 0, 0x14]) + Data("ftypqt  ".utf8) + Data(repeating: 0, count: 2_048)).write(to: broken)
-                var notifications: [UNNotificationRequest] = []
-                let (jobs, activity, store) = try makeActivity(in: directory) { request, completion in
-                    notifications.append(request)
-                    completion(nil)
-                }
-                store.settings.unpreservedStreams = .omitFromNewFiles
-                store.showsActivity = false
-                store.activityClosesAfterSuccess = success
-                store.activityClosesAfterCancel = cancel
-                store.activityClosesAfterFailure = failure
-                var starts = 0
-                var finishes: [ActivityResult] = []
-                jobs.onStart = { batch in
-                    starts += 1
-                    activity.started(batch)
-                    if closesWindow {
-                        activity.show(activating: false)
-                        if let panel = NSApp.windows.first(where: { $0.title == "MacEase Activity" }) {
-                            XCTAssertFalse(activity.windowShouldClose(panel))
-                        }
-                    }
-                }
-                jobs.showsFinished = { batch, outcome in
-                    finishes.append(ActivityResult(outcome, awaitingConsent: jobs.sessions[outcome.batchID]))
-                    return activity.finished(batch, outcome: outcome)
-                }
-                let finished = await jobs.run(
-                    OperationRequest(
-                        op: .videoConvert, options: .video(.convert(.mp4)), inputs: [plain, timecoded, broken])
-                ).value
-                let outcome = try XCTUnwrap(finished)
-                XCTAssertEqual(starts, 1)
-                XCTAssertEqual(jobs.completed.count, 1)
-                XCTAssertEqual(finishes.count, 1)
-                XCTAssertEqual(finishes.first?.status, .problems)
-                XCTAssertEqual(finishes.first?.confirmations.count, 0)
-                XCTAssertEqual(finishes.first?.problems.count, 1)
-                XCTAssertEqual(
-                    finishes.first?.warnings.map(\.summary),
-                    ["“timecoded.mov”: Left out, as you confirmed: timecode."])
-                guard case .succeeded(_, []) = outcome.outcomes[0],
-                    case .succeeded(_, [.streamsOmitted([.timecode])]) = outcome.outcomes[1],
-                    case .failed = outcome.outcomes[2]
-                else { return XCTFail("unexpected mixed outcome: \(outcome.outcomes)") }
-                XCTAssertEqual(notifications.count, 1)
-                let notification = try XCTUnwrap(notifications.first)
-                XCTAssertEqual(notification.identifier, outcome.batchID.uuidString)
-                XCTAssertEqual(notification.content.title, BatchSummary(outcome).title)
-                XCTAssertEqual(notification.content.body, BatchSummary(outcome).body)
-                XCTAssertTrue(notification.content.body.hasPrefix("2 done, 1 failed, and 1 note"))
-                XCTAssertEqual(notification.content.categoryIdentifier, "batch")
-                XCTAssertTrue(outcome.record?.canUndo == true)
-                XCTAssertEqual(outcome.record?.items.count, 2)
-                XCTAssertTrue(jobs.sessions.values.allSatisfy { !$0.canRetryOmittingStreams })
-                XCTAssertTrue(jobs.active.isEmpty)
-                activity.show(activating: false)
-                XCTAssertFalse(jobs.sessions.values.contains { $0.canRetryOmittingStreams })
-                activity.dismissBatch(outcome.batchID)
+    func testMixedAutomaticOmissionShowsFailuresEvenAfterClosingProgressWithoutDuplicateBanner() async throws {
+        for closesWindow in [false, true] {
+            let directory = try workspace()
+            let timecoded = try await timecodedClip(in: directory)
+            let plain = directory.appending(path: "plain.mov")
+            try FileManager.default.copyItem(at: try fixture(), to: plain)
+            let broken = directory.appending(path: "broken.mov")
+            try (Data([0, 0, 0, 0x14]) + Data("ftypqt  ".utf8) + Data(repeating: 0, count: 2_048)).write(to: broken)
+            var notifications: [UNNotificationRequest] = []
+            let (jobs, activity, store) = try makeActivity(in: directory) { request, completion in
+                notifications.append(request)
+                completion(nil)
             }
+            store.settings.unpreservedStreams = .omitFromNewFiles
+            var starts = 0
+            var finishes: [ActivityResult] = []
+            jobs.onStart = { [weak activity] batch in
+                guard let activity else { return XCTFail("missing Activity") }
+                starts += 1
+                activity.started(batch)
+                if closesWindow {
+                    activity.show(activating: false)
+                    guard let panel = NSApp.windows.first(where: { $0.delegate === activity }) else {
+                        return XCTFail("missing progress panel")
+                    }
+                    XCTAssertFalse(activity.windowShouldClose(panel))
+                    XCTAssertFalse(panel.isVisible)
+                }
+            }
+            jobs.showsFinished = { [weak jobs, weak activity] batch, outcome in
+                guard let jobs, let activity else { return false }
+                finishes.append(ActivityResult(outcome, awaitingConsent: jobs.sessions[outcome.batchID]))
+                return activity.finished(batch, outcome: outcome)
+            }
+            let finished = await jobs.run(
+                OperationRequest(
+                    op: .videoConvert, options: .video(.convert(.mp4)), inputs: [plain, timecoded, broken])
+            ).value
+            let outcome = try XCTUnwrap(finished)
+            XCTAssertEqual(starts, 1)
+            XCTAssertEqual(jobs.completed.count, 1)
+            XCTAssertEqual(finishes.count, 1)
+            XCTAssertEqual(finishes.first?.status, .problems)
+            XCTAssertEqual(finishes.first?.confirmations.count, 0)
+            XCTAssertEqual(finishes.first?.problems.count, 1)
+            XCTAssertEqual(
+                finishes.first?.warnings.map(\.summary),
+                ["“timecoded.mov”: Left out, as you confirmed: timecode."])
+            guard case .succeeded(_, []) = outcome.outcomes[0],
+                case .succeeded(_, [.streamsOmitted([.timecode])]) = outcome.outcomes[1],
+                case .failed = outcome.outcomes[2]
+            else { return XCTFail("unexpected mixed outcome: \(outcome.outcomes)") }
+            XCTAssertTrue(notifications.isEmpty)
+            let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === activity })
+            XCTAssertTrue(panel.isVisible)
+            XCTAssertTrue(BatchSummary(outcome).body.hasPrefix("2 done, 1 failed, and 1 note"))
+            XCTAssertTrue(outcome.record?.canUndo == true)
+            XCTAssertEqual(outcome.record?.items.count, 2)
+            XCTAssertTrue(jobs.sessions.values.allSatisfy { !$0.canRetryOmittingStreams })
+            XCTAssertTrue(jobs.active.isEmpty)
+            activity.show(activating: false)
+            XCTAssertFalse(jobs.sessions.values.contains { $0.canRetryOmittingStreams })
+            activity.dismissBatch(outcome.batchID)
+            XCTAssertFalse(panel.isVisible)
+            XCTAssertTrue(jobs.sessions.isEmpty)
         }
     }
 
@@ -278,8 +931,6 @@ final class StreamConsentTests: XCTestCase {
                 completion(nil)
             }
             store.settings.unpreservedStreams = .omitFromNewFiles
-            store.showsActivity = false
-            store.activityClosesAfterSuccess = true
             let finished = await jobs.run(
                 OperationRequest(
                     op: .videoConvert, options: .video(.convert(.mp4)), inputs: [plain, timecoded])
@@ -296,8 +947,9 @@ final class StreamConsentTests: XCTestCase {
             XCTAssertEqual(
                 ActivityResult(outcome).warnings.map(\.summary),
                 ["“timecoded.mov”: Left out, as you confirmed: timecode."])
-            XCTAssertTrue(jobs.sessions.values.allSatisfy { !$0.canRetryOmittingStreams })
-            activity.dismissBatch(outcome.batchID)
+            XCTAssertTrue(jobs.sessions.isEmpty)
+            activity.show(activating: false)
+            XCTAssertFalse(NSApp.windows.contains { $0.delegate === activity && $0.isVisible })
         }
     }
 
@@ -352,8 +1004,9 @@ final class StreamConsentTests: XCTestCase {
             intercepted.omissionOptions = work.omissionOptions
             var alerts: [String] = []
             var shown: [ActivityResult] = []
-            jobs.presentFailure = { _, message in alerts.append(message) }
-            jobs.showsFinished = { batch, outcome in
+            jobs.presentFailure = { _, message, _ in alerts.append(message) }
+            jobs.showsFinished = { [weak jobs, weak activity] batch, outcome in
+                guard let jobs, let activity else { return false }
                 shown.append(ActivityResult(outcome, awaitingConsent: jobs.sessions[outcome.batchID]))
                 return activity.finished(batch, outcome: outcome)
             }
@@ -849,14 +1502,34 @@ final class StreamConsentTests: XCTestCase {
     }
 
     private func continueAndWait(_ id: UUID, jobs: JobCenter) async throws -> ActivitySession {
-        let known = Set(jobs.sessions.keys)
+        let finished = jobs.showsFinished
+        defer { jobs.showsFinished = finished }
+        var child: ActivitySession?
+        jobs.showsFinished = { [weak jobs] batch, outcome in
+            child = jobs?.sessions[outcome.batchID]
+            return finished?(batch, outcome) ?? false
+        }
         jobs.continueWithoutStreams(id)
-        try await eventually { jobs.sessions.keys.contains { !known.contains($0) } }
-        return try XCTUnwrap(jobs.sessions.first { !known.contains($0.key) }?.value)
+        try await eventually { child != nil }
+        return try XCTUnwrap(child)
     }
 
     private func files(in directory: URL) throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { !$0.hasPrefix(".") }.sorted()
+    }
+
+    private func makePanels(jobs: JobCenter, store: SettingsStore, in directory: URL) -> PanelCoordinator {
+        let organization = OrganizationController(jobs: jobs, store: store, supportDirectory: directory)
+        let panels = PanelCoordinator(jobs: jobs, store: store, organization: organization)
+        jobs.askAgain = { [weak panels] in panels?.askAgain($0, files: $1, reason: $2) ?? false }
+        addTeardownBlock { await panels.closeFeatureWindows() }
+        return panels
+    }
+
+    private func visiblePanel<Content: View>(_: Content.Type) -> Content? {
+        NSApp.windows.filter(\.isVisible).compactMap {
+            ($0.contentViewController as? NSHostingController<Content>)?.rootView
+        }.first
     }
 
     private func makeActivity(
@@ -869,10 +1542,14 @@ final class StreamConsentTests: XCTestCase {
         let engine = try JobEngine(supportDirectory: directory.appending(path: "engine"), concurrency: 1)
         let notifier = deliver.map { BatchNotifier(settings: store, deliver: $0) } ?? BatchNotifier(settings: store)
         let jobs = JobCenter(engine: engine, settings: store, notifier: notifier)
-        let activity = ActivityWindow(jobs: jobs, settings: store, notifier: notifier)
-        jobs.onStart = { [weak activity] in activity?.started($0) }
-        jobs.showsFinished = { [weak activity] in activity?.finished($0, outcome: $1) ?? false }
+        let activity = ActivityWindow(jobs: jobs, notifier: notifier)
         return (jobs, activity, store)
+    }
+
+    private func brokenMovie(in directory: URL) throws -> URL {
+        let broken = directory.appending(path: "broken.mov")
+        try (Data([0, 0, 0, 0x14]) + Data("ftypqt  ".utf8) + Data(repeating: 0, count: 2_048)).write(to: broken)
+        return broken
     }
 
     private func fixture() throws -> URL {

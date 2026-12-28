@@ -143,7 +143,7 @@ final class FinderSyncExtension: FIFinderSync {
         let paths = selection(for: mode).map(\.path)
         // Tags keep the version their menu showed.
         guard !paths.isEmpty, let url = builds.request(tag: tag, paths: paths)?.url(scheme: scheme) else { return }
-        NSWorkspace.shared.open(url)
+        openInBackground(url)
     }
 
     @objc func openHost(_ sender: NSMenuItem) {
@@ -158,10 +158,20 @@ final class FinderSyncExtension: FIFinderSync {
         let tag = sender.tag
         let builds = cache.withLock { $0.builds }
         guard let mode = builds.selectionMode(tag: tag) else { return }
-        guard
-            let url = builds.commandRequest(tag: tag, paths: selection(for: mode).map(\.path))?.url(scheme: scheme)
+        guard let request = builds.commandRequest(tag: tag, paths: selection(for: mode).map(\.path)),
+            let url = request.url(scheme: scheme)
         else { return }
-        NSWorkspace.shared.open(url)
+        if request.action.command == .update {
+            NSWorkspace.shared.open(url)
+        } else {
+            openInBackground(url)
+        }
+    }
+
+    private func openInBackground(_ url: URL) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        NSWorkspace.shared.open(url, configuration: configuration)
     }
 
     private func selection(for menuKind: FIMenuKind) -> [URL] {

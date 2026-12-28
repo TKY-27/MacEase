@@ -145,4 +145,87 @@ import Testing
         try writer.close()
         #expect(throws: FormatError.unsupported("Speex")) { try OggAudioReader(url: url) }
     }
+
+    @Test func oggProbeStillChecksPictureLength() throws {
+        let url = ContainerFixtures.temporaryURL("truncated-picture.opus")
+        let encoder = try OpusAudioEncoder(channels: 1, bitrate: 64_000)
+        let writer = try OggPacketWriter(url: url)
+        try writer.writeHeader(encoder.identificationHeader)
+        let field = Data("METADATA_BLOCK_PICTURE=AAAA".utf8)
+        var comment = Data(count: 4)
+        comment.appendLittleEndian(UInt32(1))
+        comment.appendLittleEndian(UInt32(field.count))
+        try writer.write(OpusHead.tagsMagic + comment + field, granule: 0, last: true)
+        try writer.close()
+        #expect(throws: FormatError.corrupt("truncated audio header")) {
+            try OggAudioReader(url: url, allowsMultiplexedStreams: false, readingTags: false)
+        }
+    }
+
+    @Test(arguments: [UInt8(3), 18])
+    func onlyFrontCoversCanBeOmittedSilently(type: UInt8) throws {
+        var picture = FLACPicture.encode(Artwork(data: Data([1, 2, 3]), mimeType: "image/png"))
+        picture[3] = type
+        let expected: Set<SkippedMediaStream> = type == 3 ? [] : [.attachment]
+        let field = Data("METADATA_BLOCK_PICTURE=\(picture.base64EncodedString())".utf8)
+        var comment = Data(count: 4)
+        comment.appendLittleEndian(UInt32(1))
+        comment.appendLittleEndian(UInt32(field.count))
+        comment.append(field)
+        let opus = ContainerFixtures.temporaryURL("single-picture.opus")
+        let encoder = try OpusAudioEncoder(channels: 1, bitrate: 64_000)
+        let writer = try OggPacketWriter(url: opus)
+        try writer.writeHeader(encoder.identificationHeader)
+        try writer.write(OpusHead.tagsMagic + comment, granule: 0, last: true)
+        try writer.close()
+        let ogg = try OggAudioReader(url: opus, allowsMultiplexedStreams: false, readingTags: false)
+        #expect(ogg.commentStreams == expected)
+
+        for (kind, body) in [(FLACBlock.picture, picture), (FLACBlock.vorbisComment, comment)] {
+            let url = ContainerFixtures.temporaryURL("single-picture.flac")
+            let header = FLACBlock.header(type: kind, length: body.count, last: true)
+            try (FLACBlock.marker + header + body).write(to: url)
+            #expect(try FLACMetadata.unpreservedStreams(in: url) == expected)
+        }
+    }
+
+    @Test func repeatedCoverUsesImageBytesAcrossTagFormats() throws {
+        let url = ContainerFixtures.temporaryURL("repeated-cover.flac")
+        let cover = Artwork(data: Data([0xFF, 0xE0, 0xFF, 0xE1]), mimeType: "image/jpeg")
+        let comment = VorbisComment.encode(AudioTags(artwork: cover))
+        var picture = FLACPicture.encode(cover)
+        let widthOffset = 12 + cover.mimeType.utf8.count
+        picture[widthOffset + 3] = 1
+        var file = FLACBlock.marker
+        file.append(FLACBlock.header(type: FLACBlock.vorbisComment, length: comment.count, last: false))
+        file.append(comment)
+        file.append(FLACBlock.header(type: FLACBlock.picture, length: picture.count, last: true))
+        file.append(picture)
+        try file.write(to: url)
+        let result = try FLACMetadata.inspect(in: url)
+        #expect(result.streams.isEmpty)
+        let bytes = try #require(result.cover)
+        #expect(bytes.elementsEqual(cover.data))
+
+        let apic = ContainerFixtures.temporaryURL("cover.apic")
+        let header = Data([3]) + Data("image/jpeg\0".utf8) + Data([3, 0])
+        for lastByte: UInt8 in [0xE1, 0xE0] {
+            let frame = header + Data([0xFF, 0, 0xE0, 0xFF, 0, lastByte])
+            try frame.write(to: apic)
+            let reader = try FileHandle(forReadingFrom: apic)
+            defer { try? reader.close() }
+            let matches = try ID3Tag.isFrontCover(in: reader, size: frame.count, flags: 2, version: 4, matching: bytes)
+            #expect(matches == (lastByte == 0xE1))
+        }
+    }
+
+    @Test func damagedFLACCommentsCannotHideChapters() throws {
+        let url = ContainerFixtures.temporaryURL("damaged-chapters.flac")
+        let body = Data([255, 255, 255, 255]) + Data("chapter001=00:00:00.000".utf8)
+        let header = FLACBlock.header(type: FLACBlock.vorbisComment, length: body.count, last: true)
+        try (FLACBlock.marker + header + body).write(to: url)
+        #expect(throws: FormatError.corrupt(String(localized: "Audio metadata too large"))) {
+            try FLACMetadata.unpreservedStreams(in: url)
+        }
+    }
 }

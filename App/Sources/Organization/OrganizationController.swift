@@ -68,6 +68,18 @@ final class OrganizationController {
             }
     }
 
+    private static func message(for error: Error) -> String {
+        guard let failure = error as? EngineError else { return error.localizedDescription }
+        if case .invalidInput(.malformed(let reason)) = failure {
+            return String(localized: String.LocalizationValue(reason))
+        }
+        return UserMessages.describe(failure, file: String(localized: "Organize Files"))
+    }
+
+    var diagnosticsCounts: (watchers: Int, held: Int) {
+        (watchers.count, held.values.reduce(0) { $0 + $1.count })
+    }
+
     var selected: OrganizationRegistration? { registrations.first { $0.id == selectedRoot } }
     var readyCount: Int { proposals.filter { $0.category != nil }.count }
     var filteredRecent: [RecentMove] {
@@ -99,7 +111,7 @@ final class OrganizationController {
             } catch {
                 canSave = false
                 failure = String(
-                    localized: "Saved organization policies could not be read: \(error.localizedDescription)")
+                    localized: "Saved organization policies could not be read: \(Self.message(for: error))")
             }
         }
         loading = task
@@ -151,8 +163,7 @@ final class OrganizationController {
             panel.center()
             window = NSWindowController(window: panel)
         }
-        window?.showWindow(nil)
-        if HostConfiguration.current.interactive { NSApp.activate(ignoringOtherApps: true) }
+        if let panel = window?.window { HostConfiguration.current.present(panel) }
         Task {
             await start()
             for root in roots { await add(root) }
@@ -183,7 +194,7 @@ final class OrganizationController {
         guard canSave else { return }
         let root: URL
         do { root = try OrganizationSafety.normalizedRoot(selectedRootURL) } catch {
-            failure = error.localizedDescription; return
+            failure = Self.message(for: error); return
         }
         if let existing = registrations.first(where: { $0.path == root.path }) { select(existing.id); return }
         do {
@@ -195,7 +206,7 @@ final class OrganizationController {
             if let suggestion = suggestCategories(for: registration, saveInitialPolicy: true, revision: revision) {
                 await suggestion.value
             }
-        } catch { failure = error.localizedDescription }
+        } catch { failure = Self.message(for: error) }
     }
 
     func select(_ id: UUID) {
@@ -248,7 +259,7 @@ final class OrganizationController {
                 hasPreview = true
                 status = String(localized: "\(readyCount) ready; \(proposals.count - readyCount) held for review")
             } catch is CancellationError { status = String(localized: "Stopped") } catch {
-                failure = error.localizedDescription
+                failure = Self.message(for: error)
             }
         }
     }
@@ -361,7 +372,7 @@ final class OrganizationController {
                     proposal.category == nil || FileManager.default.fileExists(atPath: proposal.source.path)
                 }
                 if enableAutomatic { watch(id) }
-            } catch { failure = error.localizedDescription }
+            } catch { failure = Self.message(for: error) }
         }
     }
 
@@ -390,7 +401,7 @@ final class OrganizationController {
     private func persist() async {
         guard canSave else { return }
         do { try await saveRegistrations(registrations) } catch {
-            failure = String(localized: "Organization settings could not be saved: \(error.localizedDescription)")
+            failure = String(localized: "Organization settings could not be saved: \(Self.message(for: error))")
         }
     }
 
@@ -409,7 +420,7 @@ final class OrganizationController {
                 }
             }
             schedule(id, after: 0)
-        } catch { failure = String(localized: "The folder cannot be watched: \(error.localizedDescription)") }
+        } catch { failure = String(localized: "The folder cannot be watched: \(Self.message(for: error))") }
     }
 
     private func schedule(_ id: UUID, after delay: TimeInterval) {
@@ -420,7 +431,7 @@ final class OrganizationController {
                 if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
                 try Task.checkCancellation()
                 await reconcile(id)
-            } catch is CancellationError {} catch { failure = error.localizedDescription }
+            } catch is CancellationError {} catch { failure = Self.message(for: error) }
         }
     }
 
@@ -474,7 +485,7 @@ final class OrganizationController {
                 processingRoots.insert(id)
             }
         } catch is CancellationError {} catch {
-            failure = String(localized: "Automatic organization is held: \(error.localizedDescription)")
+            failure = String(localized: "Automatic organization is held: \(Self.message(for: error))")
         }
     }
 
@@ -515,12 +526,19 @@ final class OrganizationController {
                         OrganizationSuppression(path: move.from.path, stamp: move.stamp))
                 }
                 try await saveRegistrations(registrations)
+            } catch {
+                failure = Self.message(for: error)
+                return
+            }
+            do {
                 let outcomes = try await jobs.undoBatch(batch.id)
                 if outcomes.contains(where: { $0 != .restored }) {
-                    status = String(localized: "Some files could not be restored; review Activity")
+                    status = UserMessages.describeUndo(outcomes).body
                 }
-                await refreshRecent()
-            } catch { failure = error.localizedDescription }
+            } catch {
+                failure = UserMessages.describeHistoryError(error)
+            }
+            await refreshRecent()
         }
     }
 
@@ -550,7 +568,7 @@ final class OrganizationController {
                     root: recent.move.root, source: recent.move.to, category: category,
                     isCorrection: true)
                 await run([plan], rootID: registration.id)
-            } catch { failure = error.localizedDescription }
+            } catch { failure = Self.message(for: error) }
         }
     }
 }

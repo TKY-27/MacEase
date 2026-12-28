@@ -162,7 +162,7 @@ extension MediaEditorModelTests {
         let model = try await photoModel()
         let commands = EditorCommandResponder(model: model) {}
         let menu = MainMenu.make(openSettings: {}, openActivity: {})
-        func item(_ command: EditorCommand) throws -> NSMenuItem {
+        func menuItem(_ command: EditorCommand) throws -> NSMenuItem {
             try XCTUnwrap(
                 menu.items.compactMap(\.submenu).flatMap(\.items).first { $0.identifier?.rawValue == command.rawValue })
         }
@@ -173,7 +173,7 @@ extension MediaEditorModelTests {
         model.setAdjustment(.exposure, to: 0.5)
         XCTAssertTrue(commands.validateMenuItem(undo))
 
-        let inspector = try item(.toggleInspector)
+        let inspector = try menuItem(.toggleInspector)
         XCTAssertTrue(commands.validateMenuItem(inspector))
         XCTAssertEqual(inspector.title, String(localized: "Hide Inspector"))
         commands.performEditorCommand(inspector)
@@ -181,7 +181,7 @@ extension MediaEditorModelTests {
         XCTAssertTrue(commands.validateMenuItem(inspector))
         XCTAssertEqual(inspector.title, String(localized: "Show Inspector"))
 
-        let markup = try item(.markup)
+        let markup = try menuItem(.markup)
         commands.performEditorCommand(markup)
         XCTAssertEqual(model.category, .markup)
         XCTAssertTrue(commands.validateMenuItem(markup))
@@ -192,8 +192,8 @@ extension MediaEditorModelTests {
         XCTAssertTrue(commands.validateMenuItem(delete))
         XCTAssertTrue(commands.tryToPerform(#selector(NSText.delete(_:)), with: nil))
         XCTAssertTrue(model.markupOverlays.isEmpty)
-        XCTAssertFalse(commands.validateMenuItem(try item(.previousPhoto)), "one photo has no neighbours")
-        XCTAssertFalse(commands.validateMenuItem(try item(.video)), "photos have no Video tool")
+        XCTAssertFalse(commands.validateMenuItem(try menuItem(.previousPhoto)), "one photo has no neighbours")
+        XCTAssertFalse(commands.validateMenuItem(try menuItem(.video)), "photos have no Video tool")
     }
 
     func testEditorWindowPutsItsCommandsInTheResponderChain() async throws {
@@ -286,14 +286,14 @@ extension MediaEditorModelTests {
             fileName: nil, readiness: { .closable }, save: { true }, commands: commands)
         let shortcut = EditorKeyboardShortcuts.ShortcutView()
         shortcut.model = model
+        let control = FocusableControl(frame: CGRect(x: 0, y: 0, width: 80, height: 20))
         let window = host.show(
             title: "Edit", minimumSize: NSSize(width: 400, height: 300), session: session, onClose: {}
-        ) { _ in Color.clear.frame(width: 400, height: 300) }
+        ) { _ in TestResponders(views: [shortcut, control]).frame(width: 400, height: 300) }
         addTeardownBlock { await host.closeAll() }
         defer { shortcut.stopMonitoring() }
-        let control = FocusableControl(frame: CGRect(x: 0, y: 0, width: 80, height: 20))
-        window.contentView?.addSubview(shortcut)
-        window.contentView?.addSubview(control)
+        window.layoutIfNeeded()
+        XCTAssertTrue(control.window === window && shortcut.window === window)
         XCTAssertTrue(window.makeFirstResponder(control))
         let menu = MainMenu.make(openSettings: {}, openActivity: {})
         let adjust = try XCTUnwrap(

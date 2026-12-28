@@ -10,7 +10,7 @@ final class FinderPreviewPanel: NSPanel {
     private static let minimumSize = NSSize(width: FinderPreviewGeometry.minimumWidth, height: 420)
     private static let frameEpsilon: CGFloat = 0.01
     private let defaults: UserDefaults
-    private let container = ClippedBackgroundView()
+    private let container = NSView()
     private(set) var previewWidth: CGFloat
     private(set) var displayedWidth: CGFloat
     let isDocked: Bool
@@ -30,29 +30,29 @@ final class FinderPreviewPanel: NSPanel {
         displayedWidth = previewWidth
         super.init(
             contentRect: NSRect(origin: .zero, size: Self.undockedSize),
-            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            styleMask: docked ? [.borderless, .nonactivatingPanel] : [.titled, .closable, .resizable],
+            backing: .buffered, defer: false)
         title = String(localized: "Finder Preview")
         level = .normal
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         isFloatingPanel = false
         animationBehavior = .none
-        // Clicks leave Finder's keyboard focus alone.
-        becomesKeyOnlyIfNeeded = true
-        collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         container.wantsLayer = true
         container.layer?.cornerCurve = .continuous
-        container.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         content.frame = container.bounds
         content.autoresizingMask = [.width, .height]
         container.addSubview(content)
         contentView = container
         if docked {
+            // Clicks leave Finder's keyboard focus alone.
+            becomesKeyOnlyIfNeeded = true
+            collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .canJoinAllApplications, .ignoresCycle]
             isOpaque = false
             backgroundColor = .clear
             hasShadow = true
         } else {
-            styleMask = [.titled, .closable, .resizable]
+            backgroundColor = .windowBackgroundColor
             contentMinSize = Self.minimumSize
             setContentSize(Self.undockedSize)
             center()
@@ -106,6 +106,15 @@ final class FinderPreviewPanel: NSPanel {
         super.orderOut(sender)
     }
 
+    func yieldKeyboardFocus() {
+        guard isDocked, isVisible else { return }
+        // AppKit releases nonactivating key status on hiding.
+        super.orderOut(nil)
+        order(.above, relativeTo: Int(orderedAbove ?? 0))
+        // Reordering can restore the previous editor.
+        makeFirstResponder(nil)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         // Caps Lock must not block Command-W.
         let closes =
@@ -119,27 +128,12 @@ final class FinderPreviewPanel: NSPanel {
     private func roundOuterCorners(_ dock: FinderPreviewGeometry.Dock) {
         appliedDock = dock
         guard let layer = container.layer else { return }
-        hasShadow = dock != .preview
-        layer.cornerRadius = dock == .preview ? 0 : Self.finderCornerRadius
+        layer.cornerRadius = Self.finderCornerRadius
         layer.masksToBounds = true
-        switch dock {
-        case .right: layer.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
-        case .left: layer.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner]
-        case .preview: layer.maskedCorners = []
-        case .inset:
-            layer.maskedCorners = [
-                .layerMinXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner,
-            ]
-        }
-    }
-
-    // Solid backing prevents transparent resize flashes.
-    private final class ClippedBackgroundView: NSView {
-        override var wantsUpdateLayer: Bool { true }
-
-        override func updateLayer() {
-            layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        }
+        layer.maskedCorners =
+            dock.resizesLeftEdge
+            ? [.layerMinXMinYCorner, .layerMinXMaxYCorner]
+            : [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
     }
 }
 

@@ -260,6 +260,7 @@ public enum SkippedTrackKind: String, CaseIterable, Hashable, Sendable {
 
 public enum SkippedMediaStream: Hashable, Sendable {
     case track(Int, kind: SkippedTrackKind)
+    case timecode
     case attachment
     case chapter
     case metadata

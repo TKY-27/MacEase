@@ -7,9 +7,9 @@ enum FinderPreviewGeometry {
     static let hysteresis: CGFloat = 8
 
     enum Dock: Equatable {
-        case right, left, inset, preview
+        case right, left, inset
 
-        var overFinder: Bool { self == .inset || self == .preview }
+        var overFinder: Bool { self == .inset }
         // The edge away from Finder moves.
         var resizesLeftEdge: Bool { self != .right }
     }
@@ -19,35 +19,6 @@ enum FinderPreviewGeometry {
         let dock: Dock
     }
 
-    /// Finder owns the splitter and pane width.
-    struct PreviewSlot: Equatable, Sendable {
-        let width: CGFloat
-        let top: CGFloat
-        let trailing: CGFloat
-        let bottom: CGFloat
-
-        init?(window: CGRect, pane: CGRect) {
-            guard window.contains(pane), pane.size.width >= 216, pane.size.height >= 120,
-                pane.width <= window.width * 0.6, pane.minY >= window.minY + 24,
-                pane.maxX >= window.maxX - 32
-            else { return nil }
-            width = pane.width
-            top = pane.minY - window.minY
-            trailing = window.maxX - pane.maxX
-            bottom = window.maxY - pane.maxY
-        }
-
-        func placement(window: CGRect, screen: CGRect) -> Placement? {
-            let height = window.height - top - bottom
-            guard height >= 120, width <= window.width * 0.6 else { return nil }
-            let frame = CGRect(
-                x: window.maxX - trailing - width, y: window.minY + bottom, width: width, height: height)
-            let visible = frame.intersection(screen)
-            guard visible.width >= 216, visible.height >= 120, window.contains(visible) else { return nil }
-            return Placement(frame: visible, dock: .preview)
-        }
-    }
-
     static func appKitFrame(axFrame: CGRect, primaryScreenTop: CGFloat) -> CGRect {
         CGRect(
             x: axFrame.minX, y: primaryScreenTop - axFrame.maxY,
@@ -55,7 +26,7 @@ enum FinderPreviewGeometry {
     }
 
     private static func paneWidth(_ width: CGFloat, screen: CGRect) -> CGFloat {
-        min(screen.width / 2, max(minimumWidth, width))
+        min(screen.width, max(minimumWidth, min(screen.width / 2, width)))
     }
 
     /// The display holding most of Finder.
@@ -93,11 +64,11 @@ enum FinderPreviewGeometry {
         }
         let rightActual = window.maxX >= screen.minX ? min(preferred, screen.maxX - window.maxX) : 0
         let leftActual = window.minX <= screen.maxX ? min(preferred, window.minX - screen.minX) : 0
-        // Keeps its side while minimum width fits.
-        if current == .right && rightActual >= floor {
+        // Ignore small gains across the seam.
+        if current == .right && rightActual >= floor && leftActual - rightActual < hysteresis {
             return Placement(frame: frame(window.maxX, rightActual), dock: .right)
         }
-        if current == .left && leftActual >= floor {
+        if current == .left && leftActual >= floor && rightActual - leftActual < hysteresis {
             return Placement(frame: frame(window.minX - leftActual, leftActual), dock: .left)
         }
         // Switching sides or leaving overlap needs margin.
@@ -105,7 +76,7 @@ enum FinderPreviewGeometry {
         let enter = needsMargin ? screen.insetBy(dx: hysteresis, dy: 0) : screen
         let rightEnter = window.maxX >= enter.minX ? enter.maxX - window.maxX : -1
         let leftEnter = window.minX <= enter.maxX ? window.minX - enter.minX : -1
-        if rightEnter >= floor && (rightEnter >= preferred || rightEnter >= leftEnter) {
+        if rightEnter >= floor && (leftEnter < floor || rightActual >= leftActual) {
             return Placement(frame: frame(window.maxX, rightActual), dock: .right)
         }
         if leftEnter >= floor {
@@ -116,17 +87,25 @@ enum FinderPreviewGeometry {
             dock: .inset)
     }
 
-    /// Overlap mode's collapsed pane.
     static let tabSize = CGSize(width: 28, height: 72)
 
-    /// A tab on Finder's edge, vertically centred.
-    static func tucked(_ placement: Placement) -> Placement {
-        let frame = placement.frame
-        let height = min(tabSize.height, frame.height)
-        return Placement(
-            frame: CGRect(
-                x: frame.maxX - tabSize.width, y: frame.midY - height / 2, width: tabSize.width, height: height),
-            dock: placement.dock)
+    static func tab(for pane: Placement, window: CGRect, screen: CGRect, preferring current: Dock? = nil) -> Placement {
+        let width = tabSize.width
+        let height = min(tabSize.height, pane.frame.height)
+        let y = pane.frame.midY - height / 2
+        func tab(_ dock: Dock, at x: CGFloat) -> Placement {
+            Placement(frame: CGRect(x: x, y: y, width: width, height: height), dock: dock)
+        }
+        let leftFits = window.minX <= screen.maxX && window.minX - width >= screen.minX
+        let right = window.maxX >= screen.minX ? screen.maxX - window.maxX : 0
+        let keepLeft = current == .left && right < width + hysteresis
+        if leftFits && (pane.dock == .left || keepLeft || right < width) {
+            return tab(.left, at: window.minX - width)
+        }
+        if right >= width {
+            return tab(.right, at: window.maxX)
+        }
+        return tab(.inset, at: pane.frame.maxX - width)
     }
 
     static func resize(_ placement: Placement, window: CGRect, screen: CGRect, delta: CGFloat) -> CGFloat {
@@ -136,7 +115,6 @@ enum FinderPreviewGeometry {
         switch placement.dock {
         case .right: return min(width, screen.maxX - window.maxX)
         case .left: return min(width, window.minX - screen.minX)
-        case .preview: return placement.frame.width
         case .inset: return width
         }
     }

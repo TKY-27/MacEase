@@ -119,9 +119,9 @@ private func extendedWave(_ magic: String, tableEntries: Int = 0) throws -> URL 
     return url
 }
 
-@Test(TestTemporaryFolders(), arguments: ["CHAP", "GEOB"])
-func audioReplacementRefusesID3Payload(frameID: String) async throws {
-    let url = try await source("payload.mp3", format: .mp3)
+@Test(TestTemporaryFolders(), arguments: ["CHAP", "GEOB"], [AudioFormat.mp3, .aac])
+func audioReplacementRefusesID3Payload(frameID: String, format: AudioFormat) async throws {
+    let url = try await source("payload.\(format.fileExtension)", format: format)
     let audio = try Data(contentsOf: url)
     var body = Data()
     if frameID == "CHAP" {
@@ -363,36 +363,26 @@ func generatedAACReplacementsKeepCentreChannel(channels: Int) async throws {
     }
 
     @Test(arguments: AudioFormat.allCases.filter { !$0.rawValue.hasPrefix("caf") })
-    func convertsFLACWithTags(format: AudioFormat) async throws {
+    func convertsTaggedFLACWithoutCopyingTags(format: AudioFormat) async throws {
         let tags = AudioTags(title: "Song", artist: "Band", album: "Record", artwork: AudioSignals.pngArtwork())
         let input = try await source("song.flac", format: .flac, tags: tags)
         guard format != .flac else {
             let result = try await run(.audioConvert, .convert(format), on: input)
             #expect(result.outcome.outcomes == [.skipped(.alreadyDone)])
+            #expect(try await AudioInput(url: input).tags() == tags)
             return
         }
 
-        let original = try Data(contentsOf: input)
         let result = try await run(.audioConvert, .convert(format), on: input)
-        if !format.holdsTags {
-            #expect(result.outcome.outcomes == [.failed(.audioMetadataUnsupported)])
-            #expect(try Data(contentsOf: input) == original)
-            #expect(result.outcome.record == nil)
-            #expect(
-                !FileManager.default.fileExists(
-                    atPath: input.deletingPathExtension()
-                        .appendingPathExtension(format.fileExtension).path))
-            return
-        }
-
         let output = try #require(result.output, "\(result.outcome.outcomes)")
+        #expect(result.warnings.isEmpty)
         #expect(output.lastPathComponent == "song.\(format.fileExtension)")
         #expect(!FileManager.default.fileExists(atPath: input.path))
         let (decoded, samples) = try AudioSignals.decode(output)
         #expect(decoded.channels == 2)
         let seconds = Double(samples.count / 2) / decoded.sampleRate
         #expect(abs(seconds - 2) < 0.1)
-        #expect(try await decoded.tags() == tags)
+        #expect(try await decoded.tags().isEmpty)
         let record = try #require(result.outcome.record)
         #expect(record.outputPaths == [output.path])
     }
@@ -532,13 +522,14 @@ func generatedAACReplacementsKeepCentreChannel(channels: Int) async throws {
     func reachesTheTargetLoudness(format: AudioFormat) async throws {
         let input = try await source(
             "quiet.\(format.fileExtension)", format: format, samples: tone(decibels: -30), sampleRate: 48_000,
-            kilobits: 256)
+            kilobits: 256, tags: AudioTags(title: "Quiet"))
 
         let result = try await run(.audioNormalize, .normalize(targetLoudness: -16), on: input)
 
         let output = try #require(result.output, "\(result.outcome.outcomes)")
         let loudness = try #require(try measure(output).integratedLoudness)
         #expect(abs(loudness + 16) <= (format.isLossy ? 0.3 : 0.1), "\(format): \(loudness)")
+        #expect(try await AudioInput(url: output).tags().isEmpty)
         #expect(result.warnings.isEmpty)
     }
 

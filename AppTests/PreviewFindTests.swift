@@ -308,6 +308,8 @@ final class PreviewFindTests: XCTestCase {
             try submitText(entered, in: field, window: window)
             let reset = try await PreviewFixtures.waitUntil(timeout: .seconds(1)) { field.stringValue == expected }
             XCTAssertTrue(reset, "expected \(expected) after entering \(entered), got \(field.stringValue)")
+            // Page numbers need no spelling checks.
+            (field.currentEditor() as? NSTextView)?.enabledTextCheckingTypes = 0
         }
 
         let longPDF = try Self.pdf(pages: Array(repeating: "", count: 1005), in: directory)

@@ -57,7 +57,7 @@ import Testing
         #expect(result.failures.map(\.url) == [clip])
         #expect(
             result.failures.first?.message
-                == "This clip selects part of a longer video; downloading a time range is unsupported")
+                == "Use the full video link and select the section to keep in MacEase.")
     }
 
     @Test func verbosePlaylistKeepsSelectionsWithinThePipeBudget() async throws {
@@ -65,7 +65,11 @@ import Testing
         let tools = try Self.wrappedTools(
             Self.pinnedTools(), in: folder,
             prefix: """
+                from yt_dlp import YoutubeDL
                 from yt_dlp.extractor.generic import GenericIE
+                def unexpected_download(self, entry):
+                    raise AssertionError('Analysis must not simulate file output')
+                YoutubeDL.process_info = unexpected_download
                 def playlist(self, url):
                     delivery = 'https://cdn.invalid/' + 'x' * 1100
                     formats = [{'format_id':str(i), 'url':delivery + str(i), 'ext':'mp4','height':720,
@@ -80,6 +84,71 @@ import Testing
         let result = try await MediaDownloader(tools: tools).analyze(urls: [page])
         try #require(result.sources.count == 128, "\(result.failures)")
         #expect(result.sources.allSatisfy { $0.subtitles.count == 120 && $0.resolutions == [720] })
+    }
+
+    @Test func subtitledTransfersValidateTheFreshExtractionBeforeFetchingMedia() async throws {
+        let folder = try TestVolume.makeFolder()
+        let movie = try #require(
+            Bundle.module.url(forResource: "ffmpeg-h264-aac", withExtension: "mp4", subdirectory: "Resources"))
+        let calls = folder.appending(path: "calls")
+        let tools = try Self.wrappedTools(
+            Self.pinnedTools(), in: folder,
+            prefix: """
+                import shutil
+                from yt_dlp import YoutubeDL
+                from yt_dlp.extractor.generic import GenericIE
+                def record(value):
+                    with open('\(calls.path)', 'a') as log:
+                        print(value, file=log)
+                def extract(self, url):
+                    key = url.rsplit('/', 1)[-1]
+                    record(key)
+                    track = dict(ext='vtt', data='WEBVTT\\n\\n00:00:00.000 --> 00:00:01.000\\nCaption\\n')
+                    entry = dict(id=key, title=key, url='https://cdn.invalid/video.mp4', ext='mp4', height=96,
+                                 subtitles={'en':[track]}, automatic_captions={'en':[dict(track)]})
+                    if not self._downloader.params.get('simulate'):
+                        if key == 'language': entry['subtitles'] = {'EN':[track]}
+                        if key == 'format': track['ext'] = 'ttml'
+                        if key in ('resolution', 'plain'): entry['height'] = 48
+                        if key == 'clip': entry['section_end'] = 1
+                        if key == 'redirect': entry['webpage_url'] = 'https://fixture.invalid/other/redirect'
+                    return entry
+                def fetch(self, name, entry, **kwargs):
+                    record('fetch-' + entry['id'])
+                    shutil.copyfile('\(movie.path)', name)
+                    return True, True
+                GenericIE._real_extract = extract
+                YoutubeDL.dl = fetch
+                """)
+        let keys = ["valid", "language", "format", "resolution", "plain", "clip", "redirect"]
+        let pages = try keys.map { try MediaDownloader.validateURL("https://fixture.invalid/" + $0) }
+        let downloader = try MediaDownloader(tools: tools)
+        let analysis = try await downloader.analyze(urls: pages)
+        try #require(analysis.sources.map(\.requestedPage) == pages)
+        let subtitle = MediaSubtitle(language: "en", automatic: false)
+        let selections = analysis.sources.map {
+            MediaDownloadSelection(source: $0, resolution: 96, subtitle: $0.title == "plain" ? nil : subtitle)
+        }
+        let engine = try JobEngine(supportDirectory: folder.appending(path: "support"), concurrency: 1)
+        let request = MediaDownloadRequest(destination: folder, selections: selections)
+        let result = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded(let saved, _) = result.outcomes.first else {
+            Issue.record("Subtitled transfer failed: \(result.outcomes)")
+            return
+        }
+        #expect(saved.map(\.lastPathComponent) == ["valid.mp4", "valid.en.vtt"])
+        #expect(
+            Array(result.outcomes.dropFirst()) == [
+                .failed(.decodeFailed("The selected subtitles are no longer available")),
+                .failed(.decodeFailed("The selected subtitles are no longer available")),
+                .failed(.decodeFailed("The selected resolution is no longer available")),
+                .failed(.decodeFailed("The selected resolution is no longer available")),
+                .failed(
+                    .decodeFailed("Use the full video link and select the section to keep in MacEase.")),
+                .failed(.decodeFailed("The selected media is no longer available")),
+            ])
+        let recorded = try String(contentsOf: calls, encoding: .utf8).split(separator: "\n").map(String.init)
+        #expect(recorded.sorted() == (keys + keys + ["fetch-valid"]).sorted())
     }
 
     @Test func pinnedFragmentRetryRecoversAfterRateLimit() async throws {
@@ -139,9 +208,10 @@ import Testing
         var preference: Int? = nil
         var quality: Int? = nil
         var transport: String? = nil
+        var language: String? = nil
         enum CodingKeys: String, CodingKey {
             case formatID = "format_id", url, ext, height, vcodec, acodec, hasDRM = "has_drm", width, preference
-            case quality, transport = "protocol"
+            case quality, transport = "protocol", language
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -156,6 +226,7 @@ import Testing
             try container.encodeIfPresent(preference, forKey: .preference)
             try container.encodeIfPresent(quality, forKey: .quality)
             try container.encodeIfPresent(transport, forKey: .transport)
+            try container.encodeIfPresent(language, forKey: .language)
             switch hasDRM {
             case "false": try container.encode(false, forKey: .hasDRM)
             case "maybe": try container.encode("maybe", forKey: .hasDRM)
@@ -169,38 +240,39 @@ import Testing
         let formats: [GeneratedFormat]
         let requestedHeight: Int?
 
-        /// Tallest reachable rendition, keeping audio when possible.
-        /// Without clear video, any clear audio.
-        var expected: (height: Int, audio: Bool?) {
+        /// Prefer intact video; audio ignores height.
+        var expected: (height: Int, audio: Bool) {
             let formats = self.formats.filter { $0.hasDRM != "maybe" && $0.transport != "rtmp" }
             let videos = formats.filter {
-                $0.vcodec != "none" && (requestedHeight == nil || $0.height == requestedHeight)
+                $0.vcodec != "none" && ($0.height ?? 0) <= (requestedHeight ?? Int.max)
             }
-            let muxed = videos.filter { $0.acodec != "none" }
-            let tallest = { (candidates: [GeneratedFormat]) in candidates.compactMap(\.height).max() ?? 0 }
-            if !videos.isEmpty, formats.contains(where: { $0.vcodec == "none" }) { return (tallest(videos), true) }
-            if !muxed.isEmpty { return (tallest(muxed), true) }
-            guard videos.isEmpty else { return (tallest(videos), false) }
-            return (0, requestedHeight == nil ? formats.contains { $0.acodec != "none" } : nil)
+            let healthy = videos.filter { $0.preference != -10 }
+            let height = (healthy.isEmpty ? videos : healthy).compactMap(\.height).max() ?? 0
+            return (height, formats.contains { $0.acodec != "none" })
         }
 
         enum CodingKeys: String, CodingKey { case arguments, formats }
     }
 
-    private static let selectorHarness = """
-        import json, sys, yt_dlp
-        for number, case in enumerate(json.load(open(sys.argv[1]))):
-            parameters = yt_dlp.parse_options(case['arguments']).ydl_opts
-            parameters.update(quiet=True, no_warnings=True, simulate=True, check_formats=False)
-            with yt_dlp.YoutubeDL(parameters) as ydl:
-                info = {'id': str(number), 'title': 't', 'extractor': 'generic', 'extractor_key': 'Generic',
-                        'webpage_url': 'https://media.invalid/' + str(number), 'formats': case['formats']}
-                try:
-                    result = ydl.process_ie_result(info, download=False)
-                    print(json.dumps([f['format_id'] for f in result.get('requested_formats') or [result]]))
-                except Exception as error:
-                    print(json.dumps([]))
-        """
+    static let selectorPrelude =
+        "import sys\nsys.argv.insert(1, 'yt_dlp')\n" + MediaDownloader.formatPolicy
+        + "del sys.argv[1]\n"
+
+    private static let selectorHarness =
+        selectorPrelude + """
+            import json, sys, yt_dlp
+            for number, case in enumerate(json.load(open(sys.argv[1]))):
+                parameters = yt_dlp.parse_options(case['arguments']).ydl_opts
+                parameters.update(quiet=True, no_warnings=True, simulate=True, check_formats=False)
+                with yt_dlp.YoutubeDL(parameters) as ydl:
+                    entry = {'id': str(number), 'title': 't', 'extractor': 'generic', 'extractor_key': 'Generic',
+                            'webpage_url': 'https://media.invalid/' + str(number), 'formats': case['formats']}
+                    try:
+                        result = ydl.process_ie_result(entry, download=False)
+                        print(json.dumps([f['format_id'] for f in result.get('requested_formats') or [result]]))
+                    except Exception as error:
+                        print(json.dumps([]))
+            """
 
     @Test func pinnedSelectorNeverPicksALowerReachableResolution() async throws {
         let tools = try Self.pinnedTools()
@@ -257,11 +329,11 @@ import Testing
         }
         try #require(selections.count == cases.count, "seed \(seed)")
         for (generated, chosen) in zip(cases, selections) {
-            let picked = generated.formats.filter { chosen.contains($0.formatID) }
-            let height = picked.filter { $0.vcodec != "none" }.compactMap(\.height).max() ?? 0
-            let audio = picked.contains { $0.acodec != "none" }
+            let picked = chosen.compactMap { id in generated.formats.first { $0.formatID == id } }
+            let height = picked.first?.height ?? 0
+            let audio = picked.last.map { $0.acodec != "none" } ?? false
             #expect(
-                height == generated.expected.height && (generated.expected.audio ?? audio) == audio,
+                height == generated.expected.height && generated.expected.audio == audio,
                 "seed \(seed): \(generated.arguments) chose \(chosen) from \(generated.formats.map(\.formatID))")
         }
     }
@@ -286,7 +358,97 @@ import Testing
         #expect(output == #"["muxed1080"]"#)
     }
 
-    /// Hints never outrank height; simple sources work.
+    @Test func formatTestingAndDamageFallbackAgreeAcrossModes() async throws {
+        let tools = try Self.pinnedTools()
+        let output = try await Self.python(
+            Self.selectorPrelude + """
+                video = dict(format_id='video', vcodec='avc1', acodec='none', height=1080, ext='mp4')
+                mux = dict(video, format_id='mux', acodec='aac', height=720)
+                audio = dict(format_id='audio', vcodec='none', acodec='aac', abr=128, ext='m4a')
+                bad_video = dict(video, format_id='badVideo', format_note='1080p DAMAGED')
+                bad_audio = dict(audio, format_id='badAudio', abr=320, preference=-10, language_preference=20)
+                dead = dict(mux, format_id='deadMux', height=1440, __needs_testing=True)
+                cases = [
+                    ([mux, dead], 'mux', 'mux'),
+                    ([dead, audio], 'audio', 'audio'),
+                    ([video, mux, dead], 'video+mux', 'mux'),
+                    ([video, audio, dict(audio, format_id='deadAudio', abr=320, __needs_testing=True)], 'video+audio', 'audio'),
+                    ([bad_video, mux, bad_audio], 'mux', 'mux'),
+                    ([dict(video, preference=-10), mux], 'mux', 'mux'),
+                    ([video, bad_audio, audio], 'video+audio', 'audio'),
+                    ([video, dict(audio, format_note='DaMaGeD', abr=640), mux], 'video+mux', 'mux'),
+                    ([bad_video, bad_audio], 'badVideo+badAudio', 'badAudio'),
+                ]
+                def probe(path, rendition, *, test):
+                    assert test
+                    return not rendition['format_id'].startswith('dead'), True
+                for policy in (None, 'selected', True):
+                    for mode in ('analysis', 'video', 'audio'):
+                        options = yt_dlp.parse_options(['--format', 'macease-' + mode + '-0']).ydl_opts
+                        options.update(quiet=True, no_warnings=True, simulate=True, check_formats=policy)
+                        with yt_dlp.YoutubeDL(options) as tool:
+                            tool.dl = probe
+                            for formats, picture, sound in cases:
+                                if mode == 'video' and picture == 'audio':
+                                    continue
+                                entry = dict(id='clip', title='Clip', extractor='generic', extractor_key='Youtube',
+                                             webpage_url='https://media.invalid/clip',
+                                             formats=[dict(f, url='https://cdn.invalid/'+f['format_id']) for f in formats])
+                                result = tool.process_ie_result(entry, download=False)
+                                chosen = '+'.join(f['format_id'] for f in result.get('requested_formats') or [result])
+                                expected = sound if mode == 'audio' else picture
+                                assert chosen == expected, (mode, policy, expected, chosen)
+                print('ok')
+                """, tools: tools)
+        #expect(output == "ok")
+    }
+
+    @Test(arguments: ["fr", "en"])
+    func cappedVideoKeepsThePrimarySoundtrack(language: String) async throws {
+        let formats = [
+            GeneratedFormat(
+                formatID: "high", url: "https://media.invalid/high", ext: "mp4", height: 1080,
+                vcodec: "avc1", acodec: "aac", language: "en"),
+            GeneratedFormat(
+                formatID: "low", url: "https://media.invalid/low", ext: "mp4", height: 720,
+                vcodec: "avc1", acodec: "aac", language: language),
+        ]
+        let selections = [
+            MediaDownloadSelection(source: Self.source),
+            MediaDownloadSelection(source: Self.source, format: .audio),
+            MediaDownloadSelection(source: Self.source, resolution: 720),
+        ]
+        let cases = selections.map {
+            SelectorCase(
+                arguments: MediaDownloader.formatArguments($0), formats: formats, requestedHeight: $0.resolution)
+        }
+        let output = try await Self.python(
+            Self.selectorHarness, ["input.json"], input: try JSONEncoder().encode(cases), tools: try Self.pinnedTools())
+        let capped = language == "en" ? #"["low"]"# : #"["low", "high"]"#
+        #expect(output.split(separator: "\n").map(String.init) == [#"["high"]"#, #"["high"]"#, capped])
+    }
+
+    @Test func videoLimitDoesNotRestrictAudioDonors() async throws {
+        let formats = [
+            GeneratedFormat(
+                formatID: "silent", url: "https://media.invalid/v", ext: "mp4", height: 720, vcodec: "avc1",
+                acodec: "none"),
+            GeneratedFormat(
+                formatID: "mux", url: "https://media.invalid/m", ext: "mp4", height: 1080, vcodec: "avc1",
+                acodec: "aac"),
+        ]
+        let cases = [MediaDownloadFormat.mp4, .audio].map { format in
+            SelectorCase(
+                arguments: MediaDownloader.formatArguments(
+                    MediaDownloadSelection(source: Self.source, format: format, resolution: 720)),
+                formats: formats, requestedHeight: 720)
+        }
+        let output = try await Self.python(
+            Self.selectorHarness, ["input.json"], input: try JSONEncoder().encode(cases), tools: try Self.pinnedTools())
+        #expect(output.split(separator: "\n") == [#"["silent", "mux"]"#, #"["mux"]"#])
+    }
+
+    /// Ordinary preferences never outrank height.
     @Test func pinnedSelectorRanksByHeightAndKeepsSimpleSources() async throws {
         func format(
             _ id: String, _ height: Int?, video: String? = "avc1", audio: String? = "mp4a", width: Int? = nil,
@@ -310,7 +472,11 @@ import Testing
                 best, [format("square1440", 1_440, width: 1_440), format("portrait1920", 1_920, width: 1_080)],
                 #"["portrait1920"]"#
             ),
-            (audio, [format("muxed1080", 1_080, preference: 10), format("audio", nil, video: "none")], #"["audio"]"#),
+            // Audio follows the winning muxed stream.
+            (
+                audio, [format("muxed1080", 1_080, preference: 10), format("audio", nil, video: "none")],
+                #"["muxed1080"]"#
+            ),
             (audio, [format("muxed480", 480)], #"["muxed480"]"#),
             (best, [format("muxed480", 480)], #"["muxed480"]"#),
             (best, [format("direct", nil, video: nil, audio: nil)], #"["direct"]"#),
@@ -323,6 +489,61 @@ import Testing
                 }),
             tools: try Self.pinnedTools())
         #expect(output.split(separator: "\n").map(String.init) == cases.map(\.2))
+    }
+
+    @Test func videoAndAudioUseTheSamePostTrack() async throws {
+        let modes = [MediaDownloadFormat.source, .audio].map {
+            MediaDownloader.formatArguments(MediaDownloadSelection(source: Self.source, format: $0))
+        }
+        let output = try await Self.python(
+            Self.selectorPrelude + """
+                import json
+                video = dict(format_id='hd', vcodec='hevc', acodec='none', height=1080, ext='mp4')
+                mux = dict(video, format_id='post', height=720, acodec='aac')
+                music = dict(format_id='audio', vcodec='none', acodec='mp3', ext='mp3', abr=320)
+                original = dict(music, format_id='original', abr=96, language_preference=10)
+                default = dict(music, format_id='default', language_preference=5)
+                dub = dict(music, format_id='dub', format_note='Auto-dubbed', source_preference=100)
+                desc = dict(music, format_id='desc', format_note='Audio description', language_preference=20)
+                fast = dict(mux, format_id='fast', fps=60, tbr=2000)
+                hdr = dict(fast, format_id='hdr', dynamic_range='HDR10', tbr=1500)
+                cases = [
+                    ('TikTok', [music, mux, dict(video, vcodec='foo.bytevc2')]),
+                    ('tIkToK', [music, video, mux]),
+                    ('DOUYIN', [dict(music, format_id='music-best'), mux, video]),
+                    ('TikTok', [dict(music, format_id='extra', format_note='Music track'), video]),
+                    ('TikTok', [music]),
+                    ('Douyin', [music, video, original, mux]),
+                    ('Youtube', [video, original, default, dub, desc]),
+                    ('Generic', [video, dict(music, format_id='main', abr=96, source_preference=3), music]),
+                    ('Generic', [video, dict(music, format_id='main', language_preference=2), desc]),
+                    ('Generic', [dict(mux, fps=30, tbr=4000), fast, hdr, dict(hdr, format_id='best', tbr=2500)]),
+                    ('Generic', [fast, dict(fast, format_id='deep', format_note='10-bit', tbr=1400)]),
+                    ('Generic', [dict(video, preference=-100), dict(video, format_id='bad', format_note='UNPLAYABLE'), mux]),
+                ]
+                for site, formats in cases:
+                    for arguments in json.loads(sys.argv[1]):
+                        options = yt_dlp.parse_options(arguments).ydl_opts
+                        options.update(quiet=True, simulate=True, check_formats=False)
+                        with yt_dlp.YoutubeDL(options) as tool:
+                            try:
+                                result = tool.process_ie_result(dict(
+                                    id='post', title='Post', extractor='generic', extractor_key=site,
+                                    webpage_url='https://short.invalid/x',
+                                    formats=[dict(f, url='https://cdn.invalid/' + f['format_id']) for f in formats]),
+                                    download=False)
+                                tracks = result.get('requested_formats') or [result]
+                                print('+'.join(f['format_id'] for f in tracks))
+                            except SystemExit as failure:
+                                print('exit', failure.code)
+                """,
+            [String(decoding: try JSONEncoder().encode(modes), as: UTF8.self)], tools: try Self.pinnedTools())
+        #expect(
+            output.split(separator: "\n").map(String.init) == [
+                "post", "post", "hd+post", "post", "hd+post", "post", "hd", "exit 44", "audio", "audio",
+                "hd+original", "original", "hd+original", "original", "hd+main", "main", "hd+main", "main",
+                "best", "best", "deep", "deep", "post", "post",
+            ])
     }
 
     /// Pinned tools; Python runs `prefix` first.

@@ -12,13 +12,15 @@ enum SettingsWindow {
         store: SettingsStore, folders: FolderAccessStore, notifier: BatchNotifier, jobs: JobCenter,
         organization: OrganizationController?,
         supportDirectory: URL,
-        showWelcome: @escaping () -> Void, rotateToken: @escaping () throws -> Void
+        showWelcome: @escaping () -> Void, rotateToken: @escaping () throws -> Void,
+        openDiagnostics: (() -> Void)? = nil, reportIssue: (() -> Void)? = nil
     ) -> NSWindow {
         // The window title follows the controller's title.
         var controller: NSHostingController<SettingsView>?
         let view = SettingsView(
             store: store, folders: folders, notifier: notifier, jobs: jobs, supportDirectory: supportDirectory,
-            organization: organization, showWelcome: showWelcome, rotateToken: rotateToken
+            organization: organization, showWelcome: showWelcome, rotateToken: rotateToken,
+            openDiagnostics: openDiagnostics, reportIssue: reportIssue
         ) { controller?.title = $0 }
         let hosting = NSHostingController(rootView: view)
         hosting.sceneBridgingOptions = [.toolbars]
@@ -104,6 +106,8 @@ struct SettingsView: View {
     let organization: OrganizationController?
     let showWelcome: () -> Void
     let rotateToken: () throws -> Void
+    var openDiagnostics: (() -> Void)? = nil
+    var reportIssue: (() -> Void)? = nil
     let showTitle: (String) -> Void
 
     @State private var page: SettingsPage? = .general
@@ -145,7 +149,10 @@ struct SettingsView: View {
         case .folders: FolderSettingsView(store: store)
         case .text: TextSettingsView(store: store)
         case .intelligence: IntelligenceSettingsView(store: store)
-        case .advanced: AdvancedSettingsView(store: store, jobs: jobs, rotateToken: rotateToken)
+        case .advanced:
+            AdvancedSettingsView(
+                store: store, jobs: jobs, rotateToken: rotateToken,
+                openDiagnostics: openDiagnostics, reportIssue: reportIssue)
         case .about: AboutView()
         }
     }

@@ -91,7 +91,7 @@ struct TargetSizePanel: View {
                     ImageCompression(
                         goal: .bytes(bytes), allowsDownscale: choice.allowsDownscale ?? settings.image.allowDownscale,
                         allowsFrameRateReduction: settings.image.allowFrameRateReduction,
-                        stripsGPS: !settings.image.keepGPSOnPlatformPresets)))
+                        stripsGPS: true)))
         case .videoCompress:
             return .video(
                 .compress(

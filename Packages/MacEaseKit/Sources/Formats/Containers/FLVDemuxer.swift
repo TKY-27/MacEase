@@ -37,7 +37,7 @@ public struct FLVDemuxer: MediaDemuxer {
         while let tag = try nextTag() {
             try Task.checkCancellation()
             switch tag.type {
-            case FLV.scriptTag where try !FLV.isRegeneratedMetadata(tag.body):
+            case FLV.scriptTag where try !FLV.canDiscardMetadata(tag.body, timestamp: tag.timestamp):
                 skippedStreams.insert(.metadata)
             case FLV.audioTag, FLV.videoTag, FLV.scriptTag: break
             default: skippedStreams.insert(.unknown)

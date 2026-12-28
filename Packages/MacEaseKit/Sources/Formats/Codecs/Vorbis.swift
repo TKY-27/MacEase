@@ -58,7 +58,7 @@ public final class VorbisAudioEncoder {
         vorbis_comment_clear(&comment)
         headers = [
             Data(bytes: identification.packet, count: identification.bytes),
-            Self.commentPrefix + VorbisComment.encode(tags) + Data([Self.framingBit]),
+            Self.commentHeader(tags),
             Data(bytes: setup.packet, count: setup.bytes),
         ]
         guard headerStatus == 0 else { throw FormatError.encoderFailure("vorbis_analysis_headerout \(headerStatus)") }
@@ -92,7 +92,22 @@ public final class VorbisAudioEncoder {
     }
 
     /// Matroska CodecPrivate: the headers in Xiph lacing.
-    public var codecPrivate: Data {
+    public var codecPrivate: Data { Self.lace(headers) }
+
+    package static func omittingComments(from codecPrivate: Data) throws -> (
+        codecPrivate: Data, streams: Set<SkippedMediaStream>
+    ) {
+        var headers = try VorbisAudioDecoder.headers(codecPrivate: codecPrivate)
+        let streams = try VorbisAudioDecoder(headers: headers, readingTags: false).commentStreams
+        headers[1] = commentHeader(AudioTags())
+        return (lace(headers), streams)
+    }
+
+    private static func commentHeader(_ tags: AudioTags) -> Data {
+        commentPrefix + VorbisComment.encode(tags) + Data([framingBit])
+    }
+
+    private static func lace(_ headers: [Data]) -> Data {
         var laced = Data([UInt8(headers.count - 1)])
         for header in headers.dropLast() {
             laced.append(contentsOf: [UInt8](repeating: 255, count: header.count / 255))
@@ -152,10 +167,15 @@ public final class VorbisAudioDecoder {
     public let sampleRate: Int
     public let channels: Int
     public let tags: AudioTags
+    let commentStreams: Set<SkippedMediaStream>
     private let order: [Int]
     private var packetNumber: Int64 = 0
 
-    public init(headers: [Data]) throws {
+    public convenience init(headers: [Data]) throws {
+        try self.init(headers: headers, readingTags: true)
+    }
+
+    init(headers: [Data], readingTags: Bool) throws {
         do {
             guard headers.count == Self.headerCount else { throw FormatError.corrupt("Vorbis needs three headers") }
             guard headers[0].starts(with: Self.identificationPrefix) else {
@@ -166,7 +186,8 @@ public final class VorbisAudioDecoder {
             let channels = Int(try identification.uint8())
             let sampleRate = Double(try identification.uint32LE())
             try AudioMetadata.validate(sampleRate: sampleRate, channels: channels)
-            tags = try VorbisComment.decode(headers[1].dropFirst(VorbisAudioEncoder.commentPrefix.count))
+            (tags, commentStreams) = try VorbisComment.read(
+                headers[1].dropFirst(VorbisAudioEncoder.commentPrefix.count), readingTags: readingTags)
         } catch {
             codecInfo.deallocate()
             state.deallocate()

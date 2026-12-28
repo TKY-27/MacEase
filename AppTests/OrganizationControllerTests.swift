@@ -5,6 +5,48 @@ import XCTest
 
 @MainActor
 final class OrganizationControllerTests: XCTestCase {
+    func testUndoExplainsTheOccupiedOriginalName() async throws {
+        let root = try makeTemporaryFolder().resolvingSymlinksInPath()
+        let support = root.appending(path: "support")
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        let engine = try JobEngine(supportDirectory: support, concurrency: 1)
+        let jobs = JobCenter(engine: engine, settings: settings, notifier: BatchNotifier(settings: settings))
+        let controller = OrganizationController(jobs: jobs, store: settings, supportDirectory: support)
+        try FileManager.default.createDirectory(
+            at: root.appending(path: "Documents"), withIntermediateDirectories: false)
+        let source = root.appending(path: "invoice.txt")
+        try Data("original".utf8).write(to: source)
+        let plan = try OrganizationMovePlan(root: root, source: source, category: "Documents")
+        let work = WorkItem(inputs: [source]) { _ in .organize(plan) }
+        let outcome = await engine.run(Batch(operation: .folderOrganize, items: [work]), settings: Settings()) { _ in }
+        let record = try XCTUnwrap(outcome.record)
+        try Data("replacement".utf8).write(to: source)
+        controller.undo(record)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while controller.status.isEmpty, controller.failure == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNil(controller.failure)
+        XCTAssertEqual(controller.status, "0 of 1 restored\nAnother file now uses the name “invoice.txt”.")
+    }
+
+    func testInvalidPolicyPreviewExplainsTheValidationFailure() async throws {
+        let root = try makeTemporaryFolder()
+        let support = root.appending(path: "support")
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        let engine = try JobEngine(supportDirectory: support, concurrency: 1)
+        let jobs = JobCenter(engine: engine, settings: settings, notifier: BatchNotifier(settings: settings))
+        let controller = OrganizationController(
+            jobs: jobs, store: settings, supportDirectory: support, suggest: { _, _, _ in ["Documents"] })
+        await controller.add(root)
+        controller.categoriesText = ""
+        controller.preview()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while controller.failure == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(controller.failure, "Invalid organization policy")
+        XCTAssertFalse(controller.hasPreview)
+    }
+
     func testSuggestionPreservesSameFolderEditsDuringFirstSaveOrSuggestion() async throws {
         for editDuringSave in [true, false] {
             let root = try makeTemporaryFolder()

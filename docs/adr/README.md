@@ -29,14 +29,14 @@ When a product or engineering decision changes, update **[../SPEC.md](../SPEC.md
 | [0016](0016-owned-toml-conversion.md) | 2026-10-21 | Owned TOML conversion | Updated to TOML 1.1 / toml++ 3.5.1 in [0093](0093-toml-1-1-input.md) |
 | [0017](0017-staging-recovery-and-termination-cleanup.md) | 2026-10-22 | Staging recovery and termination cleanup | |
 | [0018](0018-structured-conversion-expansion-and-key-validation.md) | 2026-10-22 | Structured conversion expansion and key validation | |
-| [0019](0019-image-property-loss-and-collision-policy.md) | 2026-10-21 | Image property loss and occupied output names | |
+| [0019](0019-image-property-loss-and-collision-policy.md) | 2026-10-21 | Image property loss and occupied output names | Embedded descriptions superseded by [0118](0118-descriptive-media-tags.md) |
 | [0020](0020-durable-history-journal.md) | 2026-10-22 | Durable history journal | |
 | [0021](0021-streamed-text-transforms.md) | 2026-10-22 | Streamed text transforms | |
 | [0022](0022-metadata-expansion-and-sdr-input-guards.md) | 2026-10-22 | Metadata, expansion, and SDR input guards | |
 | [0023](0023-native-audio-copy-timing.md) | 2026-10-22 | Native audio copy timing | |
 | [0024](0024-container-audio-copy-timing.md) | 2026-10-22 | Container audio copy timing | |
 | [0025](0025-complete-folder-archive-names.md) | 2026-10-22 | Complete folder names for archives | |
-| [0026](0026-video-property-preservation.md) | 2026-10-22 | Video property preservation | |
+| [0026](0026-video-property-preservation.md) | 2026-10-22 | Video property preservation | Embedded descriptions superseded by [0118](0118-descriptive-media-tags.md) |
 | [0027](0027-context-page-icon-family.md) | 2026-10-22 | Context Page icon family | |
 | [0028](0028-release-readiness-checks.md) | 2026-10-23 | Release readiness checks | |
 | [0029](0029-json-streaming-sort.md) | 2026-10-23 | Streaming JSON formatting and external sorting | |
@@ -62,13 +62,13 @@ When a product or engineering decision changes, update **[../SPEC.md](../SPEC.md
 | [0049](0049-balanced-png-target-compression.md) | 2026-11-02 | Balance PNG target quality, resolution and latency | |
 | [0050](0050-sign-release-dmg-container.md) | 2026-11-02 | Sign the release DMG container | |
 | [0051](0051-activity-on-demand-by-default.md) | 2026-11-02 | Keep Activity hidden by default | Superseded by 2-second auto-show in [0052](0052-media-downloads-and-measured-progress.md) |
-| [0052](0052-media-downloads-and-measured-progress.md) | 2026-11-05 | Media downloads and measured progress | Node replaced by QuickJS-NG in [0074](0074-smaller-bundled-runtimes.md) |
+| [0052](0052-media-downloads-and-measured-progress.md) | 2026-11-05 | Media downloads and measured progress | Node replaced by QuickJS-NG in [0074](0074-smaller-bundled-runtimes.md). Activity timer replaced and format selection revised by [0117](0117-finder-focus-exterior-glass-downloads-and-sequential-rename.md) |
 | [0053](0053-audio-preservation-and-editing-stability.md) | 2026-11-05 | Audio preservation and editing stability | |
 | [0054](0054-familiar-editor-layouts-and-he-aac-decoding.md) | 2026-11-05 | Familiar editor layouts and HE-AAC decoding | |
 | [0055](0055-fades-waveforms-shuttle-and-download-conveniences.md) | 2026-11-05 | Fades, waveforms, shuttle playback and download conveniences | |
 | [0056](0056-matroska-audio-codec-delay.md) | 2026-11-05 | Matroska audio codec delay | |
 | [0057](0057-local-toolkit-and-release.md) | 2026-11-05 | Local toolkit and v3.0 release | |
-| [0058](0058-activity-dismissal-and-update-attention.md) | 2026-11-14 | Activity dismissal and update attention | |
+| [0058](0058-activity-dismissal-and-update-attention.md) | 2026-11-14 | Activity dismissal and update attention | Pending decisions and dismissal refined by [0117](0117-finder-focus-exterior-glass-downloads-and-sequential-rename.md) |
 | [0059](0059-hatchzip-runtime-update.md) | 2026-11-14 | HatchZip runtime update | |
 | [0060](0060-sequential-package-acceptance.md) | 2026-11-14 | Sequential package acceptance | |
 | [0061](0061-editor-save-choice.md) | 2026-11-17 | Per-save editor output mode | |
@@ -113,17 +113,20 @@ When a product or engineering decision changes, update **[../SPEC.md](../SPEC.md
 | [0100](0100-reviewed-gallery-routes.md) | 2026-12-07 | Reviewed gallery routes and download failure reasons | |
 | [0101](0101-redacted-pixels-before-resampling.md) | 2026-12-07 | Redacted pixels before resampling | Export repeatability condition updated by [0107](0107-photo-render-repeatability.md) |
 | [0102](0102-untagged-mpeg-audio.md) | 2026-12-07 | Untagged MPEG audio identification | |
-| [0103](0103-masked-output.md) | 2026-12-07 | Masked output | |
+| [0103](0103-masked-output.md) | 2026-12-07 | Masked output | Embedded descriptions superseded by [0118](0118-descriptive-media-tags.md) |
 | [0104](0104-editor-window-conventions.md) | 2026-12-07 | Editor window conventions | |
 | [0105](0105-download-stall-budgets.md) | 2026-12-07 | Inactivity limits for download helpers | |
-| [0106](0106-editing-ux-batch-two.md) | 2026-12-07 | Editing UX, second batch | |
+| [0106](0106-editing-ux-batch-two.md) | 2026-12-07 | Editing UX, second batch | Preview collapse and focus refined by [0117](0117-finder-focus-exterior-glass-downloads-and-sequential-rename.md) |
 | [0107](0107-photo-render-repeatability.md) | 2026-12-07 | Photo render repeatability | |
 | [0108](0108-tint-direction.md) | 2026-12-07 | Tint direction | |
 | [0109](0109-docx-pictures.md) | 2026-12-07 | Pictures in DOCX to PDF | |
 | [0110](0110-verification-boundaries.md) | 2026-12-12 | Verification boundaries | |
 | [0111](0111-copy-path-unification-and-apple-silicon-hot-paths.md) | 2026-12-12 | Copy Path unification, Create Icon removal, and Apple Silicon hot paths | |
-| [0112](0112-download-queue-and-finder-preview.md) | 2026-12-14 | Independent download queues and Finder preview placement | Refines 0095 and 0106 |
+| [0112](0112-download-queue-and-finder-preview.md) | 2026-12-14 | Independent download queues and Finder preview placement | Refines 0095 and 0106. Interior placement superseded by [0117](0117-finder-focus-exterior-glass-downloads-and-sequential-rename.md) |
 | [0113](0113-video-color-and-prores.md) | 2026-12-14 | Video color and ProRes fallback | |
 | [0114](0114-gain-map-compatibility.md) | 2026-12-14 | RGB gain maps and masked SDR photos | Refines 0012 and 0103 |
 | [0115](0115-aac-priming.md) | 2026-12-14 | Signal encoder delay in native AAC output | |
 | [0116](0116-matroska-aac-preroll.md) | 2026-12-14 | Preserve Matroska AAC-LC preroll in native output | Refines 0056 |
+| [0117](0117-finder-focus-exterior-glass-downloads-and-sequential-rename.md) | 2026-12-26 | Finder focus, exterior preview, downloads and sequential rename | Preserves 0095 and the download queues in 0112 |
+| [0118](0118-descriptive-media-tags.md) | 2026-12-27 | Omit descriptive media tags | Revises 0019, 0026, 0053, 0082 and 0103 |
+| [0119](0119-trim-before-download.md) | 2026-12-29 | Select video sections before download | Extends 0117 |

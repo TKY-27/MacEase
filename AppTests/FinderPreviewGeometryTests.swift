@@ -89,7 +89,6 @@ final class FinderPreviewGeometryTests: XCTestCase {
             let rightFits = window.maxX >= screen.minX && window.maxX + frame.width <= screen.maxX
             let leftFits = window.minX - frame.width >= screen.minX && window.minX <= screen.maxX
             switch pane.dock {
-            case .preview: XCTFail("No Finder preview slot was supplied")
             case .right:
                 XCTAssertFalse(side == .left && leftFits, "seed \(seed) left its side")
                 XCTAssertEqual(frame.minX, window.maxX, "seed \(seed)")
@@ -247,6 +246,10 @@ final class FinderPreviewGeometryTests: XCTestCase {
     }
 
     func testFittedPlacementUsesAvailableAdjacentMarginDownToMinimumWidth() throws {
+        let narrow = CGRect(x: 0, y: 0, width: 540, height: 640)
+        let edge = CGRect(x: 0, y: 0, width: 260, height: 640)
+        let minimum = try XCTUnwrap(FinderPreviewGeometry.fittedPlacement(window: edge, screen: narrow, width: 360))
+        XCTAssertEqual(minimum, .init(frame: CGRect(x: 260, y: 0, width: 280, height: 640), dock: .right))
         let rightTight = CGRect(x: 100, y: 80, width: 1200, height: 720)
         XCTAssertEqual(
             FinderPreviewGeometry.placement(window: rightTight, screen: screen, width: 360)?.dock, .inset)
@@ -274,6 +277,53 @@ final class FinderPreviewGeometryTests: XCTestCase {
         // Hides when there is no vertical overlap.
         let inDock = CGRect(x: 160, y: -600, width: 900, height: 620)
         XCTAssertNil(FinderPreviewGeometry.fittedPlacement(window: inDock, screen: screen, width: 360))
+    }
+
+    func testTabsUseTheExteriorUntilNeitherEdgeHasRoom() throws {
+        let cases: [(CGFloat, CGFloat, FinderPreviewGeometry.Dock, CGFloat)] = [
+            (100, 900, .right, 1000), (700, 900, .left, 672),
+            (100, 1472, .right, 1572), (28, 1545, .left, 0), (27, 1546, .inset, 1545),
+            (0, 1600, .inset, 1572),
+        ]
+        for (x, width, dock, tabX) in cases {
+            let window = CGRect(x: x, y: -100, width: width, height: 1200)
+            let pane = try XCTUnwrap(FinderPreviewGeometry.fittedPlacement(window: window, screen: screen, width: 360))
+            let tab = FinderPreviewGeometry.tab(for: pane, window: window, screen: screen)
+            XCTAssertEqual(tab.dock, dock, "\(window)")
+            XCTAssertEqual(tab.frame, CGRect(x: tabX, y: 469, width: 28, height: 72), "\(window)")
+        }
+        let short = CGRect(x: 40, y: 940, width: 1000, height: 160)
+        let pane = try XCTUnwrap(FinderPreviewGeometry.fittedPlacement(window: short, screen: screen, width: 360))
+        XCTAssertEqual(
+            FinderPreviewGeometry.tab(for: pane, window: short, screen: screen).frame,
+            CGRect(x: 1040, y: 940, width: 28, height: 40))
+    }
+
+    func testPreferredWidthWinsOnceTheOtherSideGainsEightPoints() throws {
+        let window = CGRect(x: 400, y: 80, width: 840, height: 720)
+        var side = FinderPreviewGeometry.Dock.right
+        for (shift, expected) in [(0.0, FinderPreviewGeometry.Dock.right), (7.5, .right), (8, .left), (7.5, .left)] {
+            let pane = try XCTUnwrap(
+                FinderPreviewGeometry.fittedPlacement(
+                    window: window.offsetBy(dx: shift, dy: 0), screen: screen, width: 360, preferring: side))
+            XCTAssertEqual(pane.dock, expected)
+            side = pane.dock
+        }
+    }
+
+    func testExteriorTabSwitchesBackOnlyAfterEightPointsOfClearance() throws {
+        var side = FinderPreviewGeometry.Dock.right
+        let positions: [(CGFloat, FinderPreviewGeometry.Dock)] = [
+            (28, .right), (27.5, .left), (28.5, .left), (27.5, .left), (35.5, .left), (36, .right),
+        ]
+        for (space, expected) in positions {
+            let window = CGRect(x: screen.maxX - space - 1480, y: 80, width: 1480, height: 700)
+            let pane = try XCTUnwrap(FinderPreviewGeometry.fittedPlacement(window: window, screen: screen, width: 360))
+            let tab = FinderPreviewGeometry.tab(for: pane, window: window, screen: screen, preferring: side)
+            XCTAssertFalse(tab.frame.intersects(window))
+            XCTAssertEqual(tab.dock, expected)
+            side = tab.dock
+        }
     }
 
     func testFittedPlacementHysteresisStopsWobbleAtMinimumAndSideEdges() throws {
@@ -320,12 +370,22 @@ final class FinderPreviewGeometryTests: XCTestCase {
             XCTAssertTrue(screen.contains(frame), "seed \(seed) left the visible frame")
             XCTAssertEqual(frame.minY, bottom, "seed \(seed)")
             XCTAssertEqual(frame.maxY, top, "seed \(seed)")
+            let tab = FinderPreviewGeometry.tab(for: pane, window: window, screen: screen)
+            XCTAssertTrue(screen.contains(tab.frame), "seed \(seed)")
+            XCTAssertEqual(tab.frame.size, CGSize(width: 28, height: min(top - bottom, 72)), "seed \(seed)")
+            XCTAssertEqual(tab.frame.midY, (bottom + top) / 2, "seed \(seed)")
+            switch tab.dock {
+            case .right: XCTAssertEqual(tab.frame.minX, window.maxX, "seed \(seed)")
+            case .left: XCTAssertEqual(tab.frame.maxX, window.minX, "seed \(seed)")
+            case .inset:
+                XCTAssertLessThan(screen.maxX - window.maxX, 28, "seed \(seed)")
+                XCTAssertLessThan(window.minX - screen.minX, 28, "seed \(seed)")
+            }
             let preferred = min(screen.width / 2, max(FinderPreviewGeometry.minimumWidth, width))
             let floor = min(preferred, FinderPreviewGeometry.minimumWidth)
             XCTAssertGreaterThanOrEqual(frame.width, floor, "seed \(seed)")
             XCTAssertLessThanOrEqual(frame.width, preferred, "seed \(seed)")
             switch pane.dock {
-            case .preview: XCTFail("No Finder preview slot was supplied")
             case .right:
                 XCTAssertEqual(frame.minX, window.maxX, "seed \(seed)")
                 XCTAssertFalse(frame.intersects(window), "seed \(seed) overlapped Finder")

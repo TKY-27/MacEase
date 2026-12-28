@@ -155,7 +155,21 @@ public struct MatroskaDemuxer: MediaDemuxer {
     private mutating func parseTags(_ tags: EBML.Header) throws {
         for tag in try children(of: tags) where tag.id == MatroskaID.tag {
             let fields = try children(of: tag)
-            guard try fields.contains(where: { try $0.id == MatroskaID.simpleTag && isUserTag($0) }) else { continue }
+            var pending = fields.filter { $0.id == MatroskaID.simpleTag }
+            var hasUserTag = false
+            while let simple = pending.popLast() {
+                let parts = try children(of: simple)
+                let nested = parts.filter { $0.id == MatroskaID.simpleTag }
+                pending.append(contentsOf: nested)
+                guard let name = parts.first(where: { $0.id == MatroskaID.tagName }) else {
+                    hasUserTag = true
+                    continue
+                }
+                let key = EBML.string(try payload(name)).uppercased()
+                if key == "TIMECODE" { skippedStreams.insert(.timecode) }
+                if !nested.isEmpty || !Self.technicalTagNames.contains(key) { hasUserTag = true }
+            }
+            guard hasUserTag else { continue }
             var targetsTrack = false
             for targets in fields where targets.id == MatroskaID.targets {
                 if try children(of: targets).contains(where: { $0.id == MatroskaID.tagTrackUID }) {
@@ -172,14 +186,6 @@ public struct MatroskaDemuxer: MediaDemuxer {
         "_STATISTICS_WRITING_APP", "_STATISTICS_WRITING_DATE_UTC", "_STATISTICS_TAGS", "HANDLER_NAME",
         "VENDOR_ID",
     ]
-
-    private func isUserTag(_ simpleTag: EBML.Header) throws -> Bool {
-        let fields = try children(of: simpleTag)
-        guard !fields.contains(where: { $0.id == MatroskaID.simpleTag }),
-            let name = fields.first(where: { $0.id == MatroskaID.tagName })
-        else { return true }
-        return !Self.technicalTagNames.contains(EBML.string(try payload(name)).uppercased())
-    }
 
     private mutating func parseTracks(_ list: EBML.Header) throws {
         for entry in try children(of: list) where entry.id == MatroskaID.trackEntry {

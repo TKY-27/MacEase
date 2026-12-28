@@ -76,6 +76,19 @@ public struct FileStamp: Codable, Hashable, Sendable {
         identity != nil && matches(path)
     }
 
+    public func hasSameIdentity(as other: FileStamp) -> Bool {
+        identity != nil && identity == other.identity
+    }
+
+    func matchesRenameSource(_ url: URL, identityOnly: Bool = false) -> Bool {
+        guard identity != nil, let status = try? Self.metadata(of: url),
+            status.st_mode & S_IFMT == S_IFREG || status.st_mode & S_IFMT == S_IFDIR
+        else { return false }
+        if identityOnly { return hasSameIdentity(as: FileStamp(fileStatus: status, includingIdentity: true)) }
+        if directorySummary != nil { return matchesIdentity(url.path) }
+        return self == FileStamp(fileStatus: status, includingIdentity: true)
+    }
+
     private static func metadata(of url: URL) throws -> stat {
         var metadata = stat()
         guard lstat(url.path, &metadata) == 0 else {
@@ -92,10 +105,18 @@ public struct FileStamp: Codable, Hashable, Sendable {
 
     private static func snapshot(of root: URL) -> DirectorySummary {
         var summary = DirectorySummary()
-        let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+        // Enumeration resolves aliases such as /var.
+        let physicalRoot: URL
+        do {
+            physicalRoot = try OrganizationSafety.canonicalURL(root)
+        } catch {
+            summary.includeFailure(at: "", error: error)
+            return summary
+        }
+        let prefix = physicalRoot.path.hasSuffix("/") ? physicalRoot.path : physicalRoot.path + "/"
         guard
             let entries = FileManager.default.enumerator(
-                at: root, includingPropertiesForKeys: nil,
+                at: physicalRoot, includingPropertiesForKeys: nil,
                 errorHandler: { url, error in
                     summary.includeFailure(at: String(url.path.dropFirst(prefix.count)), error: error)
                     return true
@@ -148,6 +169,8 @@ public struct BatchRecord: Codable, Equatable, Identifiable, Sendable {
     /// Only failed items after a partial undo.
     public internal(set) var items: [CommitRecord]
     public internal(set) var undone: Bool
+    var renameParents: [String: OrganizationIdentity]?
+    var companionGroups: [Int: UUID]?
 
     public init(
         id: UUID, operation: OperationID, date: Date,
@@ -178,7 +201,7 @@ public struct BatchRecord: Codable, Equatable, Identifiable, Sendable {
 
 extension BatchRecord {
     private enum CodingKeys: String, CodingKey {
-        case id, operation, date, items, undone
+        case id, operation, date, items, undone, renameParents, companionGroups
     }
 
     public init(from decoder: Decoder) throws {
@@ -201,6 +224,8 @@ extension BatchRecord {
         date = try values.decode(Date.self, forKey: .date)
         items = try values.decode([CommitRecord].self, forKey: .items)
         undone = try values.decode(Bool.self, forKey: .undone)
+        renameParents = try values.decodeIfPresent([String: OrganizationIdentity].self, forKey: .renameParents)
+        companionGroups = try values.decodeIfPresent([Int: UUID].self, forKey: .companionGroups)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -217,7 +242,17 @@ extension BatchRecord {
         try values.encode(date, forKey: .date)
         try values.encode(items, forKey: .items)
         try values.encode(undone, forKey: .undone)
+        try values.encodeIfPresent(renameParents, forKey: .renameParents)
+        try values.encodeIfPresent(companionGroups, forKey: .companionGroups)
     }
+}
+
+extension EngineError {
+    public static let renameConflict = EngineError.commitFailed("Rename destination occupied")
+    public static let renameRecoveryRequired = EngineError.commitFailed("Rename recovery requires the original files")
+    public static let nestedRenameTargets = EngineError.commitFailed("Nested rename targets")
+    public static let renameUnsupportedVolume = EngineError.commitFailed("Volume cannot safely recover renames")
+    public static let renameGroupAborted = EngineError.commitFailed("Another rename in the group failed")
 }
 
 public enum UndoOutcome: Equatable, Sendable {
@@ -228,6 +263,7 @@ public enum UndoOutcome: Equatable, Sendable {
 
 public enum UndoFailure: Error, Equatable {
     case batchRunning
+    case historySaveFailedAfterRestore(outcomes: [UndoOutcome])
 }
 
 public actor HistoryStore {
@@ -246,6 +282,8 @@ public actor HistoryStore {
     private var pending: [HistoryJournal.Entry] = []
     private var loadFailure: Error?
     private var organizationIntent: OrganizationMoveIntent?
+    private var renameNeedsClearing = false
+    private var recoveringRename = false
     nonisolated let staging: StagingArea
     private let committer = FileCommitter()
     private let logger = Logger(category: "history")
@@ -257,8 +295,12 @@ public actor HistoryStore {
     public private(set) var setAsideFile: URL?
 
     public init(supportDirectory: URL) {
-        staging = StagingArea(supportDirectory: supportDirectory)
-        var persistence = HistoryJournal(supportDirectory: supportDirectory)
+        self.init(journal: HistoryJournal(supportDirectory: supportDirectory))
+    }
+
+    init(journal source: HistoryJournal) {
+        staging = StagingArea(supportDirectory: source.snapshotURL.deletingLastPathComponent())
+        var persistence = source
         do {
             snapshot = try persistence.load()
             if FileManager.default.fileExists(atPath: persistence.journalURL.path) {
@@ -287,13 +329,21 @@ public actor HistoryStore {
         journal = persistence
         if loadFailure == nil {
             do {
+                if let intent = try journal.renameToRecover(committed: snapshot.lastRenameID) {
+                    try committer.recoverRename(intent)
+                    try journal.finishRenameRecovery()
+                }
+            } catch {
+                logger.error("Rename recovery pending: \(error.localizedDescription, privacy: .private)")
+            }
+            do {
                 if let intent = try journal.loadOrganizationIntent() {
                     snapshot.organizationIntents = (snapshot.organizationIntents ?? []) + [intent]
                 }
                 try Self.recoverOrganizationIntents(snapshot: &snapshot, journal: &journal)
             } catch {
                 loadFailure = error
-                logger.error("Organization recovery failed: \(error.localizedDescription, privacy: .private)")
+                logger.error("History recovery failed: \(error.localizedDescription, privacy: .private)")
             }
         }
     }
@@ -337,8 +387,103 @@ public actor HistoryStore {
         }
     }
 
-    func organize(_ plan: OrganizationMovePlan, batch: Batch) throws -> URL {
-        try checkAcceptingCommits()
+    func sequentialRename(_ plans: [SequentialRename], batch: Batch) async throws -> [FileCommitter.Committed] {
+        let cancellation = OSAllocatedUnfairLock(initialState: false)
+        return try await withTaskCancellationHandler {
+            try await checkAcceptingCommits()
+            guard batch.operation == .folderRename, !plans.isEmpty,
+                !records.contains(where: { $0.id == batch.id })
+            else { throw EngineError.invalidInput(.unsupportedFileType) }
+            let result = try await performRename(plans, undoing: false, cancellation: cancellation)
+            var parents: [String: OrganizationIdentity] = [:]
+            var companions: [Int: UUID] = [:]
+            var entries: [CommitRecord] = []
+            var outputs: [FileCommitter.Committed] = []
+            for plan in plans {
+                let stamp = result.outputs[plan.source.path]
+                if let groupID = plan.companionGroupID { companions[entries.count] = groupID }
+                entries.append(.renamed(from: plan.source.path, to: plan.destination.path, stamp: stamp))
+                parents[plan.directory.path] = plan.parentIdentity
+                outputs.append(FileCommitter.Committed(output: plan.destination, stamp: stamp))
+            }
+            var record = BatchRecord(
+                id: batch.id, operation: batch.operation, date: Date(), items: entries, undone: false)
+            record.renameParents = parents
+            if !companions.isEmpty { record.companionGroups = companions }
+            snapshot.append(record)
+            do {
+                try save()
+            } catch {
+                // Batch flush retries the committed snapshot.
+                logger.error("Rename history pending: \(error.localizedDescription, privacy: .private)")
+            }
+            return outputs
+        } onCancel: {
+            cancellation.withLock { $0 = true }
+        }
+    }
+
+    private func performRename(
+        _ plans: [SequentialRename], undoing: Bool, cancellation: OSAllocatedUnfairLock<Bool>
+    ) async throws -> FileCommitter.RenameResult {
+        let id = UUID()
+        do {
+            let groups = try RenameGroup.partition(plans, undoing: undoing)
+            let result = try await committer.renameGroups(
+                groups, id: id, journal: journal, undoing: undoing, cancellation: cancellation)
+            if !result.outputs.isEmpty {
+                snapshot.lastRenameID = id
+                renameNeedsClearing = true
+            }
+            return result
+        } catch EngineError.historyPersistenceFailed {
+            // Publication may precede a failed fsync.
+            journal.pendingRename = .unread
+            throw EngineError.historyPersistenceFailed
+        } catch FileCommitter.RenameFailure.interrupted(let intent) {
+            journal.pendingRename = .loaded(intent)
+            throw EngineError.renameRecoveryRequired
+        }
+    }
+
+    private func undoRename(_ batch: BatchRecord, parents: [String: OrganizationIdentity]) async throws -> [UndoOutcome]
+    {
+        let inverse = try batch.items.enumerated().reversed().map { index, record -> SequentialRename in
+            guard case .renamed(let from, let to, let stamp?) = record else { throw CocoaError(.fileReadCorruptFile) }
+            let source = URL(fileURLWithPath: to, isDirectory: stamp.size == nil)
+            let original = URL(fileURLWithPath: from, isDirectory: stamp.size == nil)
+            let parent = source.deletingLastPathComponent()
+            guard parent.path == original.deletingLastPathComponent().path, let identity = parents[parent.path] else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return SequentialRename(
+                source: source, destinationName: original.lastPathComponent,
+                sourceStamp: stamp, parentIdentity: identity, companionGroupID: batch.companionGroups?[index])
+        }
+        let cancellation = OSAllocatedUnfairLock(initialState: false)
+        return try await withTaskCancellationHandler {
+            guard records.contains(batch) else { return [] }
+            let result: FileCommitter.RenameResult
+            do {
+                result = try await performRename(inverse, undoing: true, cancellation: cancellation)
+            } catch let issue as FileCommitter.RenameIssue {
+                return Array(repeating: .failed(issue.reason, path: issue.source.path), count: inverse.count)
+            } catch {
+                return inverse.map { move in
+                    let path = move.source.path
+                    return .failed(
+                        EngineError.wrapping(error, path: path, otherwise: EngineError.commitFailed), path: path)
+                }
+            }
+            let outcomes = inverse.map { result.skipped[$0.source.path] ?? .restored }
+            return try finishUndo(batch, outcomes: outcomes, failed: [])
+        } onCancel: {
+            cancellation.withLock { $0 = true }
+        }
+    }
+
+    func organize(_ plan: OrganizationMovePlan, batch: Batch) async throws -> URL {
+        try await checkAcceptingCommits()
         let completed = try committer.organize(plan) { folder in
             try record([.organizationFolder(folder)], batch: batch.id, operation: batch.operation)
             try flush()
@@ -402,13 +547,34 @@ public actor HistoryStore {
         runningBatches.remove(id)
     }
 
+    public var isAcceptingWork: Bool { (try? checkAcceptingWork()) != nil }
+
+    public var diagnosticStatus: (records: Int, setAside: Bool, acceptingWork: Bool, healthy: Bool) {
+        let acceptingWork = isAcceptingWork
+        let healthy =
+            acceptingWork && setAsideFile == nil && persistenceState != .retryRequired
+            && organizationIntent == nil && journal.pendingRename == nil && !renameNeedsClearing && !recoveringRename
+        return (records.count, setAsideFile != nil, acceptingWork, healthy)
+    }
+
     func checkAcceptingWork() throws {
         if let loadFailure { throw loadFailure }
         if terminating { throw CancellationError() }
     }
 
-    func checkAcceptingCommits() throws {
+    func checkAcceptingCommits() async throws {
         try checkAcceptingWork()
+        do {
+            if let intent = try journal.renameToRecover(committed: snapshot.lastRenameID) {
+                recoveringRename = true
+                defer { recoveringRename = false }
+                try await Task.detached { [committer] in try committer.recoverRename(intent) }.value
+                try journal.finishRenameRecovery()
+            }
+        } catch {
+            logger.error("Rename recovery pending: \(error.localizedDescription, privacy: .private)")
+            throw EngineError.renameRecoveryRequired
+        }
         if let organizationIntent {
             snapshot.organizationIntents = [organizationIntent]
             try Self.recoverOrganizationIntents(snapshot: &snapshot, journal: &journal)
@@ -419,6 +585,13 @@ public actor HistoryStore {
         if persistenceState == .retryRequired {
             do {
                 try save()
+            } catch {
+                throw EngineError.historyPersistenceFailed
+            }
+        }
+        if renameNeedsClearing {
+            do {
+                try clearCommittedRename()
             } catch {
                 throw EngineError.historyPersistenceFailed
             }
@@ -438,37 +611,101 @@ public actor HistoryStore {
         }
     }
 
-    public func clear() throws {
-        try checkAcceptingCommits()
-        snapshot.batches = []
-        try save()
+    private func withCommitGate(when required: Bool = true, _ work: () async throws -> Void) async throws {
+        guard required else { return try await work() }
+        try await commitGate.acquire()
+        do {
+            try await work()
+        } catch {
+            await commitGate.release()
+            throw error
+        }
+        await commitGate.release()
+    }
+
+    func prepareForExtraction() async throws {
+        try await withCommitGate { try await checkAcceptingCommits() }
+    }
+
+    public func clear() async throws {
+        // File presenters can synchronously request clearing.
+        let needsGate = !recoveringRename && (journal.pendingRename != nil || organizationIntent != nil)
+        try await withCommitGate(when: needsGate) {
+            try Task.checkCancellation()
+            if recoveringRename {
+                try checkAcceptingWork()
+            } else {
+                try await checkAcceptingCommits()
+            }
+            snapshot.batches = []
+            try save()
+        }
     }
 
     public func undo(_ id: UUID) async throws -> [UndoOutcome] {
         try await commitGate.acquire()
         do {
-            try checkAcceptingCommits()
             guard !runningBatches.contains(id) else { throw UndoFailure.batchRunning }
+            try await checkAcceptingCommits()
             let outcomes = try await undoRecordedBatch(id)
             await commitGate.release()
             return outcomes
+        } catch let failure as EngineError where failure == .renameRecoveryRequired {
+            let batch = records.first { $0.id == id && $0.operation == .folderRename && !$0.undone }
+            await commitGate.release()
+            guard let batch else { throw failure }
+            return batch.outputPaths.reversed().map { .failed(failure, path: $0) }
         } catch {
             await commitGate.release()
             throw error
         }
     }
 
+    private func renameParents(for batch: BatchRecord) -> [String: OrganizationIdentity]? {
+        if let parents = batch.renameParents { return parents }
+        guard batch.operation == .folderRename, batch.items.count > 1 else { return nil }
+        var sources = Set<String>()
+        var targets = Set<String>()
+        var interdependent = false
+        var directories = Set<URL>()
+        for entry in batch.items {
+            guard case .renamed(let from, let to, .some) = entry else { return nil }
+            let directory = URL(fileURLWithPath: to, isDirectory: false).deletingLastPathComponent()
+            guard URL(fileURLWithPath: from, isDirectory: false).deletingLastPathComponent() == directory else {
+                return nil
+            }
+            let source = RenameRules.key(from)
+            let target = RenameRules.key(to)
+            if sources.contains(target) || targets.contains(source) { interdependent = true }
+            sources.insert(source)
+            targets.insert(target)
+            directories.insert(directory)
+        }
+        guard interdependent else { return nil }
+        var parents: [String: OrganizationIdentity] = [:]
+        for directory in directories {
+            guard let identity = try? OrganizationIdentity(of: directory, directory: true) else { return nil }
+            parents[directory.path] = identity
+        }
+        return parents
+    }
+
     private func undoRecordedBatch(_ id: UUID) async throws -> [UndoOutcome] {
         guard let index = records.firstIndex(where: { $0.id == id }), !records[index].undone else { return [] }
         let batch = records[index]
         guard batch.canUndo else { return [] }
+        if let parents = renameParents(for: batch) { return try await undoRename(batch, parents: parents) }
         let suppressions = batch.items.compactMap { record -> OrganizationSuppression? in
             guard case .organized(let move) = record else { return nil }
             return OrganizationSuppression(path: move.from.path, stamp: move.stamp)
         }
         if !suppressions.isEmpty {
             snapshot.organizationSuppressions = (snapshot.organizationSuppressions ?? []) + suppressions
-            try save()
+            do {
+                try save()
+            } catch {
+                throw EngineError.historyPersistenceFailed
+            }
         }
         var outcomes: [UndoOutcome] = []
         var failed: [CommitRecord] = []
@@ -477,16 +714,35 @@ public actor HistoryStore {
             outcomes.append(outcome)
             if case .failed = outcome { failed.insert(entry, at: 0) }
         }
-        guard let currentIndex = records.firstIndex(where: { $0.id == id && $0.date == batch.date }),
+        return try finishUndo(batch, outcomes: outcomes, failed: failed)
+    }
+
+    private func finishUndo(_ batch: BatchRecord, outcomes: [UndoOutcome], failed: [CommitRecord]) throws
+        -> [UndoOutcome]
+    {
+        if let currentIndex = records.firstIndex(where: { $0.id == batch.id && $0.date == batch.date }),
             records[currentIndex].items.starts(with: batch.items)
-        else {
+        {
+            let appended = records[currentIndex].items.dropFirst(batch.items.count)
+            snapshot.batches[currentIndex].items = failed + appended
+            snapshot.batches[currentIndex].companionGroups = nil
+            snapshot.batches[currentIndex].undone = snapshot.batches[currentIndex].items.isEmpty
+        } else if !renameNeedsClearing {
             return outcomes
         }
-        let appended = records[currentIndex].items.dropFirst(batch.items.count)
-        snapshot.batches[currentIndex].items = failed + appended
-        snapshot.batches[currentIndex].undone = snapshot.batches[currentIndex].items.isEmpty
-        try save()
+        do {
+            // Persist completed moves even after concurrent Clear.
+            try save()
+        } catch {
+            if outcomes.contains(.restored) { throw UndoFailure.historySaveFailedAfterRestore(outcomes: outcomes) }
+            throw EngineError.historyPersistenceFailed
+        }
         return outcomes
+    }
+
+    private func clearCommittedRename() throws {
+        try journal.clearRenameIntent()
+        renameNeedsClearing = false
     }
 
     private func save() throws {
@@ -494,6 +750,14 @@ public actor HistoryStore {
         try journal.publish(snapshot)
         pending.removeAll(keepingCapacity: true)
         try journal.reset()
+        if renameNeedsClearing {
+            do {
+                try clearCommittedRename()
+            } catch {
+                // The snapshot already identifies this commit.
+                logger.error("Rename cleanup pending: \(error.localizedDescription, privacy: .private)")
+            }
+        }
         lastSave = Date()
         persistenceState = .clean
     }

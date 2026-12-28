@@ -42,7 +42,7 @@ import UniformTypeIdentifiers
     }
 
     @Test(arguments: ["flip", "resize", "rotate", "encode"])
-    func ordinaryEditsKeepEachPagesMetadata(edit: String) async throws {
+    func ordinaryEditsDropDescriptiveMetadataFromEveryPage(edit: String) async throws {
         let folder = try AudioSignals.temporaryFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let input = try tiff(in: folder, commentPages: [1])
@@ -70,13 +70,14 @@ import UniformTypeIdentifiers
             return
         }
         #expect(CGImageSourceGetCount(try ImageFixtures.source(output.url)) == Self.descriptions.count)
-        for (index, description) in Self.descriptions.enumerated() {
+        #expect(context.warnings.isEmpty)
+        for index in Self.descriptions.indices {
             let properties = try ImageFixtures.properties(output.url, index: index)
-            let tiff = try #require(properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any])
-            #expect(tiff[kCGImagePropertyTIFFImageDescription] as? String == description)
-            let exif = try #require(properties[kCGImagePropertyExifDictionary] as? [CFString: Any])
-            #expect(exif[kCGImagePropertyExifLensModel] as? String == "Lens \(index)")
-            #expect(exif[kCGImagePropertyExifUserComment] as? String == (index == 1 ? Self.comment : nil))
+            let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+            #expect(tiff?[kCGImagePropertyTIFFImageDescription] == nil)
+            let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+            #expect(exif?[kCGImagePropertyExifLensModel] == nil)
+            #expect(exif?[kCGImagePropertyExifUserComment] == nil)
             let image = try ImageFixtures.image(output.url, index: index)
             let expectedSize = edit == "resize" ? (16, 8) : edit == "rotate" ? (16, 32) : (32, 16)
             #expect(image.width == expectedSize.0 && image.height == expectedSize.1)

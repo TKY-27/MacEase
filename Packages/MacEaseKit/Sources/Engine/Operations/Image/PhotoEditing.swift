@@ -267,7 +267,7 @@ enum PhotoEditing {
         try requireStill(opened)
         // Tone mapping and analysis skip covered pixels.
         let loaded = edit.masksContent ? try opened.masked(by: edit.overlays) : opened
-        if edit.masksContent, MaskedOutput.withholds(opened.metadata) || !opened.gainMaps.isEmpty {
+        if edit.masksContent, !opened.gainMaps.isEmpty {
             context.warn(.maskedContentDropped)
         }
         var drawn = edit

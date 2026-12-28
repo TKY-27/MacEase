@@ -235,8 +235,15 @@ struct ImageGainMap {
         return Self(type: type, payload: contents as CFDictionary)
     }
 
-    static func verify(_ expected: [Self], in source: CGImageSource) throws {
+    static func verify(_ expected: [Self], in source: CGImageSource, appleCalibration: [String: NSNumber] = [:]) throws
+    {
         let index = CGImageSourceGetPrimaryImageIndex(source)
+        if !appleCalibration.isEmpty {
+            let written = ImageMetadata.appleCalibration(in: source, at: index)
+            guard appleCalibration.allSatisfy({ written[$0.key] == $0.value }) else {
+                throw EngineError.imageGainMapUnsupported
+            }
+        }
         let decoded = try read(source, at: index)
         for gainMap in expected {
             guard let actual = decoded.first(where: { $0.type == gainMap.type })?.payload else {

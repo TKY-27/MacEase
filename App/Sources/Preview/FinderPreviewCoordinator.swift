@@ -157,7 +157,8 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
 
     private var isTracking: Bool { tracker != nil || trackedWindow != nil }
 
-    private var previewDocked: Bool { panel?.isDocked == true && panel?.isVisible == true }
+    var isStorageBarVisible: Bool { storageBar.isVisible }
+    var isPreviewDocked: Bool { panel?.isDocked == true && panel?.isVisible == true }
 
     private func observePreviewSettings() {
         withObservationTracking {
@@ -185,9 +186,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         // Same-turn off and on cancel out.
         guard settings.finderPreviewEnabled != appliedEnabled else { return }
         appliedEnabled = settings.finderPreviewEnabled
-        tracker?.readsPreview = appliedEnabled
         guard settings.finderPreviewEnabled else {
-            trackedWindow?.slot = nil
             reader.cancelConsentRequests()
             guard tracksFinder else { return detach() }
             mayAskConsent = false
@@ -238,7 +237,6 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         }
         let tracker = FinderWindowTracker()
         self.tracker = tracker
-        tracker.readsPreview = settings.finderPreviewEnabled
         tracker.changed = { [weak self] in
             guard let self else { return }
             self.followTrackedWindow(self.tracker?.target, trusted: self.trusted)
@@ -281,6 +279,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     private func dismissPanel() {
         placement = nil
         lastDock = nil
+        state.mode = .automatic
         guard let panel else { return }
         self.panel = nil
         panel.delegate = nil
@@ -392,7 +391,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             return storageBar.follow(nil)
         }
         storageBar.follow(
-            .init(id: target.id, frame: target.frame, preview: previewDocked ? placement : nil))
+            .init(id: target.id, frame: target.frame, preview: isPreviewDocked && !state.showsTab ? placement : nil))
     }
 
     private func hide() {
@@ -414,6 +413,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         clearSelection()
         placement = nil
         state.notice = notice
+        state.showsTab = false
         state.docked = false
         let panel = preparedPanel(docked: false)
         if !panel.isVisible { panel.orderFrontRegardless() }
@@ -426,22 +426,25 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         }
         let panel = preparedPanel(docked: true)
         guard let target = trackedWindow, target.visible else { return }
-        let next: FinderPreviewGeometry.Placement?
-        if let slot = target.slot {
-            next = slot.placement(window: target.frame, screen: target.screen)
-        } else {
-            next = FinderPreviewGeometry.fittedPlacement(
-                window: target.frame, screen: target.screen, width: panel.previewWidth,
-                preferring: placement?.dock ?? lastDock)
-        }
-        guard let placement = next else {
-            self.placement = nil
+        let current = state.mode == .expanded && lastDock == .inset ? nil : lastDock
+        guard
+            let pane = FinderPreviewGeometry.fittedPlacement(
+                window: target.frame, screen: target.screen, width: panel.previewWidth, preferring: current)
+        else {
+            placement = nil
             return panel.orderOut(nil)
         }
-        lastDock = placement.dock
-        let shown = state.tucked && placement.dock == .inset ? FinderPreviewGeometry.tucked(placement) : placement
-        self.placement = shown
-        if state.dock != placement.dock { state.dock = placement.dock }
+        lastDock = pane.dock
+        if state.mode == .expanded, pane.dock != .inset { state.mode = .automatic }
+        let tab = state.mode == .collapsed || (state.mode == .automatic && pane.dock == .inset)
+        let shown =
+            tab
+            ? FinderPreviewGeometry.tab(
+                for: pane, window: target.frame, screen: target.screen, preferring: placement?.dock)
+            : pane
+        placement = shown
+        if state.dock != shown.dock { state.dock = shown.dock }
+        if state.showsTab != tab { state.showsTab = tab }
         panel.dock(shown, above: target.id)
     }
 
@@ -472,14 +475,15 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             tuck: { [weak self] in self?.tuck($0) })
     }
 
-    /// Kept for the session.
-    func tuck(_ tucked: Bool) {
-        state.tucked = tucked
-        if previewDocked { dock() }
+    func tuck(_ collapse: Bool) {
+        guard isPreviewDocked else { return }
+        state.mode = collapse ? .collapsed : .expanded
+        dock()
+        updateStorageBar()
     }
 
     private func resize(by pointerDelta: CGFloat) {
-        guard let panel, let placement, placement.dock != .preview, let target = trackedWindow else { return }
+        guard let panel, let placement, !state.showsTab, let target = trackedWindow else { return }
         panel.setPreviewWidth(
             FinderPreviewGeometry.resize(placement, window: target.frame, screen: target.screen, delta: pointerDelta))
         followWindow()
@@ -492,7 +496,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             consecutiveSelectionFailures = 0
             clearSelection()
             targetID = windowID
-            state.tucked = true
+            state.mode = .automatic
             placement = nil
             lastDock = nil
             if state.notice != .automation { state.notice = nil }
@@ -500,7 +504,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         let wasVisible = panel?.isVisible == true || storageBar.wantsSelection
         updatePresence()
         let automationBlocked =
-            (previewDocked && state.notice == .automation) || (!previewDocked && storageBarAutomationDenied)
+            (isPreviewDocked && state.notice == .automation) || (!isPreviewDocked && storageBarAutomationDenied)
         if (changedWindow || !wasVisible || forceSelectionRead), automationBlocked,
             settings.finderStorageBarEnabled, storageBar.wantsSelection
         {
@@ -526,7 +530,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
 
     private func readSelection(immediate: Bool = false) {
         guard let target = trackedWindow, target.visible, !target.dragging else { return }
-        let previewActive = settings.finderPreviewEnabled && previewDocked
+        let previewActive = settings.finderPreviewEnabled && isPreviewDocked
         let storageBarActive = settings.finderStorageBarEnabled && storageBar.wantsSelection
         guard previewActive || storageBarActive else { return }
         guard immediate || finderFrontmost else { return }
@@ -547,7 +551,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
                     self.frontWindowMatchesCheck?() ?? (self.tracker?.frontWindowMatchesTarget() == true)
                 else { return false }
                 if previewActive {
-                    return settings.finderPreviewEnabled && previewDocked
+                    return settings.finderPreviewEnabled && isPreviewDocked
                 }
                 return !settings.finderPreviewEnabled && settings.finderStorageBarEnabled && storageBar.wantsSelection
             }

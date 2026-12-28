@@ -7,15 +7,6 @@ import XCTest
 
 @MainActor
 final class FinderPreviewHeaderTests: XCTestCase {
-    func testTuckedPaneIsATabCentredOnFindersEdge() {
-        let pane = FinderPreviewGeometry.Placement(frame: CGRect(x: 1140, y: 80, width: 360, height: 720), dock: .inset)
-        let tab = FinderPreviewGeometry.tucked(pane)
-        XCTAssertEqual(tab.frame, CGRect(x: 1472, y: 404, width: 28, height: 72))
-        XCTAssertEqual(tab.dock, .inset)
-        let short = FinderPreviewGeometry.Placement(frame: CGRect(x: 0, y: 0, width: 300, height: 40), dock: .inset)
-        XCTAssertEqual(FinderPreviewGeometry.tucked(short).frame.height, 40, "never taller than the pane")
-    }
-
     func testFileActionsOfferTheDefaultAppAndTheEditorOnlyForMedia() throws {
         let folder = try makeTemporaryFolder()
         let photo = folder.appending(path: "photo.png")
@@ -43,20 +34,9 @@ final class FinderPreviewHeaderTests: XCTestCase {
         XCTAssertThrowsError(try FinderPreviewHeader.FileActions.of(folder.appending(path: "gone.png")))
     }
 
-    func testOnlyADockedOverlappingPaneShowsTheTab() {
-        let state = FinderPreviewState()
-        state.dock = .inset
-        XCTAssertFalse(state.showsTab)
-        state.tucked = true
-        XCTAssertTrue(state.showsTab)
-        state.dock = .right
-        XCTAssertFalse(state.showsTab, "beside Finder the pane never tucks")
-        state.dock = .inset
-        state.docked = false
-        XCTAssertFalse(state.showsTab, "the permission window never tucks")
-    }
+    private let screen = CGRect(x: -6_000, y: 0, width: 1_600, height: 1_000)
 
-    func testCollapsingInOverlapModeLeavesATabAndRemembersIt() throws {
+    private func makeCoordinator() throws -> FinderPreviewCoordinator {
         let store = SettingsStore(defaults: try makeIsolatedDefaults())
         store.finderPreviewEnabled = true
         let reader = FinderSelectionReader(
@@ -66,25 +46,96 @@ final class FinderPreviewHeaderTests: XCTestCase {
             storageBar: FinderStorageBar(readsStatusBar: { true }), reader: reader, isTrusted: { true },
             finderIsFrontmost: { true }, frontWindowMatches: { false })
         addTeardownBlock { @MainActor in coordinator.stop() }
-        // A stand-in Finder window, off every display.
-        let screen = CGRect(x: -6_000, y: 0, width: 1_600, height: 1_000)
-        coordinator.followTrackedWindow(.init(id: 1, frame: screen, screen: screen, visible: true))
-        let panel = try XCTUnwrap(
-            NSApp.windows.first { $0 is FinderPreviewPanel && $0.isVisible && screen.contains($0.frame) })
+        return coordinator
+    }
+
+    private func visiblePanel() throws -> NSWindow {
+        try XCTUnwrap(NSApp.windows.first { $0 is FinderPreviewPanel && $0.isVisible && screen.contains($0.frame) })
+    }
+
+    func testExteriorPanesCollapseTowardFinderAndReopenOnTheSameSide() throws {
+        let coordinator = try makeCoordinator()
+        for (x, side) in [(100, FinderPreviewGeometry.Dock.right), (600, .left)] {
+            let frame = CGRect(x: screen.minX + CGFloat(x), y: 80, width: 900, height: 720)
+            let target = FinderWindowTracker.Target(id: 1, frame: frame, screen: screen, visible: true)
+            coordinator.followTrackedWindow(target)
+            let panel = try visiblePanel()
+            let full = panel.frame
+            XCTAssertEqual(coordinator.state.mode, .automatic)
+            XCTAssertEqual(coordinator.state.dock, side)
+            XCTAssertFalse(coordinator.state.showsTab)
+            coordinator.tuck(true)
+            XCTAssertTrue(coordinator.state.showsTab)
+            XCTAssertEqual(coordinator.state.mode, .collapsed)
+            let tabX = side == .right ? frame.maxX : frame.minX - 28
+            XCTAssertEqual(panel.frame, CGRect(x: tabX, y: 404, width: 28, height: 72))
+            XCTAssertFalse(panel.frame.intersects(frame))
+            coordinator.followTrackedWindow(target)
+            XCTAssertEqual(panel.frame.size, FinderPreviewGeometry.tabSize)
+            coordinator.tuck(false)
+            XCTAssertEqual(coordinator.state.mode, .automatic)
+            XCTAssertFalse(coordinator.state.showsTab)
+            XCTAssertEqual(panel.frame, full)
+        }
+    }
+
+    func testExplicitOverlayExpiresWhenMinimumExteriorWidthReturns() throws {
+        let coordinator = try makeCoordinator()
+        let maximized = FinderWindowTracker.Target(id: 1, frame: screen, screen: screen, visible: true)
+        coordinator.followTrackedWindow(maximized)
+        let panel = try visiblePanel()
+        XCTAssertEqual(coordinator.state.mode, .automatic)
         XCTAssertEqual(coordinator.state.dock, .inset)
         XCTAssertTrue(coordinator.state.showsTab)
-        XCTAssertEqual(panel.frame.size, FinderPreviewGeometry.tabSize)
+        XCTAssertEqual(panel.frame, CGRect(x: screen.maxX - 28, y: 464, width: 28, height: 72))
         coordinator.tuck(false)
         let full = panel.frame
-        XCTAssertGreaterThan(full.width, FinderPreviewGeometry.tabSize.width)
+        XCTAssertEqual(coordinator.state.mode, .expanded)
+        XCTAssertGreaterThanOrEqual(full.width, 280)
         XCTAssertEqual(full.height, screen.height)
+        XCTAssertEqual(full.maxX, screen.maxX)
         coordinator.tuck(true)
         XCTAssertEqual(panel.frame.size, FinderPreviewGeometry.tabSize)
         XCTAssertEqual(panel.frame.maxX, full.maxX)
         XCTAssertFalse(panel.isKeyWindow)
-        coordinator.followTrackedWindow(.init(id: 1, frame: screen, screen: screen, visible: true))
-        XCTAssertEqual(panel.frame.size, FinderPreviewGeometry.tabSize, "following Finder keeps it tucked")
+        coordinator.followTrackedWindow(maximized)
+        XCTAssertEqual(coordinator.state.mode, .collapsed)
+        XCTAssertEqual(panel.frame.size, FinderPreviewGeometry.tabSize)
         coordinator.tuck(false)
         XCTAssertEqual(panel.frame, full)
+        var narrower = screen
+        narrower.size.width -= 280
+        coordinator.followTrackedWindow(.init(id: 1, frame: narrower, screen: screen, visible: true))
+        XCTAssertEqual(coordinator.state.mode, .automatic)
+        XCTAssertEqual(panel.frame.minX, narrower.maxX)
+        XCTAssertEqual(panel.frame.width, 280)
+        coordinator.followTrackedWindow(maximized)
+        XCTAssertTrue(coordinator.state.showsTab)
+        XCTAssertEqual(panel.frame.size, FinderPreviewGeometry.tabSize)
+    }
+
+    func testAutomaticExteriorTabAndWindowSwitchResetBothOverrides() throws {
+        let coordinator = try makeCoordinator()
+        let tight = screen.insetBy(dx: 80, dy: 120)
+        coordinator.followTrackedWindow(.init(id: 1, frame: tight, screen: screen, visible: true))
+        let panel = try visiblePanel()
+        XCTAssertTrue(coordinator.state.showsTab)
+        XCTAssertEqual(panel.frame.minX, tight.maxX)
+        XCTAssertEqual(panel.frame.size, FinderPreviewGeometry.tabSize)
+        coordinator.tuck(false)
+        XCTAssertEqual(coordinator.state.dock, .inset)
+        XCTAssertEqual(panel.frame.maxX, tight.maxX)
+        XCTAssertGreaterThanOrEqual(panel.frame.width, 280)
+        coordinator.followTrackedWindow(.init(id: 2, frame: screen, screen: screen, visible: true))
+        XCTAssertEqual(coordinator.state.mode, .automatic)
+        XCTAssertTrue(coordinator.state.showsTab)
+        let roomy = CGRect(x: screen.minX, y: 100, width: 900, height: 700)
+        coordinator.followTrackedWindow(.init(id: 2, frame: roomy, screen: screen, visible: true))
+        coordinator.tuck(true)
+        XCTAssertTrue(coordinator.state.showsTab)
+        coordinator.followTrackedWindow(.init(id: 3, frame: roomy, screen: screen, visible: true))
+        XCTAssertEqual(coordinator.state.mode, .automatic)
+        XCTAssertFalse(coordinator.state.showsTab)
+        XCTAssertEqual(panel.frame.height, roomy.height)
     }
 }

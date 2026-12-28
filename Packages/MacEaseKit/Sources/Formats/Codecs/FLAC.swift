@@ -30,6 +30,15 @@ enum FLACBlock {
     static func read(
         _ handle: FileHandle, retainingBodiesFor types: Set<UInt8>? = nil
     ) throws -> (blocks: [Block], framesOffset: UInt64) {
+        var blocks: [Block] = []
+        let offset = try scan(handle) { block in
+            let keepBody = types?.contains(block.type) ?? true
+            blocks.append(keepBody ? block : Block(type: block.type, body: Data()))
+        }
+        return (blocks, offset)
+    }
+
+    static func scan(_ handle: FileHandle, visit: (Block) throws -> Void) throws -> UInt64 {
         var prefix = [UInt8](try handle.read(upToCount: ID3Tag.headerLength) ?? Data())
         var offset: UInt64 = 0
         if let tagLength = ID3Tag.length(prefix: prefix) {
@@ -40,7 +49,6 @@ enum FLACBlock {
         guard prefix.starts(with: marker) else { throw FormatError.corrupt("not a FLAC file") }
         offset += UInt64(marker.count)
         try handle.seek(toOffset: offset)
-        var blocks: [Block] = []
         var last = false
         while !last {
             var cursor = ByteCursor(try handle.readChunk(upToCount: 4) ?? Data())
@@ -62,32 +70,48 @@ enum FLACBlock {
                         String(localized: "Audio bit depth out of range", comment: "Rejects unsafe audio metadata"))
                 }
             }
-            let keepBody = types?.contains(type) ?? true
-            blocks.append(Block(type: type, body: keepBody ? body : Data()))
+            try visit(Block(type: type, body: body))
             last = flags & lastFlag != 0
             offset += UInt64(4 + length)
         }
-        return (blocks, offset)
+        return offset
     }
 }
 
 public enum FLACMetadata {
     public static func unpreservedStreams(in url: URL) throws -> Set<SkippedMediaStream> {
+        try inspect(in: url).streams
+    }
+
+    package static func inspect(in url: URL) throws -> (streams: Set<SkippedMediaStream>, cover: ArraySlice<UInt8>?) {
         let reader = try FileHandle(forReadingFrom: url)
         defer { try? reader.close() }
-        let blocks = try FLACBlock.read(reader, retainingBodiesFor: []).blocks
         var unpreserved: Set<SkippedMediaStream> = []
-        if blocks.filter({ $0.type == FLACBlock.picture }).count > 1 {
+        var picture: ArraySlice<UInt8>?
+        var commentPicture: ArraySlice<UInt8>?
+        _ = try FLACBlock.scan(reader) { block in
+            switch block.type {
+            case FLACBlock.streamInfo, FLACBlock.padding, FLACBlock.seekTable: break
+            case FLACBlock.cueSheet: unpreserved.insert(.chapter)
+            case FLACBlock.picture:
+                let decoded = try FLACPicture.parse(block.body)
+                if picture != nil || !decoded.isFrontCover { unpreserved.insert(.attachment) }
+                picture = decoded.bytes
+            case FLACBlock.vorbisComment:
+                let fields = try VorbisComment.inspectFLAC(block.body)
+                unpreserved.formUnion(fields.streams)
+                if let cover = fields.picture {
+                    if commentPicture != nil { unpreserved.insert(.attachment) }
+                    commentPicture = cover
+                }
+            default: unpreserved.insert(.unknown)
+            }
+        }
+        // MacEase writes the same cover twice.
+        if let picture, let commentPicture, picture != commentPicture {
             unpreserved.insert(.attachment)
         }
-        let regenerated: Set<UInt8> = [
-            FLACBlock.streamInfo, FLACBlock.padding, FLACBlock.seekTable, FLACBlock.vorbisComment,
-            FLACBlock.picture,
-        ]
-        for block in blocks where !regenerated.contains(block.type) {
-            unpreserved.insert(block.type == FLACBlock.cueSheet ? .chapter : .unknown)
-        }
-        return unpreserved
+        return (unpreserved, unpreserved.contains(.attachment) ? nil : picture ?? commentPicture)
     }
 
     public static func tags(in url: URL) throws -> AudioTags {

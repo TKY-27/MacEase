@@ -3,6 +3,13 @@ import MenuCatalog
 import SwiftUI
 import os
 
+extension FinderPreviewGeometry.Dock {
+    func chevron(expanding: Bool) -> String {
+        let pointsLeft = expanding ? resizesLeftEdge : !resizesLeftEdge
+        return pointsLeft ? "chevron.left" : "chevron.right"
+    }
+}
+
 /// Name, file actions and panel controls.
 struct FinderPreviewHeader: View {
     let state: FinderPreviewState
@@ -38,8 +45,8 @@ struct FinderPreviewHeader: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if state.docked, state.dock == .inset {
-                iconButton("arrow.right.to.line", title: Text("Collapse Preview")) { tuck(true) }
+            if state.docked {
+                iconButton(state.dock.chevron(expanding: false), title: Text("Collapse Preview")) { tuck(true) }
             }
             if let url = state.selectedURL, state.notice == nil {
                 Text(url.lastPathComponent)
@@ -47,7 +54,7 @@ struct FinderPreviewHeader: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(
-                        minWidth: state.dock == .preview ? 40 : Self.minimumNameWidth, maxWidth: .infinity,
+                        minWidth: Self.minimumNameWidth, maxWidth: .infinity,
                         alignment: .leading
                     )
                     .help(url.lastPathComponent)
@@ -115,7 +122,7 @@ struct FinderPreviewHeader: View {
                 try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
             } catch {
                 Logger(category: "finder-preview").error(
-                    "Open failed: \(error.localizedDescription, privacy: .public)")
+                    "Open failed: \(error.localizedDescription, privacy: .private)")
             }
         }
     }

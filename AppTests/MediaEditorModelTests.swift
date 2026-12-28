@@ -1514,6 +1514,8 @@ final class MediaEditorModelTests: XCTestCase {
         editor.insertText("0:01", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
         await Task.yield()
         host.layoutSubtreeIfNeeded()
+        // SwiftUI reconfigures its editor during layout.
+        editor.enabledTextCheckingTypes = 0
         let enter = try XCTUnwrap(
             NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,

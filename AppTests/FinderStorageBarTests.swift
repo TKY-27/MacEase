@@ -618,6 +618,48 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
         XCTAssertFalse(store.finderPreviewEnabled)
     }
 
+    func testOnlyExplicitOverlayShortensTheStripAndTogglesUpdateImmediately() async throws {
+        let (store, _) = try makeStore()
+        store.finderPreviewEnabled = true
+        let directory = try PreviewFixtures.directory(self)
+        let bar = FinderStorageBar(readsStatusBar: { true })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: directory), storageBar: bar,
+            finderIsFrontmost: { false }, frontWindowMatches: { false })
+        defer { coordinator.stop() }
+        bar.start()
+        let screen = CGRect(x: -6000, y: 0, width: 1600, height: 1000)
+        let window = CGRect(x: screen.minX + 100, y: 100, width: 900, height: 600)
+        coordinator.followTrackedWindow(.init(id: 42, frame: window, screen: screen, visible: true))
+        coordinator.applySelectionResult(
+            .success(.init(windowID: 42, urls: [], folder: directory, view: .list)), trackedWindowID: 42)
+        try await waitUntil { bar.isVisible }
+        let strip = try XCTUnwrap(bar.panel)
+        let preview = try XCTUnwrap(
+            NSApp.windows.first { $0 is FinderPreviewPanel && $0.isVisible && screen.contains($0.frame) })
+        XCTAssertEqual(strip.frame.width, window.width)
+        XCTAssertFalse(strip.frame.intersects(preview.frame))
+        coordinator.tuck(true)
+        XCTAssertEqual(strip.frame.width, window.width)
+        coordinator.tuck(false)
+        coordinator.followTrackedWindow(.init(id: 42, frame: screen, screen: screen, visible: true))
+        XCTAssertEqual(preview.frame.size, FinderPreviewGeometry.tabSize)
+        XCTAssertEqual(strip.frame.width, screen.width)
+        coordinator.tuck(false)
+        XCTAssertEqual(coordinator.state.dock, .inset)
+        XCTAssertGreaterThanOrEqual(preview.frame.width, 280)
+        XCTAssertEqual(strip.frame.maxX, preview.frame.minX)
+        XCTAssertEqual(strip.frame.width, screen.width - preview.frame.width)
+        coordinator.tuck(true)
+        XCTAssertEqual(strip.frame.width, screen.width)
+        XCTAssertTrue(strip.isVisible)
+        var clipped = screen
+        clipped.size.height = 60
+        coordinator.followTrackedWindow(.init(id: 42, frame: screen, screen: clipped, visible: true))
+        XCTAssertEqual(preview.frame.height, clipped.height)
+        XCTAssertEqual(strip.frame.width, screen.width)
+    }
+
     func testOneSelectionResultFeedsThePreviewAndTheStorageBar() async throws {
         let (store, _) = try makeStore()
         store.finderPreviewEnabled = true

@@ -28,7 +28,8 @@ enum PublicNetwork {
 
     /// Guards sockets and FFmpeg inputs first.
     static let launcher =
-        pythonGuard + "\n" + MediaInputPolicy.pythonHook + MediaDownloader.compactMetadata + """
+        pythonGuard + "\n" + MediaInputPolicy.pythonHook + MediaDownloader.formatPolicy
+        + MediaDownloader.compactMetadata + """
 
             sys.argv = sys.argv[1:]
             runpy.run_module(sys.argv[0], run_name='__main__', alter_sys=True)

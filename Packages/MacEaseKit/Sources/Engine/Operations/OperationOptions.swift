@@ -13,6 +13,7 @@ public enum OperationOptions: Codable, Hashable, Sendable {
     case base64(Base64Operation)
     case copyPath
     case rename([RenamePlan])
+    case sequentialRename([SequentialRename])
     case video(VideoOperation)
     case folder(FolderOperation)
     case archive(ArchiveOperation)

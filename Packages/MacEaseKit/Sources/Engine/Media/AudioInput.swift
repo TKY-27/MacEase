@@ -49,6 +49,7 @@ public struct AudioInput: Sendable {
     /// `nil` when the container does not say.
     public let frameCount: Int64?
     let multiplexedOggStreams: Set<SkippedMediaStream>
+    let oggCommentStreams: Set<SkippedMediaStream>
     let fallbackOrigin: FallbackSourceDescription?
     var isFallback: Bool { fallbackOrigin != nil }
     var sourceIsLossy: Bool {
@@ -66,7 +67,8 @@ public struct AudioInput: Sendable {
         do {
             container = try Self.sniff(url)
             if container == .ogg {
-                let reader = try OggAudioReader(url: url, allowsMultiplexedStreams: allowsMultiplexedOgg)
+                let reader = try OggAudioReader(
+                    url: url, allowsMultiplexedStreams: allowsMultiplexedOgg, readingTags: false)
                 codec = reader.codec == .opus ? .opus : .vorbis
                 sampleRate = reader.sampleRate
                 channels = reader.channels
@@ -75,6 +77,7 @@ public struct AudioInput: Sendable {
                 isFloat = false
                 frameCount = reader.frameCount
                 multiplexedOggStreams = reader.multiplexedStreams
+                oggCommentStreams = reader.commentStreams
             } else {
                 try Self.validateAudioToolbox(url)
                 let file: AVAudioFile
@@ -99,6 +102,7 @@ public struct AudioInput: Sendable {
                 }
                 frameCount = file.length
                 multiplexedOggStreams = []
+                oggCommentStreams = []
             }
         } catch {
             throw EngineError.fromAudio(error)
@@ -134,7 +138,8 @@ public struct AudioInput: Sendable {
     public func open() throws -> any PCMSource {
         do {
             return container == .ogg
-                ? try OggAudioReader(url: url, allowsMultiplexedStreams: !multiplexedOggStreams.isEmpty)
+                ? try OggAudioReader(
+                    url: url, allowsMultiplexedStreams: !multiplexedOggStreams.isEmpty, readingTags: false)
                 : try AudioFileReader(url: url)
         } catch {
             throw EngineError.fromAudio(error)
@@ -143,23 +148,14 @@ public struct AudioInput: Sendable {
 
     public func tags() async throws -> AudioTags {
         do {
-            var loaded: AudioTags
             switch container {
             case .ogg:
-                loaded = try OggAudioReader(url: url, allowsMultiplexedStreams: !multiplexedOggStreams.isEmpty).tags
+                return try OggAudioReader(url: url, allowsMultiplexedStreams: !multiplexedOggStreams.isEmpty).tags
             case .flac:
-                loaded = try FLACMetadata.tags(in: url)
+                return try FLACMetadata.tags(in: url)
             default:
-                loaded = try await Self.commonTags(url)
+                return try await Self.commonTags(url)
             }
-            if let origin = fallbackOrigin {
-                let fallbackTags = origin.fallbackAudioTags
-                loaded.title = fallbackTags.title ?? loaded.title
-                loaded.artist = fallbackTags.artist ?? loaded.artist
-                loaded.album = fallbackTags.album ?? loaded.album
-                loaded.artwork = origin.attachedPictureDropped ? nil : (fallbackTags.artwork ?? loaded.artwork)
-            }
-            return loaded
         } catch {
             throw EngineError.fromAudio(error)
         }

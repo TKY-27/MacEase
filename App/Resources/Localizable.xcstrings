@@ -1,6 +1,1910 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Click to change the saved name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to change the saved name."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クリックして保存名を変更します。"
+          }
+        }
+      }
+    },
+    "Trim…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trim…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トリミング…"
+          }
+        }
+      }
+    },
+    "Trimmed to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trimmed to %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ にカット"
+          }
+        }
+      }
+    },
+    "Trimming requires a known video length.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trimming requires a known video length."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "長さが分かる動画でトリミングできます。"
+          }
+        }
+      }
+    },
+    "Trimmed videos are re-encoded as MP4 without subtitles. Format and subtitle settings apply to untrimmed videos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trimmed videos are re-encoded as MP4 without subtitles. Format and subtitle settings apply to untrimmed videos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トリミングした動画は字幕なしのMP4に再エンコードします。形式と字幕の設定は、編集していない動画に適用されます。"
+          }
+        }
+      }
+    },
+    "The selected ranges could not be saved from this video": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected ranges could not be saved from this video"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この動画から選択した区間を保存できませんでした"
+          }
+        }
+      }
+    },
+    "Total: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合計：%@"
+          }
+        }
+      }
+    },
+    "Keep each segment within the video, at least 0.1 seconds long and free of overlaps.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep each segment within the video, at least 0.1 seconds long and free of overlaps."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各区間は動画の範囲内で、重ならないように0.1秒以上にしてください。"
+          }
+        }
+      }
+    },
+    "Split a segment, then drag the new edges apart to cut out the middle.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split a segment, then drag the new edges apart to cut out the middle."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "区間を分割して境界を左右にドラッグすると、途中をカットできます。"
+          }
+        }
+      }
+    },
+    "MacEase temporarily downloads the original video and re-encodes the selected segments into one MP4. Subtitles aren’t supported.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacEase temporarily downloads the original video and re-encodes the selected segments into one MP4. Subtitles aren’t supported."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元動画を一時的にダウンロードし、選択した区間を再エンコードして1本のMP4に保存します。字幕は付きません。"
+          }
+        }
+      }
+    },
+    "The audio track headers are incomplete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The audio track headers are incomplete"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オーディオトラックのヘッダに欠落があります"
+          }
+        }
+      }
+    },
+    "Add steps to reproduce and the expected behavior on GitHub.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add steps to reproduce and the expected behavior on GitHub."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再現手順と期待する動作はGitHubで入力してください。"
+          }
+        }
+      }
+    },
+    "Area": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Area"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対象機能"
+          }
+        }
+      }
+    },
+    "Copied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コピーしました"
+          }
+        }
+      }
+    },
+    "Copy Report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Report"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "報告内容をコピー"
+          }
+        }
+      }
+    },
+    "Failure Category": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failure Category"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "問題の種類"
+          }
+        }
+      }
+    },
+    "GitHub URL": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub URL"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHubのURL"
+          }
+        }
+      }
+    },
+    "Include Environment Information": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include Environment Information"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "環境情報を含める"
+          }
+        }
+      }
+    },
+    "MacEase makes no network requests for this report. It excludes file names, paths, URLs and personal information. Only “Open GitHub Issue Page” opens your browser and passes the fields below to GitHub.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacEase makes no network requests for this report. It excludes file names, paths, URLs and personal information. Only “Open GitHub Issue Page” opens your browser and passes the fields below to GitHub."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacEaseはこの報告のために通信しません。ファイル名、パス、URL、個人情報は含まれません。「GitHubの報告ページを開く」をクリックしたときだけ、ブラウザが開き、以下の項目がGitHubに渡されます。"
+          }
+        }
+      }
+    },
+    "Open GitHub Issue Page": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open GitHub Issue Page"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHubの報告ページを開く"
+          }
+        }
+      }
+    },
+    "Report Issue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report Issue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "問題を報告"
+          }
+        }
+      }
+    },
+    "Report Preview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report Preview"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "報告内容のプレビュー"
+          }
+        }
+      }
+    },
+    "The GitHub issue page couldn’t be opened.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The GitHub issue page couldn’t be opened."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHubの報告ページを開けませんでした。"
+          }
+        }
+      }
+    },
+    "Cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelled"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル済み"
+          }
+        }
+      }
+    },
+    "Download or Extraction Failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download or Extraction Failed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードまたは抽出に失敗"
+          }
+        }
+      }
+    },
+    "Finder Preview & Storage Bar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder Preview & Storage Bar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finderプレビューとストレージバー"
+          }
+        }
+      }
+    },
+    "History or Recovery Failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History or Recovery Failed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "履歴の保存または復元に失敗"
+          }
+        }
+      }
+    },
+    "Images & Photos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Images & Photos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像と写真"
+          }
+        }
+      }
+    },
+    "Insufficient Disk Space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insufficient Disk Space"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ディスクの空き容量不足"
+          }
+        }
+      }
+    },
+    "Internal Error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Internal Error"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内部エラー"
+          }
+        }
+      }
+    },
+    "Live or DRM-Protected Media": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live or DRM-Protected Media"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブ配信またはDRMで保護されたメディア"
+          }
+        }
+      }
+    },
+    "Media Download": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media Download"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メディアのダウンロード"
+          }
+        }
+      }
+    },
+    "PDF & Documents": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF & Documents"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDFと書類"
+          }
+        }
+      }
+    },
+    "Permission Denied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permission Denied"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクセス権がありません"
+          }
+        }
+      }
+    },
+    "Rename Conflict": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename Conflict"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイル名の重複"
+          }
+        }
+      }
+    },
+    "Renaming & Folders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renaming & Folders"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名前の変更とフォルダ"
+          }
+        }
+      }
+    },
+    "Tool Unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tool Unavailable"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ツールが利用できません"
+          }
+        }
+      }
+    },
+    "Unpreserved Streams": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpreserved Streams"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保持できないストリーム"
+          }
+        }
+      }
+    },
+    "Unreadable Input": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreadable Input"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力ファイルを読み込めません"
+          }
+        }
+      }
+    },
+    "Unspecified": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unspecified"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未指定"
+          }
+        }
+      }
+    },
+    "Unsupported Format": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsupported Format"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未対応の形式"
+          }
+        }
+      }
+    },
+    "Unsupported Volume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsupported Volume"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未対応のボリューム"
+          }
+        }
+      }
+    },
+    "Video & Audio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video & Audio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動画とオーディオ"
+          }
+        }
+      }
+    },
+    "AI Audio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Audio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AIオーディオ"
+          }
+        }
+      }
+    },
+    "Accepting Work": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accepting Work"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい処理を受付中"
+          }
+        }
+      }
+    },
+    "Active Watchers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active Watchers"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "監視中のフォルダ数"
+          }
+        }
+      }
+    },
+    "All Categories": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Categories"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのカテゴリ"
+          }
+        }
+      }
+    },
+    "All Levels": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Levels"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのレベル"
+          }
+        }
+      }
+    },
+    "App & Finder Extension": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App & Finder Extension"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリとFinder機能拡張"
+          }
+        }
+      }
+    },
+    "App Translocation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Translocation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリの隔離実行"
+          }
+        }
+      }
+    },
+    "Bundled Tools": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundled Tools"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内蔵ツール"
+          }
+        }
+      }
+    },
+    "Copies versions and health indicators to this Mac only. Logs are excluded.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies versions and health indicators to this Mac only. Logs are excluded."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バージョンと動作状況をこのMacだけで使えるようにコピーします。ログは含まれません。"
+          }
+        }
+      }
+    },
+    "Debug": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debug"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デバッグ"
+          }
+        }
+      }
+    },
+    "Diagnostics & Logs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics & Logs"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "診断とログ"
+          }
+        }
+      }
+    },
+    "Docked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docked"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続中"
+          }
+        }
+      }
+    },
+    "Error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エラー"
+          }
+        }
+      }
+    },
+    "Fault": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fault"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重大なエラー"
+          }
+        }
+      }
+    },
+    "Held Items": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Held Items"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留中の項目数"
+          }
+        }
+      }
+    },
+    "History Records": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History Records"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "履歴の件数"
+          }
+        }
+      }
+    },
+    "History Set Aside": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History Set Aside"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "履歴の退避"
+          }
+        }
+      }
+    },
+    "Info": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Info"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "情報"
+          }
+        }
+      }
+    },
+    "Installed in Applications": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed in Applications"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「アプリケーション」にインストール済み"
+          }
+        }
+      }
+    },
+    "Invalid format": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid format"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "形式が正しくありません"
+          }
+        }
+      }
+    },
+    "Last Download Failure": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last Download Failure"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直近のダウンロードエラー"
+          }
+        }
+      }
+    },
+    "Level": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "レベル"
+          }
+        }
+      }
+    },
+    "Local Logs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Logs"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルログ"
+          }
+        }
+      }
+    },
+    "Local logs couldn’t be read.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local logs couldn’t be read."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルログを読み込めませんでした。"
+          }
+        }
+      }
+    },
+    "MacEase": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacEase"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacEase"
+          }
+        }
+      }
+    },
+    "Missing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "見つかりません"
+          }
+        }
+      }
+    },
+    "No": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "いいえ"
+          }
+        }
+      }
+    },
+    "No matching logs in the last hour.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching logs in the last hour."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "過去1時間に条件に一致するログはありません。"
+          }
+        }
+      }
+    },
+    "Not Docked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Docked"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未接続"
+          }
+        }
+      }
+    },
+    "Notice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notice"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知"
+          }
+        }
+      }
+    },
+    "Organization & History": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organization & History"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動整理と履歴"
+          }
+        }
+      }
+    },
+    "Paths and URLs are hidden locally. Logs are never sent or included in reports.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paths and URLs are hidden locally. Logs are never sent or included in reports."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスとURLはこのMac上で非表示になります。ログが送信されたり、報告に含まれたりすることはありません。"
+          }
+        }
+      }
+    },
+    "Permissions & Finder Windows": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissions & Finder Windows"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクセス権とFinderウインドウ"
+          }
+        }
+      }
+    },
+    "Ready": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用可能"
+          }
+        }
+      }
+    },
+    "Report Issue…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report Issue…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "問題を報告…"
+          }
+        }
+      }
+    },
+    "Status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状態"
+          }
+        }
+      }
+    },
+    "Unreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreadable"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込めません"
+          }
+        }
+      }
+    },
+    "Visible": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visible"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示中"
+          }
+        }
+      }
+    },
+    "Yes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "はい"
+          }
+        }
+      }
+    },
+    "History Healthy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History Healthy"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "履歴の保存・復旧は正常"
+          }
+        }
+      }
+    },
+    "%lld readable, %lld unavailable, %lld not checked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld readable, %lld unavailable, %lld not checked"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み取り可能 %1$lld件、利用不可 %2$lld件、未確認 %3$lld件"
+          }
+        }
+      }
+    },
+    "macOS": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS"
+          }
+        }
+      }
+    },
+    "Open Diagnostics & Logs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Diagnostics & Logs"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "診断とログを開く"
+          }
+        }
+      }
+    },
+    "Diagnostics & Logs…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics & Logs…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "診断とログ…"
+          }
+        }
+      }
+    },
+    "Help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘルプ"
+          }
+        }
+      }
+    },
+    "Download Order": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download Order"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リスト順"
+          }
+        }
+      }
+    },
+    "Downloaded files (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded files (%lld)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したファイル（%lld件）"
+          }
+        }
+      }
+    },
+    "Rename Downloaded Files…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename Downloaded Files…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したファイルを連番リネーム…"
+          }
+        }
+      }
+    },
+    "The preview attaches to the right of the Finder window, or to the left when space is limited. Drag the outer edge to resize it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The preview attaches to the right of the Finder window, or to the left when space is limited. Drag the outer edge to resize it."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビューはFinderウインドウの右側に表示されます。右側に十分な空きがない場合は左側に表示されます。外側の端をドラッグすると幅を変更できます。"
+          }
+        }
+      }
+    },
+    "Places the preview beside Finder windows and the storage bar along the bottom.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Places the preview beside Finder windows and the storage bar along the bottom."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finderウインドウの横にプレビューを、下端にストレージバーを表示します。"
+          }
+        }
+      }
+    },
+    "Paste links separated by spaces or new lines": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste links separated by spaces or new lines"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スペースまたは改行で区切ってリンクをペースト"
+          }
+        }
+      }
+    },
+    "Paste Links from Clipboard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste Links from Clipboard"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クリップボードのリンクをペースト"
+          }
+        }
+      }
+    },
+    "Use public HTTP or HTTPS URLs without credentials for entries %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use public HTTP or HTTPS URLs without credentials for entries %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@番目のリンクには、認証情報を含まない公開HTTPまたはHTTPSのURLを指定してください。"
+          }
+        }
+      }
+    },
+    "%@ — %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@"
+          }
+        }
+      }
+    },
+    "This video has no playable audio. Choose Video to save it without audio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This video has no playable audio. Choose Video to save it without audio."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この動画には再生可能なオーディオがありません。「動画」を選ぶと、オーディオなしで保存できます。"
+          }
+        }
+      }
+    },
+    "Edit Name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Name"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名前を編集"
+          }
+        }
+      }
+    },
+    "Items": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対象"
+          }
+        }
+      }
+    },
+    "Sort by": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort by"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "並べ替え"
+          }
+        }
+      }
+    },
+    "Date Created": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date Created"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作成日"
+          }
+        }
+      }
+    },
+    "File Size": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File Size"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルサイズ"
+          }
+        }
+      }
+    },
+    "Files Only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files Only"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルのみ"
+          }
+        }
+      }
+    },
+    "Files & Subfolders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files & Subfolders"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルとサブフォルダ"
+          }
+        }
+      }
+    },
+    "All Types": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Types"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべての種類"
+          }
+        }
+      }
+    },
+    "Separator": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separator"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "区切り文字"
+          }
+        }
+      }
+    },
+    "Contents of “%@” (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contents of “%@” (%lld)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」の内容（%lld件）"
+          }
+        }
+      }
+    },
+    "Selected folders (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected folders (%lld)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択したフォルダ（%lld件）"
+          }
+        }
+      }
+    },
+    "To rename %lld · Unchanged %lld · Excluded %lld · Conflicts %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To rename %lld · Unchanged %lld · Excluded %lld · Conflicts %lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更 %lld件・変更なし %lld件・除外 %lld件・重複 %lld件"
+          }
+        }
+      }
+    },
+    "Matching subtitles will also be renamed (%lld).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matching subtitles will also be renamed (%lld)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕ファイル%lld件も動画に合わせて名前を変更します。"
+          }
+        }
+      }
+    },
+    "Names are already in use. Change the sequence or filter, or refresh.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names are already in use. Change the sequence or filter, or refresh."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じ名前の項目があります。連番や絞り込みの条件を変更するか、再確認してください。"
+          }
+        }
+      }
+    },
+    "Check the new names for invalid characters or excessive length.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the new names for invalid characters or excessive length."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい名前に使用できない文字が含まれていないか、長すぎないかを確認してください。"
+          }
+        }
+      }
+    },
+    "Can’t rename “%@” because the new name is already in use. Refresh the preview.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t rename “%@” because the new name is already in use. Refresh the preview."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい名前がすでに使われているため、「%@」の名前を変更できません。プレビューを更新してください。"
+          }
+        }
+      }
+    },
+    "Couldn’t restore “%@”. Check the file lock and folder permissions, then try Undo again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t restore “%@”. Check the file lock and folder permissions, then try Undo again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を復元できませんでした。ファイルのロックとフォルダのアクセス権を確認してから、もう一度「取り消す」を実行してください。"
+          }
+        }
+      }
+    },
+    "Some names could not be restored. Resolve any name conflicts and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some names could not be restored. Resolve any name conflicts and try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部の名前を元に戻せませんでした。名前の競合を解消してから、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "Select either the parent folder or its subfolders, then try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select either the parent folder or its subfolders, then try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "親フォルダとそのサブフォルダのどちらか一方を選択してください。"
+          }
+        }
+      }
+    },
+    "This volume can’t safely rename a sequence. Try again on an APFS volume.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This volume can’t safely rename a sequence. Try again on an APFS volume."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このボリュームでは安全に連番を付けられません。APFSボリュームでお試しください。"
+          }
+        }
+      }
+    },
+    "“%@” was kept because another item in the group could not be renamed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was kept because another item in the group could not be renamed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じグループ内の別の項目の名前を変更できなかったため、「%@」はそのままにしました。"
+          }
+        }
+      }
+    },
     "If you decline, nothing is saved for the listed downloads.": {
       "localizations": {
         "ja": {
@@ -2178,12 +4082,12 @@
         }
       }
     },
-    "Applies to Compress items that target a size.": {
+    "Conversions, edits and compression omit embedded titles, locations and cover art.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サイズを指定する圧縮項目に適用されます。"
+            "value": "画像・動画・オーディオの変換、編集、圧縮では、タイトル、位置情報、カバーアートなどの埋め込み情報を引き継ぎません。"
           }
         }
       }
@@ -4442,16 +6346,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "保持"
-          }
-        }
-      }
-    },
-    "Keep location for platform presets": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プラットフォーム別プリセットで位置情報を保持"
           }
         }
       }
@@ -7515,12 +9409,12 @@
         }
       }
     },
-    "Descriptive metadata, previews, cover art and other embedded data not kept: masks hide content.": {
+    "The HDR gain map was removed to keep masked areas hidden.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "墨消しで隠した内容を残さないため、説明などのメタデータ、プレビュー、カバーアート、その他の埋め込みデータを省略しました。"
+            "value": "墨消しした部分の情報が残らないように、HDRゲインマップを削除しました。"
           }
         }
       }
@@ -7986,6 +9880,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "取り消し履歴"
+          }
+        }
+      }
+    },
+    "MacEase couldn’t save the updated undo history. Check free disk space and access to the history folder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacEase couldn’t save the updated undo history. Check free disk space and access to the history folder."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取り消し履歴の更新を保存できませんでした。ディスクの空き容量と履歴フォルダへのアクセス権を確認してください。"
           }
         }
       }
@@ -12894,12 +14804,12 @@
         }
       }
     },
-    "track metadata": {
+    "track playback settings": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "トラックのメタデータ"
+            "value": "トラックの再生設定"
           }
         }
       }
@@ -15376,6 +17286,102 @@
         }
       }
     },
+    "Preview the changed policy before applying it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview the changed policy before applying it"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更した整理ルールを適用する前にプレビューしてください"
+          }
+        }
+      }
+    },
+    "The watched folder was replaced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The watched folder was replaced"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "監視対象のフォルダが置き換えられました"
+          }
+        }
+      }
+    },
+    "The file changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file changed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルが変更されました"
+          }
+        }
+      }
+    },
+    "Invalid organization policy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid organization policy"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理ルールが正しくありません"
+          }
+        }
+      }
+    },
+    "Organization roots cannot contain symbolic links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organization roots cannot contain symbolic links"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理対象のフォルダのパスにシンボリックリンクは使えません"
+          }
+        }
+      }
+    },
+    "Invalid organization category": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid organization category"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理先のカテゴリが正しくありません"
+          }
+        }
+      }
+    },
     "Organization history could not be saved": {
       "localizations": {
         "ja": {
@@ -15506,12 +17512,12 @@
         }
       }
     },
-    "Joined videos use the first video’s size and frame rate. Other sizes fit with black borders. HDR becomes SDR, and transparency is filled in. Originals are kept. Metadata may be removed.": {
+    "Joined videos use the first video’s size and frame rate. Other sizes fit with black borders. HDR becomes SDR, and transparency is filled in. Originals are kept. Titles and locations aren’t copied.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "結合した動画は、最初の動画のサイズとフレームレートを使います。サイズの異なる動画は黒帯を付けて収めます。HDRはSDRに変換し、透明部分は塗りつぶします。元のファイルはそのまま残ります。メタデータが削除される場合があります。"
+            "value": "結合した動画は、最初の動画のサイズとフレームレートを使います。サイズの異なる動画は黒帯を付けて収めます。HDRはSDRに変換し、透明部分は塗りつぶします。元のファイルはそのまま残ります。タイトルや位置情報は引き継ぎません。"
           }
         }
       }
@@ -17157,12 +19163,12 @@
         }
       }
     },
-    "This clip selects part of a longer video; downloading a time range is unsupported": {
+    "Use the full video link and select the section to keep in MacEase.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このクリップは元の動画の一部です。時間範囲を指定したダウンロードには対応していません。"
+            "value": "元動画のリンクを貼り、MacEaseの「トリミング」で保存する区間を選んでください。"
           }
         }
       }
@@ -17293,6 +19299,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "配信中・配信予定・DRMで保護されたメディアには対応していません。"
+          }
+        }
+      }
+    },
+    "Image galleries keep their original formats": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image galleries keep their original formats"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーの画像は元の形式で保存されます"
+          }
+        }
+      }
+    },
+    "Subtitle language is unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle language is unavailable"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択した言語の字幕は利用できません"
+          }
+        }
+      }
+    },
+    "Gallery route lookup failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gallery route lookup failed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリーの取得方法を確認できませんでした"
+          }
+        }
+      }
+    },
+    "The remuxed media is incomplete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The remuxed media is incomplete"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トラックをまとめ直したファイルに欠落があります"
           }
         }
       }
@@ -23478,6 +25548,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ダウンロードできるのは一度に512件までです。選択を減らしてください。"
+          }
+        }
+      }
+    },
+    "The converted HEVC video is incomplete": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変換後のHEVCビデオが不完全です"
           }
         }
       }

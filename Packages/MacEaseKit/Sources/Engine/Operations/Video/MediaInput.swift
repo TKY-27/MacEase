@@ -19,8 +19,6 @@ struct MediaInput {
     let skippedStreams: Set<SkippedMediaStream>
     let duration: Int64
     var heAudioEnd: CMTime?
-    var hasContainerDescriptiveMetadata = false
-    var hasContainerTrackMetadata = false
     var disabledTrackNumbers: Set<Int> = []
     var fallbackOrigin: FallbackSourceDescription?
     var isFallback: Bool { fallbackOrigin != nil }
@@ -181,10 +179,15 @@ struct MediaInput {
         if let track = video, track.defaultDuration == nil {
             video?.defaultDuration = try measuredFrameDuration(try demuxer(), track: track.number)
         }
-        let audio = opened.tracks.first { !$0.isVideo }
+        var audio = opened.tracks.first { !$0.isVideo }
         let hasMultipleTracks =
             opened.tracks.filter(\.isVideo).count > 1 || opened.tracks.filter { !$0.isVideo }.count > 1
         var skippedStreams = opened.skippedStreams
+        if case .matroska = backend, audio?.codec == .vorbis, let codecPrivate = audio?.codecPrivate {
+            let cleaned = try VorbisAudioEncoder.omittingComments(from: codecPrivate)
+            audio?.codecPrivate = cleaned.codecPrivate
+            skippedStreams.formUnion(cleaned.streams)
+        }
         for track in opened.tracks where track.number != video?.number && track.number != audio?.number {
             skippedStreams.insert(.track(track.number, kind: track.isVideo ? .video : .audio))
         }
@@ -193,8 +196,6 @@ struct MediaInput {
         return MediaInput(
             url: url, backend: backend, video: video, audio: audio, hasMultipleTracks: hasMultipleTracks,
             skippedStreams: skippedStreams, duration: duration,
-            hasContainerDescriptiveMetadata: matroska?.hasDescriptiveMetadata ?? false,
-            hasContainerTrackMetadata: matroska?.hasTrackMetadata ?? false,
             disabledTrackNumbers: matroska?.disabledTrackNumbers ?? [],
             transform: .identity)
     }
@@ -273,9 +274,7 @@ struct MediaInput {
             return MediaInput(
                 url: url, backend: .asset(asset, video: videoTrack, audio: audioTrack), video: video, audio: audio,
                 hasMultipleTracks: videoTracks.count > 1 || audioTracks.count > 1, skippedStreams: skippedStreams,
-                duration: duration, heAudioEnd: audioEnd, hasContainerDescriptiveMetadata: false,
-                hasContainerTrackMetadata: false,
-                transform: transform)
+                duration: duration, heAudioEnd: audioEnd, transform: transform)
         } catch {
             if UntrustedMediaAsset.isReferenceForbidden(error) {
                 throw EngineError.invalidInput(.externalMediaReference)
@@ -300,10 +299,36 @@ struct MediaInput {
                 skipped.insert(.chapter)
                 continue
             }
+            if track.mediaType == .metadata, try await isDescriptiveMetadata(track) { continue }
             skipped.insert(.track(Int(track.trackID), kind: skippedTrackKind(for: track.mediaType)))
         }
         if !(try await asset.load(.availableChapterLocales)).isEmpty { skipped.insert(.chapter) }
         return skipped
+    }
+
+    private static let descriptiveIdentifiers: Set<AVMetadataIdentifier> = [
+        .quickTimeMetadataTitle, .quickTimeMetadataDescription, .quickTimeMetadataComment,
+        .quickTimeMetadataAuthor, .quickTimeMetadataArtist, .quickTimeMetadataAlbum, .quickTimeMetadataArtwork,
+        .quickTimeMetadataCopyright, .quickTimeMetadataKeywords, .quickTimeMetadataCreationDate,
+        .quickTimeMetadataMake, .quickTimeMetadataModel, .quickTimeMetadataCameraLensModel,
+        .quickTimeMetadataLocationISO6709, .quickTimeMetadataLocationName, .quickTimeMetadataLocationBody,
+        .quickTimeMetadataLocationNote, .quickTimeMetadataLocationRole, .quickTimeMetadataLocationDate,
+        .quickTimeMetadataLocationHorizontalAccuracyInMeters,
+    ]
+
+    // Mixed tracks can control orientation or rendering.
+    private static func isDescriptiveMetadata(_ track: AVAssetTrack) async throws -> Bool {
+        guard try await !track.load(.availableTrackAssociationTypes).contains(.renderMetadataSource) else {
+            return false
+        }
+        let formats = try await track.load(.formatDescriptions)
+        return !formats.isEmpty
+            && formats.allSatisfy { format in
+                guard let identifiers = CMMetadataFormatDescriptionGetIdentifiers(format) as? [String],
+                    !identifiers.isEmpty
+                else { return false }
+                return identifiers.allSatisfy { descriptiveIdentifiers.contains(AVMetadataIdentifier(rawValue: $0)) }
+            }
     }
 
     private static func skippedTrackKind(for mediaType: AVMediaType) -> SkippedTrackKind {
@@ -326,7 +351,7 @@ struct MediaInput {
             case .track(_, .audio): found.insert(.audio)
             case .track(_, .subtitle): found.insert(.subtitle)
             case .track(_, .closedCaption): found.insert(.closedCaption)
-            case .track(_, .timecode): found.insert(.timecode)
+            case .track(_, .timecode), .timecode: found.insert(.timecode)
             case .track(_, .metadata), .metadata: found.insert(.metadata)
             case .track(_, .data), .unknown: found.insert(.data)
             case .attachment: found.insert(.attachment)

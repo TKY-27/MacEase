@@ -11,7 +11,9 @@ keychain="$signing/dev.keychain-db"
 built="$root/build/DerivedData/Build/Products/Debug/MacEase Dev.app"
 destination="${1:-/Applications}"
 installed="$destination/MacEase Dev.app"
-cleanup() { rm -rf "${work:-}" "${stage:-}"; }
+work=""
+stage=""
+cleanup() { rm -rf "$work" "$stage"; }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
@@ -61,6 +63,12 @@ for extension in "$staged/Contents/PlugIns"/*.appex; do
     codesign "${sign_args[@]}" --options runtime --preserve-metadata=entitlements "$extension"
 done
 codesign "${sign_args[@]}" --options runtime --preserve-metadata=entitlements "$staged"
+# Signing rewrites compressed executables.
+mv "$staged" "$stage/signed.app"
+if ! ditto --noclone --hfsCompression "$stage/signed.app" "$staged"; then
+    rm -rf "$staged"
+    ditto "$stage/signed.app" "$staged"
+fi
 python3 "$root/scripts/verify-signing.py" "$staged" --configuration Debug >/dev/null
 codesign --verify --deep --strict "$staged"
 

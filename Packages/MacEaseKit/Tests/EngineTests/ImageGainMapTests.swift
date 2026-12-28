@@ -447,7 +447,8 @@ private enum GainMapExif: UInt32, CaseIterable {
                 CGImageMetadataSetValueWithPath(
                     metadata, nil, "HDRGainMap:HDRGainMapHeadroom" as CFString, "4.0" as CFString))
             base = base.settingProperties([
-                kCGImagePropertyMakerAppleDictionary as String: ["33": Float(1), "48": Float(1)]
+                kCGImagePropertyMakerAppleDictionary as String: ["33": Float(1), "48": Float(1)],
+                kCGImagePropertyExifDictionary as String: [kCGImagePropertyExifLensModel as String: "Test Lens"],
             ])
             let calibrated = map.transformed(by: CGAffineTransform(scaleX: 0.25, y: 0.25))
                 .settingProperties([kCGImageAuxiliaryDataInfoMetadata as String: metadata])
@@ -686,6 +687,17 @@ private enum GainMapExif: UInt32, CaseIterable {
         #expect(width == sourceWidth * expectedWidth / Self.width)
         #expect(height == sourceHeight * expectedHeight / Self.height)
         #expect(try Self.calibrationProperties(originalMap) == Self.calibrationProperties(actual))
+        if variant == .apple {
+            let maker = kCGImagePropertyMakerAppleDictionary
+            let before = try ImageFixtures.properties(input)[maker] as? [String: Any]
+            let after = try ImageFixtures.properties(output.url)[maker] as? [String: Any]
+            for key in ["33", "48"] {
+                let expected = try #require(before?[key] as? NSNumber)
+                #expect(after?[key] as? NSNumber == expected)
+            }
+            let expanded = try #require(CIImage(contentsOf: output.url, options: [.expandToHDR: true]))
+            #expect(expanded.contentHeadroom > 1)
+        }
         #expect(try ImageFixtures.properties(output.url)[kCGImagePropertyOrientation] as? Int ?? 1 == 1)
         let originalRaster = try Self.AuxiliaryRaster(source, type: variant.type)
         let writtenRaster = try Self.AuxiliaryRaster(written, type: variant.type)
@@ -782,6 +794,12 @@ private enum GainMapExif: UInt32, CaseIterable {
         try Self.fixture(input, variant: .apple, heic: false)
         let source = try ImageFixtures.source(input)
         let map = try #require(ImageGainMap.read(source, at: 0).first)
+        try ImageGainMap.verify([map], in: source, appleCalibration: ["33": 1, "48": 1])
+        for key in ["33", "48"] {
+            #expect(throws: EngineError.imageGainMapUnsupported) {
+                try ImageGainMap.verify([map], in: source, appleCalibration: [key: 2])
+            }
+        }
         var contents = try #require(map.payload as? [CFString: Any])
         let xmp = try Self.calibration(map.payload)
         let metadata = try #require(CGImageMetadataCreateFromXMPData(xmp as CFData))

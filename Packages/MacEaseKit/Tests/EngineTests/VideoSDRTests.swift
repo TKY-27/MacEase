@@ -28,7 +28,6 @@ import VideoToolbox
     private static let lumaCodes: [UInt16] = [96, 176, 256, 336, 416, 496, 576, 656]
     private static let title = "HDR calibration clip"
     private static let location = "+35.6895+139.6917/"
-    private static let normalizedLocation = "+35.6895+139.6917+000.000/"
     private static let audioTitle = "Calibration audio"
     private static let audioPreferredVolume: Float = 0.5
     private static let mirroredQuarterTurn = CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: 0, ty: 0)
@@ -462,42 +461,25 @@ import VideoToolbox
     }
 
     private func locatedHDR(in directory: URL, suffix: String) throws -> URL {
-        let movie = AVMutableMovie(url: try x265Source(.hlg, in: directory))
+        let headerURL = try x265Source(.hlg, in: directory)
+        let movie = AVMutableMovie(url: headerURL)
         let location = AVMutableMetadataItem()
         location.identifier = .quickTimeMetadataLocationISO6709
         location.value = Self.location as NSString
         movie.metadata = [location]
         let source = directory.appending(path: "located.\(suffix)")
-        let headerURL = directory.appending(path: "location-header.mov")
         try movie.writeHeader(to: headerURL, fileType: .mov, options: .addMovieHeaderToDestination)
         try FileManager.default.moveItem(at: headerURL, to: source)
         return source
     }
 
-    @Test func locationNormalizationRefusesSDRReplacementBeforeStaging() async throws {
+    @Test(arguments: [Settings.OutputMode.newFile, .replace], ["mp4", "mov"])
+    func sdrConversionOmitsLocationWithoutWarning(outputMode: Settings.OutputMode, suffix: String) async throws {
         let directory = try folder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: directory) } }
-        let source = try locatedHDR(in: directory, suffix: "mp4")
-        let original = try Data(contentsOf: source)
-        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
-        var settings = Settings()
-        settings.outputMode = .replace
-        let context = ItemContext(
-            settings: settings, staging: StagingArea(supportDirectory: directory), progress: { _ in })
-        defer { context.removeStaging() }
-        await #expect(throws: EngineError.videoMetadataUnsupported([.descriptiveMetadata])) {
-            try await VideoSDR.run(url: source, context: context)
-        }
-        #expect(context.warnings.isEmpty)
-        #expect(try Data(contentsOf: source) == original)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted() == files)
-    }
-
-    @Test(arguments: [Settings.OutputMode.newFile, .replace])
-    func sdrConversionProtectsLocationUsingResolvedMode(outputMode: Settings.OutputMode) async throws {
-        let directory = try folder()
-        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: directory) } }
-        let source = try locatedHDR(in: directory, suffix: outputMode == .newFile ? "mp4" : "mov")
+        let source = try locatedHDR(in: directory, suffix: suffix)
+        let fields = try await AVURLAsset(url: source).load(.metadata)
+        try #require(fields.contains { $0.identifier == .quickTimeMetadataLocationISO6709 })
         let original = try Data(contentsOf: source)
         var settings = Settings()
         settings.outputMode = outputMode
@@ -512,12 +494,12 @@ import VideoToolbox
         #expect(try Data(contentsOf: source) == original)
         try await OutputVerifier.verify(staged)
         let metadata = try await AVURLAsset(url: staged.url).load(.metadata)
-        let location = try #require(
-            metadata.first { $0.commonKey == .commonKeyLocation || $0.identifier == .quickTimeMetadataLocationISO6709 })
-        let expectedLocation = outputMode == .newFile ? Self.normalizedLocation : Self.location
-        #expect(try await location.load(.stringValue) == expectedLocation)
-        let loss = ItemWarning.videoMetadataDropped([.descriptiveMetadata])
-        #expect(context.warnings.contains(loss) == (outputMode == .newFile))
+        #expect(
+            !metadata.contains {
+                $0.commonKey == .commonKeyLocation || $0.identifier == .quickTimeMetadataLocationISO6709
+            }
+        )
+        #expect(context.warnings == [.hdrProvenanceUnknown])
     }
 
     @Test func highlightRollOffPreservesMidtonesAlphaAndReaderData() throws {
@@ -584,7 +566,7 @@ import VideoToolbox
         for entry in metadata {
             if let title = try await entry.load(.stringValue) { titles.append(title) }
         }
-        #expect(titles.contains(Self.title))
+        #expect(!titles.contains(Self.title))
 
         let sourcePackets = try await samples(source, settings: nil).sorted {
             CMTimeCompare($0.presentationTimeStamp, $1.presentationTimeStamp) < 0
@@ -725,7 +707,7 @@ import VideoToolbox
             if let title = try await entry.load(.stringValue) { outputTitles.append(title) }
         }
         #expect(sourceTitles.contains(Self.audioTitle))
-        #expect(outputTitles == sourceTitles)
+        #expect(!outputTitles.contains(Self.audioTitle))
     }
 
     @Test(arguments: ["mkv", "webm", "avi", "flv"])

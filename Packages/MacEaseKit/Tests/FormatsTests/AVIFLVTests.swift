@@ -345,7 +345,7 @@ private typealias Fixture = ContainerFixtures
         #expect(try FLV.metadata([1, 1]).isEmpty)
     }
 
-    @Test func encoderWrittenMetadataIsRegeneratedButTitlesAreNot() throws {
+    @Test func onlyStaticDescriptionsAndRegeneratedFieldsCanBeDiscarded() throws {
         func key(_ name: String) -> [UInt8] { [0, UInt8(name.utf8.count)] + Array(name.utf8) }
         func number(_ name: String) -> [UInt8] {
             key(name) + [0] + withUnsafeBytes(of: Double(1).bitPattern.bigEndian, Array.init)
@@ -359,8 +359,13 @@ private typealias Fixture = ContainerFixtures
             .flatMap(number) + key("stereo") + [1, 1] + text("encoder", "Lavf63.1.102")
         let header = [2] + key("onMetaData") + [8, 0, 0, 0, 13]
         let end: [UInt8] = [0, 0, 9]
-        #expect(try FLV.isRegeneratedMetadata(header + technical + end))
-        #expect(try !FLV.isRegeneratedMetadata(header + technical + text("title", "Holiday") + end))
+        let titled = header + technical + text("title", "Holiday") + end
+        #expect(try FLV.canDiscardMetadata(header + technical + end, timestamp: 0))
+        #expect(try FLV.canDiscardMetadata(titled, timestamp: 0))
+        #expect(try !FLV.canDiscardMetadata(titled, timestamp: 200))
+        #expect(try !FLV.canDiscardMetadata(header + text("cuePoints", "Intro") + end, timestamp: 0))
+        let nested = key("title") + [3] + text("marker", "Intro") + end
+        #expect(try !FLV.canDiscardMetadata(header + nested + end, timestamp: 0))
     }
 
     @Test func refusesStreamsTheProbeNeverSaw() throws {

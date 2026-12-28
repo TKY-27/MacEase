@@ -8,6 +8,10 @@ import os
 @MainActor
 @Observable
 final class FinderPreviewState {
+    enum Mode {
+        case automatic, collapsed, expanded
+    }
+
     enum Notice {
         case accessibility, automation, unavailable, timedOut
     }
@@ -42,9 +46,8 @@ final class FinderPreviewState {
     }
     var dock: FinderPreviewGeometry.Dock = .right
     var docked = true
-    /// Overlap mode shows only a tab.
-    var tucked = false
-    var showsTab: Bool { docked && tucked && dock == .inset }
+    var mode = Mode.automatic
+    var showsTab = false
     // Kept until the next file is ready.
     private(set) var shown: Shown?
 
@@ -84,23 +87,34 @@ struct FinderPreviewView: View {
     let select: (Int) -> Void
     let resize: (CGFloat) -> Void
     let tuck: (Bool) -> Void
-    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.layoutDirection) private var layoutDirection
     private static let resizeEdgeWidth: CGFloat = 5
     private static let keyboardResizeStep: CGFloat = 20
     // Fast inspections never show a spinner.
     private static let progressDelay = Duration.milliseconds(200)
     private static let pendingOpacity = 0.4
+
     var body: some View {
+        if state.docked {
+            dockedContent
+                .modifier(
+                    FinderPreviewSurface(dock: state.dock, reduceTransparency: reduceTransparency, contrast: contrast))
+        } else {
+            panel.background(Color(nsColor: .windowBackgroundColor))
+        }
+    }
+
+    @ViewBuilder private var dockedContent: some View {
         if state.showsTab {
             Button {
                 tuck(false)
             } label: {
-                Image(systemName: "arrow.left.to.line").font(.system(size: 13, weight: .semibold))
+                Image(systemName: state.dock.chevron(expanding: true)).font(.system(size: 13, weight: .semibold))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .buttonStyle(PreviewButtonStyle(cornerRadius: 0, restingOpacity: 0))
-            .background(Color(nsColor: .windowBackgroundColor))
             .help(Text("Expand Preview"))
             .accessibilityLabel(Text("Expand Preview"))
         } else {
@@ -115,9 +129,12 @@ struct FinderPreviewView: View {
                 Divider()
             }
             content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    if state.docked { readingSurface.allowsHitTesting(false) }
+                }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
         .task(id: state.generation) {
             let generation = state.generation
             guard state.isLoading else { return }
@@ -133,20 +150,15 @@ struct FinderPreviewView: View {
         }
         .previewShortcut(.previousFile) { step(by: -1) }
         .previewShortcut(.nextFile) { step(by: 1) }
-        .overlay(alignment: physicalEdge(left: state.dock == .right)) {
-            if state.docked && !state.dock.overFinder {
-                Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1 / displayScale)
-                    .accessibilityHidden(true)
-            }
-        }
-        .overlay(alignment: physicalEdge(left: state.dock.resizesLeftEdge)) {
-            if state.docked && state.dock != .preview { resizeEdge }
+        .overlay(alignment: layoutDirection.physicalEdge(left: state.dock.resizesLeftEdge)) {
+            if state.docked { resizeEdge }
         }
     }
 
-    // Finder's side does not mirror.
-    private func physicalEdge(left: Bool) -> Alignment {
-        left == (layoutDirection == .leftToRight) ? .leading : .trailing
+    private var readingSurface: some View {
+        Color(nsColor: .textBackgroundColor)
+            .opacity(reduceTransparency || contrast == .increased ? 1 : 0.86)
+            .padding(.top, state.shown != nil && state.notice == nil ? PreviewLayout.barHeight : 0)
     }
 
     private func step(by offset: Int) -> Bool {
@@ -248,6 +260,52 @@ struct FinderPreviewView: View {
 
     private func barred(@ViewBuilder _ body: () -> some View) -> some View {
         body().frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private extension LayoutDirection {
+    // Finder's side does not mirror.
+    func physicalEdge(left: Bool) -> Alignment {
+        left == (self == .leftToRight) ? .leading : .trailing
+    }
+}
+
+struct FinderPreviewSurface: ViewModifier {
+    let dock: FinderPreviewGeometry.Dock
+    let reduceTransparency: Bool
+    let contrast: ColorSchemeContrast
+    @Environment(\.layoutDirection) private var direction
+    @Environment(\.displayScale) private var displayScale
+
+    func body(content: Content) -> some View {
+        let outer = direction.physicalEdge(left: dock.resizesLeftEdge)
+        let radius = FinderPreviewPanel.finderCornerRadius
+        let leading = outer == .leading ? radius : 0
+        let trailing = outer == .trailing ? radius : 0
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: leading, bottomLeadingRadius: leading,
+            bottomTrailingRadius: trailing, topTrailingRadius: trailing, style: .continuous)
+        let pixel = 1 / displayScale
+        content
+            .background {
+                if reduceTransparency {
+                    shape.fill(Color(nsColor: .windowBackgroundColor)).allowsHitTesting(false)
+                } else {
+                    Color.clear.glassEffect(.regular, in: shape).allowsHitTesting(false)
+                }
+            }
+            .overlay {
+                shape.strokeBorder(
+                    contrast == .increased ? Color.primary.opacity(0.32) : .white.opacity(0.24),
+                    lineWidth: pixel
+                )
+                .allowsHitTesting(false)
+            }
+            .overlay(alignment: direction.physicalEdge(left: !dock.resizesLeftEdge)) {
+                Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: pixel)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
     }
 }
 

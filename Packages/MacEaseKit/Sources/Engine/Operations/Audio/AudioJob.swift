@@ -70,8 +70,7 @@ enum AudioJob {
         case .subtitles(let request):
             try requireConsentForMultiplexedStreams(input, context: context)
             let speech = try context.stagingURL(for: url, name: "speech.wav")
-            try await encode(
-                input, to: AudioTarget(format: .wav, kilobits: 0), at: speech, tags: AudioTags(), context: context)
+            try await encode(input, to: AudioTarget(format: .wav, kilobits: 0), at: speech, context: context)
             return try await Subtitles.export(request, audioFile: speech, nextTo: url, context: context)
         case .convert(let format):
             guard format != input.exactFormat else { return .skipped(.alreadyDone) }
@@ -116,21 +115,23 @@ enum AudioJob {
             let skipped = try await MediaInput.skippedStreams(in: asset, keeping: kept)
             found.formUnion(MediaInput.unpreservedStreams(from: skipped))
         }
-        if input.container == .mp3 || input.container == .flac {
-            found.formUnion(try unpreservedID3Streams(input.url))
-        }
-        if input.container == .flac {
-            found.formUnion(MediaInput.unpreservedStreams(from: try FLACMetadata.unpreservedStreams(in: input.url)))
+        if input.container == .mp3 || input.container == .adts || input.container == .flac {
+            var hasID3Picture = false
+            let flac = input.container == .flac ? try FLACMetadata.inspect(in: input.url) : nil
+            if let flac { found.formUnion(MediaInput.unpreservedStreams(from: flac.streams)) }
+            found.formUnion(try unpreservedID3Streams(input.url, hasPicture: &hasID3Picture, cover: flac?.cover))
         }
         if input.container == .wave || input.container == .aiff || input.container == .caf {
             found.formUnion(try unpreservedChunkStreams(input.url, container: input.container))
         }
-        found.formUnion(MediaInput.unpreservedStreams(from: input.multiplexedOggStreams))
+        let oggStreams = input.multiplexedOggStreams.union(input.oggCommentStreams)
+        found.formUnion(MediaInput.unpreservedStreams(from: oggStreams))
         return UnpreservedStream.allCases.filter(found.contains)
     }
 
     private static func unpreservedID3Streams(
-        _ url: URL, startingAt start: UInt64 = 0, within length: UInt64? = nil, requireTag: Bool = false
+        _ url: URL, hasPicture: inout Bool, cover: ArraySlice<UInt8>? = nil,
+        startingAt start: UInt64 = 0, within length: UInt64? = nil, requireTag: Bool = false
     ) throws -> Set<UnpreservedStream> {
         let reader = try FileHandle(forReadingFrom: url)
         defer { try? reader.close() }
@@ -141,10 +142,10 @@ enum AudioJob {
         }
         if let length, UInt64(tagLength) > length { throw EngineError.decodeFailed("ID3 tag out of range") }
         guard prefix[3] == id3Version3 || prefix[3] == id3Version4 else { return [.data] }
-        if prefix[5] & ~id3FooterFlag != 0 { return [.data] }
+        let allowedFlags = prefix[3] == id3Version4 ? id3FooterFlag | 0x80 : id3FooterFlag
+        if prefix[5] & ~allowedFlags != 0 { return [.data] }
         let tagEnd = start + UInt64(tagLength - (prefix[5] & id3FooterFlag != 0 ? ID3Tag.headerLength : 0))
         var offset = start + UInt64(ID3Tag.headerLength)
-        var artworkCount = 0
         var found: Set<UnpreservedStream> = []
         while offset + UInt64(ID3Tag.headerLength) <= tagEnd {
             try Task.checkCancellation()
@@ -153,16 +154,6 @@ enum AudioJob {
             guard frame.count == ID3Tag.headerLength else { throw EngineError.decodeFailed("truncated ID3 frame") }
             if frame[0..<id3FrameIDLength].allSatisfy({ $0 == 0 }) { break }
             let name = String(decoding: frame[0..<id3FrameIDLength], as: UTF8.self)
-            switch name {
-            case "CHAP", "CTOC": found.insert(.chapter)
-            case "SYLT": found.insert(.subtitle)
-            case "GEOB": found.insert(.attachment)
-            case "ETCO", "PRIV", "MLLT", "SYTC": found.insert(.data)
-            case "APIC":
-                artworkCount += 1
-                if artworkCount > 1 { found.insert(.attachment) }
-            default: break
-            }
             if prefix[3] == id3Version4,
                 frame[id3FrameIDLength..<id3FrameSizeEnd].contains(where: { $0 & 0x80 != 0 })
             {
@@ -173,6 +164,22 @@ enum AudioJob {
             }
             guard size > 0, UInt64(size) <= tagEnd - offset - UInt64(ID3Tag.headerLength) else {
                 throw EngineError.decodeFailed("ID3 frame out of range")
+            }
+            switch name {
+            case "CHAP", "CTOC": found.insert(.chapter)
+            case "SYLT": found.insert(.subtitle)
+            case "GEOB": found.insert(.attachment)
+            case "ETCO", "PRIV", "MLLT", "SYTC": found.insert(.data)
+            case "APIC":
+                let flags = frame[9] | (prefix[5] & 0x80 != 0 ? 0x02 : 0)
+                if try hasPicture
+                    || !ID3Tag.isFrontCover(
+                        in: reader, size: size, flags: flags, version: prefix[3], matching: cover)
+                {
+                    found.insert(.attachment)
+                }
+                hasPicture = true
+            default: break
             }
             offset += UInt64(ID3Tag.headerLength + size)
         }
@@ -189,6 +196,7 @@ enum AudioJob {
         let headerBytes = container == .caf ? cafHeaderBytes : riffHeaderBytes
         var offset = firstChunk
         var audioChunkCount = 0
+        var hasID3Picture = false
         var found: Set<UnpreservedStream> = []
         while offset <= fileSize, UInt64(headerBytes) <= fileSize - offset {
             try Task.checkCancellation()
@@ -236,7 +244,8 @@ enum AudioJob {
             if name == "ID3 " || name == "id3 " {
                 found.formUnion(
                     try unpreservedID3Streams(
-                        url, startingAt: offset + UInt64(headerBytes), within: size, requireTag: true))
+                        url, hasPicture: &hasID3Picture, startingAt: offset + UInt64(headerBytes), within: size,
+                        requireTag: true))
             }
             offset += UInt64(headerBytes) + size + (container == .caf ? 0 : size % 2)
         }
@@ -311,16 +320,13 @@ enum AudioJob {
         guard let seconds = input.duration, seconds > 0 else { throw EngineError.decodeFailed("unknown duration") }
         var format = try compressedFormat(input, kilobits: nil)
         try format.validateLayout(input)
-        let tags = try await tags(of: input, context: context)
         var supported = try format.supportedKilobits(sampleRate: input.sampleRate, channels: input.channels)
-        var budget = bytes - tagBytes(tags, format: format)
-        var planned = AudioTargetSize.kilobits(forBytes: budget, seconds: seconds, supported: supported)
+        var planned = AudioTargetSize.kilobits(forBytes: bytes, seconds: seconds, supported: supported)
         if planned == nil, format == .mp3 {
             format = .m4aAAC
             try format.validateLayout(input)
             supported = try format.supportedKilobits(sampleRate: input.sampleRate, channels: input.channels)
-            budget = bytes - tagBytes(tags, format: format)
-            planned = AudioTargetSize.kilobits(forBytes: budget, seconds: seconds, supported: supported)
+            planned = AudioTargetSize.kilobits(forBytes: bytes, seconds: seconds, supported: supported)
         }
         guard let minimum = supported.first else {
             throw EngineError.unsupportedCodec("\(format.fileExtension) bitrates")
@@ -330,7 +336,7 @@ enum AudioJob {
         for kilobits in candidates {
             let staged = try context.stagingURL(for: url, name: outputName(for: url, format: format))
             try await encode(
-                input, to: AudioTarget(format: format, kilobits: kilobits), at: staged, tags: tags, context: context)
+                input, to: AudioTarget(format: format, kilobits: kilobits), at: staged, context: context)
             let size = try fileSize(staged)
             if size <= bytes {
                 return .replace(
@@ -340,17 +346,6 @@ enum AudioJob {
             try FileManager.default.removeItem(at: staged)
         }
         throw EngineError.targetUnreachable(smallestBytes: smallest)
-    }
-
-    private static func tagBytes(_ tags: AudioTags, format: AudioFormat) -> Int64 {
-        switch format {
-        case .mp3: Int64(ID3Tag.encode(tags).count)
-        case .ogg, .opus: Int64(VorbisComment.encode(tags).count)
-        default:
-            Int64(
-                (tags.title?.utf8.count ?? 0) + (tags.artist?.utf8.count ?? 0) + (tags.album?.utf8.count ?? 0)
-                    + (tags.artwork?.data.count ?? 0))
-        }
     }
 
     private static func normalize(_ url: URL, input: AudioInput, to target: Double, context: ItemContext)
@@ -421,51 +416,15 @@ enum AudioJob {
                     localized: "audio above 24-bit integer or 32-bit float precision to lossless output",
                     comment: "Refuses source precision loss"))
         }
-        let tags = try await tags(of: input, context: context)
-        if !tags.isEmpty, !target.format.holdsTags {
-            guard context.savesNewFile else { throw EngineError.audioMetadataUnsupported }
-            context.warn(.metadataDropped)
-        }
         let staged = try context.stagingURL(for: url, name: outputName(for: url, format: target.format))
         try await encode(
-            input, to: target, at: staged, tags: tags, frames: frames, gain: gain, fade: fade,
+            input, to: target, at: staged, frames: frames, gain: gain, fade: fade,
             progressStart: progressStart, context: context)
         return .replace(original: url, output: StagedFile(url: staged, name: staged.lastPathComponent, check: .audio))
     }
 
-    private static func tags(of input: AudioInput, context: ItemContext) async throws -> AudioTags {
-        let tags: AudioTags
-        do {
-            tags = try await input.tags()
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            guard context.savesNewFile else { throw EngineError.audioMetadataUnsupported }
-            context.warn(.metadataDropped)
-            return AudioTags()
-        }
-        let losesMetadata: Bool
-        if let fallbackOrigin = input.fallbackOrigin {
-            losesMetadata = fallbackOrigin.hasUnsupportedAudioTags
-        } else {
-            do {
-                losesMetadata = try await AudioMetadataLoss.hasUnsupportedTags(
-                    input.url, omitting: context.omittedStreams)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                losesMetadata = true
-            }
-        }
-        if losesMetadata {
-            guard context.savesNewFile else { throw EngineError.audioMetadataUnsupported }
-            context.warn(.metadataDropped)
-        }
-        return tags
-    }
-
     private static func encode(
-        _ input: AudioInput, to target: AudioTarget, at staged: URL, tags: AudioTags, frames: Range<Int64>? = nil,
+        _ input: AudioInput, to target: AudioTarget, at staged: URL, frames: Range<Int64>? = nil,
         gain: Float = 1, fade: FadeRamp? = nil, progressStart: Double = 0, context: ItemContext
     ) async throws {
         try Task.checkCancellation()
@@ -473,7 +432,7 @@ enum AudioJob {
         let source = try input.open()
         let encoder = try AudioFileEncoder(
             url: staged, target: target, sampleRate: input.sampleRate, channels: input.channels,
-            bitDepth: input.bitDepth, isFloat: input.isFloat, tags: tags)
+            bitDepth: input.bitDepth, isFloat: input.isFloat)
         let channels = input.channels
         let total = frames.map { Int64($0.count) } ?? input.frameCount
         var position: Int64 = 0
@@ -544,15 +503,6 @@ extension AudioInput {
         case (.caf, .alac), (.caf, .flac): .cafALAC
         case (.mpeg4, .alac), (.mpeg4, .flac), (.mpeg4, .pcm): .m4aALAC
         default: .m4aAAC
-        }
-    }
-}
-
-extension AudioFormat {
-    var holdsTags: Bool {
-        switch self {
-        case .mp3, .m4aAAC, .m4aALAC, .flac, .ogg, .opus: true
-        default: false
         }
     }
 }

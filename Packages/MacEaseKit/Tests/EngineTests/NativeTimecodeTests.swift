@@ -102,7 +102,7 @@ import Testing
         #expect(try await AVURLAsset(url: output).loadTracks(withMediaType: .timecode).isEmpty)
     }
 
-    @Test func quickTimeMetadataAndTrackPropertiesSurviveNativeCarry() async throws {
+    @Test func nativeCarryOmitsTitlesAndArtworkButKeepsPlaybackProperties() async throws {
         let source = try fixture("ffmpeg-h264-aac.mp4")
         let folder = source.deletingLastPathComponent()
         let rich = folder.appending(path: "rich.mov")
@@ -210,27 +210,29 @@ import Testing
         try #require(writer.status == .completed)
         try FileManager.default.removeItem(at: source)
 
+        let sourceFields = try await AVURLAsset(url: rich).load(.metadata)
+        try #require(sourceFields.contains { $0.identifier == .quickTimeMetadataTitle })
+        try #require(sourceFields.contains { $0.identifier == .iTunesMetadataCoverArt })
         let (outcome, _, _) = try await runPreset(.videoRotate, preset: "right-90", on: rich, outputMode: .replace)
         guard case .succeeded(let outputs, let warnings) = outcome else {
-            Issue.record("expected rich MOV rotate without consent or metadata loss, got \(outcome)")
+            Issue.record("expected rich MOV rotate without consent, got \(outcome)")
             return
         }
         #expect(warnings.isEmpty)
         let rotated = try #require(outputs.first)
         let outAsset = AVURLAsset(url: rotated)
         let outMeta = try await outAsset.load(.metadata)
-        #expect(outMeta.contains { $0.identifier == .quickTimeMetadataTitle })
-        #expect(outMeta.contains { $0.identifier == .iTunesMetadataCoverArt })
-        #expect(
-            outMeta.contains {
-                $0.identifier?.rawValue == "mdta/com.apple.quicktime.full-frame-rate-playback-intent"
-            })
+        #expect(!outMeta.contains { $0.identifier == .quickTimeMetadataTitle || $0.commonKey == .commonKeyTitle })
+        #expect(!outMeta.contains { $0.identifier == .iTunesMetadataCoverArt || $0.commonKey == .commonKeyArtwork })
+        let playback = try #require(
+            outMeta.first { $0.identifier?.rawValue == "mdta/com.apple.quicktime.full-frame-rate-playback-intent" })
+        #expect(try await playback.load(.numberValue) == 1)
         let outAudio = try #require(try await outAsset.loadTracks(withMediaType: .audio).first)
         #expect(try await outAudio.load(.languageCode) == "jpn")
         #expect(try await outAudio.load(.extendedLanguageTag) == "ja-JP")
         #expect(try await outAudio.load(.preferredVolume) == 0.5)
         #expect(try await outAudio.load(.isEnabled) == false)
-        #expect(try await !outAudio.load(.metadata).isEmpty)
+        #expect(try await outAudio.load(.metadata).isEmpty)
         #expect(try await timecodeStart(rotated) == 89_356)
     }
 

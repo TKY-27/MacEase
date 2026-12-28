@@ -13,7 +13,6 @@ public struct Artwork: Equatable, Sendable {
     }
 }
 
-/// The tags MacEase carries across audio conversions.
 public struct AudioTags: Equatable, Sendable {
     public var title: String?
     public var artist: String?
@@ -44,18 +43,22 @@ struct ByteCursor {
 
     var remaining: Int { bytes.count - offset }
 
-    mutating func take(_ count: Int) throws -> [UInt8] {
+    private mutating func slice(_ count: Int) throws -> ArraySlice<UInt8> {
         guard count >= 0, count <= remaining else { throw FormatError.corrupt("truncated audio header") }
         defer { offset += count }
-        return Array(bytes[offset..<(offset + count)])
+        return bytes[offset..<(offset + count)]
     }
 
-    mutating func takeMetadata(_ length: UInt32, maximumBytes: UInt32 = maximumMetadataBytes) throws -> [UInt8] {
+    mutating func take(_ count: Int) throws -> [UInt8] { Array(try slice(count)) }
+
+    mutating func takeMetadata(
+        _ length: UInt32, maximumBytes: UInt32 = maximumMetadataBytes
+    ) throws -> ArraySlice<UInt8> {
         guard length <= maximumBytes else {
             throw FormatError.corrupt(
                 String(localized: "Audio metadata too large", comment: "Rejects oversized metadata field"))
         }
-        return try take(Int(length))
+        return try slice(Int(length))
     }
 
     mutating func uint8() throws -> UInt8 { try take(1)[0] }
@@ -94,6 +97,36 @@ public enum VorbisComment {
     }
 
     public static func decode(_ body: some Sequence<UInt8>) throws -> AudioTags {
+        try read(body, readingTags: true).tags
+    }
+
+    static func read(
+        _ body: some Sequence<UInt8>, readingTags: Bool
+    ) throws -> (tags: AudioTags, streams: Set<SkippedMediaStream>) {
+        let fields = try parse(body, readingTags: readingTags)
+        return (fields.tags, fields.streams)
+    }
+
+    struct Fields {
+        var tags = AudioTags()
+        var picture: ArraySlice<UInt8>?
+        var streams: Set<SkippedMediaStream> = []
+    }
+
+    static func inspectFLAC(_ body: Data) throws -> Fields {
+        do {
+            return try parse(body, readingTags: false)
+        } catch FormatError.corrupt(let reason) {
+            // Unreadable descriptions alone don't block conversion.
+            let raw = String(decoding: body, as: UTF8.self).uppercased()
+            if raw.contains("CHAPTER") || raw.contains("CUESHEET=") || raw.contains("\(pictureField)=") {
+                throw FormatError.corrupt(reason)
+            }
+            return Fields()
+        }
+    }
+
+    private static func parse(_ body: some Sequence<UInt8>, readingTags: Bool) throws -> Fields {
         var cursor = ByteCursor(body)
         _ = try cursor.takeMetadata(try cursor.uint32LE())
         let count = Int(try cursor.uint32LE())
@@ -101,28 +134,47 @@ public enum VorbisComment {
             throw FormatError.corrupt(
                 String(localized: "Audio metadata too large", comment: "Rejects oversized metadata field"))
         }
-        var tags = AudioTags()
+        var fields = Fields()
         for _ in 0..<count {
-            let field = String(
-                decoding: try cursor.takeMetadata(try cursor.uint32LE(), maximumBytes: ByteCursor.maximumCommentBytes),
-                as: UTF8.self)
-            guard field.utf8.count <= ByteCursor.maximumCommentBytes else {
+            let field = try cursor.takeMetadata(try cursor.uint32LE(), maximumBytes: ByteCursor.maximumCommentBytes)
+            // UTF-8 repair triples length at most.
+            if field.count > ByteCursor.maximumCommentBytes / 3,
+                String(decoding: field, as: UTF8.self).utf8.count > ByteCursor.maximumCommentBytes
+            {
                 throw FormatError.corrupt(
                     String(localized: "Audio metadata too large", comment: "Rejects oversized metadata field"))
             }
-            guard let separator = field.firstIndex(of: "=") else { continue }
-            let value = String(field[field.index(after: separator)...])
-            switch field[..<separator].uppercased() {
-            case "TITLE": tags.title = tags.title ?? value
-            case "ARTIST": tags.artist = tags.artist ?? value
-            case "ALBUM": tags.album = tags.album ?? value
-            case pictureField where tags.artwork == nil:
-                guard let block = Data(base64Encoded: value) else { throw FormatError.corrupt("picture is not base64") }
-                tags.artwork = try FLACPicture.decode(block)
+            guard let separator = field.firstIndex(of: UInt8(ascii: "=")) else { continue }
+            let key = String(decoding: field[..<separator], as: UTF8.self).uppercased()
+            let value = field[(separator + 1)...]
+            switch key {
+            case "TITLE" where readingTags:
+                fields.tags.title = fields.tags.title ?? String(decoding: value, as: UTF8.self)
+            case "ARTIST" where readingTags:
+                fields.tags.artist = fields.tags.artist ?? String(decoding: value, as: UTF8.self)
+            case "ALBUM" where readingTags:
+                fields.tags.album = fields.tags.album ?? String(decoding: value, as: UTF8.self)
+            case pictureField:
+                guard fields.picture == nil else {
+                    fields.streams.insert(.attachment)
+                    continue
+                }
+                guard let block = Data(base64Encoded: Data(value)) else {
+                    throw FormatError.corrupt("picture is not base64")
+                }
+                let picture = try FLACPicture.parse(block)
+                fields.picture = picture.bytes
+                if !picture.isFrontCover { fields.streams.insert(.attachment) }
+                if readingTags {
+                    fields.tags.artwork = Artwork(data: Data(picture.bytes), mimeType: picture.mimeType)
+                }
+            case "CUESHEET": fields.streams.insert(.chapter)
+            case _ where key.hasPrefix("CHAPTER") && key.dropFirst("CHAPTER".count).first?.isNumber == true:
+                fields.streams.insert(.chapter)
             default: break
             }
         }
-        return tags
+        return fields
     }
 }
 
@@ -143,8 +195,15 @@ public enum FLACPicture {
     }
 
     public static func decode(_ body: some Sequence<UInt8>) throws -> Artwork {
+        let parts = try parse(body)
+        return Artwork(data: Data(parts.bytes), mimeType: parts.mimeType)
+    }
+
+    static func parse(_ body: some Sequence<UInt8>) throws -> (
+        isFrontCover: Bool, mimeType: String, bytes: ArraySlice<UInt8>
+    ) {
         var cursor = ByteCursor(body)
-        _ = try cursor.uint32BE()
+        let isFrontCover = try cursor.uint32BE() == frontCover
         let mimeType = String(decoding: try cursor.takeMetadata(try cursor.uint32BE()), as: UTF8.self)
         guard mimeType.utf8.count <= ByteCursor.maximumMetadataBytes else {
             throw FormatError.corrupt(
@@ -152,7 +211,6 @@ public enum FLACPicture {
         }
         _ = try cursor.takeMetadata(try cursor.uint32BE())
         _ = try cursor.take(16)
-        let pictureBytes = Data(try cursor.takeMetadata(try cursor.uint32BE()))
-        return Artwork(data: pictureBytes, mimeType: mimeType)
+        return (isFrontCover, mimeType, try cursor.takeMetadata(try cursor.uint32BE()))
     }
 }

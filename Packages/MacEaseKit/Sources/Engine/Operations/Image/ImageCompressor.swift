@@ -94,12 +94,6 @@ enum ImageCompressor {
         plan.isMultiPage = document.isMultiPage
         plan.options.gainMaps = gainMaps
         plan.retained = document.frames.map(\.image)
-        if compression.stripsGPS {
-            plan.options.metadata = ImageMetadata.filtered(document.metadata, removing: [.gps])
-            for index in plan.frames.indices {
-                plan.frames[index].metadata = ImageMetadata.filtered(plan.frames[index].metadata, removing: [.gps])
-            }
-        }
         let sizes = { (frames: [ImageFrame]) in frames.map { [$0.image.width, $0.image.height] } }
         let unchanged =
             !document.toneMapsHDR && format == document.format
@@ -115,7 +109,8 @@ enum ImageCompressor {
                 plan.frames, as: plan.format, options: plan.options, retaining: plan.retained)
             if unchanged, Int64(data.count) >= originalBytes {
                 return try await keptSize(
-                    document.url, stripsGPS: compression.stripsGPS, reason: .outputNotSmaller, context)
+                    document.url, stripsGPS: compression.stripsGPS, maximum: originalBytes - 1,
+                    reason: .outputNotSmaller, context)
             }
             try report(plan, encoded: data, gifQuantized: gifQuantized, context: context)
             context.phase(.verifying)
@@ -123,7 +118,8 @@ enum ImageCompressor {
         }
         if unchanged, originalBytes <= target {
             try report(plan, context: context)
-            return try await keptSize(document.url, stripsGPS: compression.stripsGPS, reason: .alreadyDone, context)
+            return try await keptSize(
+                document.url, stripsGPS: compression.stripsGPS, maximum: target, reason: .alreadyDone, context)
         }
         context.phase(.searching)
         let balancedPNG =
@@ -260,13 +256,20 @@ enum ImageCompressor {
         if quantized, let paletteColors { context.warn(.imagePaletteReduced(colors: paletteColors)) }
     }
 
-    /// Re-encoding cannot help; only GPS goes.
-    private static func keptSize(_ url: URL, stripsGPS: Bool, reason: SkipReason, _ context: ItemContext)
-        async throws -> ItemResult
-    {
+    private static func keptSize(
+        _ url: URL, stripsGPS: Bool, maximum: Int64, reason: SkipReason, _ context: ItemContext
+    ) async throws -> ItemResult {
         guard stripsGPS else { return .skipped(reason) }
-        let stripped = try await ImageMetadata.strip(url, fields: [.gps], context: context)
-        if case .skipped = stripped { return .skipped(reason) }
+        let stripped: ItemResult
+        do {
+            stripped = try await ImageMetadata.strip(url, fields: nil, context: context)
+        } catch EngineError.imageGainMapUnsupported {
+            // Metadata alone never warrants tone mapping.
+            return .skipped(reason)
+        }
+        guard case .replace(_, let output) = stripped,
+            let bytes = try output.url.resourceValues(forKeys: [.fileSizeKey]).fileSize, bytes <= maximum
+        else { return .skipped(reason) }
         return stripped
     }
 
@@ -621,10 +624,7 @@ enum ImageCompressor {
                 }
             }
         }
-        var options = ImageOutput.defaultOptions(for: document, format: format, settings: context.settings.image)
-        if compression.stripsGPS {
-            options.metadata = ImageMetadata.filtered(document.metadata, removing: [.gps])
-        }
+        let options = ImageOutput.defaultOptions(for: document, format: format, settings: context.settings.image)
         var plan = AnimatedPlan(
             document: document, format: format, limits: limits, durations: durations,
             baseStride: stride, frameStride: stride, options: options)
@@ -632,7 +632,7 @@ enum ImageCompressor {
         let originalBytes = Int64(try document.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
         if let target, unchanged, originalBytes <= target {
             return try await keptSize(
-                document.url, stripsGPS: compression.stripsGPS, reason: .alreadyDone, context)
+                document.url, stripsGPS: compression.stripsGPS, maximum: target, reason: .alreadyDone, context)
         }
         let name = ImageOutput.outputName(for: document, format: format)
         let directory = try context.stagingDirectory(for: document.url)
@@ -647,7 +647,8 @@ enum ImageCompressor {
             let size = try await encodeAnimated(plan, to: output, context: context)
             if unchanged, size >= originalBytes {
                 return try await keptSize(
-                    document.url, stripsGPS: compression.stripsGPS, reason: .outputNotSmaller, context)
+                    document.url, stripsGPS: compression.stripsGPS, maximum: originalBytes - 1,
+                    reason: .outputNotSmaller, context)
             }
             try reportAnimated(plan, output: output, gifQuantized: quantized, context: context)
             return ImageOutput.staged(output, for: document, as: format)

@@ -81,7 +81,8 @@ enum NewFileNaming: Sendable {
                 }
             case .convert, .compare: return nil
             }
-        case .checksum, .base64, .copyPath, .rename, .folder, .archive, .document, .plistToJSON: return nil
+        case .checksum, .base64, .copyPath, .rename, .sequentialRename, .folder, .archive, .document, .plistToJSON:
+            return nil
         }
     }
 

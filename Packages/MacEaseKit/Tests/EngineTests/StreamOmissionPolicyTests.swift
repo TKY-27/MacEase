@@ -303,7 +303,7 @@ import Testing
         #expect(outcome.record == nil)
     }
 
-    @Test func metadataRefusalDuringDecisionKeepsTheAskOutcome() async throws {
+    @Test func discardingLocationStillRequiresConsentForTimecode() async throws {
         let folder = try TestVolume.makeFolder()
         let location = AVMutableMetadataItem()
         location.identifier = .quickTimeMetadataLocationISO6709
@@ -320,9 +320,8 @@ import Testing
         settings.outputMode = .replace
         let context = ItemContext(
             settings: settings, staging: StagingArea(supportDirectory: folder), progress: { _ in })
-        await #expect(throws: EngineError.videoMetadataUnsupported([.descriptiveMetadata])) {
-            _ = try await VideoProperties.prepare(plan, input: input, context: context)
-        }
+        let prepared = try await VideoProperties.prepare(plan, input: input, context: context)
+        #expect(!prepared.derived)
         for choice in [Settings.UnpreservedStreamsChoice.ask, .omitFromNewFiles] {
             let request = OperationRequest(
                 op: .videoEdit, options: .video(.edit(edit)), inputs: [source],

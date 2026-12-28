@@ -61,14 +61,22 @@ public enum OperationPlanner {
     ) -> Batch {
         let planned = plannedBatch(
             for: request, settings: settings, prefersJapaneseArchiveNames: prefersJapaneseArchiveNames)
+        let resumedSessionID: UUID?
+        if case .archive(.hatchExtract(_, let sessionID)) = request.options {
+            resumedSessionID = sessionID
+        } else {
+            resumedSessionID = nil
+        }
         let fallbackNaming = NewFileNaming(options: request.options)
         let naming = settings.outputMode == .newFile ? fallbackNaming : nil
         guard
-            fallbackNaming != nil || !request.omittedStreams.isEmpty || !request.inputStamps.isEmpty
+            resumedSessionID != nil || fallbackNaming != nil || !request.omittedStreams.isEmpty
+                || !request.inputStamps.isEmpty
                 || request.unpreservedStreams == .omitFromNewFiles
         else { return planned }
         let workItems = planned.items.map { workItem in
             var configured = workItem
+            if workItem.durableArchive, let resumedSessionID { configured.extractionSessionID = resumedSessionID }
             configured.unpreservedStreams = request.unpreservedStreams
             configured.omissionOptions = request.options
             configured.newFileNaming = naming
@@ -93,6 +101,9 @@ public enum OperationPlanner {
         case .rename(_), .folder(.removeDuplicates(_, _)), .folder(.removeEmpty(_, _)),
             .folder(.exportAnalysis(_, _)):
             inputs = targeted(request.inputs, kind: request.op.kind)
+            usesResolvedInputs = true
+        case .sequentialRename:
+            inputs = request.inputs
             usesResolvedInputs = true
         case .folder(.newFile(_)), .copyPath:
             inputs = request.inputs
@@ -145,6 +156,17 @@ public enum OperationPlanner {
                 .text(FinderPaths.copyText(for: inputs), .clipboard)
             }
             return Batch(operation: request.op, items: [workItem])
+        case .sequentialRename(let plans):
+            let changes = plans.filter { $0.source.lastPathComponent != $0.destinationName }
+            guard !changes.isEmpty else { return Batch(operation: request.op, items: []) }
+            var group = WorkItem(inputs: changes.map(\.source), managesInputStamps: true) { _ in
+                guard request.op == .folderRename, plans.map(\.source) == inputs else {
+                    throw EngineError.invalidInput(.unsupportedFileType)
+                }
+                return .sequentialRename(changes)
+            }
+            group.reportsIndividualRenames = true
+            return Batch(operation: request.op, items: [group])
         case .rename(let plans):
             let items = plans.filter { $0.newName != $0.url.lastPathComponent }.map { plan in
                 WorkItem(inputs: [plan.url]) { _ in

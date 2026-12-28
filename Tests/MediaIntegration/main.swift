@@ -75,17 +75,18 @@ struct MediaIntegration {
             return
         }
         let sourceFolder = try folder("source", in: workspace)
-        let first = try await download(
-            MediaDownloadSelection(source: source), to: sourceFolder, with: downloader, engine: engine)
+        let renamed = MediaDownloadSelection(source: source, customName: " ..旅行の記録. ")
+        let first = try await download(renamed, to: sourceFolder, with: downloader, engine: engine)
         let firstURL = try output(first.outcome, extension: "mp4")
+        try expect(firstURL.lastPathComponent == "旅行の記録.mp4", "Custom filename was not preserved")
         try inspect(firstURL, using: tools, video: true, audio: true)
         try inspectStages(first.snapshots)
         let firstBytes = try Data(contentsOf: firstURL)
 
-        let collision = try await download(
-            MediaDownloadSelection(source: source), to: sourceFolder, with: downloader, engine: engine)
+        let collision = try await download(renamed, to: sourceFolder, with: downloader, engine: engine)
         let secondURL = try output(collision.outcome, extension: "mp4")
         try expect(secondURL != firstURL, "A second download must receive a different filename")
+        try expect(secondURL.lastPathComponent == "旅行の記録 (2).mp4", "Unexpected collision suffix")
         try expect(try Data(contentsOf: firstURL) == firstBytes, "A collision must preserve the first file")
         try inspect(secondURL, using: tools, video: true, audio: true)
         let collisionUndo = try await engine.undo(collision.outcome.batchID)
@@ -98,6 +99,10 @@ struct MediaIntegration {
             MediaDownloadSelection(source: dash, format: .mkv), to: try folder("dash", in: workspace),
             with: downloader, engine: engine)
         try inspect(try output(mkv.outcome, extension: "mkv"), using: tools, video: true, audio: true)
+        let dashAudio = try await download(
+            MediaDownloadSelection(source: dash, format: .m4a), to: try folder("dash-audio", in: workspace),
+            with: downloader, engine: engine)
+        try inspect(try output(dashAudio.outcome, extension: "m4a"), using: tools, video: false, audio: true)
 
         let hls = try await analyze("playlist.m3u8", at: rootURL, downloader: downloader)
         let webm = try await download(
@@ -119,13 +124,15 @@ struct MediaIntegration {
             throw CheckFailure(message: "HTML subtitle track was not offered")
         }
         let pageRun = try await download(
-            MediaDownloadSelection(source: page, subtitle: subtitle, subtitleFormat: .vtt),
+            MediaDownloadSelection(source: page, subtitle: subtitle, subtitleFormat: .vtt, customName: "字幕付き"),
             to: try folder("page", in: workspace), with: downloader, engine: engine)
         let pageOutputs = try outputs(pageRun.outcome)
         guard let sidecar = pageOutputs.first(where: { $0.pathExtension == "vtt" }) else {
             throw CheckFailure(message: "Requested VTT sidecar is missing")
         }
         try expect(try String(contentsOf: sidecar, encoding: .utf8).contains("WEBVTT"), "VTT content is invalid")
+        try expect(sidecar.lastPathComponent == "字幕付き.en.vtt", "Sidecar lost the custom filename")
+        try expect(pageOutputs.contains { $0.lastPathComponent == "字幕付き.mp4" }, "Media and subtitles differ")
 
         try await cancellation(
             try await analyze("slow.mp4", at: rootURL, downloader: downloader),

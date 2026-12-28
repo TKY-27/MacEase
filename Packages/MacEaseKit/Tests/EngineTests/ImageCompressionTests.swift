@@ -266,16 +266,21 @@ private func expectTargetHit(for format: ImageFormat, minimumShare: Double = acc
         #expect(try Data(contentsOf: input) == original)
     }
 
-    @Test func optimizedPNGConversionKeepsPixelsProfileAndDescriptiveMetadata() async throws {
+    @Test func optimizedPNGConversionKeepsPixelsAndProfileAndDropsTags() async throws {
         let folder = try TestVolume.makeFolder()
         let fields: [CFString: Any] = [
-            kCGImagePropertyExifDictionary: [kCGImagePropertyExifUserComment: "Preserved PNG comment"],
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifUserComment: "Source PNG comment"],
             kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 35.0, kCGImagePropertyGPSLatitudeRef: "N"],
         ]
         let input = try Fixture.write(
             [try Fixture.photo(width: 97, height: 63)], as: .tiff,
             to: folder.appending(path: "tagged.tiff"), frameProperties: fields)
         let original = try Fixture.image(input)
+        let before = try Fixture.properties(input)
+        let comment = (before[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifUserComment]
+        #expect(comment as? String == "Source PNG comment")
+        let location = try #require(before[kCGImagePropertyGPSDictionary] as? [CFString: Any])
+        #expect(location[kCGImagePropertyGPSLatitude] as? Double == 35.0)
         let originalPixels = try PixelBuffer(cgImage: original)
         let outcome = try await Fixture.run(.imageConvert, preset: "png", inputs: [input])
         let output = try Fixture.output(of: outcome)
@@ -283,10 +288,9 @@ private func expectTargetHit(for format: ImageFormat, minimumShare: Double = acc
         #expect(try PixelBuffer(cgImage: decoded).rgba == originalPixels.rgba)
         #expect((decoded.colorSpace?.copyICCData() as Data?) == (original.colorSpace?.copyICCData() as Data?))
         let properties = try Fixture.properties(output)
-        let exif = try #require(properties[kCGImagePropertyExifDictionary] as? [CFString: Any])
-        #expect(exif[kCGImagePropertyExifUserComment] as? String == "Preserved PNG comment")
-        let gps = try #require(properties[kCGImagePropertyGPSDictionary] as? [CFString: Any])
-        #expect(gps[kCGImagePropertyGPSLatitude] as? Double == 35.0)
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        #expect(exif?[kCGImagePropertyExifUserComment] == nil)
+        #expect(properties[kCGImagePropertyGPSDictionary] == nil)
         #expect(outcome.details.first?.image?.quantized == false)
     }
 
@@ -350,12 +354,17 @@ private func expectTargetHit(for format: ImageFormat, minimumShare: Double = acc
     @Test func qualityPresetsShrinkAndKeepTheFormat() async throws {
         let folder = try TestVolume.makeFolder()
         let jpeg = try Fixture.write(
-            [try Fixture.photo()], as: .jpeg, to: folder.appending(path: "q.jpg"), quality: 0.98)
+            [try Fixture.photo()], as: .jpeg, to: folder.appending(path: "q.jpg"),
+            frameProperties: [kCGImagePropertyExifDictionary: [kCGImagePropertyExifUserComment: "Quality preset"]],
+            quality: 0.98)
         let before = try Fixture.fileSize(jpeg)
         let low = try await Fixture.run(.imageCompress, preset: "quality-low", inputs: [jpeg])
         let output = try Fixture.output(of: low)
         #expect(output == jpeg)
         #expect(try Fixture.fileSize(output) < before)
+        let exif = try Fixture.properties(output)[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        #expect(exif?[kCGImagePropertyExifUserComment] == nil)
+        #expect(Fixture.warnings(of: low).isEmpty)
         let again = try await Fixture.run(.imageCompress, preset: "quality-high", inputs: [output])
         #expect(again.outcomes == [.skipped(.outputNotSmaller)])
 
@@ -381,22 +390,56 @@ private func expectTargetHit(for format: ImageFormat, minimumShare: Double = acc
         #expect(roomy.outcomes == [.skipped(.alreadyDone)])
     }
 
-    @Test func platformPresetsOnlyDropGPSFromFilesAlreadyUnderTheLimit() async throws {
+    @Test func platformPresetsRemoveTagsWithoutRecompressingSmallJPEGs() async throws {
         let folder = try TestVolume.makeFolder()
-        let gps: [CFString: Any] = [
-            kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 35.0, kCGImagePropertyGPSLatitudeRef: "N"]
+        let fields: [CFString: Any] = [
+            kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 35.0, kCGImagePropertyGPSLatitudeRef: "N"],
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifLensModel: "Trip Lens"],
         ]
         let input = try Fixture.write(
             [try Fixture.photo(width: 1200, height: 900)], as: .jpeg, to: folder.appending(path: "trip.jpg"),
-            frameProperties: gps, quality: 0.9)
+            frameProperties: fields, quality: 0.9)
         let pixels = try Fixture.rawBytes(input)
         let outcome = try await Fixture.run(.imageCompress, preset: "discord", inputs: [input])
         let output = try Fixture.output(of: outcome)
-        #expect(try Fixture.properties(output)[kCGImagePropertyGPSDictionary] == nil)
+        let properties = try Fixture.properties(output)
+        #expect(properties[kCGImagePropertyGPSDictionary] == nil)
+        #expect((properties[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifLensModel] == nil)
         #expect(try Fixture.rawBytes(output) == pixels)
 
         let again = try await Fixture.run(.imageCompress, preset: "discord", inputs: [output])
         #expect(again.outcomes == [.skipped(.alreadyDone)])
+    }
+
+    @Test func platformPresetsSkipSmallTaggedAppleGainMapJPEGs() async throws {
+        let folder = try TestVolume.makeFolder()
+        let input = folder.appending(path: "hdr.jpg")
+        try ImageGainMapIntegrationTests.fixture(input, variant: .apple, heic: false)
+        let exif = try Fixture.properties(input)[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        try #require(exif?[kCGImagePropertyExifLensModel] as? String == "Test Lens")
+        let original = try Data(contentsOf: input)
+        let outcome = try await Fixture.run(.imageCompress, preset: "discord", inputs: [input])
+        #expect(outcome.outcomes == [.skipped(.alreadyDone)])
+        #expect(try Data(contentsOf: input) == original)
+    }
+
+    @Test func platformPresetsRemoveNativePNGTextWithoutChangingPixels() async throws {
+        let folder = try TestVolume.makeFolder()
+        for key in [kCGImagePropertyPNGTitle, kCGImagePropertyPNGAuthor, kCGImagePropertyPNGCopyright] {
+            let input = try Fixture.write(
+                [try Fixture.photo(width: 97, height: 63)], as: .png, to: folder.appending(path: "\(key).png"),
+                frameProperties: [kCGImagePropertyPNGDictionary: [key: "Private"]])
+            let before = try Fixture.properties(input)[kCGImagePropertyPNGDictionary] as? [CFString: Any]
+            try #require(before?[key] as? String == "Private")
+            let pixels = try Fixture.rawBytes(input)
+            let outcome = try await Fixture.run(.imageCompress, preset: "discord", inputs: [input])
+            let output = try Fixture.output(of: outcome)
+            let after = try Fixture.properties(output)[kCGImagePropertyPNGDictionary] as? [CFString: Any]
+            #expect(after?[key] == nil)
+            #expect(try Fixture.rawBytes(output) == pixels)
+            let again = try await Fixture.run(.imageCompress, preset: "discord", inputs: [output])
+            #expect(again.outcomes == [.skipped(.alreadyDone)])
+        }
     }
 
     @Test func instagramCropsSmallPortraitJPEGs() async throws {

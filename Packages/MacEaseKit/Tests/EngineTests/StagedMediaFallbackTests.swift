@@ -36,6 +36,14 @@ private enum FallbackFixtures {
             captureOutput: false)
     }
 
+    static func probeWithTags(_ url: URL, tools: MediaDownloadTools) async throws -> StagedMediaFallback.Probe {
+        let result = try await MediaToolProcess().run(
+            executable: tools.ffprobe,
+            arguments: ["-v", "error", "-show_format", "-show_streams", "-of", "json"] + MediaInputPolicy.input(url),
+            directory: url.deletingLastPathComponent(), tools: tools, includeTLSCertificate: false)
+        return try JSONDecoder().decode(StagedMediaFallback.Probe.self, from: result.stdout)
+    }
+
     private static func clip(
         named name: String, in folder: URL, video: String? = nil, audio: String? = nil, encoding: [String]
     ) async throws -> URL {
@@ -75,7 +83,8 @@ private enum FallbackFixtures {
             audio: "sine=frequency=440:sample_rate=48000:duration=0.4",
             encoding: [
                 "-c:v", "h264_videotoolbox", "-allow_sw", "1", "-b:v", "400k",
-                "-c:a", "eac3",
+                "-c:a", "eac3", "-metadata", "title=Original Movie",
+                "-metadata:s:a:0", "language=jpn", "-metadata:s:a:0", "title=Original Soundtrack",
             ])
     }
 
@@ -216,7 +225,84 @@ private enum FallbackFixtures {
     }
 }
 
+@Test func fallbackProtectsAllAttachmentsExceptOneRecognizedCover() throws {
+    let picture = #""index":1,"codec_type":"video","codec_name":"png","disposition":{"attached_pic":1}"#
+    let cover = #"{\#(picture),"tags":{"filename":"cover.png"}}"#
+    let diagram = #"{\#(picture),"tags":{"filename":"diagram.png"}}"#
+    let back = #"{"index":2,"codec_type":"video","codec_name":"mjpeg","disposition":{"attached_pic":1}}"#
+    let timed = #"""
+        {"index":1,"codec_type":"video","codec_name":"png","disposition":{"timed_thumbnails":1},
+         "tags":{"filename":"cover.png"}}
+        """#
+    let unknown = #"{"index":1,"codec_type":"video","disposition":{"attached_pic":1},"tags":{"filename":"cover.png"}}"#
+    let other = #"{"index":1,"codec_type":"attachment"}"#
+    for attachments in [cover, diagram, "{\(picture)}", "\(cover),\(back)", timed, unknown, other] {
+        func probe(_ type: String) throws -> StagedMediaFallback.Probe {
+            let json = #"""
+                {"format":{"format_name":"matroska,webm"},"streams":[{"index":0,"codec_type":"\#(type)"},\#(attachments)]}
+                """#
+            return try JSONDecoder().decode(StagedMediaFallback.Probe.self, from: Data(json.utf8))
+        }
+        let expected: [UnpreservedStream] = attachments == cover ? [] : [.attachment]
+        #expect(try StagedMediaFallback.audioUnpreservedStreams(in: probe("audio")) == expected)
+        #expect(try StagedMediaFallback.videoUnpreservedStreams(in: probe("video")) == expected)
+    }
+}
+
+@Test func fallbackProtectsTimedMetadataAlongsideDuplicateTimecode() throws {
+    let json = #"""
+        {"format":{"format_name":"mov","tags":{"timecode":"01:02:03:04"}},"streams":[
+            {"index":0,"codec_type":"video","tags":{"TIMECODE":"01:02:03:04"}},
+            {"index":1,"codec_type":"data","codec_tag_string":"tmcd"},
+            {"index":2,"codec_type":"data","codec_tag_string":"mebx"}
+        ]}
+        """#
+    let probe = try JSONDecoder().decode(StagedMediaFallback.Probe.self, from: Data(json.utf8))
+    #expect(try StagedMediaFallback.videoUnpreservedStreams(in: probe) == [.timecode, .metadata])
+}
+
 @Suite(TestTemporaryFolders(), .serialized, .requiresFallbackMediaTools) struct StagedMediaFallbackCoreTests {
+    @Test(arguments: ["-metadata", "-metadata:s:v:0", "-metadata:s:a:0"])
+    func timecodeTagsRequireConsentWithoutATimecodeTrack(scope: String) async throws {
+        let folder = try TestVolume.makeFolder()
+        let source = folder.appending(path: "timecode.mkv")
+        let tools = try mediaFixtureTools()
+        try await FallbackFixtures.runFFmpeg(
+            [
+                "-f", "lavfi", "-i", "testsrc2=size=128x128:rate=24:duration=0.4",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=0.4",
+                "-c:v", "ffv1", "-c:a", "pcm_s16le", scope, "TIMECODE=01:02:03:04",
+                "-metadata", "title=Private", "-metadata:s:a:0", "title=Private", source.path,
+            ], in: folder, tools: tools)
+        let probe = try await StagedMediaFallback.probe(source, tools: tools)
+        #expect(probe.streams.map(\.codecType) == ["video", "audio"])
+        #expect(probe.format?.tags?.values.contains("Private") != true)
+        #expect(probe.audioStreams.first?.tags?.values.contains("Private") != true)
+        #expect(try StagedMediaFallback.videoUnpreservedStreams(in: probe) == [.timecode])
+        #expect(try StagedMediaFallback.audioUnpreservedStreams(in: probe) == [.video, .timecode])
+    }
+
+    @Test func playbackIntentSurvivesAnUntaggedIntermediate() async throws {
+        let folder = try TestVolume.makeFolder()
+        let intent = MaskedOutputCanaryTests.item(
+            .quickTimeMetadataFullFrameRatePlaybackIntent, NSNumber(value: UInt8(1)))
+        intent.dataType = kCMMetadataBaseDataType_UInt8 as String
+        let source = try await MaskedOutputCanaryTests.movie(
+            Canary(), to: folder.appending(path: "original.mov"), scoped: [[intent]])
+        let context = FallbackFixtures.context(in: try TestVolume.makeFolder())
+        defer { context.removeStaging() }
+        let staged = try await StagedMediaFallback.prepareVideo(source, context: context)
+        var input = try await MediaInput.open(staged.stagedURL)
+        #expect(try await VideoMetadata.load(from: input).fullFrameRatePlaybackIntent == nil)
+        input.fallbackOrigin = staged.origin
+        let metadata = try await VideoMetadata.load(from: input)
+        #expect(metadata.losses(for: .mkv, includingAudio: false).contains(.trackMetadata))
+        let output = folder.appending(path: "output.mov")
+        let plan = TranscodePlan(container: .mov, video: .copy, audio: nil)
+        try await Transcoder.run(input, plan: plan, to: output) { _ in }
+        try await MaskedOutputCanaryTests.expectNoMovieTags(AVURLAsset(url: output), playbackIntent: 1)
+    }
+
     @Test func stagesLegacyVideoAndAudioFormatsIntoNativeIntermediates() async throws {
         let folder = try TestVolume.makeFolder()
         let support = try TestVolume.makeFolder()
@@ -238,6 +324,13 @@ private enum FallbackFixtures {
             let opened = try await MediaInput.open(staged.stagedURL)
             #expect(opened.video != nil)
             #expect(opened.audio != nil)
+            if video == mkvEAC3 {
+                let probe = try await FallbackFixtures.probeWithTags(staged.stagedURL, tools: mediaFixtureTools())
+                #expect(probe.format?.tags?.values.contains("Original Movie") != true)
+                let audio = try #require(probe.audioStreams.first)
+                #expect(audio.tags?.values.contains("Original Soundtrack") != true)
+                #expect(audio.tags?["language"] == "jpn")
+            }
         }
 
         for (audio, expectedLossy) in [(wma, true), (wavpack, false), (oggFlac, false)] {
@@ -248,6 +341,7 @@ private enum FallbackFixtures {
             #expect(!staged.origin.isLosslessAudio == expectedLossy)
             let opened = try AudioInput(url: staged.stagedURL)
             #expect(opened.codec == .alac)
+            #expect(try await opened.tags().isEmpty)
             #expect(opened.sampleRate == 48_000)
         }
     }
@@ -833,7 +927,8 @@ private enum FallbackFixtures {
             #expect(trimmed.lastPathComponent == "voice_trimmed.m4a")
             #expect(FileManager.default.fileExists(atPath: wma.path))
             #expect(try Data(contentsOf: wma) == wmaBytes)
-            #expect(audioWarnings.contains(.keptAsNewFileForFormat) == (mode == .replace))
+            #expect(try await AudioInput(url: trimmed).tags().isEmpty)
+            #expect(audioWarnings == (mode == .replace ? [.keptAsNewFileForFormat] : []))
             try assertStagingEmpty(in: audioSupport)
 
             let wmv = try await FallbackFixtures.makeWMV(named: "clip.wmv", duration: 0.6, in: folder)
@@ -855,7 +950,7 @@ private enum FallbackFixtures {
         }
     }
 
-    @Test func coverArtSurvivesIntermediateOrTriggersLossPolicy() async throws {
+    @Test func singleCoverIsOmittedWithoutWarningInBothModes() async throws {
         let tools = try mediaFixtureTools()
         func makeWavPackWithCoverArt(in folder: URL) async throws -> URL {
             let base = try await FallbackFixtures.makeWavPack(named: "base.wv", in: folder)
@@ -894,6 +989,8 @@ private enum FallbackFixtures {
             let flacFolder = try TestVolume.makeFolder()
             let sourceFLAC = try await makeWavPackWithCoverArt(in: flacFolder)
             let originalBytes = try Data(contentsOf: sourceFLAC)
+            let sourceProbe = try await StagedMediaFallback.probe(sourceFLAC)
+            #expect(sourceProbe.attachedPictureStreams.map(\.codecName) == ["png"])
             let (flacOutcome, flacSupport) = try await runJob(
                 op: .audioConvert, options: .audio(.convert(.flac)), inputs: [sourceFLAC], mode: mode)
             guard case .succeeded(let flacOutputs, let flacWarnings) = flacOutcome.outcomes.first,
@@ -903,10 +1000,8 @@ private enum FallbackFixtures {
                     "expected FLAC cover art success in \(mode), got \(String(describing: flacOutcome.outcomes))")
                 continue
             }
-            let tags = try await AudioInput(url: flacURL).tags()
-            #expect(tags.artwork != nil)
-            #expect(!flacWarnings.contains(.metadataDropped))
-            #expect(flacWarnings.contains(.keptAsNewFileForFormat) == (mode == .replace))
+            #expect(try await AudioInput(url: flacURL).tags().isEmpty)
+            #expect(flacWarnings == (mode == .replace ? [.keptAsNewFileForFormat] : []))
             #expect(try Data(contentsOf: sourceFLAC) == originalBytes)
             try assertStagingEmpty(in: flacSupport)
 
@@ -915,19 +1010,20 @@ private enum FallbackFixtures {
             let wavOriginal = try Data(contentsOf: sourceWAV)
             let (wavOutcome, wavSupport) = try await runJob(
                 op: .audioConvert, options: .audio(.convert(.wav)), inputs: [sourceWAV], mode: mode)
-            guard case .succeeded(let wavOutputs, let wavWarnings) = wavOutcome.outcomes.first, !wavOutputs.isEmpty
+            guard case .succeeded(let wavOutputs, let wavWarnings) = wavOutcome.outcomes.first,
+                let wavURL = wavOutputs.first
             else {
                 Issue.record("expected WAV new-file success in \(mode), got \(String(describing: wavOutcome.outcomes))")
                 continue
             }
-            #expect(wavWarnings.contains(.metadataDropped))
-            #expect(wavWarnings.contains(.keptAsNewFileForFormat) == (mode == .replace))
+            #expect(try await AudioInput(url: wavURL).tags().isEmpty)
+            #expect(wavWarnings == (mode == .replace ? [.keptAsNewFileForFormat] : []))
             #expect(try Data(contentsOf: sourceWAV) == wavOriginal)
             try assertStagingEmpty(in: wavSupport)
         }
     }
 
-    @Test func droppedOriginalMetadataTriggersLossPolicyInBothModes() async throws {
+    @Test func descriptiveTagsAreOmittedWithoutWarningInBothModes() async throws {
         let tools = try mediaFixtureTools()
         for mode in [Settings.OutputMode.newFile, .replace] {
             let folder = try TestVolume.makeFolder()
@@ -939,14 +1035,21 @@ private enum FallbackFixtures {
                     taggedMKV.path,
                 ], in: folder, tools: tools)
             let mkvBytes = try Data(contentsOf: taggedMKV)
+            let movieTags = try await FallbackFixtures.probeWithTags(taggedMKV, tools: tools).format?.tags
+            #expect(movieTags?.values.contains("MyClip") == true)
+            #expect(movieTags?.values.contains("secret") == true)
             let (videoOutcome, videoSupport) = try await runJob(
                 op: .videoConvert, options: .video(.convert(.mov)), inputs: [taggedMKV], mode: mode)
-            guard case .succeeded(let outputs, let warnings) = videoOutcome.outcomes.first, !outputs.isEmpty else {
+            guard case .succeeded(let outputs, let warnings) = videoOutcome.outcomes.first, let movie = outputs.first
+            else {
                 Issue.record("expected MOV success in \(mode), got \(String(describing: videoOutcome.outcomes))")
                 continue
             }
-            #expect(warnings.contains(.videoMetadataDropped([.descriptiveMetadata])))
-            #expect(warnings.contains(.keptAsNewFileForFormat) == (mode == .replace))
+            let converted = try await FallbackFixtures.probeWithTags(movie, tools: tools)
+            #expect(converted.videoStreams.count == 1)
+            #expect(converted.format?.tags?.values.contains("MyClip") != true)
+            #expect(converted.format?.tags?.values.contains("secret") != true)
+            #expect(warnings == (mode == .replace ? [.keptAsNewFileForFormat] : []))
             #expect(try Data(contentsOf: taggedMKV) == mkvBytes)
             try assertStagingEmpty(in: videoSupport)
 
@@ -957,14 +1060,19 @@ private enum FallbackFixtures {
                     "-c:a", "wavpack", "-metadata", "custom_note=secret", taggedWV.path,
                 ], in: folder, tools: tools)
             let wvBytes = try Data(contentsOf: taggedWV)
+            let sourceTags = try await FallbackFixtures.probeWithTags(taggedWV, tools: tools).format?.tags
+            #expect(sourceTags?.values.contains("secret") == true)
             let (audioOutcome, audioSupport) = try await runJob(
                 op: .audioConvert, options: .audio(.convert(.flac)), inputs: [taggedWV], mode: mode)
-            guard case .succeeded(let outputs, let warnings) = audioOutcome.outcomes.first, !outputs.isEmpty else {
+            guard case .succeeded(let outputs, let warnings) = audioOutcome.outcomes.first, let flac = outputs.first
+            else {
                 Issue.record("expected FLAC success in \(mode), got \(String(describing: audioOutcome.outcomes))")
                 continue
             }
-            #expect(warnings.contains(.metadataDropped))
-            #expect(warnings.contains(.keptAsNewFileForFormat) == (mode == .replace))
+            let audio = try await FallbackFixtures.probeWithTags(flac, tools: tools)
+            #expect(audio.audioStreams.map(\.codecName) == ["flac"])
+            #expect(audio.format?.tags?.values.contains("secret") != true)
+            #expect(warnings == (mode == .replace ? [.keptAsNewFileForFormat] : []))
             #expect(try Data(contentsOf: taggedWV) == wvBytes)
             try assertStagingEmpty(in: audioSupport)
         }
@@ -1558,7 +1666,7 @@ private enum FallbackFixtures {
         #expect(probed.audioStreams.first?.channels == 6)
     }
 
-    @Test func audioStreamMetadataTagsCarryToTagBearingTargetsAndWarnOnTagless() async throws {
+    @Test func streamOnlyAudioTagsAreOmittedFromFLACAndWAV() async throws {
         let tools = try mediaFixtureTools()
         let folder = try TestVolume.makeFolder()
         let taggedMKA = folder.appending(path: "stream_tags.mka")
@@ -1570,7 +1678,7 @@ private enum FallbackFixtures {
                 "-metadata:s:a:0", "artist=Stream Only Artist",
                 taggedMKA.path,
             ], in: folder, tools: tools)
-        let probed = try await StagedMediaFallback.probe(taggedMKA)
+        let probed = try await FallbackFixtures.probeWithTags(taggedMKA, tools: tools)
         #expect(probed.format?.tags?["title"] == nil)
         #expect(
             probed.audioStreams.first?.tags?["TITLE"] == "Stream Only Title"
@@ -1584,21 +1692,20 @@ private enum FallbackFixtures {
             Issue.record("expected FLAC success, got \(String(describing: flacOutcome.outcomes))")
             return
         }
-        let tags = try await AudioInput(url: flacURL).tags()
-        #expect(tags.title == "Stream Only Title")
-        #expect(tags.artist == "Stream Only Artist")
-        #expect(!flacWarnings.contains(.metadataDropped))
-        #expect(flacWarnings.contains(.keptAsNewFileForFormat))
+        #expect(try await AudioInput(url: flacURL).tags().isEmpty)
+        #expect(flacWarnings == [.keptAsNewFileForFormat])
         try assertStagingEmpty(in: flacSupport)
 
         let (wavOutcome, wavSupport) = try await runJob(
             op: .audioConvert, options: .audio(.convert(.wav)), inputs: [taggedMKA], mode: .replace)
-        guard case .succeeded(let wavOutputs, let wavWarnings) = wavOutcome.outcomes.first, !wavOutputs.isEmpty else {
+        guard case .succeeded(let wavOutputs, let wavWarnings) = wavOutcome.outcomes.first,
+            let wavURL = wavOutputs.first
+        else {
             Issue.record("expected WAV success, got \(String(describing: wavOutcome.outcomes))")
             return
         }
-        #expect(wavWarnings.contains(.metadataDropped))
-        #expect(wavWarnings.contains(.keptAsNewFileForFormat))
+        #expect(try await AudioInput(url: wavURL).tags().isEmpty)
+        #expect(wavWarnings == [.keptAsNewFileForFormat])
         try assertStagingEmpty(in: wavSupport)
     }
 
@@ -1669,7 +1776,7 @@ private enum FallbackFixtures {
         try assertStagingEmpty(in: support)
     }
 
-    @Test func disabledTrackInterlacedFieldOrderAndTagKeyMismatchAreDetected() async throws {
+    @Test func disabledTrackFieldOrderAndLanguageRemainProtectedWithoutDescriptiveTags() async throws {
         let tools = try mediaFixtureTools()
         let folder = try TestVolume.makeFolder()
 
@@ -1743,15 +1850,22 @@ private enum FallbackFixtures {
                 "-c:v", "ffv1",
                 "-metadata", "title=SharedValue",
                 "-metadata", "custom_tag=SharedValue",
+                "-metadata:s:v:0", "title=Track Title", "-metadata:s:v:0", "language=jpn",
                 sameValueMKV.path,
             ], in: folder, tools: tools)
         let (tagOutcome, tagSupport) = try await runJob(
             op: .videoConvert, options: .video(.convert(.mov)), inputs: [sameValueMKV], mode: .replace)
-        guard case .succeeded(_, let tagWarnings) = tagOutcome.outcomes.first else {
+        guard case .succeeded(let outputs, let tagWarnings) = tagOutcome.outcomes.first, let movie = outputs.first
+        else {
             Issue.record("expected same-value MKV MOV success, got \(String(describing: tagOutcome.outcomes))")
             return
         }
-        #expect(tagWarnings.contains(.videoMetadataDropped([.descriptiveMetadata])))
+        let written = try await FallbackFixtures.probeWithTags(movie, tools: tools)
+        #expect(written.format?.tags?.values.contains("SharedValue") != true)
+        let video = try #require(written.videoStreams.first)
+        #expect(video.tags?.values.contains("Track Title") != true)
+        #expect(video.tags?["language"] == "jpn")
+        #expect(tagWarnings == [.keptAsNewFileForFormat])
         try assertStagingEmpty(in: tagSupport)
     }
 
@@ -2462,7 +2576,7 @@ private enum FallbackFixtures {
         }
     }
 
-    @Test func conflictingContainerAndAudioStreamTagsKeepContainerPrecedenceAndWarn() async throws {
+    @Test func conflictingAndMatchingAudioTagsAreBothOmitted() async throws {
         let tools = try mediaFixtureTools()
         let folder = try TestVolume.makeFolder()
 
@@ -2486,13 +2600,9 @@ private enum FallbackFixtures {
             Issue.record("expected conflicting-tag conversion success, got \(String(describing: outcome.outcomes))")
             return
         }
-        #expect(warnings.contains(.metadataDropped))
-        #expect(warnings.contains(.keptAsNewFileForFormat))
+        #expect(warnings == [.keptAsNewFileForFormat])
         #expect(try Data(contentsOf: conflictMKA) == conflictOriginal)
-        let tags = try FLACMetadata.tags(in: flac)
-        #expect(tags.title == "Container Title")
-        #expect(tags.artist == "Container Artist")
-        #expect(tags.album == "Container Album")
+        #expect(try FLACMetadata.tags(in: flac).isEmpty)
         try assertStagingEmpty(in: support)
 
         let matchingMKA = folder.appending(path: "matching_tags.mka")
@@ -2512,8 +2622,8 @@ private enum FallbackFixtures {
             Issue.record("expected matching-tag conversion success, got \(String(describing: matchOutcome.outcomes))")
             return
         }
-        #expect(!matchWarnings.contains(.metadataDropped))
-        #expect(try FLACMetadata.tags(in: matchFlac).title == "Shared Title")
+        #expect(matchWarnings.isEmpty)
+        #expect(try FLACMetadata.tags(in: matchFlac).isEmpty)
         try assertStagingEmpty(in: matchSupport)
     }
 
@@ -2744,7 +2854,7 @@ private enum FallbackFixtures {
         #expect(metadata.losses(for: .mp4, includingAudio: true).contains(.trackMetadata))
     }
 
-    @Test func oversizedAttachedArtworkIsOmittedWithMetadataDroppedWarning() async throws {
+    @Test func largeCoversAreOmittedFromFLACAndCAFWithoutWarning() async throws {
         let tools = try mediaFixtureTools()
         let folder = try TestVolume.makeFolder()
 
@@ -2772,7 +2882,6 @@ private enum FallbackFixtures {
             try (audioBytes + header + entry + footer).write(to: output)
         }
 
-        // Pixel limit: 5100x5100 exceeds 25,000,000 pixels.
         let hugePNG = folder.appending(path: "huge.png")
         try await FallbackFixtures.runFFmpeg(
             [
@@ -2791,11 +2900,10 @@ private enum FallbackFixtures {
                 "expected pixel-oversized artwork conversion success, got \(String(describing: pixelOutcome.outcomes))")
             return
         }
-        #expect(pixelWarnings.contains(.metadataDropped))
-        #expect(try FLACMetadata.tags(in: flac).artwork == nil)
+        #expect(pixelWarnings.isEmpty)
+        #expect(try FLACMetadata.tags(in: flac).isEmpty)
         try assertStagingEmpty(in: pixelSupport)
 
-        // Byte limit drops oversized CAF artwork.
         let smallPNG = folder.appending(path: "cover.png")
         try await FallbackFixtures.runFFmpeg(
             [
@@ -2808,17 +2916,17 @@ private enum FallbackFixtures {
                 "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=0.4",
                 "-c:a", "wavpack", "-sample_fmt", "s32p", base32.path,
             ], in: folder, tools: tools)
-        let byteOversizedWV = folder.appending(path: "byte_art.wv")
-        try attachCoverArt(image: smallPNG, to: base32, output: byteOversizedWV)
-        let byteSupport = try TestVolume.makeFolder()
-        let byteContext = FallbackFixtures.context(in: byteSupport)
-        defer { byteContext.removeStaging() }
-        let staged = try await StagedMediaFallback.prepareAudio(
-            byteOversizedWV, context: byteContext, tools: tools, maximumArtworkBytes: 256)
+        let cafSource = folder.appending(path: "byte_art.wv")
+        try attachCoverArt(image: smallPNG, to: base32, output: cafSource)
+        let cafSupport = try TestVolume.makeFolder()
+        let cafContext = FallbackFixtures.context(in: cafSupport)
+        defer { cafContext.removeStaging() }
+        let staged = try await StagedMediaFallback.prepareAudio(cafSource, context: cafContext, tools: tools)
         #expect(staged.profile == .cafPCM32)
-        #expect(staged.origin.attachedPicture == nil)
-        #expect(staged.origin.attachedPictureDropped)
-        #expect(staged.origin.hasUnsupportedAudioTags)
+        let written = try await StagedMediaFallback.probe(staged.stagedURL, tools: tools)
+        #expect(written.streams.map(\.codecType) == ["audio"])
+        #expect(try AudioInput(url: staged.stagedURL).bitDepth == 32)
+        #expect(cafContext.warnings.isEmpty)
     }
 
     @Test func negativeStreamStartAndBothMatroskaDurationConventionsVerifyCleanly() async throws {
@@ -3010,7 +3118,7 @@ private enum FallbackFixtures {
         }
     }
 
-    @Test func oversizedAPEv2TagEmitsMetadataDroppedWarningOnWavPack() async throws {
+    @Test func oversizedAndReadableAPEv2TagsAreOmittedWithoutWarning() async throws {
         let tools = try mediaFixtureTools()
         let folder = try TestVolume.makeFolder()
         let baseWV = try await FallbackFixtures.makeWavPack(named: "ape_base.wv", in: folder)
@@ -3038,7 +3146,6 @@ private enum FallbackFixtures {
             try (baseBytes + header + body + footer).write(to: output)
         }
 
-        // Oversized APEv2 tag warns metadataDropped.
         let oversizedWV = folder.appending(path: "big_ape.wv")
         var coverPayload = Data("cover.png".utf8)
         coverPayload.append(0)
@@ -3051,21 +3158,21 @@ private enum FallbackFixtures {
             ],
             output: oversizedWV)
         let oversizedOriginal = try Data(contentsOf: oversizedWV)
-        let oversizedProbe = try await StagedMediaFallback.probe(oversizedWV, tools: tools)
-        #expect(try StagedMediaFallback.hasUnreadableAPETag(in: oversizedWV, probe: oversizedProbe))
+        #expect(oversizedOriginal.count - baseBytes.count > 16 * 1_024 * 1_024)
 
         let (bigOutcome, bigSupport) = try await runJob(
             op: .audioConvert, options: .audio(.convert(.flac)), inputs: [oversizedWV], mode: .replace)
-        guard case .succeeded(let bigOutputs, let bigWarnings) = bigOutcome.outcomes.first, !bigOutputs.isEmpty else {
+        guard case .succeeded(let bigOutputs, let bigWarnings) = bigOutcome.outcomes.first,
+            let bigFlac = bigOutputs.first
+        else {
             Issue.record("expected oversized APEv2 conversion success, got \(String(describing: bigOutcome.outcomes))")
             return
         }
-        #expect(bigWarnings.contains(.metadataDropped))
-        #expect(bigWarnings.contains(.keptAsNewFileForFormat))
+        #expect(try FLACMetadata.tags(in: bigFlac).isEmpty)
+        #expect(bigWarnings == [.keptAsNewFileForFormat])
         #expect(try Data(contentsOf: oversizedWV) == oversizedOriginal)
         try assertStagingEmpty(in: bigSupport)
 
-        // Normal APEv2 tag avoids false-positive metadataDropped.
         let smallWV = folder.appending(path: "small_ape.wv")
         try buildAPEv2File(
             entries: [
@@ -3073,8 +3180,9 @@ private enum FallbackFixtures {
                 ("Artist", 0, Data("Small Artist".utf8)),
             ],
             output: smallWV)
-        let smallProbe = try await StagedMediaFallback.probe(smallWV, tools: tools)
-        #expect(try !StagedMediaFallback.hasUnreadableAPETag(in: smallWV, probe: smallProbe))
+        let smallProbe = try await FallbackFixtures.probeWithTags(smallWV, tools: tools)
+        #expect(smallProbe.format?.tags?.values.contains("Small Title") == true)
+        #expect(smallProbe.format?.tags?.values.contains("Small Artist") == true)
         let (smallOutcome, smallSupport) = try await runJob(
             op: .audioConvert, options: .audio(.convert(.flac)), inputs: [smallWV], mode: .newFile)
         guard case .succeeded(let smallOutputs, let smallWarnings) = smallOutcome.outcomes.first,
@@ -3083,14 +3191,12 @@ private enum FallbackFixtures {
             Issue.record("expected small APEv2 conversion success, got \(String(describing: smallOutcome.outcomes))")
             return
         }
-        #expect(!smallWarnings.contains(.metadataDropped))
-        let tags = try FLACMetadata.tags(in: smallFlac)
-        #expect(tags.title == "Small Title")
-        #expect(tags.artist == "Small Artist")
+        #expect(smallWarnings.isEmpty)
+        #expect(try FLACMetadata.tags(in: smallFlac).isEmpty)
         try assertStagingEmpty(in: smallSupport)
     }
 
-    @Test func corruptAttachedCoverIsDroppedWithMetadataWarningOnBothALACAndCAFRoutes() async throws {
+    @Test func unidentifiedMatroskaImageRequiresConsentOnBothALACAndCAFRoutes() async throws {
         let tools = try mediaFixtureTools()
         let folder = try TestVolume.makeFolder()
 
@@ -3107,7 +3213,7 @@ private enum FallbackFixtures {
             try await FallbackFixtures.runFFmpeg(
                 [
                     "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=0.4",
-                    "-metadata", "title=Kept Title",
+                    "-metadata", "title=Original Title",
                     "-attach", corruptGIF.path, "-metadata:s:t", "mimetype=image/gif",
                 ] + routeCase.codecArgs + [source.path],
                 in: folder, tools: tools)
@@ -3116,18 +3222,22 @@ private enum FallbackFixtures {
             let audioStream = try #require(probed.audioStreams.first)
             #expect(StagedMediaFallback.selectAudioOnlyProfile(for: audioStream) == routeCase.expectedProfile)
 
-            let (outcome, support) = try await runJob(
+            let (blocked, blockedSupport) = try await runJob(
                 op: .audioConvert, options: .audio(.convert(.flac)), inputs: [source], mode: .replace)
+            #expect(blocked.outcomes == [.failed(.invalidInput(.unpreservedStreams([.attachment])))])
+            #expect(try Data(contentsOf: source) == originalBytes)
+            try assertStagingEmpty(in: blockedSupport)
+
+            let (outcome, support) = try await runJob(
+                op: .audioConvert, options: .audio(.convert(.flac)), inputs: [source], mode: .replace,
+                omittedStreams: [.attachment])
             guard case .succeeded(let outputs, let warnings) = outcome.outcomes.first, let flac = outputs.first else {
                 Issue.record(
                     "expected \(routeCase.name) conversion success, got \(String(describing: outcome.outcomes))")
                 continue
             }
-            #expect(warnings.contains(.metadataDropped))
-            #expect(warnings.contains(.keptAsNewFileForFormat))
-            let tags = try FLACMetadata.tags(in: flac)
-            #expect(tags.title == "Kept Title")
-            #expect(tags.artwork == nil)
+            #expect(warnings == [.streamsOmitted([.attachment]), .keptAsNewFileForFormat])
+            #expect(try FLACMetadata.tags(in: flac).isEmpty)
             #expect(try Data(contentsOf: source) == originalBytes)
             try assertStagingEmpty(in: support)
         }

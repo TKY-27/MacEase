@@ -11,8 +11,10 @@ public enum Lane: Sendable {
 public struct WorkItem: Sendable {
     public let inputs: [URL]
     public let lane: Lane
-    let durableArchive: Bool
+    public internal(set) var extractionSessionID: UUID?
+    var durableArchive: Bool { extractionSessionID != nil }
     let managesInputStamps: Bool
+    var reportsIndividualRenames = false
     var requiredInputStamps: [URL: FileStamp]?
     var newFileNaming: NewFileNaming?
     var fallbackNewFileNaming: NewFileNaming?
@@ -23,7 +25,6 @@ public struct WorkItem: Sendable {
     let body: @Sendable (ItemContext) async throws -> ItemResult
 
     public init(inputs: [URL], lane: Lane = .cpu, body: @escaping @Sendable (ItemContext) async throws -> ItemResult) {
-        durableArchive = false
         managesInputStamps = false
         self.inputs = inputs
         self.lane = lane
@@ -35,7 +36,7 @@ public struct WorkItem: Sendable {
     ) {
         self.inputs = inputs
         lane = .cpu
-        self.durableArchive = durableArchive
+        extractionSessionID = durableArchive ? UUID() : nil
         self.managesInputStamps = managesInputStamps
         self.body = body
     }
@@ -71,13 +72,15 @@ public struct StagedFile: Sendable {
 
     private(set) var verifiedDownload: (file: FileStamp, destination: stat)?
 
-    mutating func verifyDownload(in directory: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
-        if case .downloadedMedia(let tools, let duration) = check, verifiedDownload == nil {
-            let destination = try FileCommitter.directoryMetadata(of: directory)
-            let file = try await MediaDownloader.verify(
-                url, tools: tools, duration: duration, progress: progress)
-            verifiedDownload = (file, destination)
-        }
+    @discardableResult mutating func verifyDownload(
+        in directory: URL, preserveQuickTimeTags: Bool = false, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> MediaDownloader.Probe? {
+        guard case .downloadedMedia(let tools, let duration) = check, verifiedDownload == nil else { return nil }
+        let destination = try FileCommitter.directoryMetadata(of: directory)
+        let verified = try await MediaDownloader.verifyAndProbe(
+            url, tools: tools, duration: duration, preserveQuickTimeTags: preserveQuickTimeTags, progress: progress)
+        verifiedDownload = (verified.stamp, destination)
+        return verified.probe
     }
 
     public init(url: URL, name: String, check: OutputCheck, hidesSourceContent: Bool = false) {
@@ -128,10 +131,38 @@ public enum OutputCheck: Sendable {
 public struct RenamePlan: Codable, Hashable, Sendable {
     public let url: URL
     public let newName: String
+    public let sourceStamp: FileStamp?
 
-    public init(url: URL, newName: String) {
+    public init(url: URL, newName: String, sourceStamp: FileStamp? = nil) {
         self.url = url
         self.newName = newName
+        self.sourceStamp = sourceStamp
+    }
+}
+
+public struct SequentialRename: Codable, Hashable, Sendable {
+    public let source: URL
+    public let destinationName: String
+    public let sourceStamp: FileStamp
+    public let parentIdentity: OrganizationIdentity
+    public var companionGroupID: UUID?
+    var unchangedCompanions: [URL: FileStamp]?
+
+    public init(
+        source: URL, destinationName: String, sourceStamp: FileStamp, parentIdentity: OrganizationIdentity,
+        companionGroupID: UUID? = nil
+    ) {
+        self.source = source
+        self.destinationName = destinationName
+        self.sourceStamp = sourceStamp
+        self.parentIdentity = parentIdentity
+        self.companionGroupID = companionGroupID
+    }
+
+    var directory: URL { source.deletingLastPathComponent() }
+    var destination: URL {
+        directory.appending(
+            path: destinationName, directoryHint: source.hasDirectoryPath ? .isDirectory : .notDirectory)
     }
 }
 
@@ -155,6 +186,7 @@ public enum ItemResult: Sendable {
     case exported(
         from: URL, stamp: FileStamp, to: URL, outputs: [StagedFile], preservingAttributes: Bool = true)
     case rename([RenamePlan])
+    case sequentialRename([SequentialRename])
     case text(String, TextDestination)
     case trash([URL], permanently: Bool, condition: RemovalCondition? = nil)
     case trashDuplicates([DuplicateRemoval])

@@ -145,7 +145,7 @@ enum Transcoder {
         } else {
             properties = try await VideoMetadata.load(from: input, masked: plan.masksContent)
         }
-        let metadata = properties.apply(to: &tracks, container: plan.container)
+        properties.apply(to: &tracks, container: plan.container)
         // FLV alone cannot store negative decode times.
         let firstDecode = primed.flatMap { $0 }.compactMap(\.decodeTimestamp).min() ?? start
         let origin = plan.container == .flv ? min(start, firstDecode) : start
@@ -161,8 +161,8 @@ enum Transcoder {
             timecode = nil
         }
         var sink = try Sinks.make(
-            plan.container, url: url, tracks: tracks, transform: transform, metadata: metadata,
-            timecode: timecode)
+            plan.container, url: url, tracks: tracks, transform: transform,
+            fullFrameRatePlaybackIntent: properties.fullFrameRatePlaybackIntent, timecode: timecode)
         var queues = primed
         do {
             while let index = try await earliest(stages, queues, sink: sink) {

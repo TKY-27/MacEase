@@ -52,10 +52,6 @@ import Testing
                     source.lastPathComponent
                 ])
         }
-        if frameID != "APIC" {
-            #expect(try await AudioMetadataLoss.hasUnsupportedTags(source))
-            #expect(try await !AudioMetadataLoss.hasUnsupportedTags(source, omitting: [expected]))
-        }
         let outcome = try await convert([source], omitting: [expected], mode: .replace)
         guard case .succeeded(let outputs, let warnings) = outcome.outcomes.first else {
             Issue.record("expected consented replacement: \(outcome.outcomes)")
@@ -64,18 +60,28 @@ import Testing
         #expect(warnings == [.streamsOmitted([expected])])
         let output = try #require(outputs.first)
         #expect(try !AudioSignals.decode(output).samples.isEmpty)
-        let tags = try await AudioInput(url: output).tags()
-        #expect(tags.title == "Kept title")
-        if frameID == "APIC" { #expect(tags.artwork == AudioSignals.pngArtwork()) }
+        #expect(try await AudioInput(url: output).tags().isEmpty)
     }
 
-    @Test func contentConsentDoesNotApproveUnrelatedTags() async throws {
+    @Test(arguments: [UInt8(3), 18])
+    func onlyID3FrontCoversCanBeOmittedSilently(type: UInt8) async throws {
+        let source = try await id3Source(frameID: "APIC", singlePictureType: type)
+        let expected: [UnpreservedStream] = type == 3 ? [] : [.attachment]
+        #expect(try await AudioJob.unpreservedStreams(in: AudioInput(url: source)) == expected)
+    }
+
+    @Test func genreDoesNotAffectAttachmentConsent() async throws {
         let source = try await id3Source(frameID: "GEOB", includesGenre: true)
         let original = try Data(contentsOf: source)
-        let outcome = try await convert([source], omitting: [.attachment], mode: .replace)
-        #expect(outcome.outcomes == [.failed(.audioMetadataUnsupported)])
+        let refused = try await convert([source], omitting: [], mode: .replace)
+        #expect(refused.outcomes == [.failed(.invalidInput(.unpreservedStreams([.attachment])))])
         #expect(try Data(contentsOf: source) == original)
-        #expect(outcome.record == nil)
+        #expect(refused.record == nil)
+        let outcome = try await convert([source], omitting: [.attachment], mode: .replace)
+        let output = source.deletingPathExtension().appendingPathExtension("m4a")
+        #expect(outcome.outcomes == [.succeeded(outputs: [output], warnings: [.streamsOmitted([.attachment])])])
+        #expect(try await AudioInput(url: output).tags().isEmpty)
+        #expect(try !AudioSignals.decode(output).samples.isEmpty)
     }
 
     @Test(arguments: [Settings.OutputMode.replace, .newFile])
@@ -125,12 +131,77 @@ import Testing
                 #expect(warnings == [.streamsOmitted([.chapter, .attachment, .data])])
                 let output = try #require(outputs.first)
                 #expect(try !AudioSignals.decode(output).samples.isEmpty)
-                let tags = try await AudioInput(url: output).tags()
-                #expect(tags.title == "Kept title")
-                #expect(tags.artwork == AudioSignals.pngArtwork())
+                #expect(try await AudioInput(url: output).tags().isEmpty)
                 if mode == .newFile { #expect(try Data(contentsOf: source) == original) }
             }
         }
+    }
+
+    @Test(arguments: [AudioFormat.ogg, .opus, .flac])
+    func vorbisCommentsRequireChapterAndAttachmentConsent(format: AudioFormat) async throws {
+        let folder = try TestVolume.makeFolder()
+        let base = folder.appending(path: "base." + format.fileExtension)
+        let source = folder.appending(path: "marked." + format.fileExtension)
+        let cover = AudioSignals.pngArtwork()
+        try await AudioSignals.write(
+            AudioSignals.music(seconds: 0.2), to: base, format: format, tags: AudioTags(artwork: cover))
+        #expect(try await AudioJob.unpreservedStreams(in: AudioInput(url: base)).isEmpty)
+
+        var extra = FLACPicture.encode(cover)
+        extra[3] = 4
+        var fields = ["TITLE=Song", "chapter001=00:00:00.000", "METADATA_BLOCK_PICTURE=\(extra.base64EncodedString())"]
+        if format != .flac {
+            fields.append("metadata_block_picture=\(FLACPicture.encode(cover).base64EncodedString())")
+        }
+        var comment = Data(count: 4)
+        comment.appendLittleEndian(UInt32(fields.count))
+        for field in fields {
+            comment.appendLittleEndian(UInt32(field.utf8.count))
+            comment.append(contentsOf: field.utf8)
+        }
+        if format == .flac {
+            let reader = try FileHandle(forReadingFrom: base)
+            defer { try? reader.close() }
+            let metadata = try FLACBlock.read(reader)
+            var marked = FLACBlock.marker
+            for (index, block) in metadata.blocks.enumerated() {
+                let body = block.type == FLACBlock.vorbisComment ? comment : block.body
+                marked.append(
+                    FLACBlock.header(type: block.type, length: body.count, last: index == metadata.blocks.count - 1))
+                marked.append(body)
+            }
+            marked.append(try Data(contentsOf: base).dropFirst(Int(metadata.framesOffset)))
+            try marked.write(to: source)
+        } else {
+            let reader = try OggPacketReader(url: base)
+            let writer = try OggPacketWriter(url: source)
+            try writer.writeHeader(try #require(try reader.next()).data)
+            _ = try #require(try reader.next())
+            if format == .opus {
+                try writer.writeHeader(OpusHead.tagsMagic + comment)
+            } else {
+                try writer.writeHeader(VorbisAudioEncoder.commentPrefix + comment + Data([1]))
+                try writer.writeHeader(try #require(try reader.next()).data)
+            }
+            while let packet = try reader.next() {
+                try writer.write(packet.data, granule: packet.granule, last: packet.endsStream)
+            }
+            try writer.close()
+        }
+
+        let original = try Data(contentsOf: source)
+        let input = try AudioInput(url: source)
+        #expect(try await input.tags() == AudioTags(title: "Song", artwork: cover))
+        #expect(try !AudioSignals.decode(source).samples.isEmpty)
+        let refused = try await convert([source], omitting: [], mode: .replace)
+        #expect(refused.outcomes == [.failed(.invalidInput(.unpreservedStreams([.chapter, .attachment])))])
+        #expect(refused.record == nil)
+        #expect(try Data(contentsOf: source) == original)
+        let outcome = try await convert([source], omitting: [.chapter, .attachment], mode: .replace)
+        let output = folder.appending(path: "marked.m4a")
+        #expect(
+            outcome.outcomes == [.succeeded(outputs: [output], warnings: [.streamsOmitted([.chapter, .attachment])])])
+        #expect(try await AudioInput(url: output).tags().isEmpty)
     }
 
     private func kind(for frameID: String) -> UnpreservedStream {
@@ -141,7 +212,7 @@ import Testing
         }
     }
 
-    func id3Source(frameID: String, includesGenre: Bool = false) async throws -> URL {
+    func id3Source(frameID: String, includesGenre: Bool = false, singlePictureType: UInt8? = nil) async throws -> URL {
         let folder = try TestVolume.makeFolder()
         let source = folder.appending(path: "marked.mp3")
         let tags = AudioTags(title: "Kept title", artwork: frameID == "APIC" ? AudioSignals.pngArtwork() : nil)
@@ -149,7 +220,7 @@ import Testing
         let encoded = try Data(contentsOf: source)
         let tagLength = try #require(ID3Tag.length(prefix: Array(encoded.prefix(ID3Tag.headerLength))))
         var frames = frame("TIT2", payload: Data([3]) + Data("Kept title".utf8))
-        if frameID == "APIC" {
+        if frameID == "APIC", singlePictureType == nil {
             frames.append(
                 frame(
                     "APIC",
@@ -165,7 +236,10 @@ import Testing
         case "SYLT":
             payload = Data([0]) + Data("eng".utf8) + Data([2, 1, 0]) + Data("words\0".utf8) + Data([0, 0, 0, 0])
         case "PRIV": payload = Data("org.macease.test\0payload".utf8)
-        case "APIC": payload = Data([0]) + Data("image/png\0".utf8) + Data([4, 0]) + AudioSignals.pngArtwork().data
+        case "APIC":
+            payload =
+                Data([0]) + Data("image/png\0".utf8) + Data([singlePictureType ?? 4, 0])
+                + AudioSignals.pngArtwork().data
         default: throw EngineError.invalidInput(.malformed("unknown test frame"))
         }
         frames.append(frame(frameID, payload: payload))

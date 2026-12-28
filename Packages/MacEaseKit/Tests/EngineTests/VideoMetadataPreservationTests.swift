@@ -9,10 +9,10 @@ import Testing
 @Suite(TestTemporaryFolders(), .serialized) struct VideoMetadataPreservationTests {
     private static let tagNameID: UInt32 = 0x45A3
     private static let tagStringID: UInt32 = 0x4487
-    private static let title = "A preserved title"
-    private static let description = "A preserved description"
+    private static let title = "Source title"
+    private static let description = "Source description"
+    private static let comment = "Source comment"
     private static let location = "+35.6895+139.6917/"
-    private static let normalizedLocation = "+35.6895+139.6917+000.000/"
     private static let creationDate = "2026-10-22T12:00:00+09:00"
     private static let trackTitle = "Japanese audio"
     private static let videoTitle = "Camera picture"
@@ -98,7 +98,7 @@ import Testing
     }
 
     @Test(arguments: [OutputContainer.mkv, .webm], [VideoOperation.resize(.percent(50)), .convert(.mov)])
-    func matroskaMetadataFollowsResolvedOutputMode(container: OutputContainer, operation: VideoOperation) async throws {
+    func matroskaTagsAreOmittedInEveryOutputMode(container: OutputContainer, operation: VideoOperation) async throws {
         let folder = try folder()
         let sourceURL = folder.appending(path: "tagged.\(container.fileExtension)")
         let header = EBML.element(
@@ -113,8 +113,13 @@ import Testing
                 + EBML.element(MatroskaID.defaultDuration, unsigned: 40_000_000)
                 + EBML.element(
                     MatroskaID.video,
-                    EBML.element(MatroskaID.pixelWidth, unsigned: 64)
-                        + EBML.element(MatroskaID.pixelHeight, unsigned: 48)))
+                    EBML.element(MatroskaID.pixelWidth, unsigned: 128)
+                        + EBML.element(MatroskaID.pixelHeight, unsigned: 96)))
+        let encoder = try VPXEncoder(
+            settings: .init(codec: .vp9, width: 128, height: 96, framesPerSecond: 25, kilobitsPerSecond: nil))
+        let frame = YUVFrame(gray: [UInt8](repeating: 128, count: 128 * 96), width: 128, height: 96)
+        let packets = try encoder.encode(frame, index: 0) + encoder.finish()
+        let block = EBML.element(MatroskaID.simpleBlock, [0x81, 0, 0, 0x80] + (try #require(packets.first)).payload)
         let tag = EBML.element(
             MatroskaID.tag,
             EBML.element(MatroskaID.targets, EBML.element(MatroskaID.tagTrackUID, unsigned: 23))
@@ -125,16 +130,18 @@ import Testing
         let segment =
             EBML.element(
                 MatroskaID.info,
-                EBML.element(MatroskaID.duration, float: 1)
+                EBML.element(MatroskaID.duration, float: 40)
                     + EBML.element(MatroskaID.title, string: "Holiday")
                     + EBML.element(MatroskaID.muxingApp, string: "muxer")
                     + EBML.element(MatroskaID.writingApp, string: "writer"))
             + EBML.element(MatroskaID.tracks, video)
             + EBML.element(MatroskaID.tags, tag)
+            + EBML.element(MatroskaID.cluster, EBML.element(MatroskaID.clusterTimestamp, unsigned: 0) + block)
         try Data(header + EBML.element(MatroskaID.segment, segment)).write(to: sourceURL)
         let original = try Data(contentsOf: sourceURL)
         let source = try await MediaInput.open(sourceURL)
-        let losses: [VideoMetadataProperty] = [.descriptiveMetadata, .trackMetadata]
+        let tagged = try MatroskaDemuxer(url: sourceURL)
+        try #require(tagged.hasDescriptiveMetadata && tagged.hasTrackMetadata)
         let plan = try VideoEdits.plan(
             operation, input: source, source: #require(source.video), settings: VideoSettings())
 
@@ -142,29 +149,121 @@ import Testing
         replacementSettings.outputMode = .replace
         let replacement = ItemContext(
             settings: replacementSettings, staging: StagingArea(supportDirectory: folder), progress: { _ in })
-        await #expect(throws: EngineError.videoMetadataUnsupported(losses)) {
-            _ = try await VideoEdits.run(operation, url: sourceURL, context: replacement)
+        defer { replacement.removeStaging() }
+        guard case .replace(_, let staged) = try await VideoEdits.run(operation, url: sourceURL, context: replacement)
+        else {
+            Issue.record("expected staged video")
+            return
         }
         #expect(replacement.warnings.isEmpty)
-        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "staging.json").path))
+        try await OutputVerifier.verify(staged)
+        if case .convert(.mov) = operation {
+            let asset = AVURLAsset(url: staged.url)
+            let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+            #expect(try await !contains(asset.load(.metadata), value: "Holiday"))
+            #expect(try await !contains(track.load(.metadata), value: "Performer"))
+        } else {
+            let output = try MatroskaDemuxer(url: staged.url)
+            #expect(!output.hasDescriptiveMetadata && !output.hasTrackMetadata)
+        }
 
         var newFileSettings = Settings()
         newFileSettings.outputMode = .newFile
         let newFile = ItemContext(
             settings: newFileSettings, staging: StagingArea(supportDirectory: folder), progress: { _ in })
         _ = try await VideoProperties.prepare(plan, input: source, context: newFile)
-        #expect(newFile.warnings == [.videoMetadataDropped(losses)])
+        #expect(newFile.warnings.isEmpty)
 
         var derived = plan
         derived.derived = true
         let derivedContext = ItemContext(
             settings: replacementSettings, staging: StagingArea(supportDirectory: folder), progress: { _ in })
         _ = try await VideoProperties.prepare(derived, input: source, context: derivedContext)
-        #expect(derivedContext.warnings == [.videoMetadataDropped(losses)])
+        #expect(derivedContext.warnings.isEmpty)
         #expect(try Data(contentsOf: sourceURL) == original)
     }
 
-    @Test func namedBCP47TrackWarnsAndRefusesReplacementWithoutTags() async throws {
+    @Test(arguments: [false, true])
+    func matroskaTimecodeTagsRequireConsent(trackTarget: Bool) async throws {
+        let url = try folder().appending(path: "timecode.mkv")
+        let header = EBML.element(MatroskaID.ebml, EBML.element(MatroskaID.docType, string: "matroska"))
+        let track = EBML.element(
+            MatroskaID.trackEntry,
+            EBML.element(MatroskaID.trackNumber, unsigned: 1) + EBML.element(MatroskaID.trackUID, unsigned: 23)
+                + EBML.element(MatroskaID.trackType, unsigned: 2) + EBML.element(MatroskaID.codecID, string: "A_OPUS"))
+        let title = EBML.element(
+            MatroskaID.simpleTag,
+            EBML.element(Self.tagNameID, string: "TITLE") + EBML.element(Self.tagStringID, string: "Clip"))
+        let timecode = EBML.element(
+            MatroskaID.simpleTag,
+            EBML.element(Self.tagNameID, string: trackTarget ? "TimeCode" : "TIMECODE")
+                + EBML.element(Self.tagStringID, string: "01:02:03:04"))
+        let fields =
+            trackTarget
+            ? EBML.element(MatroskaID.targets, EBML.element(MatroskaID.tagTrackUID, unsigned: 23))
+                + EBML.element(MatroskaID.simpleTag, EBML.element(Self.tagNameID, string: "PART") + timecode)
+            : timecode
+        let tags = EBML.element(MatroskaID.tags, EBML.element(MatroskaID.tag, title + fields))
+        try Data(header + EBML.element(MatroskaID.segment, EBML.element(MatroskaID.tracks, track) + tags)).write(
+            to: url)
+        let input = try await MediaInput.open(url)
+        let plan = try await NativeTimecodePlan.make(for: input, destination: .mov, preservesTiming: true)
+        #expect(throws: EngineError.invalidInput(.unpreservedStreams([.timecode]))) {
+            try plan.requireConsent(omitting: [], context: nil)
+        }
+        try plan.requireConsent(omitting: [.timecode], context: nil)
+    }
+
+    @Test(arguments: [false, true])
+    func matroskaVorbisCommentsProtectContentAndOmitDescriptions(hasContent: Bool) async throws {
+        let folder = try folder()
+        let url = folder.appending(path: "source.webm")
+        let cover = AudioSignals.pngArtwork()
+        let encoder = try VorbisAudioEncoder(
+            sampleRate: 48_000, channels: 1, bitrate: 64_000,
+            tags: AudioTags(title: Self.title, artist: "001=00:00:00.000", artwork: cover))
+        var cookie = encoder.codecPrivate
+        if hasContent {
+            // Keep field lengths and Xiph lacing intact.
+            let artist = try #require(cookie.range(of: Data("ARTIST=".utf8)))
+            cookie.replaceSubrange(artist, with: "CHAPTER".utf8)
+            var picture = FLACPicture.encode(cover)
+            let image = try #require(cookie.range(of: picture.base64EncodedData()))
+            picture[3] = 18
+            cookie.replaceSubrange(image, with: picture.base64EncodedData())
+        }
+        let audio = MediaTrack(
+            number: 1, kind: .audio(sampleRate: 48_000, channels: 1), codec: .vorbis, codecPrivate: cookie)
+        var muxer = try MatroskaMuxer(url: url, tracks: [audio], webm: true)
+        let packets = try encoder.encode([Float](repeating: 0.1, count: 4096)) + encoder.finish()
+        for (index, packet) in packets.enumerated() {
+            try muxer.write(
+                MediaPacket(track: 1, timestamp: Int64(index) * 20_000_000, isKeyframe: true, payload: packet.data))
+        }
+        try muxer.finish()
+        let input = try await MediaInput.open(url)
+        let plan = try await NativeTimecodePlan.make(for: input, destination: .mp4, preservesTiming: true)
+        if hasContent {
+            #expect(throws: EngineError.invalidInput(.unpreservedStreams([.chapter, .attachment]))) {
+                try plan.requireConsent(omitting: [], context: nil)
+            }
+            #expect(throws: EngineError.invalidInput(.unpreservedStreams([.attachment]))) {
+                try plan.requireConsent(omitting: [.chapter], context: nil)
+            }
+        }
+        try plan.requireConsent(omitting: hasContent ? [.chapter, .attachment] : [], context: nil)
+        let output = folder.appending(path: "copy.mkv")
+        try await Transcoder.run(input, plan: TranscodePlan(container: .mkv, audio: .copy), to: output) { _ in }
+        let copied = try #require(MatroskaDemuxer(url: output).tracks.first?.codecPrivate)
+        let headers = try VorbisAudioDecoder.headers(codecPrivate: copied)
+        let decoder = try VorbisAudioDecoder(headers: headers)
+        #expect(decoder.tags.isEmpty)
+        #expect(decoder.commentStreams.isEmpty)
+        #expect(headers[0] == encoder.headers[0] && headers[2] == encoder.headers[2])
+        #expect(try MatroskaDemuxer(url: url).tracks.first?.codecPrivate == cookie)
+    }
+
+    @Test func namedBCP47TrackReportsOnlyTheUnsupportedLanguage() async throws {
         let folder = try folder()
         let sourceURL = folder.appending(path: "named.mkv")
         let header = EBML.element(
@@ -185,7 +284,7 @@ import Testing
         try Data(header + EBML.element(MatroskaID.segment, segment)).write(to: sourceURL)
         let original = try Data(contentsOf: sourceURL)
         let source = try await MediaInput.open(sourceURL)
-        let losses: [VideoMetadataProperty] = [.trackMetadata, .language]
+        let losses: [VideoMetadataProperty] = [.language]
         let operation = VideoOperation.resize(.percent(50))
         let plan = try VideoEdits.plan(
             operation, input: source, source: #require(source.video), settings: VideoSettings())
@@ -246,13 +345,13 @@ import Testing
         let metadata = try await VideoMetadata.load(from: source)
         #expect(
             metadata.losses(for: nil, includingVideo: true, includingAudio: false)
-                == [.descriptiveMetadata, .trackMetadata, .language, .volume])
+                == [.language, .volume])
         #expect(
             metadata.losses(for: nil, includingVideo: false, includingAudio: true)
-                == [.descriptiveMetadata, .trackMetadata, .language, .volume, .enabledState])
+                == [.language, .volume, .enabledState])
     }
 
-    @Test func thumbnailWarnsAboutMetadataUnderReplaceSetting() async throws {
+    @Test func thumbnailReportsOnlyPlaybackPropertiesUnderReplaceSetting() async throws {
         let folder = try folder()
         let sourceURL = try await source(in: folder)
         let original = try Data(contentsOf: sourceURL)
@@ -269,8 +368,7 @@ import Testing
             return
         }
         #expect(nextTo == sourceURL)
-        #expect(
-            context.warnings == [.videoMetadataDropped([.descriptiveMetadata, .trackMetadata, .language, .volume])])
+        #expect(context.warnings == [.videoMetadataDropped([.language, .volume])])
         try await OutputVerifier.verify(output)
         #expect(try Data(contentsOf: sourceURL) == original)
     }
@@ -290,8 +388,7 @@ import Testing
             return
         }
         #expect(nextTo == sourceURL)
-        #expect(
-            context.warnings == [.videoMetadataDropped([.descriptiveMetadata, .trackMetadata, .language, .volume])])
+        #expect(context.warnings == [.videoMetadataDropped([.language, .volume])])
         #expect(try await AVURLAsset(url: output.url).loadTracks(withMediaType: .audio).count == 1)
         #expect(try Data(contentsOf: sourceURL) == original)
     }
@@ -307,7 +404,7 @@ import Testing
             settings: settings, staging: StagingArea(supportDirectory: folder), progress: { _ in })
         defer { context.removeStaging() }
         var plan = TranscodePlan(container: .mkv, video: .copy, audio: .copy)
-        let losses: [VideoMetadataProperty] = [.descriptiveMetadata, .trackMetadata, .language, .volume]
+        let losses: [VideoMetadataProperty] = [.language, .volume]
         await #expect(throws: EngineError.videoMetadataUnsupported(losses)) {
             _ = try await VideoProperties.prepare(plan, input: source, context: context)
         }
@@ -321,27 +418,23 @@ import Testing
     }
 
     @Test(arguments: [OutputContainer.mov, .mp4, .m4v])
-    func nativeRemuxPreservesMetadata(container: OutputContainer) async throws {
+    func nativeRemuxOmitsTagsAndPreservesPlaybackProperties(container: OutputContainer) async throws {
         let folder = try folder()
         let sourceURL = try await source(in: folder)
         let source = try await MediaInput.open(sourceURL)
         let metadata = try await VideoMetadata.load(from: source)
-        let nativeLosses: [VideoMetadataProperty] = container == .mov ? [] : [.descriptiveMetadata]
-        #expect(metadata.losses(for: container, includingAudio: true) == nativeLosses)
-        #expect(
-            metadata.losses(for: .mkv, includingAudio: true)
-                == [.descriptiveMetadata, .trackMetadata, .language, .volume])
+        #expect(metadata.losses(for: container, includingAudio: true).isEmpty)
+        #expect(metadata.losses(for: .mkv, includingAudio: true) == [.language, .volume])
         let outputURL = folder.appending(path: "output.\(container.fileExtension)")
         let plan = TranscodePlan(container: container, video: .copy, audio: .copy)
         try await Transcoder.run(source, plan: plan, to: outputURL) { _ in }
         let output = AVURLAsset(url: outputURL)
-        try await assertMetadata(
-            in: output, location: container == .mov ? Self.location : Self.normalizedLocation)
+        try await assertMetadata(in: output, hasTags: false)
         let writtenLosses = try await metadata.losses(in: outputURL, container: container, includingAudio: true)
-        #expect(writtenLosses == nativeLosses)
+        #expect(writtenLosses.isEmpty)
     }
 
-    @Test func detectsMetadataMissingFromWrittenMovie() async throws {
+    @Test func detectsPlaybackPropertiesMissingFromWrittenMovie() async throws {
         let folder = try folder()
         let sourceURL = try await source(in: folder, disabledAudio: true)
         let source = try await MediaInput.open(sourceURL)
@@ -355,7 +448,7 @@ import Testing
         try await Transcoder.run(source, plan: plan, to: outputURL) { _ in }
         #expect(
             try await metadata.losses(in: outputURL, container: .mov, includingAudio: true)
-                == [.descriptiveMetadata, .trackMetadata, .language, .volume, .enabledState])
+                == [.language, .volume, .enabledState])
     }
 
     @Test func omittedAlternateAudioGroupIsDetected() async throws {
@@ -419,7 +512,7 @@ import Testing
         var rebuiltTrack = sourceTrack
         rebuiltTrack.language = nil
         var outputs = [OutputTrack(track: rebuiltTrack, format: nil)]
-        _ = metadata.apply(to: &outputs, container: .mkv)
+        metadata.apply(to: &outputs, container: .mkv)
         let outputURL = folder.appending(path: "language-output.mkv")
         var sink = try Sinks.make(.mkv, url: outputURL, tracks: outputs, transform: .identity)
         try await sink.write(packet)
@@ -453,6 +546,7 @@ import Testing
         writer.metadata = [
             metadataItem(.commonIdentifierTitle, Self.title),
             metadataItem(.commonIdentifierDescription, Self.description),
+            metadataItem(.quickTimeMetadataComment, Self.comment),
             metadataItem(.quickTimeMetadataLocationISO6709, Self.location),
             metadataItem(.commonIdentifierCreationDate, Self.creationDate),
         ]
@@ -528,24 +622,30 @@ import Testing
         guard writer.status == .completed else {
             throw writer.error ?? EngineError.encodeFailed("metadata fixture finish")
         }
-        try await assertMetadata(in: AVURLAsset(url: sourceURL))
+        try await assertMetadata(in: AVURLAsset(url: sourceURL), hasTags: true)
         return sourceURL
     }
 
-    private func assertMetadata(in asset: AVURLAsset, location: String = Self.location) async throws {
+    private func assertMetadata(in asset: AVURLAsset, hasTags: Bool) async throws {
         let metadata = try await asset.load(.metadata)
-        let metadataValues = try await values(metadata)
-        #expect(try await contains(metadata, value: Self.title))
-        #expect(try await contains(metadata, value: Self.description))
-        #expect(metadataValues.contains(location), "Available values: \(metadataValues)")
-        #expect(try await contains(metadata, value: Self.creationDate))
+        for value in [Self.title, Self.description, Self.comment, Self.creationDate] {
+            #expect(try await contains(metadata, value: value) == hasTags)
+        }
+        let location = metadata.first {
+            $0.commonKey == .commonKeyLocation || $0.identifier == .quickTimeMetadataLocationISO6709
+        }
+        if hasTags {
+            #expect(try await location?.load(.stringValue) == Self.location)
+        } else {
+            #expect(location == nil)
+        }
         let video = try #require(try await asset.loadTracks(withMediaType: .video).first)
-        #expect(try await contains(video.load(.metadata), value: Self.videoTitle))
+        #expect(try await contains(video.load(.metadata), value: Self.videoTitle) == hasTags)
         #expect(try await video.load(.languageCode) == "eng")
         #expect(try await video.load(.extendedLanguageTag) == "en")
         #expect(try await video.load(.preferredVolume) == Self.videoVolume)
         let audio = try #require(try await asset.loadTracks(withMediaType: .audio).first)
-        #expect(try await contains(audio.load(.metadata), value: Self.trackTitle))
+        #expect(try await contains(audio.load(.metadata), value: Self.trackTitle) == hasTags)
         #expect(try await audio.load(.languageCode) == "jpn")
         #expect(try await audio.load(.extendedLanguageTag) == "ja")
         #expect(try await audio.load(.preferredVolume) == Self.audioVolume)
@@ -556,14 +656,6 @@ import Testing
             if try await entry.load(.stringValue) == value { return true }
         }
         return false
-    }
-
-    private func values(_ metadata: [AVMetadataItem]) async throws -> [String] {
-        var values: [String] = []
-        for entry in metadata {
-            if let value = try await entry.load(.stringValue) { values.append(value) }
-        }
-        return values
     }
 
     private func folder() throws -> URL {

@@ -53,7 +53,9 @@ struct FileCommitter: Sendable {
                     ? original
                     : changesCase
                         ? directory.appending(path: output.name)
-                        : try AvailableName.url(for: output.name, in: directory, nextCandidate: &nextCandidate)
+                        : try AvailableName.url(
+                            for: output.name, in: directory, isDirectory: output.isDirectory,
+                            nextCandidate: &nextCandidate)
                 do {
                     return try coordinate(replacing: original, destination: destination) { target, final in
                         guard expectedStamp.matches(target.path) else { throw Failure.changedSinceScan }
@@ -156,7 +158,8 @@ struct FileCommitter: Sendable {
                 while true {
                     try Task.checkCancellation()
                     let destination = try AvailableName.url(
-                        for: output.name, in: original.deletingLastPathComponent(), nextCandidate: &nextCandidate)
+                        for: output.name, in: original.deletingLastPathComponent(), isDirectory: output.isDirectory,
+                        nextCandidate: &nextCandidate)
                     do {
                         return try coordinate(reading: sourceURL, writing: destination, options: .forReplacing) {
                             source, final in
@@ -195,7 +198,7 @@ struct FileCommitter: Sendable {
             outputs.allSatisfy({ AvailableName.checkedName($0.name) }),
             Set(outputs.map(\.name)).count == outputs.count
         else { throw EngineError.invalidInput(.malformed("Invalid output group")) }
-        let base = AvailableName.split(primary.name).base
+        let base = AvailableName.split(primary.name, isDirectory: primary.isDirectory).base
         guard outputs.count == 1 || outputs.allSatisfy({ $0.name.hasPrefix(base + ".") }) else {
             throw EngineError.invalidInput(.malformed("Output group names do not match"))
         }
@@ -218,8 +221,10 @@ struct FileCommitter: Sendable {
                 while true {
                     try Task.checkCancellation()
                     let primaryURL = try AvailableName.url(
-                        for: primary.name, in: directory, nextCandidate: &nextCandidate)
-                    let sharedBase = AvailableName.split(primaryURL.lastPathComponent).base
+                        for: primary.name, in: directory, isDirectory: primary.isDirectory,
+                        nextCandidate: &nextCandidate)
+                    let sharedBase = AvailableName.split(primaryURL.lastPathComponent, isDirectory: primary.isDirectory)
+                        .base
                     let destinations = outputs.map {
                         directory.appending(path: sharedBase + $0.name.dropFirst(base.count))
                     }
@@ -267,7 +272,9 @@ struct FileCommitter: Sendable {
                                 parent.st_dev == directoryStat.st_dev, parent.st_ino == directoryStat.st_ino
                             else { throw Failure.changedSinceScan }
                             try publishExclusive(source.url, to: target.url)
-                            moved.append(Committed(output: target.url, stamp: outputStamp(of: target.url)))
+                            moved.append(
+                                Committed(
+                                    output: target.url, stamp: outputStamp(of: target.url, includingIdentity: true)))
                         }
                         return moved
                     } catch {
@@ -321,7 +328,8 @@ struct FileCommitter: Sendable {
                     try Task.checkCancellation()
                     let final = try AvailableName.url(
                         for: destination.lastPathComponent,
-                        in: destination.deletingLastPathComponent(), nextCandidate: &nextCandidate)
+                        in: destination.deletingLastPathComponent(), isDirectory: output.isDirectory,
+                        nextCandidate: &nextCandidate)
                     let reads = sources.keys.sorted { $0.path < $1.path }.map {
                         NSFileAccessIntent.readingIntent(with: $0, options: .withoutChanges)
                     }
@@ -386,7 +394,7 @@ struct FileCommitter: Sendable {
                         let record = OrganizationFolderRecord(
                             root: plan.root, rootIdentity: plan.rootIdentity,
                             url: location, identity: try OrganizationIdentity(of: location, directory: true))
-                        try synchronizeOrganizationDirectory(directory)
+                        try synchronizeDirectory(directory)
                         try createdFolder(record)
                     } else if errno == EEXIST {
                         _ = try OrganizationIdentity(of: location, directory: true)
@@ -420,8 +428,8 @@ struct FileCommitter: Sendable {
                         try OrganizationSafety.validateDirectories(
                             to: directory, root: plan.root, identity: plan.rootIdentity)
                         try publishExclusive(source, to: target)
-                        try synchronizeOrganizationDirectory(directory)
-                        try synchronizeOrganizationDirectory(source.deletingLastPathComponent())
+                        try synchronizeDirectory(directory)
+                        try synchronizeDirectory(source.deletingLastPathComponent())
                         return record
                     }
                 } catch Failure.destinationOccupied {
@@ -431,22 +439,26 @@ struct FileCommitter: Sendable {
         }
     }
 
-    private func synchronizeOrganizationDirectory(_ url: URL) throws {
+    private func synchronizeDirectory(_ url: URL) throws {
         let descriptor = open(url.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         defer { Darwin.close(descriptor) }
         guard fsync(descriptor) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 
-    func rename(_ url: URL, to newName: String, requiresExactName: Bool = false) throws -> Committed {
+    func rename(_ url: URL, to newName: String, requiresExactName: Bool = false, sourceStamp: FileStamp? = nil) throws
+        -> Committed
+    {
         try Self.namingLock.withLock { _ in
             try Task.checkCancellation()
             let directory = url.deletingLastPathComponent()
             if try requiresExactName || Self.isCaseOnlyChange(from: url.lastPathComponent, to: newName, in: directory) {
                 return try coordinate(
-                    moving: url, to: directory.appending(path: newName), includingIdentity: true)
+                    moving: url, to: directory.appending(path: newName), includingIdentity: true,
+                    sourceStamp: sourceStamp)
             }
-            return try coordinatedMove(url, toAvailableNameIn: directory, named: newName, includingIdentity: true)
+            return try coordinatedMove(
+                url, toAvailableNameIn: directory, named: newName, includingIdentity: true, sourceStamp: sourceStamp)
         }
     }
 
@@ -582,7 +594,7 @@ struct FileCommitter: Sendable {
             return try Self.namingLock.withLock { _ in
                 switch record {
                 case .organized(let move):
-                    return try coordinateUndo(paths: [move.from.path, move.to.path], cancellation: cancellation) {
+                    return try coordinateWrites(paths: [move.from.path, move.to.path], cancellation: cancellation) {
                         urls, checkCancellation in
                         guard move.rootIdentity.matches(move.root, directory: true),
                             move.stamp.matchesIdentity(urls[1].path)
@@ -599,12 +611,12 @@ struct FileCommitter: Sendable {
                         do { try publishExclusive(urls[1], to: urls[0]) } catch Failure.destinationOccupied {
                             return .skipped(.undoOriginalOccupied, path: move.from.path)
                         }
-                        try synchronizeOrganizationDirectory(urls[0].deletingLastPathComponent())
-                        try synchronizeOrganizationDirectory(urls[1].deletingLastPathComponent())
+                        try synchronizeDirectory(urls[0].deletingLastPathComponent())
+                        try synchronizeDirectory(urls[1].deletingLastPathComponent())
                         return .restored
                     }
                 case .organizationFolder(let folder):
-                    return try coordinateUndo(paths: [folder.url.path], cancellation: cancellation) {
+                    return try coordinateWrites(paths: [folder.url.path], cancellation: cancellation) {
                         urls, checkCancellation in
                         guard folder.rootIdentity.matches(folder.root, directory: true),
                             folder.identity.matches(urls[0], directory: true)
@@ -623,7 +635,7 @@ struct FileCommitter: Sendable {
                 case .extractedInPlace(let output):
                     return .skipped(.undoOutputChanged, path: output)
                 case .replaced(let original, let trashed, let output, let stamp, let trashStamp):
-                    return try coordinateUndo(paths: [original, trashed, output], cancellation: cancellation) {
+                    return try coordinateWrites(paths: [original, trashed, output], cancellation: cancellation) {
                         urls, checkCancellation in
                         let originalURL = urls[0]
                         let trashedURL = urls[1]
@@ -653,7 +665,8 @@ struct FileCommitter: Sendable {
                         return .restored
                     }
                 case .derived(let output, let stamp):
-                    return try coordinateUndo(paths: [output], cancellation: cancellation) { urls, checkCancellation in
+                    return try coordinateWrites(paths: [output], cancellation: cancellation) {
+                        urls, checkCancellation in
 
                         guard let stamp, stamp.matches(urls[0].path) else {
                             return .skipped(.undoOutputChanged, path: output)
@@ -663,7 +676,7 @@ struct FileCommitter: Sendable {
                         return .restored
                     }
                 case .renamed(let from, let to, let stamp):
-                    return try coordinateUndo(paths: [from, to], cancellation: cancellation) {
+                    return try coordinateWrites(paths: [from, to], cancellation: cancellation) {
                         urls, checkCancellation in
 
                         guard let stamp, stamp.matches(urls[1].path) else {
@@ -690,7 +703,7 @@ struct FileCommitter: Sendable {
                         return .restored
                     }
                 case .removed(let original, let trashed, let trashStamp):
-                    return try coordinateUndo(paths: [original, trashed], cancellation: cancellation) {
+                    return try coordinateWrites(paths: [original, trashed], cancellation: cancellation) {
                         urls, checkCancellation in
 
                         guard let trashStamp, trashStamp.matchesIdentity(urls[1].path) else {
@@ -720,25 +733,29 @@ struct FileCommitter: Sendable {
         }
     }
 
-    private func coordinateUndo(
-        paths: [String], cancellation: OSAllocatedUnfairLock<Bool>,
-        _ body: @escaping @Sendable ([URL], @Sendable () throws -> Void) throws -> UndoOutcome
-    ) throws -> UndoOutcome {
-        var intents: [NSFileAccessIntent] = []
+    private func coordinateWrites<Value: Sendable>(
+        paths: [String], reading: [URL] = [], cancellation: OSAllocatedUnfairLock<Bool>,
+        _ body: @escaping @Sendable ([URL], @Sendable () throws -> Void) throws -> Value
+    ) throws -> Value {
+        var intents: [String: NSFileAccessIntent] = [:]
         let references = paths.map { path in
-            if let existing = intents.first(where: { $0.url.path == path }) { return existing }
+            if let existing = intents[path] { return existing }
             let intent = NSFileAccessIntent.writingIntent(
                 with: URL(fileURLWithPath: path), options: .forReplacing)
-            intents.append(intent)
+            intents[path] = intent
             return intent
         }
+        let reads = reading.map { NSFileAccessIntent.readingIntent(with: $0, options: .withoutChanges) }
         let completed = DispatchSemaphore(value: 0)
-        let result = Mutex<Result<UndoOutcome, any Error>?>(nil)
+        let result = Mutex<Result<Value, any Error>?>(nil)
         let queue = OperationQueue()
-        NSFileCoordinator(filePresenter: nil).coordinate(with: intents, queue: queue) { error in
+        NSFileCoordinator(filePresenter: nil).coordinate(with: Array(intents.values) + reads, queue: queue) { error in
             result.withLock { outcome in
                 outcome = Result {
                     if let error { throw error }
+                    guard zip(reads, reading).allSatisfy({ $0.url.path == $1.path }) else {
+                        throw Failure.changedSinceScan
+                    }
                     return try body(references.map(\.url)) {
                         try Task.checkCancellation()
                         if cancellation.withLock({ $0 }) { throw CancellationError() }
@@ -755,28 +772,34 @@ struct FileCommitter: Sendable {
     }
 
     static func isCaseOnlyChange(from oldName: String, to newName: String, in directory: URL) throws -> Bool {
-        guard oldName != newName, oldName.lowercased() == newName.lowercased() else { return false }
+        guard oldName != newName, RenameRules.key(oldName) == RenameRules.key(newName) else { return false }
         let values = try directory.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
         return values.volumeSupportsCaseSensitiveNames == false
     }
 
     private func coordinatedMove(
-        _ source: URL, toAvailableNameIn directory: URL, named name: String, includingIdentity: Bool = false
+        _ source: URL, toAvailableNameIn directory: URL, named name: String, includingIdentity: Bool = false,
+        sourceStamp: FileStamp? = nil
     ) throws -> Committed {
+        let isDirectory = try Self.entryMetadata(of: source).st_mode & S_IFMT == S_IFDIR
         var nextCandidate = 1
         while true {
             try Task.checkCancellation()
-            let destination = try AvailableName.url(for: name, in: directory, nextCandidate: &nextCandidate)
+            let destination = try AvailableName.url(
+                for: name, in: directory, isDirectory: isDirectory, nextCandidate: &nextCandidate)
             do {
                 return try coordinate(
-                    moving: source, to: destination, includingIdentity: includingIdentity, retryOnCollision: true)
+                    moving: source, to: destination, includingIdentity: includingIdentity, retryOnCollision: true,
+                    sourceStamp: sourceStamp)
             } catch Failure.destinationOccupied {
                 continue
             }
         }
     }
 
-    private func publishExclusive(_ source: URL, to destination: URL, allowingCopy: Bool = false) throws {
+    private func publishExclusive(
+        _ source: URL, to destination: URL, allowingCopy: Bool = false, allowingReservation: Bool = true
+    ) throws {
         if renamex_np(source.path, destination.path, UInt32(RENAME_EXCL)) == 0 { return }
         let failure = errno
         if failure == EEXIST { throw Failure.destinationOccupied }
@@ -791,6 +814,7 @@ struct FileCommitter: Sendable {
                 POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO), path: destination.path,
                 otherwise: EngineError.commitFailed)
         }
+        guard allowingReservation else { throw EngineError.renameUnsupportedVolume }
         let directory = try Self.entryMetadata(of: source).st_mode & S_IFMT == S_IFDIR
         var reserved: stat?
         var descriptor: Int32 = -1
@@ -925,7 +949,7 @@ struct FileCommitter: Sendable {
 
     private func coordinate(
         moving source: URL, to destination: URL,
-        includingIdentity: Bool = false, retryOnCollision: Bool = false
+        includingIdentity: Bool = false, retryOnCollision: Bool = false, sourceStamp: FileStamp? = nil
     ) throws -> Committed {
         var coordinationError: NSError?
         var result: Result<Committed, any Error>?
@@ -938,6 +962,9 @@ struct FileCommitter: Sendable {
         ) { from, to in
             result = Result {
                 try Task.checkCancellation()
+                if let sourceStamp, from.path != source.path || !sourceStamp.matchesRenameSource(from) {
+                    throw Failure.changedSinceScan
+                }
                 if try Self.isCaseOnlyChange(from: from.path, to: to.path, in: to.deletingLastPathComponent()) {
                     try FileManager.default.moveItem(at: from, to: to)
                 } else {
@@ -963,18 +990,29 @@ struct FileCommitter: Sendable {
     }
 }
 
+extension StagedFile {
+    fileprivate var isDirectory: Bool {
+        switch check {
+        case .folder, .archiveSelectionFolder: true
+        default: false
+        }
+    }
+}
+
 /// Finder-style ` (2)` suffixes.
 enum AvailableName {
     private static let compoundExtensions = ["tar.gz", "tar.bz2", "tar.xz", "tar.zst"]
 
-    static func url(for name: String, in directory: URL) throws -> URL {
+    static func url(for name: String, in directory: URL, isDirectory: Bool = false) throws -> URL {
         var nextCandidate = 1
-        return try url(for: name, in: directory, nextCandidate: &nextCandidate)
+        return try url(for: name, in: directory, isDirectory: isDirectory, nextCandidate: &nextCandidate)
     }
 
-    static func url(for name: String, in directory: URL, nextCandidate: inout Int) throws -> URL {
+    static func url(for name: String, in directory: URL, isDirectory: Bool = false, nextCandidate: inout Int) throws
+        -> URL
+    {
         directory.appending(
-            path: try available(name, nextCandidate: &nextCandidate) { candidate in
+            path: try available(name, isDirectory: isDirectory, nextCandidate: &nextCandidate) { candidate in
                 try Task.checkCancellation()
                 let path = directory.appending(path: candidate).path
                 var metadata = stat()
@@ -984,15 +1022,17 @@ enum AvailableName {
             })
     }
 
-    static func available(_ name: String, isTaken: (String) throws -> Bool) rethrows -> String {
+    static func available(_ name: String, isDirectory: Bool = false, isTaken: (String) throws -> Bool) rethrows
+        -> String
+    {
         var nextCandidate = 1
-        return try available(name, nextCandidate: &nextCandidate, isTaken: isTaken)
+        return try available(name, isDirectory: isDirectory, nextCandidate: &nextCandidate, isTaken: isTaken)
     }
 
     private static func available(
-        _ name: String, nextCandidate: inout Int, isTaken: (String) throws -> Bool
+        _ name: String, isDirectory: Bool, nextCandidate: inout Int, isTaken: (String) throws -> Bool
     ) rethrows -> String {
-        let (base, pathExtension) = split(name)
+        let (base, pathExtension) = split(name, isDirectory: isDirectory)
         while true {
             let candidate = nextCandidate == 1 ? base : "\(base) (\(nextCandidate))"
             nextCandidate += 1
@@ -1001,7 +1041,8 @@ enum AvailableName {
         }
     }
 
-    static func split(_ name: String) -> (base: String, pathExtension: String) {
+    static func split(_ name: String, isDirectory: Bool = false) -> (base: String, pathExtension: String) {
+        if isDirectory { return (name, "") }
         let lowercased = name.lowercased()
         if let compound = compoundExtensions.first(where: { lowercased.hasSuffix(".\($0)") }) {
             let base = String(name.dropLast(compound.count + 1))
@@ -1012,5 +1053,346 @@ enum AvailableName {
 
     static func checkedName(_ name: String) -> Bool {
         !name.isEmpty && !name.contains("/") && name != "." && name != ".." && !name.contains("\u{0}")
+    }
+}
+
+struct RenameIntent: Codable, Sendable {
+    let id: UUID
+    let groups: [RenameGroup]
+}
+
+struct RenameGroup: Codable, Sendable {
+    let moves: [SequentialRename]
+    let pivotName: String?
+
+    var steps: [SequentialRename] {
+        guard let pivotName, let first = moves.first else { return moves }
+        let pivot = SequentialRename(
+            source: first.source, destinationName: pivotName,
+            sourceStamp: first.sourceStamp, parentIdentity: first.parentIdentity)
+        let finish = SequentialRename(
+            source: pivot.destination, destinationName: first.destinationName,
+            sourceStamp: first.sourceStamp, parentIdentity: first.parentIdentity)
+        return [pivot] + moves.dropFirst() + [finish]
+    }
+
+    func originalSource(for step: SequentialRename) -> URL {
+        if step.source.lastPathComponent == pivotName, let first = moves.first { return first.source }
+        return step.source
+    }
+
+    static func partition(_ changes: [SequentialRename], undoing: Bool = false) throws -> [RenameGroup] {
+        var groups: [RenameGroup] = []
+        for (folder, plans) in Dictionary(grouping: changes, by: \.directory) {
+            let caseSensitive =
+                (try? folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?
+                .volumeSupportsCaseSensitiveNames == true
+            func key(_ name: String) -> String {
+                caseSensitive ? name : RenameRules.key(name)
+            }
+            var sources = Set<String>()
+            var incoming: [String: SequentialRename] = [:]
+            for plan in plans {
+                // Original APFS names can exceed NAME_MAX bytes.
+                guard plan.source.isFileURL, AvailableName.checkedName(plan.source.lastPathComponent),
+                    AvailableName.checkedName(plan.destinationName),
+                    undoing || plan.destinationName.utf8.count <= Int(NAME_MAX),
+                    plan.source.lastPathComponent != plan.destinationName
+                else {
+                    throw FileCommitter.RenameIssue(
+                        source: plan.source, reason: .invalidInput(.malformed(plan.destinationName)))
+                }
+                guard sources.insert(key(plan.source.lastPathComponent)).inserted,
+                    incoming.updateValue(plan, forKey: key(plan.destinationName)) == nil
+                else { throw FileCommitter.RenameIssue(source: plan.source, reason: .renameConflict) }
+            }
+            // Free sinks precede their predecessors.
+            func collect(_ plan: SequentialRename, cycle: Bool) {
+                var current = key(plan.destinationName)
+                var moves: [SequentialRename] = []
+                while let move = incoming.removeValue(forKey: current) {
+                    moves.append(move)
+                    current = key(move.source.lastPathComponent)
+                }
+                guard !moves.isEmpty else { return }
+                let pivot = cycle ? ".macease-rename-\(UUID().uuidString)" : nil
+                groups.append(RenameGroup(moves: moves, pivotName: pivot))
+            }
+            for plan in plans where !sources.contains(key(plan.destinationName)) { collect(plan, cycle: false) }
+            for plan in plans where incoming[key(plan.destinationName)] != nil { collect(plan, cycle: true) }
+        }
+        return groups
+    }
+}
+
+extension FileCommitter {
+    struct RenameResult: Sendable {
+        var outputs: [String: FileStamp] = [:]
+        var skipped: [String: UndoOutcome] = [:]
+    }
+
+    enum RenameFailure: Error {
+        case rollbackIncomplete
+        case interrupted(RenameIntent)
+    }
+
+    struct RenameIssue: Error {
+        let source: URL
+        let reason: EngineError
+    }
+
+    static func validateRenameTargets(_ urls: [URL]) throws {
+        if let ancestor = RenameRules.nestedTarget(in: urls) {
+            throw RenameIssue(source: ancestor, reason: .nestedRenameTargets)
+        }
+    }
+
+    // Reservations cannot be journaled atomically with creation.
+    private static func requireRecoverableRenames(in directory: URL) throws {
+        struct VolumeAttributes {
+            var length: UInt32 = 0
+            var capabilities = vol_capabilities_attr_t()
+        }
+        var requested = attrlist()
+        requested.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
+        requested.volattr = UInt32(ATTR_VOL_INFO) | UInt32(ATTR_VOL_CAPABILITIES)
+        var response = VolumeAttributes()
+        let size = MemoryLayout<VolumeAttributes>.size
+        guard getattrlist(directory.path, &requested, &response, size, 0) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        let flags = response.capabilities
+        guard response.length == UInt32(size),
+            flags.valid.0 & flags.capabilities.0 & UInt32(VOL_CAP_FMT_PERSISTENTOBJECTIDS) != 0,
+            flags.valid.1 & flags.capabilities.1 & UInt32(VOL_CAP_INT_RENAME_EXCL) != 0
+        else { throw EngineError.renameUnsupportedVolume }
+    }
+
+    @concurrent func renameGroups(
+        _ groups: [RenameGroup], id: UUID, journal: HistoryJournal, undoing: Bool,
+        cancellation: OSAllocatedUnfairLock<Bool>
+    ) async throws -> RenameResult {
+        let moves = groups.flatMap(\.moves)
+        try Self.validateRenameTargets(moves.map(\.source))
+        let companions = moves.compactMap(\.unchangedCompanions).flatMap(\.keys)
+        return try coordinateRenames(groups, reading: companions, cancellation: cancellation) { checkCancellation in
+            var result = RenameResult()
+            var ready: [RenameGroup] = []
+            for group in groups {
+                guard !group.moves.isEmpty else { throw Failure.changedSinceScan }
+                let problem: UndoOutcome?
+                if let changed = group.moves.first(where: { !Self.matchesSource($0) }) {
+                    guard undoing else { throw RenameIssue(source: changed.source, reason: .retryInputChanged) }
+                    problem = .skipped(.undoOutputChanged, path: changed.source.path)
+                } else if let occupied = try Self.occupiedDestination(in: group) {
+                    guard undoing else {
+                        throw RenameIssue(source: group.originalSource(for: occupied), reason: .renameConflict)
+                    }
+                    problem = .skipped(.undoOriginalOccupied, path: occupied.destination.path)
+                } else {
+                    problem = nil
+                }
+                if let problem {
+                    for move in group.moves { result.skipped[move.source.path] = problem }
+                } else {
+                    ready.append(group)
+                }
+            }
+            if !result.skipped.isEmpty {
+                Self.skipCompanions(in: groups, skipped: &result.skipped)
+                ready.removeAll { group in group.moves.contains { result.skipped[$0.source.path] != nil } }
+            }
+            guard !ready.isEmpty else { return result }
+            try checkCancellation()
+            var checked = Set<URL>()
+            for group in ready {
+                guard let first = group.moves.first, checked.insert(first.directory).inserted else { continue }
+                do {
+                    try Self.requireRecoverableRenames(in: first.directory)
+                } catch {
+                    throw RenameIssue(
+                        source: first.source,
+                        reason: EngineError.wrapping(
+                            error, path: first.directory.path, otherwise: EngineError.commitFailed))
+                }
+            }
+            let intent = RenameIntent(id: id, groups: ready)
+            do {
+                try journal.publishRenameIntent(intent)
+            } catch {
+                throw EngineError.historyPersistenceFailed
+            }
+            var completed: [SequentialRename] = []
+            do {
+                try checkCancellation()
+                for group in ready {
+                    for step in group.steps {
+                        let source = group.originalSource(for: step)
+                        guard Self.matchesSource(step) else {
+                            throw RenameIssue(source: source, reason: .retryInputChanged)
+                        }
+                        if completed.isEmpty { try checkCancellation() }
+                        do {
+                            try publishExclusive(step.source, to: step.destination, allowingReservation: false)
+                        } catch Failure.destinationOccupied {
+                            throw RenameIssue(source: source, reason: .renameConflict)
+                        } catch {
+                            throw RenameIssue(
+                                source: source,
+                                reason: EngineError.wrapping(
+                                    error, path: source.path, otherwise: EngineError.commitFailed))
+                        }
+                        completed.append(step)
+                    }
+                }
+                for group in ready {
+                    for move in group.moves {
+                        guard Self.matchesSource(move, at: move.destination) else {
+                            throw RenameIssue(source: move.source, reason: .retryInputChanged)
+                        }
+                        let stamp: FileStamp
+                        do {
+                            stamp = try FileStamp(of: move.destination, includingIdentity: true)
+                        } catch {
+                            throw RenameIssue(source: move.source, reason: .retryInputChanged)
+                        }
+                        guard stamp.hasSameIdentity(as: move.sourceStamp) else {
+                            throw RenameIssue(source: move.source, reason: .retryInputChanged)
+                        }
+                        result.outputs[move.source.path] = stamp
+                    }
+                }
+                try synchronizeRenameDirectories(ready)
+                return result
+            } catch {
+                do {
+                    for step in completed.reversed() { try reverse(step) }
+                    try synchronizeRenameDirectories(ready)
+                    try journal.clearRenameIntent()
+                } catch {
+                    throw RenameFailure.interrupted(intent)
+                }
+                throw error
+            }
+        }
+    }
+
+    private static func skipCompanions(in groups: [RenameGroup], skipped: inout [String: UndoOutcome]) {
+        // Companions can link otherwise independent chains.
+        var linked: [UUID: [Int]] = [:]
+        var pending: [(UUID, UndoOutcome)] = []
+        for (index, group) in groups.enumerated() {
+            for move in group.moves {
+                guard let id = move.companionGroupID else { continue }
+                linked[id, default: []].append(index)
+                if let problem = skipped[move.source.path] { pending.append((id, problem)) }
+            }
+        }
+        while let (id, problem) = pending.popLast() {
+            guard let indices = linked.removeValue(forKey: id) else { continue }
+            for index in indices {
+                guard let first = groups[index].moves.first, skipped[first.source.path] == nil else { continue }
+                for move in groups[index].moves {
+                    skipped[move.source.path] = problem
+                    if let next = move.companionGroupID { pending.append((next, problem)) }
+                }
+            }
+        }
+    }
+
+    private static func occupiedDestination(in group: RenameGroup) throws -> SequentialRename? {
+        var previous: SequentialRename?
+        for step in group.steps {
+            let target = step.destination
+            if previous?.source.path != target.path, try entryExistsNoFollow(target.path),
+                previous?.sourceStamp.matchesRenameSource(target) != true
+            {
+                return step
+            }
+            previous = step
+        }
+        return nil
+    }
+
+    private static func matchesSource(_ move: SequentialRename, at url: URL? = nil) -> Bool {
+        move.parentIdentity.matches(move.directory, directory: true)
+            && move.sourceStamp.matchesRenameSource(url ?? move.source)
+            && move.unchangedCompanions?.allSatisfy { $0.value.matchesRenameSource($0.key) } != false
+    }
+
+    private func reverse(_ step: SequentialRename) throws {
+        guard step.parentIdentity.matches(step.directory, directory: true),
+            step.sourceStamp.matchesRenameSource(step.destination)
+        else { throw Failure.changedSinceScan }
+        try publishExclusive(step.destination, to: step.source, allowingReservation: false)
+    }
+
+    func recoverRename(_ intent: RenameIntent) throws {
+        try Self.validateRenameTargets(intent.groups.flatMap(\.moves).map(\.source))
+        try coordinateRenames(intent.groups, cancellation: OSAllocatedUnfairLock(initialState: false)) { _ in
+            var listings: [URL: Set<String>] = [:]
+            var changed = Set<URL>()
+            func isOriginal(_ move: SequentialRename) -> Bool {
+                // Case-insensitive lookup alone cannot identify spelling.
+                listings[move.directory]?.contains(move.source.lastPathComponent) == true
+                    && move.parentIdentity.matches(move.directory, directory: true)
+                    && move.sourceStamp.matchesRenameSource(move.source, identityOnly: true)
+            }
+            for group in intent.groups.reversed() {
+                guard let first = group.moves.first,
+                    group.steps.allSatisfy({
+                        $0.source.isFileURL && AvailableName.checkedName($0.source.lastPathComponent)
+                            && AvailableName.checkedName($0.destinationName)
+                            && $0.directory == first.directory
+                            && $0.parentIdentity.matches($0.directory, directory: true)
+                    })
+                else { throw RenameFailure.rollbackIncomplete }
+                if listings[first.directory] == nil {
+                    listings[first.directory] = Set(
+                        try FileManager.default.contentsOfDirectory(atPath: first.directory.path))
+                }
+                if group.moves.allSatisfy(isOriginal) { continue }
+                if changed.insert(first.directory).inserted {
+                    try Self.requireRecoverableRenames(in: first.directory)
+                }
+                for step in group.steps.reversed() where step.sourceStamp.matchesRenameSource(step.destination) {
+                    if try !Self.entryExistsNoFollow(step.source.path) { try reverse(step) }
+                }
+            }
+            for directory in changed {
+                listings[directory] = Set(try FileManager.default.contentsOfDirectory(atPath: directory.path))
+            }
+            guard intent.groups.allSatisfy({ $0.moves.allSatisfy(isOriginal) })
+            else { throw RenameFailure.rollbackIncomplete }
+            try synchronizeRenameDirectories(intent.groups)
+        }
+    }
+
+    private func synchronizeRenameDirectories(_ groups: [RenameGroup]) throws {
+        for directory in Set(groups.compactMap({ $0.moves.first?.directory })) {
+            try synchronizeDirectory(directory)
+        }
+    }
+
+    private func coordinateRenames<Value: Sendable>(
+        _ groups: [RenameGroup], reading: [URL] = [], cancellation: OSAllocatedUnfairLock<Bool>,
+        _ body: @escaping @Sendable (@Sendable () throws -> Void) throws -> Value
+    ) throws -> Value {
+        let paths = groups.flatMap(\.steps).flatMap { [$0.source.path, $0.destination.path] }
+        return try Self.namingLock.withLock { _ in
+            try coordinateWrites(paths: paths, reading: reading, cancellation: cancellation) {
+                urls, checkCancellation in
+                if let (_, path) = zip(urls, paths).first(where: { $0.path != $1 }) {
+                    for group in groups {
+                        if let step = group.steps.first(where: { $0.source.path == path || $0.destination.path == path }
+                        ) {
+                            throw RenameIssue(source: group.originalSource(for: step), reason: .retryInputChanged)
+                        }
+                    }
+                    throw Failure.changedSinceScan
+                }
+                return try body(checkCancellation)
+            }
+        }
     }
 }

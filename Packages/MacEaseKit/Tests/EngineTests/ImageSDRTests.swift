@@ -43,7 +43,7 @@ import UniformTypeIdentifiers
         #expect(
             CGImageMetadataSetValueMatchingImageProperty(
                 metadata, kCGImagePropertyExifDictionary, kCGImagePropertyExifUserComment,
-                "Keep this comment" as CFString))
+                "Source comment" as CFString))
         #expect(
             CGImageMetadataSetValueMatchingImageProperty(
                 metadata, kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFOrientation, orientation as CFNumber))
@@ -357,19 +357,14 @@ import UniformTypeIdentifiers
             previous = Int(highlight[0])
         }
         let written = try ImageFixtures.source(output.url)
-        let metadata = try #require(CGImageSourceCopyMetadataAtIndex(written, 0, nil))
-        #expect(
-            CGImageMetadataCopyStringValueWithPath(metadata, nil, "fixture:marker" as CFString) as String?
-                == "unchanged")
-        #expect(
-            CGImageMetadataCopyStringValueWithPath(metadata, nil, "exif:UserComment" as CFString) as String?
-                == "Keep this comment")
-        #expect(CGImageMetadataCopyTagWithPath(metadata, nil, "hdrgm:Version" as CFString) == nil)
-        #expect(
-            CGImageMetadataCopyStringValueWithPath(metadata, nil, "exif:ColorSpace" as CFString) as String? == "65535")
-        #expect(
-            CGImageMetadataCopyStringValueWithPath(metadata, nil, "photoshop:ICCProfile" as CFString) as String?
-                == "Display P3")
+        let before = try #require(CGImageSourceCopyMetadataAtIndex(try ImageFixtures.source(input), 0, nil))
+        let after = CGImageSourceCopyMetadataAtIndex(written, 0, nil)
+        for path in ["fixture:marker", "exif:UserComment", "hdrgm:Version"] {
+            #expect(CGImageMetadataCopyTagWithPath(before, nil, path as CFString) != nil)
+            #expect(after.flatMap { CGImageMetadataCopyTagWithPath($0, nil, path as CFString) } == nil)
+        }
+        let profile = try #require(CGColorSpace(name: CGColorSpace.displayP3)?.copyICCData() as Data?)
+        #expect(rendered.colorSpace?.copyICCData() as Data? == profile)
     }
 
     @Test(arguments: Array(UInt32(1)...UInt32(8)))
@@ -532,12 +527,7 @@ import UniformTypeIdentifiers
             case .replace(_, let output) = try await ImageEdits.convert(
                 input, ImageConversion(format: format), context: context)
         else { Issue.record("Expected a staged SDR conversion"); return }
-        // These formats cannot store the fixture's EXIF.
-        let dropsEXIF: Set<ImageFormat> = [.bmp, .gif, .ico, .icns, .tga]
-        let expected: [ItemWarning] =
-            dropsEXIF.contains(format)
-            ? [.imageMetadataDropped([.exif]), .imageToneMappedToSDR] : [.imageToneMappedToSDR]
-        #expect(context.warnings == expected)
+        #expect(context.warnings == [.imageToneMappedToSDR])
         try await OutputVerifier.verify(output)
         #expect(try Data(contentsOf: input) == original)
     }
@@ -620,7 +610,7 @@ import UniformTypeIdentifiers
             Issue.record("ICO conversion must verify as SDR")
             return
         }
-        #expect(context.warnings == [.imageMetadataDropped([.exif]), .imageToneMappedToSDR])
+        #expect(context.warnings == [.imageToneMappedToSDR])
         try await OutputVerifier.verify(output)
         #expect(try Data(contentsOf: input) == original)
     }

@@ -2,7 +2,16 @@ import AppKit
 import SwiftUI
 
 /// Esc must close every panel.
-private final class FloatingPanel: NSPanel {
+final class InputPanel: NSPanel {
+    init(title: String) {
+        super.init(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        self.title = title
+        level = .normal
+        hidesOnDeactivate = false
+        collectionBehavior = [.fullScreenAuxiliary]
+        isReleasedWhenClosed = false
+    }
+
     override func cancelOperation(_ sender: Any?) {
         close()
     }
@@ -14,14 +23,7 @@ final class PanelHost: NSObject, NSWindowDelegate {
     private var panels: [NSWindow] = []
 
     func show<Content: View>(title: String, content: (_ close: @escaping () -> Void) -> Content) {
-        let panel = FloatingPanel(
-            contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
-        panel.title = title
-        panel.level = .floating
-        panel.hidesOnDeactivate = false
-        // Finder may be in full screen.
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        panel.isReleasedWhenClosed = false
+        let panel = InputPanel(title: title)
         panel.delegate = self
         let controller = NSHostingController(rootView: content { [weak panel] in panel?.close() })
         controller.sizingOptions = [.preferredContentSize]

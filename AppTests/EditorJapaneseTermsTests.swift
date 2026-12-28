@@ -22,7 +22,7 @@ extension MediaEditorModelTests {
             "This segment is already reversed. Restore forward playback first.", "Timeline Zoom", "Unmute",
             "Unmute Preview", "Zoom", "Zoom is unavailable while cropping", "Preview Zoom (⌘+ ⌘− ⌘0, or pinch)",
             "“%@” at %@, %@",
-            "Joined videos use the first video’s size and frame rate. Other sizes fit with black borders. HDR becomes SDR, and transparency is filled in. Originals are kept. Metadata may be removed.",
+            "Joined videos use the first video’s size and frame rate. Other sizes fit with black borders. HDR becomes SDR, and transparency is filled in. Originals are kept. Titles and locations aren’t copied.",
         ]
         let audioTrimKeys = [
             "Waveform", "Go to In Point", "Go to Out Point", "Play", "Pause", "Pause (Space)",

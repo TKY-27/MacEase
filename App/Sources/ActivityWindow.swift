@@ -4,71 +4,84 @@ import MenuCatalog
 import Observation
 import SwiftUI
 
-/// Automatic progress preserves Finder focus.
 @MainActor
 final class ActivityWindow: NSObject, NSWindowDelegate {
-    private static let appearanceDelay: TimeInterval = 2
     private static let frameName = "Activity"
     private static let topMargin: CGFloat = 96
 
     private let jobs: JobCenter
-    private let settings: SettingsStore
     private let notifier: BatchNotifier
     private let log = ActivityLog()
     private var panel: NSPanel?
 
-    init(jobs: JobCenter, settings: SettingsStore, notifier: BatchNotifier) {
+    init(jobs: JobCenter, notifier: BatchNotifier) {
         self.jobs = jobs
-        self.settings = settings
         self.notifier = notifier
         super.init()
+        jobs.onStart = { [weak self] in self?.started($0) }
+        jobs.onScanEnd = { [weak self] in self?.scanEnded($0) }
+        jobs.showsFinished = { [weak self] in self?.finished($0, outcome: $1) ?? false }
+        jobs.onResolved = { [weak self] in self?.resolved($0) }
+        jobs.hasRetainedRows = { [weak self] in self?.log.rows.isEmpty == false }
     }
 
     func started(_ batch: JobCenter.ActiveBatch) {
         log.rows.append(
             ActivityRow(id: batch.id, batchID: batch.batchID, operation: batch.operation, itemCount: batch.itemCount))
-        Timer.scheduledTimer(withTimeInterval: Self.appearanceDelay, repeats: false) { [weak self] _ in
-            Task { @MainActor in self?.revealIfStillRunning(batch.id) }
-        }
     }
 
-    /// `true` when the result stays visible here.
+    static func isPresented(_ panel: NSWindow?) -> Bool {
+        panel?.isVisible == true && panel?.isOnActiveSpace == true
+    }
+
+    /// Visible results need no duplicate banner.
     func finished(_ batch: JobCenter.ActiveBatch, outcome: BatchOutcome) -> Bool {
         guard let index = log.rows.firstIndex(where: { $0.id == batch.id }) else { return false }
-        if outcome.details.contains(where: { $0.pausedArchiveSessionID != nil }), !jobs.pausedExtractions.isEmpty {
-            log.rows.remove(at: index)
+        let wasVisible = Self.isPresented(panel)
+        let result = jobs.activityResult(for: outcome)
+        let pending = jobs.downloadSessions[batch.batchID]?.pending.isEmpty == false
+        let paused = outcome.details.contains { $0.pausedArchiveSessionID != nil } && !jobs.pausedExtractions.isEmpty
+        var row = log.rows.remove(at: index)
+        if result.needsConfirmation || pending || result.isFailure {
+            row.result = result
+            log.rows.append(row)
+            trimCompleted()
+            if !jobs.terminating { present(activating: false) }
+        } else {
+            jobs.dismissSession(batch.batchID)
+            hideIfEmpty()
+        }
+        guard !jobs.terminating, result.itemCount > 0 || result.isFailure else { return false }
+        if paused {
             AccessibilityNotification.Announcement(String(localized: "Paused.")).post()
-            return panel?.isVisible == true
-        }
-        let names = jobs.downloadSessions[outcome.batchID]?.request.selections.map(\.source.title)
-        // Only this window offers the choice.
-        let awaitsStreamConsent =
-            jobs.canContinueWithoutStreams(outcome.batchID)
-            || jobs.downloadSessions[outcome.batchID]?.pending.isEmpty == false
-        let result = ActivityResult(
-            outcome, fileNames: names,
-            awaitingConsent: awaitsStreamConsent ? jobs.sessions[outcome.batchID] : nil)
-        if awaitsStreamConsent {
-            log.rows[index].dismissed = false
-            present()
-        }
-        let wasVisible = panel?.isVisible == true
-        if wasVisible {
+        } else if wasVisible || Self.isPresented(panel) {
             let operation = MenuStrings.operationName(batch.operation)
             AccessibilityNotification.Announcement(
                 String(localized: "\(operation): \(result.summary)", comment: "VoiceOver batch completion")
             ).post()
         }
-        log.rows[index].result = result
-        if !awaitsStreamConsent, log.rows[index].dismissed || closesAutomatically(result) {
-            discard(batch.id, removesNotification: false)
-            hideIfEmpty()
-        }
-        let finished = log.rows.filter {
-            $0.result != nil && jobs.downloadSessions[$0.batchID]?.pending.isEmpty != false
-        }
+        return Self.isPresented(panel) && (paused || log.rows.contains { $0.id == batch.id })
+    }
+
+    private func trimCompleted() {
+        let finished = log.rows.filter { $0.result != nil && !awaitsAnswer($0) }
         for old in finished.dropLast(20) { dismiss(old.id) }
-        return wasVisible && log.rows.contains(where: { $0.id == batch.id && !$0.dismissed })
+    }
+
+    private func resolved(_ outcome: BatchOutcome) {
+        guard let index = log.rows.firstIndex(where: { $0.batchID == outcome.batchID }) else { return }
+        let remaining = jobs.activityResult(for: outcome)
+        if remaining.needsConfirmation || remaining.isFailure {
+            log.rows[index].result = remaining
+        } else {
+            dismiss(log.rows[index].id)
+        }
+        trimCompleted()
+    }
+
+    private func awaitsAnswer(_ row: ActivityRow) -> Bool {
+        if let download = jobs.downloadSessions[row.batchID] { return !download.pending.isEmpty }
+        return row.result?.needsConfirmation == true && jobs.sessions[row.batchID]?.approvedStreamOmission != true
     }
 
     func scanEnded(_ id: UUID) {
@@ -78,24 +91,24 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
 
     func show(activating: Bool = true) {
         guard !log.rows.isEmpty || !jobs.pausedExtractions.isEmpty else { return }
-        for index in log.rows.indices where log.rows[index].result == nil { log.rows[index].dismissed = false }
-        present()
-        guard activating, let panel else { return }
-        HostConfiguration.current.present(panel)
+        log.showsProgress = true
+        present(activating: activating)
     }
 
-    private func present() {
+    private func present(activating: Bool) {
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        HostConfiguration.current.present(panel, activating: false)
+        HostConfiguration.current.present(panel, activating: activating)
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        for row in log.rows where jobs.downloadSessions[row.batchID]?.pending.isEmpty != false {
-            if row.result != nil {
+        log.showsProgress = false
+        for row in log.rows where row.result != nil {
+            if awaitsAnswer(row) {
+                jobs.keepOnlyQuestions(row.batchID)
+                if row.result?.isFailure == true { notifier.dismiss(batchID: row.batchID) }
+            } else {
                 dismiss(row.id)
-            } else if let index = log.rows.firstIndex(where: { $0.id == row.id }) {
-                log.rows[index].dismissed = true
             }
         }
         sender.orderOut(nil)
@@ -103,14 +116,10 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
     }
 
     func dismiss(_ id: UUID) {
-        discard(id, removesNotification: true)
-    }
-
-    private func discard(_ id: UUID, removesNotification: Bool) {
         guard let index = log.rows.firstIndex(where: { $0.id == id }), log.rows[index].result != nil else { return }
         let row = log.rows.remove(at: index)
         jobs.dismissSession(row.batchID)
-        if removesNotification { notifier.dismiss(batchID: row.batchID) }
+        notifier.dismiss(batchID: row.batchID)
         hideIfEmpty()
     }
 
@@ -119,25 +128,9 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
         dismiss(row.id)
     }
 
-    private func revealIfStillRunning(_ id: UUID) {
-        guard settings.showsActivity, jobs.active.contains(where: { $0.id == id }),
-            log.rows.contains(where: { $0.id == id && !$0.dismissed })
-        else { return }
-        present()
-    }
-
-    private func closesAutomatically(_ result: ActivityResult) -> Bool {
-        switch result.status {
-        case .done: result.warnings.isEmpty && settings.activityClosesAfterSuccess
-        case .cancelled: settings.activityClosesAfterCancel
-        case .failed: settings.activityClosesAfterFailure
-        case .problems: result.problems.contains(where: \.isFailure) && settings.activityClosesAfterFailure
-        case .awaitingConfirmation: false
-        }
-    }
-
     private func hideIfEmpty() {
-        if log.rows.allSatisfy(\.dismissed) && jobs.pausedExtractions.isEmpty {
+        if log.visibleRows.isEmpty && jobs.pausedExtractions.isEmpty {
+            log.showsProgress = false
             panel?.orderOut(nil)
         }
     }
@@ -151,7 +144,7 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
         panel.becomesKeyOnlyIfNeeded = true
         panel.isReleasedWhenClosed = false
         // Finder may be in full screen.
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        panel.collectionBehavior = [.fullScreenAuxiliary]
         panel.delegate = self
         let view = ActivityView(log: log, jobs: jobs, dismiss: { [weak self] in self?.dismiss($0) })
         let controller = NSHostingController(rootView: view)
@@ -177,6 +170,8 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
 @Observable
 private final class ActivityLog {
     var rows: [ActivityRow] = []
+    var showsProgress = false
+    var visibleRows: [ActivityRow] { showsProgress ? rows : rows.filter { $0.result != nil } }
 }
 
 private struct ActivityRow: Identifiable {
@@ -184,7 +179,6 @@ private struct ActivityRow: Identifiable {
     let batchID: UUID
     let operation: OperationID
     let itemCount: Int
-    var dismissed = false
     var result: ActivityResult?
 }
 
@@ -192,14 +186,20 @@ struct ActivityProblem {
     let message: String
     let isFailure: Bool
     var technicalDetail: String?
+    var permissionLocation: PermissionLocation?
 
-    init(message: String, isFailure: Bool) {
+    var reportContext: IssueFailureContext?
+
+    init(message: String, isFailure: Bool, reportContext: IssueFailureContext? = nil) {
+        self.reportContext = reportContext
         self.message = message
         self.isFailure = isFailure
     }
 
-    init(_ error: EngineError, file: String, download: Bool = false) {
-        if download, case .decodeFailed = error {
+    init(_ error: EngineError, file: String, download: Bool = false, operation: OperationID? = nil) {
+        let source = operation ?? (download ? .folderDownloadMedia : nil)
+        reportContext = IssueFailureContext(error: error, operation: source)
+        if source == .folderDownloadMedia, case .decodeFailed = error {
             message = UserMessages.describeDownloadFailure(error, title: file)
             isFailure = true
             return
@@ -207,6 +207,7 @@ struct ActivityProblem {
         message = UserMessages.describeResult(error, file: file)
         isFailure = error != .cancelled
         technicalDetail = UserMessages.technicalDetail(error)
+        if case .permissionDenied(let location) = error { permissionLocation = location }
     }
 }
 
@@ -239,6 +240,7 @@ struct ActivityResult {
     }
 
     let status: Status
+    let itemCount: Int
     /// Includes skips, which are not problems.
     let problems: [ActivityProblem]
     let confirmations: [ActivityConfirmation]
@@ -246,20 +248,29 @@ struct ActivityResult {
     let replacesOriginals: Bool
     let warnings: [ActivityWarning]
     let skipped: Int
-    let details: String
+    let batchSummary: BatchSummary
+    var details: String { batchSummary.details }
     let hasHistory: Bool
 
-    init(_ outcome: BatchOutcome, fileNames: [String]? = nil, awaitingConsent session: ActivitySession? = nil) {
+    init(
+        _ outcome: BatchOutcome, fileNames: [String]? = nil, awaitingConsent session: ActivitySession? = nil,
+        excluding resolved: Set<Int> = [], questionsOnly: Bool = false
+    ) {
         var problems: [ActivityProblem] = []
+        var aborted: [ActivityProblem] = []
         var confirmations: [ActivityConfirmation] = []
         var warnings: [ActivityWarning] = []
+        var warningDetails: [String] = []
         var succeeded = 0
         var failed = 0
         var skipped = 0
+        var cancelled = false
         let questions = session?.unpreservedStreamsByItem ?? [:]
-        for index in outcome.outcomes.indices {
+        let names = fileNames?.count == outcome.inputs.count ? fileNames : nil
+        itemCount = outcome.outcomes.count - resolved.intersection(outcome.outcomes.indices).count
+        for index in outcome.outcomes.indices where !resolved.contains(index) {
             let result = outcome.outcomes[index]
-            let file = fileNames?[index] ?? outcome.inputs[index].first?.lastPathComponent ?? ""
+            let file = names?[index] ?? outcome.inputs[index].first?.lastPathComponent ?? ""
             if outcome.operation == .folderDownloadMedia,
                 case .failed(.invalidInput(.unpreservedStreams(let streams))) = result
             {
@@ -278,6 +289,7 @@ struct ActivityResult {
                     let message = UserMessages.describe(warning)
                     guard !itemMessages.contains(message) else { continue }
                     itemMessages.append(message)
+                    if !resolved.isEmpty { warningDetails.append(String(localized: "“\(file)”: \(message)")) }
                     if let index = warnings.firstIndex(where: { $0.message == message }) {
                         warnings[index].count += 1
                     } else {
@@ -288,19 +300,24 @@ struct ActivityResult {
                 skipped += 1
                 problems.append(ActivityProblem(message: UserMessages.describe(reason, file: file), isFailure: false))
             case .failed(.cancelled):
-                break
+                cancelled = true
+            case .failed(.renameGroupAborted):
+                failed += 1
+                aborted.append(ActivityProblem(.renameGroupAborted, file: file, operation: outcome.operation))
             case .failed(let error):
                 failed += 1
-                problems.append(ActivityProblem(error, file: file, download: outcome.operation == .folderDownloadMedia))
+                problems.append(ActivityProblem(error, file: file, operation: outcome.operation))
             }
         }
-        if outcome.historyFailed {
+        problems += aborted
+        if outcome.historyFailed && !questionsOnly {
             problems.append(
                 ActivityProblem(
                     message: String(localized: "Undo is unavailable because the history could not be saved."),
-                    isFailure: true))
+                    isFailure: true,
+                    reportContext: IssueFailureContext(error: .historyPersistenceFailed, operation: outcome.operation)))
         }
-        if outcome.wasCancelled {
+        if cancelled {
             status = .cancelled
         } else if succeeded + failed + skipped == 0, !confirmations.isEmpty {
             status = .awaitingConfirmation
@@ -315,10 +332,17 @@ struct ActivityResult {
         replacesOriginals = session?.replacesOriginals ?? false
         self.warnings = warnings
         self.skipped = skipped
-        details = BatchSummary(outcome, fileNames: fileNames).details
-        hasHistory = outcome.record != nil
+        if resolved.isEmpty && !questionsOnly {
+            batchSummary = BatchSummary(outcome, fileNames: fileNames, awaitingConsent: questions)
+        } else {
+            batchSummary = BatchSummary(
+                outcome: outcome, succeeded: succeeded, failed: failed, skipped: skipped, problems: problems,
+                confirmations: confirmations, warningDetails: warningDetails, questionsOnly: questionsOnly)
+        }
+        hasHistory = !questionsOnly && outcome.record != nil
     }
 
+    var needsConfirmation: Bool { !confirmations.isEmpty || status == .awaitingConfirmation }
     var noteCount: Int { warnings.reduce(0) { $0 + $1.count } }
     var hasCondensedWarnings: Bool { warnings.contains { $0.count > 1 } }
     var isFailure: Bool { problems.contains(where: \.isFailure) }
@@ -363,14 +387,51 @@ struct ActivityResult {
     }
 }
 
+private extension BatchSummary {
+    init(
+        outcome: BatchOutcome, succeeded: Int, failed: Int, skipped: Int, problems: [ActivityProblem],
+        confirmations: [ActivityConfirmation], warningDetails: [String], questionsOnly: Bool
+    ) {
+        let name = MenuStrings.operationName(outcome.operation)
+        title = succeeded == 0 && failed > 0 ? String(localized: "\(name) failed") : name
+        var counts = [String(localized: "\(succeeded) done")]
+        if skipped > 0 { counts.append(String(localized: "\(skipped) skipped")) }
+        if failed > 0 { counts.append(String(localized: "\(failed) failed")) }
+        if !warningDetails.isEmpty { counts.append(UserMessages.noteCount(warningDetails.count)) }
+        let summary = counts.formatted(.list(type: .and))
+        let questions = confirmations.map { UserMessages.streamsStatement(file: $0.file, streams: $0.streams) }
+        let historyNote = outcome.historyFailed && !questionsOnly ? problems.last?.message : nil
+        let firstProblem = failed + skipped > 0 ? problems.first?.message : questions.first
+        body = [summary, firstProblem, historyNote].compactMap { $0 }.joined(separator: "\n")
+        let reasons = problems.map { problem in
+            [problem.message, problem.technicalDetail].compactMap { $0 }.joined(separator: " ")
+        }
+        var lines = [summary] + reasons + questions + warningDetails
+        if let report = outcome.reportText { lines.append(report) }
+        details = lines.joined(separator: "\n")
+    }
+}
+
 private struct ActivityProblemView: View {
     let problem: ActivityProblem
+    let reportIssue: ((IssueFailureContext) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Label(problem.message, systemImage: problem.isFailure ? "xmark.octagon.fill" : "info.circle")
                 .foregroundStyle(problem.isFailure ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
                 .fixedSize(horizontal: false, vertical: true)
+            if let location = problem.permissionLocation {
+                Button("Open Privacy Settings") {
+                    SystemSettingsPane.open(SystemSettingsPane.permissionAccess(location))
+                }
+                .controlSize(.small)
+            }
+            if problem.isFailure, let context = problem.reportContext, let reportIssue {
+                Button("Report Issue…") { reportIssue(context) }
+                    .buttonStyle(.link)
+                    .controlSize(.small)
+            }
             if let detail = problem.technicalDetail {
                 DisclosureGroup(String(localized: "Details")) {
                     Text(verbatim: detail)
@@ -478,7 +539,7 @@ private struct ActivityView: View {
                     }
                     Divider()
                 }
-                ForEach(Array(log.rows.filter { !$0.dismissed }.enumerated()), id: \.element.id) { position, row in
+                ForEach(Array(log.visibleRows.enumerated()), id: \.element.id) { position, row in
                     if position > 0 { Divider() }
                     ActivityRowView(
                         row: row, running: jobs.active.first { $0.id == row.id }, jobs: jobs,
@@ -518,13 +579,9 @@ private struct ActivityRowView: View {
 
     private var operationName: String { MenuStrings.operationName(row.operation) }
 
-    /// Reflects Undo from anywhere.
-    private var canUndo: Bool {
-        jobs.canUndo(row.batchID) && jobs.recent.first(where: { $0.id == row.batchID })?.undone != true
-    }
-
     private var title: some View {
-        Text(verbatim: row.itemCount > 1 ? "\(operationName) (\(row.itemCount))" : operationName)
+        let count = row.result?.itemCount ?? row.itemCount
+        return Text(verbatim: count > 1 ? "\(operationName) (\(count))" : operationName)
             .font(.headline)
     }
 
@@ -610,19 +667,18 @@ private struct ActivityRowView: View {
                 Label("Done.", systemImage: "checkmark.circle.fill")
             }
             let messages = warnings.map { UserMessages.describe($0) }
-            let unique = messages.enumerated().filter { index, message in !messages.prefix(index).contains(message) }
-                .map(\.element)
+            var seen = Set<String>()
+            let unique = messages.filter { seen.insert($0).inserted }
             notes(unique, count: unique.count)
         case .skipped(let reason): Text(UserMessages.describe(reason, file: file)).foregroundStyle(.secondary)
         case .failed(let error):
             ActivityProblemView(
-                problem: ActivityProblem(error, file: file, download: row.operation == .folderDownloadMedia))
+                problem: ActivityProblem(error, file: file, operation: row.operation), reportIssue: jobs.onReportIssue)
         }
     }
 
-    /// Calm tint: a question, not an error.
     @ViewBuilder private func confirmationStatus(_ streams: [UnpreservedStream], pending: String) -> some View {
-        if (jobs.sessions[row.batchID]?.approvedStreamOmission == true) {
+        if jobs.sessions[row.batchID]?.approvedStreamOmission == true {
             Label(UserMessages.continuedWithout(streams), systemImage: "arrow.down.circle")
                 .foregroundStyle(.secondary)
         } else {
@@ -657,7 +713,7 @@ private struct ActivityRowView: View {
             fileStatus(
                 outcome.outcomes[index], file: outcome.inputs[index].first?.lastPathComponent ?? "",
                 question: row.result?.confirmations.first { $0.index == index }?.streams)
-            Text(verbatim: String(format: "%.1f s", details.elapsedSeconds))
+            Text("\(details.elapsedSeconds.formatted(.number.precision(.fractionLength(1)))) sec")
                 .monospacedDigit().foregroundStyle(.secondary)
             if details.outputBytes > 0 {
                 Text(verbatim: "\(details.originalBytes.fileSize) → \(details.outputBytes.fileSize)")
@@ -741,13 +797,13 @@ private struct ActivityRowView: View {
             .accessibilityLabel(Text("Dismiss", comment: "Remove a completed Activity result"))
         }
         ForEach(Array(result.problems.prefix(Self.visibleNotices).enumerated()), id: \.offset) { _, problem in
-            ActivityProblemView(problem: problem)
+            ActivityProblemView(problem: problem, reportIssue: jobs.onReportIssue)
         }
         if result.problems.count > Self.visibleNotices {
             DisclosureGroup(String(localized: "More Results")) {
                 ForEach(Array(result.problems.dropFirst(Self.visibleNotices).enumerated()), id: \.offset) {
                     _, problem in
-                    ActivityProblemView(problem: problem)
+                    ActivityProblemView(problem: problem, reportIssue: jobs.onReportIssue)
                 }
             }
             .font(.callout)
@@ -777,14 +833,14 @@ private struct ActivityRowView: View {
         notes(result.warnings.map(\.summary), count: result.noteCount)
         if let session = jobs.sessions[row.batchID] {
             DisclosureGroup(String(localized: "File Results")) {
-                ForEach(session.outcome.outcomes.indices, id: \.self) { index in
+                ForEach(jobs.remainingIndices(session.outcome), id: \.self) { index in
                     fileResult(session, index: index)
                 }
             }
             .font(.callout)
         } else if let session = jobs.downloadSessions[row.batchID] {
             DisclosureGroup(String(localized: "File Results")) {
-                ForEach(session.outcome.outcomes.indices, id: \.self) { index in
+                ForEach(jobs.remainingIndices(session.outcome), id: \.self) { index in
                     downloadResult(session, index: index)
                 }
             }
@@ -804,12 +860,8 @@ private struct ActivityRowView: View {
                                 ? String(localized: "Animated and multipage images cannot be compared.")
                                 : String(localized: "Compare original and output images."))
                 }
-                if !session.failedIndices.isEmpty {
-                    Button(String(localized: "Retry Failed…")) { jobs.retry(row.batchID) }
-                        .disabled(!jobs.canRetry(row.batchID))
-                }
             }
-            if let session = jobs.downloadSessions[row.batchID], !session.failedIndices.isEmpty {
+            if !jobs.retryableIndices(row.batchID).isEmpty {
                 Button(String(localized: "Retry Failed…")) { jobs.retry(row.batchID) }
                     .disabled(!jobs.canRetry(row.batchID))
             }
@@ -819,7 +871,7 @@ private struct ActivityRowView: View {
                 }
             }
             Spacer()
-            if result.hasHistory, canUndo {
+            if result.hasHistory, jobs.canUndo(row.batchID) {
                 Button(String(localized: "Undo", comment: "Activity button")) { jobs.undo(row.batchID) }
                     .accessibilityLabel(Text("Undo \(operationName)", comment: "Activity undo button for VoiceOver"))
             }

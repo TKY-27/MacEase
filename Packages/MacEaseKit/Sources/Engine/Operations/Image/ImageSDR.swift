@@ -38,9 +38,8 @@ public enum ImageSDR {
         let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] ?? [:]
         let orientation = try orientation(properties)
         let image = try decodedSDR(source, index: index, orientation: orientation)
-        let metadata = try metadataForSDR(CGImageSourceCopyMetadataAtIndex(source, index, nil), image: image)
         let document = ImageDocument(
-            url: url, contentType: type, frames: [ImageFrame(image: image, duration: 0)], metadata: metadata,
+            url: url, contentType: type, frames: [ImageFrame(image: image, duration: 0)],
             pixelsPerInch: properties[kCGImagePropertyDPIWidth] as? Double ?? ImageDocument.defaultPixelsPerInch)
         let options = ImageOutput.defaultOptions(for: document, format: format, settings: context.settings.image)
         try Task.checkCancellation()

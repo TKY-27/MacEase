@@ -120,7 +120,10 @@ import Testing
 
         let record = try #require(outcome.record)
         #expect(record.operation == .folderNewFile)
-        #expect(record.items == [.derived(output: expected.path, stamp: try FileStamp(of: expected))])
+        #expect(
+            record.items == [
+                .derived(output: expected.path, stamp: try FileStamp(of: expected, includingIdentity: true))
+            ])
 
         let reopenedEngine = try makeEngine(in: workspace)
         #expect(await reopenedEngine.history.records.contains(record))

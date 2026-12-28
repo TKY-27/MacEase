@@ -15,14 +15,9 @@ final class SettingsStore {
         static let language = "language"
         static let appleLanguages = "AppleLanguages"
         static let unreadableSettings = "settings.unreadable"
-        static let showsActivity = "activity.shows"
-        static let activityV22Migrated = "activity.v22Migrated"
         static let legacyMenuPlacements = "menuPlacements"
         static let menuArrangement = "menu.arrangement"
         static let unreadableMenuArrangement = "menu.arrangement.unreadable"
-        static let activityClosesAfterSuccess = "activity.closesAfterSuccess"
-        static let activityClosesAfterCancel = "activity.closesAfterCancel"
-        static let activityClosesAfterFailure = "activity.closesAfterFailure"
         static let finderPreviewEnabled = "finderPreview.enabled"
         static let finderStorageBarEnabled = "finderStorageBar.enabled"
         static let checksForUpdatesAutomatically = "updates.checksAutomatically"
@@ -75,22 +70,6 @@ final class SettingsStore {
 
     var notificationsEnabled: Bool {
         didSet { defaults.set(notificationsEnabled, forKey: Key.notificationsEnabled) }
-    }
-
-    var showsActivity: Bool {
-        didSet { defaults.set(showsActivity, forKey: Key.showsActivity) }
-    }
-
-    var activityClosesAfterSuccess: Bool {
-        didSet { defaults.set(activityClosesAfterSuccess, forKey: Key.activityClosesAfterSuccess) }
-    }
-
-    var activityClosesAfterCancel: Bool {
-        didSet { defaults.set(activityClosesAfterCancel, forKey: Key.activityClosesAfterCancel) }
-    }
-
-    var activityClosesAfterFailure: Bool {
-        didSet { defaults.set(activityClosesAfterFailure, forKey: Key.activityClosesAfterFailure) }
     }
 
     var finderPreviewEnabled: Bool {
@@ -155,8 +134,7 @@ final class SettingsStore {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: [
-            Key.notificationsEnabled: true, Key.showsActivity: true, Key.activityClosesAfterSuccess: true,
-            Key.activityClosesAfterCancel: true, Key.activityClosesAfterFailure: false,
+            Key.notificationsEnabled: true,
             Key.checksForUpdatesAutomatically: true, Key.showsStatusItem: true, Key.showsRecentOperations: true,
             Key.finderStorageBarEnabled: true,
         ])
@@ -193,14 +171,6 @@ final class SettingsStore {
         defaults.removeObject(forKey: Key.legacyMenuPlacements)
         hiddenEntries = hidden
         notificationsEnabled = defaults.bool(forKey: Key.notificationsEnabled)
-        if !defaults.bool(forKey: Key.activityV22Migrated) {
-            defaults.set(true, forKey: Key.showsActivity)
-            defaults.set(true, forKey: Key.activityV22Migrated)
-        }
-        showsActivity = defaults.bool(forKey: Key.showsActivity)
-        activityClosesAfterSuccess = defaults.bool(forKey: Key.activityClosesAfterSuccess)
-        activityClosesAfterCancel = defaults.bool(forKey: Key.activityClosesAfterCancel)
-        activityClosesAfterFailure = defaults.bool(forKey: Key.activityClosesAfterFailure)
         terminalApplicationURL =
             defaults.string(forKey: Key.terminalApplication)
             .flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
@@ -277,10 +247,6 @@ final class SettingsStore {
         hiddenEntries = Self.newInstallHiddenEntries
         menuArrangement = MenuArrangement()
         notificationsEnabled = true
-        showsActivity = true
-        activityClosesAfterSuccess = true
-        activityClosesAfterCancel = true
-        activityClosesAfterFailure = false
         finderPreviewEnabled = false
         finderStorageBarEnabled = true
         checksForUpdatesAutomatically = true

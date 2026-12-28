@@ -37,8 +37,8 @@ import Testing
         return input
     }
 
-    @Test(arguments: [ImageFormat.bmp, .tga, .ico], [Settings.OutputMode.newFile, .replace])
-    func metadataLossFollowsTheOutputMode(format: ImageFormat, mode: Settings.OutputMode) async throws {
+    @Test(arguments: [ImageFormat.bmp, .tga, .ico, .png, .webp], [Settings.OutputMode.newFile, .replace])
+    func conversionsDropMetadataWithoutWarning(format: ImageFormat, mode: Settings.OutputMode) async throws {
         let folder = try AudioSignals.temporaryFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let fields: [MetadataField] = [.exif, .xmp, .iptc]
@@ -51,33 +51,41 @@ import Testing
         let context = ItemContext(
             settings: settings, staging: StagingArea(supportDirectory: support), progress: { _ in })
         defer { context.removeStaging() }
-        if mode == .replace {
-            await #expect(throws: EngineError.imageMetadataUnsupported(fields)) {
-                try await ImageEdits.convert(input, ImageConversion(format: format), context: context)
-            }
-            #expect(context.warnings.isEmpty)
-            #expect(try FileManager.default.contentsOfDirectory(atPath: support.path).isEmpty)
-        } else {
-            guard
-                case .replace(_, let output) = try await ImageEdits.convert(
-                    input, ImageConversion(format: format), context: context)
-            else { Issue.record("Expected a staged conversion"); return }
-            #expect(context.warnings == [.imageMetadataDropped(fields)])
-            try await OutputVerifier.verify(output)
+        guard
+            case .replace(let source, let output) = try await ImageEdits.convert(
+                input, ImageConversion(format: format), context: context)
+        else { Issue.record("Expected a staged conversion"); return }
+        #expect(source == input)
+        #expect(context.warnings.isEmpty)
+        try await OutputVerifier.verify(output)
+        let bytes = try Data(contentsOf: output.url)
+        for value in ["Fixture Lens", "Fixture Caption", "Fixture XMP"] {
+            #expect(original.range(of: Data(value.utf8)) != nil)
+            #expect(bytes.range(of: Data(value.utf8)) == nil)
         }
         #expect(try Data(contentsOf: input) == original)
     }
 
     @Test(arguments: [[MetadataField.exif], [.xmp], [.iptc]])
-    func metadataWarningsNameOnlyPresentClasses(fields: [MetadataField]) async throws {
+    func eachMetadataClassIsOmittedFromTIFF(fields: [MetadataField]) async throws {
         let folder = try AudioSignals.temporaryFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let input = try taggedJPEG(in: folder, fields: fields)
         let context = ItemContext(
             settings: Settings(), staging: StagingArea(supportDirectory: folder), progress: { _ in })
         defer { context.removeStaging() }
-        _ = try await ImageEdits.convert(input, ImageConversion(format: .bmp), context: context)
-        #expect(context.warnings == [.imageMetadataDropped(fields)])
+        guard
+            case .replace(_, let output) = try await ImageEdits.convert(
+                input, ImageConversion(format: .tiff), context: context)
+        else { Issue.record("Expected a staged TIFF"); return }
+        let properties = try ImageFixtures.properties(output.url)
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        #expect(exif?[kCGImagePropertyExifLensModel] == nil)
+        #expect(properties[kCGImagePropertyIPTCDictionary] == nil)
+        if let metadata = CGImageSourceCopyMetadataAtIndex(try ImageFixtures.source(output.url), 0, nil) {
+            #expect(CGImageMetadataCopyTagWithPath(metadata, nil, "fixture:label" as CFString) == nil)
+        }
+        #expect(context.warnings.isEmpty)
     }
 
     @Test func emptyMetadataDoesNotRefuseReplacement() async throws {
@@ -98,8 +106,13 @@ import Testing
                 properties: [
                     kCGImagePropertyExifDictionary: [:], kCGImagePropertyIPTCDictionary: [:],
                     kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitudeRef: ""],
+                    kCGImagePropertyMakerAppleDictionary: ["33": 1, "48": 1],
                 ]
             ).isEmpty)
+        let maker: [String: Any] = ["33": 1, "48": 1, "17": "Source identifier"]
+        let properties: [CFString: Any] = [kCGImagePropertyMakerAppleDictionary: maker]
+        #expect(ImageMetadata.appleCalibration(in: properties) == ["33": 1, "48": 1])
+        #expect(ImageMetadata.presentFields(nil, properties: properties) == [.exif])
     }
 
     @Test(arguments: ["", "Retained value"])
@@ -131,8 +144,9 @@ import Testing
             case .replace(_, let output) = try await ImageMetadata.strip(
                 input, fields: Set(MetadataField.allCases), context: context)
         else { Issue.record("Expected stripped metadata"); return }
-        let document = try await ImageDocument.load(output.url)
-        #expect(try document.metadataFields().isEmpty)
+        let metadata = CGImageSourceCopyMetadataAtIndex(try ImageFixtures.source(output.url), 0, nil)
+        #expect(try ImageMetadata.presentFields(metadata, properties: ImageFixtures.properties(output.url)).isEmpty)
+        #expect(try ImageFixtures.rawBytes(output.url) == ImageFixtures.rawBytes(input))
         #expect(context.warnings.isEmpty)
     }
 

@@ -21,7 +21,9 @@ enum FLV {
     static let audioTrack = 2
     private static let amfNestingLimit = 16
     private static let amfString: UInt8 = 2
-    /// Technical fields; titles and authors stay protected.
+    private static let descriptiveKeys: Set<String> = [
+        "title", "author", "artist", "album", "description", "comment", "copyright", "genre", "date", "creationdate",
+    ]
     private static let regeneratedMetadataKeys: Set<String> = [
         "duration", "width", "height", "framerate", "videocodecid", "videodatarate", "audiocodecid",
         "audiodatarate", "audiosamplerate", "audiosamplesize", "audiodelay", "stereo", "filesize", "datasize",
@@ -182,7 +184,7 @@ enum FLV {
         return numbers
     }
 
-    static func isRegeneratedMetadata(_ body: [UInt8]) throws -> Bool {
+    static func canDiscardMetadata(_ body: [UInt8], timestamp: Int64) throws -> Bool {
         var offset = 0
         guard body.first == amfString, try readString(body, &offset) == "onMetaData",
             offset < body.count, body[offset] == 8 || body[offset] == 3
@@ -193,7 +195,11 @@ enum FLV {
         while offset < body.count {
             let key = try readKey(body, &offset)
             if key.isEmpty, offset < body.count, body[offset] == 9 { return offset + 1 == body.count }
-            guard regeneratedMetadataKeys.contains(key) else { return false }
+            if !regeneratedMetadataKeys.contains(key) {
+                guard timestamp == 0, descriptiveKeys.contains(key.lowercased()),
+                    offset < body.count, body[offset] == amfString || body[offset] == 12
+                else { return false }
+            }
             var ignored: [String: Double] = [:]
             try readValue(body, &offset, depth: 1, numbers: &ignored)
         }

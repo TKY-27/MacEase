@@ -19,7 +19,10 @@ public struct BatchOutcome: Sendable {
     public let reportText: String?
     public let record: BatchRecord?
     public let historyFailed: Bool
+    public var historyError: EngineError? { historyFailed ? .historyPersistenceFailed : nil }
     public let details: [ItemDetails]
+    // History can be cleared mid-download.
+    public internal(set) var downloadCommits: [CommitRecord] = []
 
     public var wasCancelled: Bool { outcomes.contains(.failed(.cancelled)) }
 }
@@ -56,6 +59,7 @@ public struct BatchProgress: Sendable {
     public let currentItem: Int?
     public let itemPhases: [ItemPhase]
     public let itemOutcomes: [ItemOutcome?]
+    public let downloadStamps: [Int: [URL: FileStamp]]
     public let elapsedSeconds: [Double]
 }
 
@@ -69,11 +73,19 @@ public final class JobEngine: Sendable {
     private let committer = FileCommitter()
     private let logger = Logger(category: "jobs")
 
-    public init(supportDirectory: URL, concurrency: Int, hatchExtractions: HatchExtractionStore? = nil) throws {
+    public convenience init(supportDirectory: URL, concurrency: Int, hatchExtractions: HatchExtractionStore? = nil)
+        throws
+    {
         try FileManager.default.createDirectory(at: supportDirectory, withIntermediateDirectories: true)
-        history = HistoryStore(supportDirectory: supportDirectory)
+        self.init(
+            history: HistoryStore(supportDirectory: supportDirectory), concurrency: concurrency,
+            hatchExtractions: hatchExtractions)
+    }
+
+    init(history: HistoryStore, concurrency: Int, hatchExtractions: HatchExtractionStore? = nil) {
+        self.history = history
         staging = history.staging
-        self.hatchExtractions = hatchExtractions ?? HatchExtractionStore(supportDirectory: supportDirectory)
+        self.hatchExtractions = hatchExtractions ?? HatchExtractionStore(supportDirectory: staging.supportDirectory)
         cpuGate = LaneGate(width: concurrency)
     }
 
@@ -112,9 +124,31 @@ public final class JobEngine: Sendable {
 
     private struct ItemResultSummary: Sendable {
         let index: Int
+        let inputs: [URL]
         let outcome: ItemOutcome
         let text: (String, TextDestination)?
         let details: ItemDetails
+        let failedRename: URL?
+
+        func renameResults() -> [Self] {
+            inputs.enumerated().map { position, source in
+                let result: ItemOutcome
+                var detail = ItemDetails()
+                detail.elapsedSeconds = details.elapsedSeconds
+                detail.inputStamps[source] = details.inputStamps[source]
+                if case .succeeded(let outputs, let warnings) = outcome {
+                    let destination = outputs[position]
+                    result = .succeeded(outputs: [destination], warnings: warnings)
+                    detail.outputStamps[destination] = details.outputStamps[destination]
+                } else if let failedRename, failedRename != source {
+                    result = .failed(.renameGroupAborted)
+                } else {
+                    result = outcome
+                }
+                return Self(
+                    index: position, inputs: [source], outcome: result, text: nil, details: detail, failedRename: nil)
+            }
+        }
     }
 
     /// Cancel the calling task to stop.
@@ -132,22 +166,41 @@ public final class JobEngine: Sendable {
     ) async -> BatchOutcome {
         await history.beginBatch(batch.id)
         let tracker = BatchTracker(itemCount: batch.items.count, reporting: reporting)
-        let summaries = await withTaskGroup(of: ItemResultSummary.self) { group in
+        let nestedSelection =
+            batch.operation == .folderRename && batch.items.count > 1
+            && RenameRules.nestedTarget(in: batch.items.flatMap(\.inputs)) != nil
+        let grouped = await withTaskGroup(of: ItemResultSummary.self) { group in
             for (index, workItem) in batch.items.enumerated() {
                 group.addTask {
                     let context = ItemContext(
-                        settings: settings, staging: self.staging, hatchExtractions: self.hatchExtractions,
+                        settings: settings, staging: self.staging,
+                        hatchExtractions: workItem.extractionSessionID.map {
+                            HatchExtractionStore(store: self.hatchExtractions, sessionID: $0)
+                        } ?? self.hatchExtractions,
                         omittedStreams: workItem.omittedStreams,
                         phase: { tracker.phase(index, phase: $0, report: progress) }
                     ) { fraction in
                         tracker.update(index, fraction: fraction, report: progress)
                     }
                     let started = Date()
-                    let (outcome, text) = await self.perform(workItem, of: batch, context: context, tracker: tracker)
-                    tracker.finish(index, outcome: outcome, report: progress)
+                    var failedRename: URL?
+                    let result: (ItemOutcome, (String, TextDestination)?)
+                    if nestedSelection {
+                        result = (.failed(.nestedRenameTargets), nil)
+                    } else {
+                        result = await self.perform(
+                            workItem, of: batch, context: context, tracker: tracker, failedRename: &failedRename)
+                    }
+                    let (outcome, text) = result
                     var details = context.details
+                    tracker.finish(
+                        index, outcome: outcome,
+                        downloadStamps: batch.operation == .folderDownloadMedia ? details.outputStamps : [:],
+                        report: progress)
                     details.elapsedSeconds = Date().timeIntervalSince(started)
-                    return ItemResultSummary(index: index, outcome: outcome, text: text, details: details)
+                    return ItemResultSummary(
+                        index: index, inputs: workItem.inputs, outcome: outcome, text: text, details: details,
+                        failedRename: failedRename)
                 }
             }
             var collected: [ItemResultSummary] = []
@@ -164,6 +217,10 @@ public final class JobEngine: Sendable {
         }
 
         await history.endBatch(batch.id)
+        let summaries =
+            batch.operation == .folderRename
+            ? grouped.flatMap { batch.items[$0.index].reportsIndividualRenames ? $0.renameResults() : [$0] }
+            : grouped
         let texts = summaries.compactMap(\.text)
         let clipboard = texts.filter { $0.1 == .clipboard }.map(\.0)
         let reports = texts.filter { $0.1 == .report }.map(\.0)
@@ -171,13 +228,14 @@ public final class JobEngine: Sendable {
         return BatchOutcome(
             batchID: batch.id,
             operation: batch.operation,
-            inputs: batch.items.map(\.inputs),
+            inputs: summaries.map(\.inputs),
             outcomes: summaries.map(\.outcome),
             clipboardText: clipboard.isEmpty ? nil : clipboard.joined(separator: "\n"),
             reportText: showsReport ? (reports.isEmpty ? clipboard : reports).joined(separator: "\n") : nil,
             record: await history.records.last { $0.id == batch.id },
             historyFailed: tracker.historyFailed,
-            details: summaries.map(\.details)
+            details: summaries.map(\.details),
+            downloadCommits: tracker.downloadCommits
         )
     }
 
@@ -224,7 +282,8 @@ public final class JobEngine: Sendable {
         _ workItem: WorkItem,
         of batch: Batch,
         context: ItemContext,
-        tracker: BatchTracker
+        tracker: BatchTracker,
+        failedRename: inout URL?
     ) async -> (ItemOutcome, (String, TextDestination)?) {
         let gate: LaneGate
         switch workItem.lane {
@@ -265,6 +324,7 @@ public final class JobEngine: Sendable {
                     }
                     context.recordInputs(identities)
                 }
+                if workItem.durableArchive { try await history.prepareForExtraction() }
                 result = try await produce(workItem, context: context)
                 if context.omittedStreams != workItem.omittedStreams { inputStamps = context.details.inputStamps }
                 if case .hatchExtraction = result {
@@ -291,10 +351,17 @@ public final class JobEngine: Sendable {
                 await self.commitDurable(result, batch: batch, context: context, tracker: tracker)
             }.value
         }
-        do {
-            try await history.commitGate.acquire()
-        } catch {
-            return (.failed(EngineError.wrapping(error, path: path)), nil)
+        let needsCommit: Bool
+        switch result {
+        case .text, .skipped: needsCommit = false
+        default: needsCommit = true
+        }
+        if needsCommit {
+            do {
+                try await history.commitGate.acquire()
+            } catch {
+                return (.failed(EngineError.wrapping(error, path: path)), nil)
+            }
         }
         var records: [CommitRecord] = []
         let outcome: (ItemOutcome, (String, TextDestination)?)
@@ -305,14 +372,19 @@ public final class JobEngine: Sendable {
                 inputs: workItem.inputs,
                 inputStamps: inputStamps,
                 context: context, batch: batch, tracker: tracker, records: &records)
+        } catch let issue as FileCommitter.RenameIssue {
+            failedRename = issue.source
+            outcome = (issue.reason == .retryInputChanged ? .skipped(.changedSinceScan) : .failed(issue.reason), nil)
         } catch FileCommitter.Failure.changedSinceScan {
             outcome = (.skipped(.changedSinceScan), nil)
         } catch {
             let engineError = EngineError.wrapping(error, path: path, otherwise: EngineError.commitFailed)
             outcome = (.failed(logged(engineError, batch: batch, workItem: workItem)), nil)
         }
-        await recordCommits(&records, batch: batch, tracker: tracker)
-        await history.commitGate.release()
+        if needsCommit {
+            await recordCommits(&records, batch: batch, tracker: tracker)
+            await history.commitGate.release()
+        }
         return outcome
     }
 
@@ -337,6 +409,7 @@ public final class JobEngine: Sendable {
     private func recordCommits(_ records: inout [CommitRecord], batch: Batch, tracker: BatchTracker) async {
         guard !records.isEmpty else { return }
         defer { records.removeAll(keepingCapacity: true) }
+        if batch.operation == .folderDownloadMedia { tracker.trackDownloads(records) }
         do {
             try await history.record(
                 records, batch: batch.id, operation: batch.operation)
@@ -463,21 +536,22 @@ public final class JobEngine: Sendable {
             }
         case .created(let destination, let staged):
             try await history.checkAcceptingCommits()
+            func recordCreated(_ output: FileCommitter.Committed) {
+                records.append(.derived(output: output.output.path, stamp: output.stamp))
+                // Paths can be reused after coordination.
+                if let stamp = output.stamp, stamp.size != nil { context.recordOutput(output.output, stamp: stamp) }
+            }
             let committed: [FileCommitter.Committed]
             do {
                 committed = try await committer.create(
                     staged, in: destination, phase: { context.phase($0) }, progress: { context.progress($0) })
             } catch let failure as FileCommitter.CreationFailure {
-                for output in failure.retained {
-                    records.append(.derived(output: output.output.path, stamp: output.stamp))
-                    recordOutput(output.output, stamp: output.stamp, context: context)
-                }
+                for output in failure.retained { recordCreated(output) }
                 throw failure.reason
             }
             for output in committed {
-                records.append(.derived(output: output.output.path, stamp: output.stamp))
+                recordCreated(output)
                 outputs.append(output.output)
-                recordOutput(output.output, stamp: output.stamp, context: context)
             }
         case .exported(let source, let stamp, let destination, let staged, let preservingAttributes):
             for file in staged {
@@ -490,7 +564,16 @@ public final class JobEngine: Sendable {
                 recordOutput(output.output, stamp: output.stamp, context: context)
                 await recordCommits(&records, batch: batch, tracker: tracker)
             }
+        case .sequentialRename(let plans):
+            context.recordInputs(
+                Dictionary(plans.map { ($0.source, $0.sourceStamp) }, uniquingKeysWith: { first, _ in first }))
+            let committed = try await history.sequentialRename(plans, batch: batch)
+            for renamed in committed {
+                outputs.append(renamed.output)
+                if let stamp = renamed.stamp { context.recordOutput(renamed.output, stamp: stamp) }
+            }
         case .rename(let plans):
+            try FileCommitter.validateRenameTargets(plans.map(\.url))
             for plan in plans {
                 try Task.checkCancellation()
                 guard AvailableName.checkedName(plan.newName) else {
@@ -499,7 +582,8 @@ public final class JobEngine: Sendable {
                 guard plan.newName != plan.url.lastPathComponent else { continue }
                 try await history.checkAcceptingCommits()
                 let renamed = try committer.rename(
-                    plan.url, to: plan.newName, requiresExactName: batch.operation == .folderRename)
+                    plan.url, to: plan.newName, requiresExactName: batch.operation == .folderRename,
+                    sourceStamp: plan.sourceStamp)
                 records.append(
                     .renamed(
                         from: plan.url.path, to: renamed.output.path,
@@ -568,6 +652,8 @@ private final class BatchTracker: Sendable {
     private struct State {
         var phases: [ItemPhase]
         var outcomes: [ItemOutcome?]
+        var downloadStamps: [Int: [URL: FileStamp]] = [:]
+        var downloadCommits: [CommitRecord] = []
         var fractions: [Double?]
         var current: Int?
         var firstUnfinished = 0
@@ -638,9 +724,12 @@ private final class BatchTracker: Sendable {
         }
     }
 
-    func finish(_ index: Int, outcome: ItemOutcome, report: (BatchProgress) -> Void) {
+    func finish(
+        _ index: Int, outcome: ItemOutcome, downloadStamps: [URL: FileStamp], report: (BatchProgress) -> Void
+    ) {
         state.withLock {
             $0.outcomes[index] = outcome
+            if !downloadStamps.isEmpty { $0.downloadStamps[index] = downloadStamps }
             $0.setPhase(.finished, at: index)
             snapshot(&$0, report: report)
         }
@@ -682,10 +771,12 @@ private final class BatchTracker: Sendable {
                 fraction: state.phases.isEmpty ? 1 : Double(state.completed) / Double(state.phases.count),
                 sequence: state.sequence, stageFractions: fractions,
                 completedItems: state.completed, currentItem: state.current, itemPhases: phases,
-                itemOutcomes: outcomes,
+                itemOutcomes: outcomes, downloadStamps: state.downloadStamps,
                 elapsedSeconds: Array(repeating: elapsed, count: state.phases.count)))
     }
 
     func markHistoryFailed() { state.withLock { $0.failedHistory = true } }
     var historyFailed: Bool { state.withLock { $0.failedHistory } }
+    func trackDownloads(_ commits: [CommitRecord]) { state.withLock { $0.downloadCommits += commits } }
+    var downloadCommits: [CommitRecord] { state.withLock { $0.downloadCommits } }
 }

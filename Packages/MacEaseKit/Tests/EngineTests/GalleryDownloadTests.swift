@@ -66,10 +66,7 @@ import Testing
         #expect(GalleryDownloader.isSingleGallery(route: route, page: page) == admitted)
     }
 
-    @Test func verificationRejectsPartialFilesAndLinks() async throws {
-        let root = try AudioSignals.temporaryFolder().resolvingSymlinksInPath()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let imageURL = root.appending(path: "image.png")
+    private func writeImage(to imageURL: URL) throws {
         let context = try #require(
             CGContext(
                 data: nil, width: 12, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
@@ -78,6 +75,51 @@ import Testing
         let writer = try #require(CGImageDestinationCreateWithURL(imageURL as CFURL, "public.png" as CFString, 1, nil))
         CGImageDestinationAddImage(writer, image, nil)
         #expect(CGImageDestinationFinalize(writer))
+    }
+
+    @Test func multipleGalleriesKeepTheirOwnNamesAndSourceRecords() async throws {
+        let folder = try TestVolume.makeFolder()
+        let pinned = try MediaDownloadPolicyTests.pinnedTools()
+        let tools = try MediaDownloadPolicyTests.loopbackTools(pinned, in: folder)
+        let names = ["春", "秋"]
+        for file in ["one.png", "two.png"] { try writeImage(to: folder.appending(path: file)) }
+        try await DownloadedMediaRepairTests.serving(folder, tools: pinned) { port in
+            let pages = try ["one", "two"].map { try #require(URL(string: "http://127.1:\(port)/\($0).png")) }
+            let downloader = try MediaDownloader(tools: tools)
+            let result = try await downloader.analyze(
+                urls: Array(repeating: pages[0], count: 100) + pages, images: true)
+            try #require(result.sources.map(\.webpageURL) == pages, "\(result.failures)")
+            let request = MediaDownloadRequest(
+                destination: folder,
+                selections: zip(result.sources, names).map {
+                    MediaDownloadSelection(source: $0, customName: " .." + $1 + ". ")
+                })
+            let engine = try JobEngine(supportDirectory: folder.appending(path: "support"), concurrency: 2)
+            let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+            try #require(outcome.outcomes.count == pages.count)
+            for (index, result) in outcome.outcomes.enumerated() {
+                guard case .succeeded(let outputs, _) = result, let directory = outputs.first else {
+                    Issue.record("Gallery publication failed: \(result)")
+                    return
+                }
+                #expect(directory.lastPathComponent == names[index])
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                let record = try decoder.decode(
+                    GalleryProvenance.self, from: Data(contentsOf: directory.appending(path: "MacEase Source.json")))
+                #expect(record.source == pages[index])
+                #expect(record.files == ["image.png"])
+                #expect(FileManager.default.fileExists(atPath: directory.appending(path: "image.png").path))
+            }
+            #expect(try await engine.undo(outcome.batchID) == [.restored, .restored])
+        }
+    }
+
+    @Test func verificationRejectsPartialFilesAndLinks() async throws {
+        let root = try AudioSignals.temporaryFolder().resolvingSymlinksInPath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let imageURL = root.appending(path: "image.png")
+        try writeImage(to: imageURL)
         let verified = try await GalleryDownloader.verifyImages(in: root, expectedCount: 1)
         #expect(verified.map { $0.resolvingSymlinksInPath() } == [imageURL])
         await #expect(throws: EngineError.self) {

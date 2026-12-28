@@ -1,5 +1,6 @@
 import AppKit
 import Engine
+import PDFKit
 import SwiftUI
 import XCTest
 
@@ -116,8 +117,6 @@ final class FinderPreviewViewTests: XCTestCase {
         state.urls = [first, second, URL(fileURLWithPath: "/tmp/third.md")]
         state.selectedIndex = 1
         var selected: [Int] = []
-        let (window, host) = try await hostPanel(state) { selected.append($0) }
-        defer { window.orderOut(nil) }
         let field = NSTextField(string: "search")
         field.frame = NSRect(x: 0, y: 0, width: 100, height: 22)
         let textView = NSTextView(frame: NSRect(x: 0, y: 30, width: 100, height: 40))
@@ -125,7 +124,10 @@ final class FinderPreviewViewTests: XCTestCase {
         textView.isEditable = false
         textView.setSelectedRange(NSRange(location: 0, length: 4))
         let selectionHolder = CopyableSelectionView(frame: NSRect(x: 0, y: 80, width: 40, height: 40))
-        for view in [field, textView, selectionHolder] as [NSView] { host.addSubview(view) }
+        let (window, host) = try await hostPanel(state, responders: [field, textView, selectionHolder]) {
+            selected.append($0)
+        }
+        defer { window.orderOut(nil) }
         let next = try arrow(right: true, modifiers: [.command, .option])
 
         for responder in [field, textView, selectionHolder] as [NSView] {
@@ -250,7 +252,7 @@ final class FinderPreviewViewTests: XCTestCase {
     func testDividerAndGripStayOnPhysicalSidesInEitherLayoutDirection() async throws {
         let cases: [(FinderPreviewGeometry.Dock, Bool, LayoutDirection)] = [
             (.left, true, .rightToLeft), (.right, false, .rightToLeft), (.left, true, .leftToRight),
-            (.right, false, .leftToRight),
+            (.right, false, .leftToRight), (.inset, true, .leftToRight), (.inset, true, .rightToLeft),
         ]
         for (dock, gripOnLeft, direction) in cases {
             let state = FinderPreviewState()
@@ -258,6 +260,8 @@ final class FinderPreviewViewTests: XCTestCase {
             let (window, host) = try await hostPanel(state, layoutDirection: direction) { _ in }
             defer { window.orderOut(nil) }
             let grip = try XCTUnwrap(Self.descendant(of: host) { $0 is PreviewResizeEdge.ResizeView })
+            let edge = try XCTUnwrap(grip as? PreviewResizeEdge.ResizeView)
+            XCTAssertEqual(edge.left, gripOnLeft)
             let frame = grip.convert(grip.bounds, to: host)
             XCTAssertEqual(
                 gripOnLeft ? frame.minX : host.bounds.maxX - frame.maxX, 0, accuracy: 0.5, "\(dock) \(direction)")
@@ -271,6 +275,98 @@ final class FinderPreviewViewTests: XCTestCase {
             // The separator darkens the edge facing Finder.
             XCTAssertNotEqual(left, right, accuracy: 0.01, "\(dock) \(direction)")
             XCTAssertEqual(left > right, gripOnLeft, "\(dock) \(direction) divider is on the wrong edge")
+        }
+    }
+
+    func testReducedTransparencyRoundsOnlyTheOuterCornersAndContrastStrengthensTheRim() throws {
+        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+            for dock in [FinderPreviewGeometry.Dock.right, .left, .inset] {
+                func render(_ contrast: ColorSchemeContrast) throws -> NSBitmapImageRep {
+                    let view = Color.clear.frame(width: 28, height: 72)
+                        .modifier(FinderPreviewSurface(dock: dock, reduceTransparency: true, contrast: contrast))
+                        .environment(\.layoutDirection, direction)
+                        .environment(\.colorScheme, .light)
+                        .environment(\.displayScale, 2)
+                    let renderer = ImageRenderer(content: view)
+                    renderer.scale = 2
+                    return NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+                }
+                let standard = try render(.standard)
+                let increased = try render(.increased)
+                let seam = dock == .right ? 0 : standard.pixelsWide - 1
+                let outer = standard.pixelsWide - 1 - seam
+                for bitmap in [standard, increased] {
+                    for y in [1, bitmap.pixelsHigh - 2] {
+                        XCTAssertEqual(bitmap.colorAt(x: seam, y: y)?.alphaComponent, 1)
+                        XCTAssertEqual(bitmap.colorAt(x: outer, y: y)?.alphaComponent, 0)
+                    }
+                    XCTAssertEqual(bitmap.colorAt(x: 28, y: 72)?.alphaComponent, 1)
+                }
+                func brightness(_ bitmap: NSBitmapImageRep, _ x: Int) throws -> CGFloat {
+                    try XCTUnwrap(bitmap.colorAt(x: x, y: 72)?.usingColorSpace(.deviceRGB)).brightnessComponent
+                }
+                XCTAssertLessThan(try brightness(increased, outer), try brightness(standard, outer))
+                XCTAssertLessThan(try brightness(increased, seam), try brightness(standard, seam))
+                let inside = seam == 0 ? 1 : seam - 1
+                XCTAssertEqual(try brightness(increased, inside), try brightness(increased, 28), accuracy: 0.01)
+            }
+        }
+    }
+
+    func testLockedAndUnreadablePDFsKeepThePlaceholderReadingSurface() async throws {
+        let directory = try PreviewFixtures.directory(self)
+        let source = try PreviewFindTests.pdf(pages: ["page"], in: directory)
+        let locked = directory.appending(path: "locked.pdf")
+        let broken = directory.appending(path: "broken.pdf")
+        let document = try XCTUnwrap(PDFDocument(url: source))
+        XCTAssertTrue(
+            document.write(to: locked, withOptions: [.userPasswordOption: "test", .ownerPasswordOption: "owner"]))
+        try Data("invalid".utf8).write(to: broken)
+        try await PreviewFixtures.withAccessibilityEnabled {
+            let state = FinderPreviewState()
+            let (window, host) = try await hostPanel(state) { _ in }
+            defer { window.orderOut(nil) }
+            @MainActor func bodyColor() throws -> NSColor {
+                window.layoutIfNeeded()
+                window.displayIfNeeded()
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                return try XCTUnwrap(bitmap.colorAt(x: 24, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.deviceRGB))
+            }
+            let placeholder = try bodyColor()
+            XCTAssertGreaterThan(placeholder.alphaComponent, 0.8)
+            for url in [locked, broken] {
+                state.generation += 1
+                state.urls = [url]
+                state.trust = PreviewTrust(level: .standard, resolvedPath: url.path)
+                state.kind = .pdf
+                try await waitUntil {
+                    if url == locked { return Self.descendant(of: host) { $0 is NSSecureTextField } != nil }
+                    return PreviewFixtures.visibleTexts(in: host).contains("This preview could not be displayed.")
+                }
+                let color = try bodyColor()
+                XCTAssertEqual(color.alphaComponent, placeholder.alphaComponent, accuracy: 0.02)
+                XCTAssertEqual(color.brightnessComponent, placeholder.brightnessComponent, accuracy: 0.03)
+            }
+        }
+    }
+
+    func testChevronPointsTowardFinderForCollapseAndAwayForExpand() throws {
+        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+            for dock in [FinderPreviewGeometry.Dock.right, .left, .inset] {
+                for expanding in [false, true] {
+                    let symbol = dock.chevron(expanding: expanding)
+                    let expectedLeft = dock == .right ? !expanding : expanding
+                    let image = Image(systemName: symbol).font(.system(size: 32))
+                        .frame(width: 48, height: 48).environment(\.layoutDirection, direction)
+                    let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: image).cgImage))
+                    let center = (0..<bitmap.pixelsWide).filter {
+                        (bitmap.colorAt(x: $0, y: bitmap.pixelsHigh / 2)?.alphaComponent ?? 0) > 0.5
+                    }
+                    let tip = try XCTUnwrap(center.first)
+                    XCTAssertEqual(tip < bitmap.pixelsWide / 2, expectedLeft, "\(dock) \(direction) \(expanding)")
+                }
+            }
         }
     }
 
@@ -292,7 +388,7 @@ final class FinderPreviewViewTests: XCTestCase {
     }
 
     private func hostPanel(
-        _ state: FinderPreviewState, layoutDirection: LayoutDirection = .leftToRight,
+        _ state: FinderPreviewState, layoutDirection: LayoutDirection = .leftToRight, responders: [NSView] = [],
         select: @escaping (Int) -> Void
     ) async throws -> (NSWindow, NSHostingView<some View>) {
         let settings = SettingsStore(defaults: try makeIsolatedDefaults())
@@ -308,6 +404,7 @@ final class FinderPreviewViewTests: XCTestCase {
                 resize: { _ in }, tuck: { _ in }
             )
             .environment(\.layoutDirection, layoutDirection)
+            .overlay { if !responders.isEmpty { TestResponders(views: responders) } }
             .onAppear { mounted = true })
         window.contentView = host
         window.level = .belowDesktop

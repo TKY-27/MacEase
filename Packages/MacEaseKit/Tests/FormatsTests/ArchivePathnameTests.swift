@@ -26,7 +26,7 @@ import Testing
             source = pathlib.Path(sys.argv[1])
             class RawName(zipfile.ZipInfo):
                 def __init__(self, name):
-                    super().__init__('placeholder')
+                    super().__init__(name.hex())
                     self.raw_name = name
                 def _encodeFilenameFlags(self):
                     return self.raw_name, self.flag_bits & ~0x800

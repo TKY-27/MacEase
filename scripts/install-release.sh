@@ -47,7 +47,10 @@ pin=3893117e1eb91e96e9779d58748bf8577c940c6b3d83b2d5dd307034ba1a7f8b
 mkdir "$volume"
 hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$volume" release.dmg -quiet
 # The pinned signer replaces Gatekeeper review.
-ditto --noqtn "$volume/MacEase.app" MacEase.app
+if ! ditto --noqtn --noclone --hfsCompression "$volume/MacEase.app" MacEase.app; then
+    rm -rf MacEase.app
+    ditto --noqtn "$volume/MacEase.app" MacEase.app
+fi
 hdiutil detach "$volume" -quiet
 verify_app() {
     local bundle=$1 identifier

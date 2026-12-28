@@ -10,16 +10,22 @@ struct FeedbackFixture {
         }
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        defaults.set(false, forKey: "activity.shows")
         let first = SettingsStore(defaults: defaults)
-        precondition(first.showsActivity, "v2.2 must enable Activity once")
-        precondition(defaults.bool(forKey: "activity.v22Migrated"), "Migration marker must persist")
+        precondition(first.notificationsEnabled)
+        for key in ["shows", "v22Migrated", "closesAfterSuccess", "closesAfterCancel", "closesAfterFailure"] {
+            precondition(defaults.object(forKey: "activity.\(key)") == nil)
+        }
 
-        first.showsActivity = false
+        defaults.set(false, forKey: "activity.shows")
+        defaults.set(true, forKey: "activity.closesAfterFailure")
+        first.notificationsEnabled = false
         let second = SettingsStore(defaults: defaults)
-        precondition(!second.showsActivity, "A later explicit off must persist")
+        precondition(!second.notificationsEnabled)
         second.resetAll()
-        precondition(second.showsActivity, "Reset must restore automatic Activity")
+        precondition(second.notificationsEnabled)
+        precondition(defaults.object(forKey: "activity.v22Migrated") == nil)
+        precondition(defaults.object(forKey: "activity.shows") as? Bool == false)
+        precondition(defaults.bool(forKey: "activity.closesAfterFailure"))
 
         defaults.set("99.0.0", forKey: "availableReleaseVersion")
         defaults.set("https://github.com/TKY-27/MacEase/releases/latest", forKey: "availableReleasePageURL")
@@ -35,6 +41,5 @@ struct FeedbackFixture {
         precondition(
             updates.officialDownloadURL.absoluteString == "https://macease-site.pages.dev/ja/#download",
             "Japanese UI must use the Japanese official site")
-        print("Feedback fixture passed")
     }
 }

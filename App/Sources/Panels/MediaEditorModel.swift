@@ -96,6 +96,7 @@ struct EditorInteraction: Hashable {
 
 @Observable @MainActor
 final class MediaEditorModel {
+    let saveSessionID = UUID()
     var url: URL { values.selectedPhoto ?? initialURLs[0] }
     let initialURLs: [URL]
     let isVideo: Bool

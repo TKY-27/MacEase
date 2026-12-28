@@ -10,6 +10,9 @@ enum UserMessages {
 
     static func technicalDetail(_ error: EngineError) -> String? {
         switch error {
+        case .renameConflict, .renameRecoveryRequired, .nestedRenameTargets, .renameUnsupportedVolume,
+            .renameGroupAborted:
+            nil
         case .decodeFailed(let detail), .encodeFailed(let detail), .commitFailed(let detail),
             .unexpected(let detail), .unsupportedCodec(let detail), .fallbackConversionUnfaithful(let detail),
             .invalidInput(.malformed(let detail)):
@@ -44,12 +47,59 @@ enum UserMessages {
         return String(localized: String.LocalizationValue(reason))
     }
 
+    static func describeDownloadRequestError(_ error: Error) -> String {
+        if case EngineError.invalidInput(.malformed(let reason)) = error { return downloadReason(reason) }
+        return describeActivity(error)
+    }
+
     static func sizeChange(original: Int64, output: Int64) -> String {
         let fraction = Double(output - original) / Double(original)
         if fraction > 0 {
             return String(localized: "Size increased by \(fraction.formatted(.percent.precision(.fractionLength(1))))")
         }
         return String(localized: "Size reduced by \((-fraction).formatted(.percent.precision(.fractionLength(1))))")
+    }
+
+    static func describeUndo(_ outcomes: [UndoOutcome]) -> (body: String, failed: Bool) {
+        let restored = outcomes.filter { $0 == .restored }.count
+        let failure = outcomes.lazy.compactMap { outcome -> String? in
+            guard case .failed(let error, let path) = outcome else { return nil }
+            let file = URL(fileURLWithPath: path).lastPathComponent
+            if error == .permissionDenied(.other) {
+                return String(
+                    localized:
+                        "Couldn’t restore “\(file)”. Check the file lock and folder permissions, then try Undo again.")
+            }
+            return UserMessages.describeResult(error, file: file)
+        }.first
+        let problem =
+            failure
+            ?? outcomes.lazy.compactMap { outcome -> String? in
+                guard case .skipped(let reason, let path) = outcome else { return nil }
+                return UserMessages.describe(reason, file: URL(fileURLWithPath: path).lastPathComponent)
+            }.first
+        let summary = String(localized: "\(restored) of \(outcomes.count) restored", comment: "Undo notification body")
+        return ([summary, problem].compactMap { $0 }.joined(separator: "\n"), failure != nil)
+    }
+
+    static func describeHistoryError(_ error: Error) -> String {
+        if let failure = error as? UndoFailure {
+            switch failure {
+            case .batchRunning:
+                return String(
+                    localized: "This operation is still running. Undo it after it finishes.",
+                    comment: "Explains why running batches cannot undo")
+            case .historySaveFailedAfterRestore(let outcomes):
+                let warning = String(
+                    localized:
+                        "MacEase couldn’t save the updated undo history. Check free disk space and access to the history folder."
+                )
+                return describeUndo(outcomes).body + "\n" + warning
+            }
+        }
+        return describe(
+            EngineError.wrapping(error, path: "", otherwise: { _ in .historyPersistenceFailed }),
+            file: String(localized: "Undo history"))
     }
 
     static func describeActivity(_ error: Error) -> String {
@@ -93,7 +143,7 @@ enum UserMessages {
         properties.map { property in
             switch property {
             case .descriptiveMetadata: String(localized: "video metadata")
-            case .trackMetadata: String(localized: "track metadata")
+            case .trackMetadata: String(localized: "track playback settings")
             case .language: String(localized: "track language")
             case .volume: String(localized: "track volume")
             case .enabledState: String(localized: "track enabled state")
@@ -280,6 +330,16 @@ enum UserMessages {
             String(
                 localized:
                     "Couldn’t convert “\(file)”: encoding failed. Try another output format or different settings.")
+        case .renameConflict:
+            String(localized: "Can’t rename “\(file)” because the new name is already in use. Refresh the preview.")
+        case .renameRecoveryRequired:
+            String(localized: "Some names could not be restored. Resolve any name conflicts and try again.")
+        case .nestedRenameTargets:
+            String(localized: "Select either the parent folder or its subfolders, then try again.")
+        case .renameUnsupportedVolume:
+            String(localized: "This volume can’t safely rename a sequence. Try again on an APFS volume.")
+        case .renameGroupAborted:
+            String(localized: "“\(file)” was kept because another item in the group could not be renamed.")
         case .commitFailed:
             String(
                 localized:
@@ -508,7 +568,7 @@ enum UserMessages {
         case .maskedContentDropped:
             String(
                 localized:
-                    "Descriptive metadata, previews, cover art and other embedded data not kept: masks hide content.")
+                    "The HDR gain map was removed to keep masked areas hidden.")
         case .pngOptimizationSkipped:
             String(
                 localized:
@@ -778,15 +838,22 @@ struct BatchSummary {
     let body: String
     let details: String
 
-    init(_ outcome: BatchOutcome, fileNames: [String]? = nil) {
+    init(
+        _ outcome: BatchOutcome, fileNames: [String]? = nil, awaitingConsent questions: [Int: [UnpreservedStream]] = [:]
+    ) {
         var succeeded = 0
         var skipped = 0
         var failed = 0
         var firstReason: String?
         var noteCount = 0
         var reasons: [String] = []
+        func addReason(_ message: String) {
+            if firstReason == nil { firstReason = message }
+            reasons.append(message)
+        }
+        let names = fileNames?.count == outcome.inputs.count ? fileNames : nil
         for (index, (result, inputs)) in zip(outcome.outcomes, outcome.inputs).enumerated() {
-            let file = fileNames?[index] ?? inputs.first?.lastPathComponent ?? ""
+            let file = names?[index] ?? inputs.first?.lastPathComponent ?? ""
             switch result {
             case .succeeded(_, let warnings):
                 succeeded += 1
@@ -797,26 +864,20 @@ struct BatchSummary {
                 }
             case .skipped(let reason):
                 skipped += 1
-                let message = UserMessages.describe(reason, file: file)
-                if firstReason == nil { firstReason = message }
-                reasons.append(message)
-            case .failed(let error)
-            where error == .cancelled && outcome.details.indices.contains(index)
-                && outcome.details[index].pausedArchiveSessionID != nil:
-                let message = String(localized: "Paused.")
-                if firstReason == nil { firstReason = message }
-                reasons.append(message)
+                addReason(UserMessages.describe(reason, file: file))
+            case .failed(.renameGroupAborted):
+                failed += 1
+            case .failed(.cancelled):
+                if outcome.details.indices.contains(index), outcome.details[index].pausedArchiveSessionID != nil {
+                    addReason(String(localized: "Paused."))
+                }
             case .failed(.invalidInput(.unpreservedStreams(let streams)))
-            where outcome.operation == .folderDownloadMedia:
-                let message = UserMessages.streamsStatement(file: file, streams: streams)
-                if firstReason == nil { firstReason = message }
-                reasons.append(message)
+            where outcome.operation == .folderDownloadMedia || questions[index] != nil:
+                addReason(UserMessages.streamsStatement(file: file, streams: streams))
             case .failed(let error):
                 failed += 1
                 if outcome.operation == .folderDownloadMedia {
-                    let message = UserMessages.describeDownloadFailure(error, title: file)
-                    if firstReason == nil { firstReason = message }
-                    reasons.append(message)
+                    addReason(UserMessages.describeDownloadFailure(error, title: file))
                     continue
                 }
                 let message = UserMessages.describeResult(error, file: file)
@@ -843,7 +904,9 @@ struct BatchSummary {
         let historyNote =
             outcome.historyFailed
             ? String(localized: "Undo is unavailable because the history could not be saved.") : nil
-        let counts = parts.formatted(.list(type: .and))
+        let counts =
+            succeeded + skipped + failed == 0 && reasons.isEmpty && outcome.wasCancelled
+            ? String(localized: "Cancelled.") : parts.formatted(.list(type: .and))
         body = ([counts] + [firstReason, historyNote].compactMap { $0 })
             .joined(separator: "\n")
         details = ([counts] + reasons + [historyNote, outcome.reportText].compactMap { $0 }).joined(separator: "\n")

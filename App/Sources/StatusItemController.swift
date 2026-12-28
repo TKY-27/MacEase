@@ -13,6 +13,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let settings: SettingsStore
     private let updates: UpdateChecker
     private let showProgress: () -> Void
+    private let openDiagnostics: (@MainActor () -> Void)?
+    private let reportIssue: (@MainActor () -> Void)?
     private let openSettings: () -> Void
     private let openUpdate: @MainActor () -> Void
     private var animationTimer: Timer?
@@ -38,6 +40,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     init(
         configuration: HostConfiguration, jobs: JobCenter, settings: SettingsStore, updates: UpdateChecker,
         showProgress: @escaping () -> Void, openUpdate: @escaping @MainActor () -> Void,
+        openDiagnostics: (@MainActor () -> Void)? = nil, reportIssue: (@MainActor () -> Void)? = nil,
         confirmCopy: @escaping (String, String) -> Void, openSettings: @escaping () -> Void
     ) {
         // Test hosts never touch the menu bar.
@@ -48,6 +51,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.settings = settings
         self.updates = updates
         self.showProgress = showProgress
+        self.openDiagnostics = openDiagnostics
+        self.reportIssue = reportIssue
         self.openSettings = openSettings
         self.openUpdate = openUpdate
         super.init()
@@ -159,7 +164,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                 })
             menu.addItem(.separator())
         }
-        if !jobs.active.isEmpty || !jobs.pausedExtractions.isEmpty || !jobs.sessions.isEmpty {
+        if jobs.hasActivity {
             menu.addItem(
                 ClosureMenuItem(title: String(localized: "Show Activity", comment: "Menu bar item")) {
                     [showProgress] in showProgress()
@@ -211,6 +216,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                 [openSettings] in
                 openSettings()
             })
+        if let openDiagnostics {
+            menu.addItem(ClosureMenuItem(title: String(localized: "Diagnostics & Logs…"), handler: openDiagnostics))
+        }
+        if let reportIssue {
+            menu.addItem(ClosureMenuItem(title: String(localized: "Report Issue…"), handler: reportIssue))
+        }
         menu.addItem(
             ClosureMenuItem(title: String(localized: "Check for Updates", comment: "Menu bar item")) { [updates] in
                 Task { await updates.check(force: true) }

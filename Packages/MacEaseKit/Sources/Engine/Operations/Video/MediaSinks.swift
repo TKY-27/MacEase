@@ -48,7 +48,6 @@ struct OutputTrack {
     var aacBitrate: Int?
     /// Wins over one rebuilt from `track`.
     var format: CMFormatDescription?
-    var metadata: [AVMetadataItem] = []
     var languageCode: String?
     var extendedLanguageTag: String?
     var preferredVolume: Float?
@@ -70,12 +69,12 @@ protocol PacketSink {
 enum Sinks {
     static func make(
         _ container: OutputContainer, url: URL, tracks: [OutputTrack], transform: CGAffineTransform,
-        metadata: [AVMetadataItem] = [], timecode: NativeTimecode? = nil
+        fullFrameRatePlaybackIntent: UInt8? = nil, timecode: NativeTimecode? = nil
     ) throws -> any PacketSink {
         if let fileType = container.fileType {
             return try AssetWriterSink(
-                url: url, fileType: fileType, tracks: tracks, transform: transform, metadata: metadata,
-                timecode: timecode)
+                url: url, fileType: fileType, tracks: tracks, transform: transform,
+                fullFrameRatePlaybackIntent: fullFrameRatePlaybackIntent, timecode: timecode)
         }
         let described = tracks.map(\.track)
         switch container {
@@ -128,11 +127,17 @@ final class AssetWriterSink: PacketSink {
 
     init(
         url: URL, fileType: AVFileType, tracks: [OutputTrack], transform: CGAffineTransform,
-        metadata: [AVMetadataItem] = [], timecode: NativeTimecode? = nil
+        fullFrameRatePlaybackIntent: UInt8? = nil, timecode: NativeTimecode? = nil
     ) throws {
         self.timecode = timecode
         writer = try AVAssetWriter(outputURL: url, fileType: fileType)
-        writer.metadata = metadata
+        if let fullFrameRatePlaybackIntent {
+            let intent = AVMutableMetadataItem()
+            intent.identifier = .quickTimeMetadataFullFrameRatePlaybackIntent
+            intent.dataType = kCMMetadataBaseDataType_UInt8 as String
+            intent.value = NSNumber(value: fullFrameRatePlaybackIntent)
+            writer.metadata = [intent]
+        }
         writer.shouldOptimizeForNetworkUse = true
         var groupedInputs: [Int: [AVAssetWriterInput]] = [:]
         var enabledInputs: [Int: AVAssetWriterInput] = [:]
@@ -151,7 +156,6 @@ final class AssetWriterSink: PacketSink {
             let input = AVAssetWriterInput(
                 mediaType: output.track.isVideo ? .video : .audio, outputSettings: settings, sourceFormatHint: format)
             input.expectsMediaDataInRealTime = false
-            input.metadata = output.metadata
             input.languageCode = output.languageCode
             input.extendedLanguageTag = output.extendedLanguageTag
             input.marksOutputTrackAsEnabled = output.isEnabled

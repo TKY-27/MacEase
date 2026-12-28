@@ -2,6 +2,13 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
+extension UTType {
+    init(imageIOIdentifier identifier: String) {
+        // Reimporting registered types can alias RAW formats.
+        self = UTType(identifier) ?? UTType(importedAs: identifier, conformingTo: .image)
+    }
+}
+
 public enum ImageFormat: String, Codable, CaseIterable, Sendable {
     case png
     case jpeg
@@ -44,7 +51,7 @@ public enum ImageFormat: String, Codable, CaseIterable, Sendable {
         case .gif: .gif
         case .tiff: .tiff
         case .bmp: .bmp
-        case .tga: UTType(importedAs: "com.truevision.tga-image", conformingTo: .image)
+        case .tga: UTType(imageIOIdentifier: "com.truevision.tga-image")
         case .ico: .ico
         case .icns: .icns
         case .svg: .svg
@@ -110,6 +117,7 @@ public struct ImageCompression: Codable, Hashable, Sendable {
     public var goal: CompressionGoal
     public var allowsDownscale: Bool
     public var allowsFrameRateReduction: Bool
+    /// Strip metadata even without recompression.
     public var stripsGPS: Bool
 
     public init(goal: CompressionGoal, allowsDownscale: Bool, allowsFrameRateReduction: Bool, stripsGPS: Bool) {

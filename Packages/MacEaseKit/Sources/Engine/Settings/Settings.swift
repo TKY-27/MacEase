@@ -117,6 +117,7 @@ public struct ImageSettings: Codable, Equatable, Sendable {
     public var allowFrameRateReduction = true
     public var gifDithering = Dithering.ordered
     public var strippedMetadata = Set(MetadataField.allCases)
+    // Kept for older settings files.
     public var keepGPSOnPlatformPresets = false
     public var colorKey = RGBColor.white
     public var colorKeyTolerance = 0.12

@@ -96,14 +96,17 @@ final class PreviewImageViewerTests: XCTestCase {
         let supported = (CGImageDestinationCopyTypeIdentifiers() as? [String]) ?? []
         try XCTSkipUnless(supported.contains("public.heics"), "HEICS writer unavailable on this Mac")
         let url = directory.appending(path: "sequence.heics")
-        let frames = try (0..<3).map { try PreviewImageFixtures.solid(width: 16, height: 16, gray: CGFloat($0) / 2) }
-        try PreviewImageFixtures.write(
-            frames, to: url, typeIdentifier: "public.heics",
-            container: [kCGImagePropertyHEICSDictionary: [kCGImagePropertyHEICSLoopCount: 0]],
-            frame: [kCGImagePropertyHEICSDictionary: [kCGImagePropertyHEICSUnclampedDelayTime: 0.04]])
-
-        let opened = try await PreviewImageSource().open(url)
-        let loaded = try await opened.animation?()
+        // Match the system codec's priority.
+        let loaded = try await Task.detached(priority: .medium) {
+            let frames = try (0..<3).map {
+                try PreviewImageFixtures.solid(width: 16, height: 16, gray: CGFloat($0) / 2)
+            }
+            try PreviewImageFixtures.write(
+                frames, to: url, typeIdentifier: "public.heics",
+                container: [kCGImagePropertyHEICSDictionary: [kCGImagePropertyHEICSLoopCount: 0]],
+                frame: [kCGImagePropertyHEICSDictionary: [kCGImagePropertyHEICSUnclampedDelayTime: 0.04]])
+            return try await PreviewImageSource().open(url).animation?()
+        }.value
         let timing = try XCTUnwrap(loaded)
         XCTAssertEqual(timing.delays.count, 3)
         for delay in timing.delays { XCTAssertEqual(delay, 0.04, accuracy: 0.005) }
@@ -703,8 +706,9 @@ final class PreviewImageViewerTests: XCTestCase {
         try await waitForLiveText(model)
         let opened = try XCTUnwrap(model.opened)
         let window = NSWindow(
-            contentRect: NSRect(x: -5_000, y: 0, width: 400, height: 300), styleMask: [.borderless],
+            contentRect: NSRect(x: -5_000, y: 0, width: 400, height: 300), styleMask: [.titled],
             backing: .buffered, defer: false)
+        window.level = .belowDesktop
         defer { window.orderOut(nil) }
         let scroll = PreviewImageScroll(pixelSize: opened.pixelSize)
         window.contentView = scroll

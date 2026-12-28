@@ -48,13 +48,20 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
 
     private var windows: [ObjectIdentifier: OwnedWindow] = [:]
     private var closing: [UUID: Task<Void, Never>] = [:]
-    /// Closed editors whose cleanup is still running.
-    private var closingEditors = 0
+    /// Activation belongs to the entire application.
+    private static var editorCount = 0
     private var quitAlertShown = false
 
     /// Agents lack a menu bar.
     static func activationPolicy(openEditors: Int) -> NSApplication.ActivationPolicy {
         openEditors > 0 ? .regular : .accessory
+    }
+
+    isolated deinit {
+        let remaining = windows.values.count { $0.session != nil }
+        guard remaining > 0 else { return }
+        Self.editorCount -= remaining
+        updateActivationPolicy()
     }
 
     @discardableResult
@@ -90,8 +97,11 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
         window.setContentSize(
             NSSize(width: min(requested.width, available.width), height: min(requested.height, available.height - 40)))
         windows[ObjectIdentifier(window)] = OwnedWindow(window: window, session: session, cleanup: onClose)
-        updateActivationPolicy()
-        if let session { trackEdits(window, session) }
+        if let session {
+            Self.editorCount += 1
+            updateActivationPolicy()
+            trackEdits(window, session)
+        }
         if let screen {
             let frame = screen.visibleFrame
             window.setFrameOrigin(
@@ -106,6 +116,12 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         requestClose(ObjectIdentifier(sender))
         return false
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        // Direct close skips windowShouldClose.
+        guard let window = notification.object as? NSWindow else { return }
+        beginClose(window, alreadyClosing: true)
     }
 
     func closeAll() async {
@@ -273,22 +289,21 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
         }
     }
 
-    private func beginClose(_ window: NSWindow) {
+    private func beginClose(_ window: NSWindow, alreadyClosing: Bool = false) {
         guard let owned = windows.removeValue(forKey: ObjectIdentifier(window)) else { return }
         // Ends a sheet whose window Discard closed.
         if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .cancel) }
-        if owned.session != nil { closingEditors += 1 }
-        window.orderOut(nil)
+        if !alreadyClosing { window.orderOut(nil) }
         window.contentViewController = nil
         let id = UUID()
-        let task = Task { [weak self] in
+        let task = Task {
             await owned.cleanup()
             owned.window.delegate = nil
-            owned.window.close()
-            self?.closing.removeValue(forKey: id)
+            if !alreadyClosing { owned.window.close() }
+            closing.removeValue(forKey: id)
             if owned.session != nil {
-                self?.closingEditors -= 1
-                self?.updateActivationPolicy()
+                Self.editorCount -= 1
+                updateActivationPolicy()
             }
         }
         closing[id] = task
@@ -296,7 +311,7 @@ final class FeatureWindowHost: NSObject, NSWindowDelegate {
 
     /// Counts editors still cleaning up.
     var wantedActivationPolicy: NSApplication.ActivationPolicy {
-        Self.activationPolicy(openEditors: windows.values.filter { $0.session != nil }.count + closingEditors)
+        Self.activationPolicy(openEditors: Self.editorCount)
     }
 
     /// Demotes after the last editor closes.

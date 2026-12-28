@@ -8,7 +8,6 @@ struct ImageFrame {
     var image: CGImage
     /// Seconds; zero for stills and pages.
     var duration: Double
-    var metadata: CGImageMetadata? = nil
 }
 
 /// Frames are already oriented for display.
@@ -20,7 +19,6 @@ struct ImageDocument {
     var frames: [ImageFrame]
     let isAnimated: Bool
     let loopCount: Int?
-    let metadata: CGImageMetadata?
     let gainMaps: [ImageGainMap]
     let pixelsPerInch: Double
     let containsHDR: Bool
@@ -37,21 +35,11 @@ struct ImageDocument {
     var isRaw: Bool { contentType.conforms(to: .rawImage) }
     var isMultiPage: Bool { !isAnimated && frames.count > 1 }
 
-    func metadataFields() throws -> [MetadataField] {
-        var fields = Set<MetadataField>()
-        if let imageSource {
-            for index in 0..<CGImageSourceGetCount(imageSource) {
-                try Task.checkCancellation()
-                let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, index, nil) as? [CFString: Any] ?? [:]
-                fields.formUnion(
-                    ImageMetadata.presentFields(
-                        CGImageSourceCopyMetadataAtIndex(imageSource, index, nil), properties: properties))
-            }
-        } else {
-            fields.formUnion(ImageMetadata.presentFields(metadata))
-            for frame in frames { fields.formUnion(ImageMetadata.presentFields(frame.metadata)) }
-        }
-        return MetadataField.allCases.filter(fields.contains)
+    var appleCalibration: [String: NSNumber] {
+        guard gainMaps.contains(where: { $0.type == kCGImageAuxiliaryDataTypeHDRGainMap }),
+            let imageSource, let index = sourceIndices.first
+        else { return [:] }
+        return ImageMetadata.appleCalibration(in: imageSource, at: index)
     }
 
     /// Derived outputs for RAW and vector sources.
@@ -61,7 +49,7 @@ struct ImageDocument {
 
     init(
         url: URL, contentType: UTType, frames: [ImageFrame], isAnimated: Bool = false, loopCount: Int? = 0,
-        metadata: CGImageMetadata? = nil, gainMaps: [ImageGainMap] = [],
+        gainMaps: [ImageGainMap] = [],
         pixelsPerInch: Double = ImageDocument.defaultPixelsPerInch,
         animationSource: CGImageSource? = nil, imageSource: CGImageSource? = nil,
         sourceIndices: [Int] = [], containsHDR: Bool = false, containsHDRPixels: Bool = false,
@@ -73,7 +61,6 @@ struct ImageDocument {
         self.frames = frames
         self.isAnimated = isAnimated
         self.loopCount = loopCount
-        self.metadata = metadata
         self.gainMaps = gainMaps
         self.pixelsPerInch = pixelsPerInch
         self.animationSource = animationSource
@@ -108,7 +95,6 @@ struct ImageDocument {
         return ImageDocument(
             url: url, contentType: contentType, frames: converted, isAnimated: isAnimated,
             loopCount: loopCount,
-            metadata: try ImageSDR.metadataForSDR(metadata, image: converted[0].image),
             pixelsPerInch: pixelsPerInch, animationSource: animationSource, imageSource: imageSource,
             sourceIndices: sourceIndices, toneMapsHDR: true)
     }
@@ -117,22 +103,17 @@ struct ImageDocument {
     private func toneMappedInMemory() throws -> ImageDocument {
         let converted = try frames.map { frame in
             let image = containsHDRPixels ? try ImageSDR.toneMapped(frame.image) : frame.image
-            return ImageFrame(
-                image: image, duration: frame.duration,
-                metadata: try ImageSDR.metadataForSDR(frame.metadata, image: image))
+            return ImageFrame(image: image, duration: frame.duration)
         }
         return ImageDocument(
             url: url, contentType: contentType, frames: converted, isAnimated: isAnimated, loopCount: loopCount,
-            metadata: try ImageSDR.metadataForSDR(metadata, image: converted[0].image),
             pixelsPerInch: pixelsPerInch, toneMapsHDR: true)
     }
 
     /// Drops gain maps, auxiliary images and previews.
     func masked(by overlays: [EditOverlay]) throws -> ImageDocument {
         var frame = frames[0]
-        var metadata = MaskedOutput.metadata(metadata)
         frame.image = try ImagePixels.masked(frame.image, by: overlays)
-        frame.metadata = MaskedOutput.metadata(frame.metadata)
         // Masking removes the auxiliary gain map.
         if !containsHDRPixels,
             let space = try containsHDR
@@ -140,11 +121,9 @@ struct ImageDocument {
                 : MaskedOutput.colorSpace(replacing: frame.image.colorSpace)
         {
             frame.image = try ImagePixels.render(CIImage(cgImage: frame.image), like: frame.image, in: space)
-            frame.metadata = try ImageSDR.metadataForSDR(frame.metadata, image: frame.image)
-            metadata = try ImageSDR.metadataForSDR(metadata, image: frame.image)
         }
         return ImageDocument(
-            url: url, contentType: contentType, frames: [frame], metadata: metadata,
+            url: url, contentType: contentType, frames: [frame],
             pixelsPerInch: pixelsPerInch, containsHDR: containsHDR, containsHDRPixels: containsHDRPixels)
     }
 
@@ -164,7 +143,7 @@ struct ImageDocument {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(bytes as CFData, sourceOptions),
             CGImageSourceGetCount(source) > 0,
-            let type = CGImageSourceGetType(source).map({ UTType(importedAs: $0 as String, conformingTo: .image) })
+            let type = CGImageSourceGetType(source).map({ UTType(imageIOIdentifier: $0 as String) })
         else { throw EngineError.decodeFailed(url.lastPathComponent) }
         var budget = FrameMemoryBudget()
         return try decode(source, type: type, url: url, budget: &budget)
@@ -173,7 +152,7 @@ struct ImageDocument {
     static func load(_ url: URL, budget: inout FrameMemoryBudget) async throws -> ImageDocument {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         if let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions), CGImageSourceGetCount(source) > 0,
-            let type = CGImageSourceGetType(source).map({ UTType(importedAs: $0 as String, conformingTo: .image) })
+            let type = CGImageSourceGetType(source).map({ UTType(imageIOIdentifier: $0 as String) })
         {
             if type.conforms(to: .ico) {
                 try ICOFile.validateStructure(try EncodedImageInput.read(url))
@@ -262,7 +241,6 @@ struct ImageDocument {
         let document = ImageDocument(
             url: url, contentType: type, frames: frames, isAnimated: isAnimated,
             loopCount: animation?.loopCount(in: container),
-            metadata: CGImageSourceCopyMetadataAtIndex(source, primary, nil),
             gainMaps: gainMaps,
             pixelsPerInch: (properties[kCGImagePropertyDPIWidth] as? Double) ?? defaultPixelsPerInch,
             animationSource: isAnimated ? source : nil, imageSource: source, sourceIndices: indices,
@@ -285,10 +263,7 @@ struct ImageDocument {
             if toneMapsHDR {
                 let image = try ImageSDR.decodedSDR(
                     source, index: index, orientation: orientation, retaining: retained)
-                return ImageFrame(
-                    image: image, duration: animation?.delay(in: properties) ?? 0,
-                    metadata: try ImageSDR.metadataForSDR(
-                        CGImageSourceCopyMetadataAtIndex(source, index, nil), image: image))
+                return ImageFrame(image: image, duration: animation?.delay(in: properties) ?? 0)
             }
             var preflight = FrameMemoryBudget()
             try preflight.reserve(source: source, index: index)
@@ -307,9 +282,7 @@ struct ImageDocument {
             }
             let oriented = try ImagePixels.oriented(raw, orientation)
             if oriented !== raw { try actual.reserve(oriented) }
-            return ImageFrame(
-                image: oriented, duration: animation?.delay(in: properties) ?? 0,
-                metadata: CGImageSourceCopyMetadataAtIndex(source, index, nil))
+            return ImageFrame(image: oriented, duration: animation?.delay(in: properties) ?? 0)
         }
     }
 

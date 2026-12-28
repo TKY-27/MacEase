@@ -266,6 +266,26 @@ extension MediaEditorModelTests {
         XCTAssertFalse(video.canSave)
     }
 
+    func testComparisonHostKeepsTheOpenEditorsActivationPolicy() async {
+        let editors = FeatureWindowHost()
+        let comparisons = FeatureWindowHost()
+        let session = FeatureWindowHost.EditingSession(
+            fileName: "photo.png", readiness: { .closable }, save: { true }, commands: NSResponder())
+        editors.show(title: "Photo", session: session, onClose: {}) { _ in Color.clear }
+        let policy = NSApp.activationPolicy()
+        XCTAssertEqual(editors.wantedActivationPolicy, .regular)
+        if HostConfiguration.current.interactive { XCTAssertEqual(policy, .regular) }
+        comparisons.show(title: "Comparison", onClose: {}) { _ in Color.clear }
+        XCTAssertEqual(comparisons.wantedActivationPolicy, .regular)
+        XCTAssertEqual(NSApp.activationPolicy(), policy)
+        await comparisons.closeAll()
+        XCTAssertEqual(comparisons.wantedActivationPolicy, .regular)
+        XCTAssertEqual(NSApp.activationPolicy(), policy)
+        await editors.closeAll()
+        XCTAssertEqual(comparisons.wantedActivationPolicy, .accessory)
+        XCTAssertEqual(NSApp.activationPolicy(), .accessory)
+    }
+
     func testEditorActivationWaitsUntilTheLastEditorHasClosed() async throws {
         XCTAssertEqual(FeatureWindowHost.activationPolicy(openEditors: 0), .accessory)
         XCTAssertEqual(FeatureWindowHost.activationPolicy(openEditors: 1), .regular)
@@ -289,6 +309,7 @@ extension MediaEditorModelTests {
         first.performClose(nil)
         try await closeFlowEventually { gate != nil }
         XCTAssertEqual(host.wantedActivationPolicy, .regular, "the first editor is still closing")
+        XCTAssertEqual(FeatureWindowHost().wantedActivationPolicy, .regular)
         let second = host.show(
             title: "second", minimumSize: NSSize(width: 300, height: 200),
             session: other.editingSession(

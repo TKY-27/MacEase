@@ -23,6 +23,11 @@ final class PanelCoordinator {
 
     func present(_ entry: MenuEntry, inputs: [URL]) {
         let op = entry.op
+        if op == .folderRename {
+            guard !inputs.isEmpty else { return }
+            showRename(op, scope: RenameScope(selection: inputs))
+            return
+        }
         if op == .folderDownloadMedia {
             guard MenuLayout.isApplicable(entry, selection: inputs), let destination = inputs.first else { return }
             showMediaDownload(destination)
@@ -68,7 +73,6 @@ final class PanelCoordinator {
                     self.launch(.pdfWatermark, .pdf(.watermark(text: text)), inputs)
                 }
             }
-        case .folderRename: showRename(op, inputs)
         case .folderOrganize: organization.open(roots: inputs)
         case .imageAIRename, .pdfAIRename, .folderAIRename: showAIRename(op, inputs)
         case .folderRemoveDuplicates: showDuplicates(op, inputs)
@@ -116,21 +120,37 @@ final class PanelCoordinator {
         ) { close in RelatedFilesPanel(model: model, close: close) }
     }
 
-    private func showMediaDownload(_ destination: URL) {
-        let model = MediaDownloadModel(destination: destination, settings: store)
+    @discardableResult
+    func showMediaDownload(_ destination: URL, tools: MediaDownloadTools? = nil) -> MediaDownloadModel {
+        let model = MediaDownloadModel(destination: destination, tools: tools, settings: store)
+        let windowID = UUID()
+        jobs.downloadRenames[windowID] = { [weak model] mapping in model?.applyRenamedURLs(mapping) }
+        model.onRequestRename = { [weak self] targets in
+            self?.showRename(.folderRename, scope: .downloadedItems(targets))
+        }
+        model.onRetryFromBatch = { [jobs, weak model] request, batchID, indices in
+            try jobs.runDownload(
+                request, tools: tools, model: model,
+                retryOrigin: JobCenter.RetryOrigin(parentBatchID: batchID, itemIndices: indices))
+        }
         featureHost.show(
             title: String(localized: "yt-dlp"), minimumSize: NSSize(width: 640, height: 520),
-            initialSize: NSSize(width: 820, height: 640), onClose: { await model.close() }
+            initialSize: NSSize(width: 820, height: 640),
+            onClose: { [jobs] in
+                jobs.downloadRenames[windowID] = nil
+                await model.close()
+            }
         ) { close in
             MediaDownloadView(
-                model: model, close: close, start: { try self.jobs.runDownloads($0) },
+                model: model, close: close, start: { try self.jobs.runDownload($0, tools: tools, model: model) },
                 progress: { id in self.jobs.active.first { $0.batchID == id } })
         }
+        return model
     }
 
     private func showMediaEditor(
         _ inputs: [URL], isVideo: Bool, range: ClosedRange<Double>? = nil,
-        then next: (op: OperationID, options: OperationOptions)? = nil
+        then next: (op: OperationID, options: OperationOptions)? = nil, retryOrigin: JobCenter.RetryOrigin? = nil
     ) {
         let ordered = inputs.sorted {
             let comparison = $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent)
@@ -140,16 +160,19 @@ final class PanelCoordinator {
             urls: ordered, isVideo: isVideo, settings: store.planning, staging: jobs.engine.staging)
         model.initialVideoRange = range
         let run = { (batch: Batch, settings: Engine.Settings) -> Task<BatchOutcome?, Never> in
-            let edit = self.jobs.run(batch: batch, settings: settings)
+            let edit = self.jobs.run(batch: batch, settings: settings, editorID: model.saveSessionID)
             guard let next else { return edit }
             Task {
                 guard let outcome = await edit.value, !outcome.wasCancelled else { return }
                 let edited = Self.continuing(outcome)
-                if !edited.isEmpty { self.launch(next.op, next.options, edited) }
+                if !edited.isEmpty { self.launch(next.op, next.options, edited, retryOrigin: retryOrigin) }
             }
             return edit
         }
-        let runFrame = { (batch: Batch, settings: Engine.Settings) in self.jobs.run(batch: batch, settings: settings) }
+        let frameSaveSessionID = UUID()
+        let runFrame = { (batch: Batch, settings: Engine.Settings) in
+            self.jobs.run(batch: batch, settings: settings, editorID: frameSaveSessionID)
+        }
         let session = model.editingSession(
             fileName: ordered.count == 1 ? ordered[0].displayName : nil, run: run, runFrame: runFrame)
         featureHost.show(
@@ -274,21 +297,29 @@ final class PanelCoordinator {
 
     /// Engine answers that need the user first.
     func askAgain(_ request: OperationRequest, files: [URL], reason: InvalidInput) -> Bool {
+        let retryOrigin = jobs.promptOrigin
         switch (request.options, reason) {
         case (.archive(let operation), .passwordRequired), (.archive(let operation), .wrongPassword):
-            showPassword(request.op, files, operation: operation, wasWrong: reason == .wrongPassword)
+            showPassword(
+                request.op, files, operation: operation, wasWrong: reason == .wrongPassword, retryOrigin: retryOrigin)
         case (.text(.encoding(let target, _)), .textEncodingUndetected):
-            files.forEach { file in
-                showEncoding(request.op, file: file) { .encoding(target, source: $0) }
+            for (index, file) in files.enumerated() {
+                showEncoding(request.op, file: file, retryOrigin: retryOrigin?.subset(index...index)) {
+                    .encoding(target, source: $0)
+                }
             }
         case (.text(.convert(let conversion, _)), .textEncodingUndetected):
-            files.forEach { file in
-                showEncoding(request.op, file: file) { .convert(conversion, source: $0) }
+            for (index, file) in files.enumerated() {
+                showEncoding(request.op, file: file, retryOrigin: retryOrigin?.subset(index...index)) {
+                    .convert(conversion, source: $0)
+                }
             }
         case (.video(.compress), .tooLong(let limit)):
             let prefill = 0...max(limit - Self.trimHeadroomSeconds, 0)
-            files.forEach {
-                showMediaEditor([$0], isVideo: true, range: prefill, then: (request.op, request.options))
+            for (index, file) in files.enumerated() {
+                showMediaEditor(
+                    [file], isVideo: true, range: prefill, then: (request.op, request.options),
+                    retryOrigin: retryOrigin?.subset(index...index))
             }
         default:
             return false
@@ -312,16 +343,19 @@ final class PanelCoordinator {
         }
     }
 
-    private func launch(_ op: OperationID, _ options: OperationOptions, _ inputs: [URL]) {
-        jobs.run(OperationRequest(op: op, options: options, inputs: inputs))
+    private func launch(
+        _ op: OperationID, _ options: OperationOptions, _ inputs: [URL], retryOrigin: JobCenter.RetryOrigin? = nil
+    ) {
+        jobs.run(OperationRequest(op: op, options: options, inputs: inputs), retryOrigin: retryOrigin)
     }
 
     private func finish<Choice: Codable>(
-        _ op: OperationID, _ choice: Choice, _ options: OperationOptions, _ inputs: [URL], close: () -> Void
+        _ op: OperationID, _ choice: Choice, _ options: OperationOptions, _ inputs: [URL], close: () -> Void,
+        retryOrigin: JobCenter.RetryOrigin? = nil
     ) {
         store.remember(choice, for: op)
         close()
-        launch(op, options, inputs)
+        launch(op, options, inputs, retryOrigin: retryOrigin)
     }
 
     private func showSize(_ op: OperationID, _ inputs: [URL]) {
@@ -405,20 +439,19 @@ final class PanelCoordinator {
         }
     }
 
-    private func showRename(_ op: OperationID, _ inputs: [URL]) {
-        let folderSettings = store.settings.folder
-        let choice = store.panelValue(for: op, default: RenameChoice(settings: folderSettings))
-        Task {
-            let targets: [URL]
-            do {
-                targets = try await offMain { try RenameRules.targets(for: inputs, settings: folderSettings) }
-            } catch {
-                showFailure(op, error, file: inputs[0])
-                return
-            }
-            host.show(title: MenuStrings.operationName(op)) { close in
-                RenamePanel(targets: targets, choice: choice, cancel: close) { choice, plans in
-                    self.finish(op, choice, .rename(plans), plans.map(\.url), close: close)
+    private func showRename(_ op: OperationID, scope: RenameScope) {
+        let settings = store.settings.folder
+        let choice = store.panelValue(for: op, default: RenameChoice(settings: settings))
+        let model = RenamePanelModel(scope: scope, settings: settings, choice: choice)
+        host.show(title: MenuStrings.operationName(op)) { close in
+            RenamePanel(model: model, cancel: close) { preview in
+                if model.usesSequentialCommit {
+                    if model.options.mode == nil { self.store.remember(model.options.choice, for: op) }
+                    close()
+                    self.launch(op, .sequentialRename(preview.changes), preview.changes.map(\.source))
+                } else {
+                    self.finish(
+                        op, model.options.choice, .rename(preview.plans), preview.plans.map(\.url), close: close)
                 }
             }
         }
@@ -580,7 +613,8 @@ final class PanelCoordinator {
     }
 
     private func showPassword(
-        _ op: OperationID, _ archives: [URL], operation: ArchiveOperation, wasWrong: Bool
+        _ op: OperationID, _ archives: [URL], operation: ArchiveOperation, wasWrong: Bool,
+        retryOrigin: JobCenter.RetryOrigin?
     ) {
         host.show(title: MenuStrings.operationName(op)) { close in
             PasswordPanel(archives: archives, wasWrong: wasWrong, cancel: close) { password, forAll in
@@ -592,36 +626,51 @@ final class PanelCoordinator {
                 } else {
                     unlocked = .extract(password: password)
                 }
-                self.launch(op, .archive(unlocked), now)
+                self.launch(op, .archive(unlocked), now, retryOrigin: retryOrigin?.subset(now.indices))
                 let later = Array(archives.dropFirst(now.count))
-                if !later.isEmpty { self.showPassword(op, later, operation: operation, wasWrong: false) }
+                if !later.isEmpty {
+                    self.showPassword(
+                        op, later, operation: operation, wasWrong: false,
+                        retryOrigin: retryOrigin?.subset(now.count...))
+                }
             }
         }
     }
 
     private func showEncoding(
-        _ op: OperationID, file: URL, operation: @escaping (SourceTextEncoding) -> TextOperation
+        _ op: OperationID, file: URL, retryOrigin: JobCenter.RetryOrigin?,
+        operation: @escaping (SourceTextEncoding) -> TextOperation
     ) {
         let encoding = store.panelValue(for: op, default: SourceTextEncoding.cp932)
         host.show(title: MenuStrings.operationName(op)) { close in
             EncodingPanel(file: file, encoding: encoding, cancel: close) { source in
-                self.finish(op, source, .text(operation(source)), [file], close: close)
+                self.finish(op, source, .text(operation(source)), [file], close: close, retryOrigin: retryOrigin)
             }
         }
     }
 
     private func showFailure(_ op: OperationID, _ error: any Error, file: URL) {
+        let engineError = EngineError.wrapping(error, path: file.path)
         showFailure(
-            op,
-            message: UserMessages.describe(
-                EngineError.wrapping(error, path: file.path), file: file.lastPathComponent))
+            op, message: UserMessages.describe(engineError, file: file.lastPathComponent),
+            context: IssueFailureContext(error: engineError, operation: op))
     }
 
-    func showFailure(_ op: OperationID, message: String) {
-        showFailure(title: MenuStrings.operationName(op), message: message)
+    func showFailure(_ op: OperationID, message: String, context: IssueFailureContext? = nil) {
+        showFailure(
+            title: MenuStrings.operationName(op), message: message,
+            context: context ?? IssueFailureContext(area: IssueArea(operation: op), operation: op, category: .none))
     }
 
-    func showFailure(title: String, message: String) {
-        host.show(title: title) { close in PanelFailure(message: message, close: close) }
+    func showFailure(title: String, message: String, context: IssueFailureContext? = nil) {
+        host.show(title: title) { close in
+            PanelFailure(message: message, close: close, reportContext: context, reportIssue: jobs.onReportIssue)
+        }
+    }
+}
+
+extension JobCenter.RetryOrigin {
+    fileprivate func subset(_ positions: some RangeExpression<Int>) -> Self {
+        Self(parentBatchID: parentBatchID, itemIndices: Array(itemIndices[positions]))
     }
 }

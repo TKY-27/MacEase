@@ -95,7 +95,7 @@ private func stagedOutput(_ result: ItemResult, replacing original: URL) throws 
         #expect(try Data(contentsOf: input) == original)
     }
 
-    @Test func animatedPNGPreservesExifAndTiming() async throws {
+    @Test func animatedPNGDropsExifAndPreservesTiming() async throws {
         let folder = try AudioSignals.temporaryFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let frames = try [ImageFixtures.disc(size: 32), ImageFixtures.photo(width: 32, height: 32)]
@@ -124,8 +124,11 @@ private func stagedOutput(_ result: ItemResult, replacing original: URL) throws 
             }, replacing: input)
 
         #expect(CGImageSourceGetCount(try ImageFixtures.source(output)) == 2)
-        let outputExif = try ImageFixtures.properties(output)[kCGImagePropertyExifDictionary] as? [CFString: Any]
-        #expect(outputExif?[kCGImagePropertyExifLensModel] as? String == "Review Lens")
+        for index in frames.indices {
+            let properties = try ImageFixtures.properties(output, index: index)
+            let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+            #expect(exif?[kCGImagePropertyExifLensModel] == nil)
+        }
         let png = try ImageFixtures.properties(output, index: 1)[kCGImagePropertyPNGDictionary] as? [CFString: Any]
         #expect(abs((png?[kCGImagePropertyAPNGDelayTime] as? Double ?? 0) - 0.2) < 0.011)
     }

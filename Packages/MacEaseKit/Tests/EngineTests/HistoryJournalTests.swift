@@ -228,6 +228,7 @@ import Testing
         contents.append(Data(suffix.utf8))
         try contents.write(to: journalURL)
         let reloaded = HistoryStore(supportDirectory: folder)
+        #expect(await !reloaded.diagnosticStatus.healthy)
         await #expect(throws: (any Error).self) { try await reloaded.checkAcceptingCommits() }
         await #expect(throws: (any Error).self) { try await reloaded.flush() }
         await #expect(throws: (any Error).self) { try await reloaded.clear() }
@@ -273,11 +274,14 @@ import Testing
         let store = HistoryStore(supportDirectory: folder)
         let id = UUID()
         try await store.record([Self.removal(0)], batch: id, operation: .folderRemoveDuplicates)
+        #expect(await store.diagnosticStatus.healthy)
         let journalURL = folder.appending(path: "history.journal")
         try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: journalURL.path)
         await #expect(throws: (any Error).self) {
             try await store.record([Self.removal(1)], batch: id, operation: .folderRemoveDuplicates)
         }
+        #expect(await store.isAcceptingWork)
+        #expect(await !store.diagnosticStatus.healthy)
         await #expect(throws: EngineError.historyPersistenceFailed) { try await store.checkAcceptingCommits() }
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: journalURL.path)
         let stream = try FileHandle(forWritingTo: journalURL)
@@ -285,8 +289,25 @@ import Testing
         try stream.write(contentsOf: Data("{torn".utf8))
         try stream.close()
         try await store.record([Self.removal(2)], batch: id, operation: .folderRemoveDuplicates)
+        #expect(await store.diagnosticStatus.healthy)
         let reloaded = HistoryStore(supportDirectory: folder)
         #expect(await reloaded.records.first?.items == (0..<3).map(Self.removal))
+    }
+
+    @Test func pendingRenameIsUnhealthyUntilRecoveryRuns() async throws {
+        let folder = try Self.makeFolder()
+        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
+        let intent = HistoryJournal(supportDirectory: folder).renameIntentURL
+        let unreadable = Data("{broken}".utf8)
+        try unreadable.write(to: intent)
+        let store = HistoryStore(supportDirectory: folder)
+        #expect(await store.isAcceptingWork)
+        #expect(await !store.diagnosticStatus.healthy)
+        #expect(try Data(contentsOf: intent) == unreadable)
+        try FileManager.default.removeItem(at: intent)
+        #expect(await !store.diagnosticStatus.healthy)
+        try await store.checkAcceptingCommits()
+        #expect(await store.diagnosticStatus.healthy)
     }
 
     @Test func failedClearMustPersistBeforeLaterAppends() async throws {

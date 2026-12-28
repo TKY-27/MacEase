@@ -8,6 +8,7 @@ struct EncodeOptions {
     var opaqueBackground = RGBColor.white
     var loopCount: Int? = 0
     var metadata: CGImageMetadata?
+    var appleCalibration: [String: NSNumber] = [:]
     var gainMaps: [ImageGainMap] = []
     var optimizesPNG = false
     /// `nil` keeps PNG lossless.
@@ -608,8 +609,8 @@ enum ImageEncoder {
         if format.usesQuality {
             settings[kCGImageDestinationLossyCompressionQuality] = options.quality / maximumQuality
         }
+        let metadata = format.holdsMetadata ? upright(options.metadata) : nil
         if animated, let keys = AnimationKeys(type: format.contentType) {
-            let metadata = format.holdsMetadata ? upright(options.metadata) : nil
             CGImageDestinationSetProperties(
                 destination, [keys.dictionary: [keys.loopCount: options.loopCount ?? 1]] as CFDictionary)
             for frame in frames {
@@ -620,10 +621,14 @@ enum ImageEncoder {
             }
         } else {
             for frame in frames {
-                let metadata = format.holdsMetadata ? upright(format == .tiff ? frame.metadata : options.metadata) : nil
                 let image =
                     format.holdsAlpha ? frame.image : try flattened(frame.image, background: options.opaqueBackground)
-                CGImageDestinationAddImageAndMetadata(destination, image, metadata, settings as CFDictionary)
+                if metadata == nil, !options.appleCalibration.isEmpty {
+                    settings[kCGImagePropertyMakerAppleDictionary] = options.appleCalibration
+                    CGImageDestinationAddImage(destination, image, settings as CFDictionary)
+                } else {
+                    CGImageDestinationAddImageAndMetadata(destination, image, metadata, settings as CFDictionary)
+                }
             }
             if [.jpeg, .heic].contains(format) {
                 for gainMap in options.gainMaps {
@@ -636,7 +641,7 @@ enum ImageEncoder {
             guard let source = CGImageSourceCreateWithData(data, nil) else {
                 throw EngineError.imageGainMapUnsupported
             }
-            try ImageGainMap.verify(options.gainMaps, in: source)
+            try ImageGainMap.verify(options.gainMaps, in: source, appleCalibration: options.appleCalibration)
         }
         if frames.contains(where: { ImageSDR.hasHDRPixels($0.image) }) {
             guard let source = CGImageSourceCreateWithData(data, nil) else {

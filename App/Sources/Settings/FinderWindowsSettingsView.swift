@@ -17,7 +17,9 @@ struct FinderWindowsSettingsView: View {
             } header: {
                 Text("Finder Preview")
             } footer: {
-                Text("To dock inside Finder, choose View > Show Preview (⇧⌘P) in icon, list or gallery view.")
+                Text(
+                    "The preview attaches to the right of the Finder window, or to the left when space is limited. Drag the outer edge to resize it."
+                )
             }
             Section {
                 Toggle("Show storage bar in Finder windows", isOn: $store.finderStorageBarEnabled)
@@ -34,7 +36,7 @@ struct FinderWindowsSettingsView: View {
             Section("Permissions") {
                 permissionRow(
                     title: Text("Accessibility"),
-                    detail: Text("Places the preview and the storage bar on Finder windows."),
+                    detail: Text("Places the preview beside Finder windows and the storage bar along the bottom."),
                     status: accessibilityAllowed ? .allowed : .denied,
                     open: SystemSettingsPane.accessibility, openLabel: Text("Open Accessibility Settings"))
                 permissionRow(

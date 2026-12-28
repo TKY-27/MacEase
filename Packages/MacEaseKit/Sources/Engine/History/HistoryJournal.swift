@@ -7,6 +7,7 @@ struct HistorySnapshot: Codable {
     var version = formatVersion
     var batches: [BatchRecord] = []
     var sequence: UInt64?
+    var lastRenameID: UUID?
     var organizationSuppressions: [OrganizationSuppression]?
     var organizationIntents: [OrganizationMoveIntent]?
 
@@ -24,6 +25,11 @@ struct HistorySnapshot: Codable {
 }
 
 struct HistoryJournal {
+    enum PendingRename {
+        case unread
+        case loaded(RenameIntent)
+    }
+
     struct Entry: Codable {
         let sequence: UInt64
         let batch: BatchRecord
@@ -32,11 +38,16 @@ struct HistoryJournal {
     let snapshotURL: URL
     let journalURL: URL
     let organizationIntentURL: URL
+    let renameIntentURL: URL
+    private let syncDescriptor: @Sendable (Int32) -> Int32
+    var pendingRename: PendingRename? = .unread
     private(set) var offset: UInt64 = 0
     private let logger = Logger(category: "history")
     private static let newline = UInt8(ascii: "\n")
 
-    init(supportDirectory: URL) {
+    init(supportDirectory: URL, syncDescriptor: @escaping @Sendable (Int32) -> Int32 = { fsync($0) }) {
+        self.syncDescriptor = syncDescriptor
+        renameIntentURL = supportDirectory.appending(path: "rename-intent.json")
         organizationIntentURL = supportDirectory.appending(path: "organization-intent.json")
         snapshotURL = supportDirectory.appending(path: "history.json")
         journalURL = supportDirectory.appending(path: "history.journal")
@@ -82,15 +93,54 @@ struct HistoryJournal {
     }
 
     func publishOrganizationIntent(_ intent: OrganizationMoveIntent) throws {
-        try PrivateFile.write(JSONEncoder().encode(intent), to: organizationIntentURL)
-        let stream = try FileHandle(forWritingTo: organizationIntentURL)
+        try publishIntent(intent, to: organizationIntentURL)
+    }
+
+    func loadRenameIntent() throws -> RenameIntent? {
+        do {
+            return try JSONDecoder().decode(RenameIntent.self, from: Data(contentsOf: renameIntentURL))
+        } catch let failure as CocoaError where failure.code == .fileReadNoSuchFile || failure.code == .fileNoSuchFile {
+            return nil
+        }
+    }
+
+    mutating func renameToRecover(committed: UUID?) throws -> RenameIntent? {
+        if case .unread = pendingRename {
+            pendingRename = try loadRenameIntent().map(PendingRename.loaded)
+        }
+        guard case .loaded(let intent) = pendingRename else { return nil }
+        if committed != intent.id { return intent }
+        try finishRenameRecovery()
+        return nil
+    }
+
+    mutating func finishRenameRecovery() throws {
+        try clearRenameIntent()
+        pendingRename = nil
+    }
+
+    func publishRenameIntent(_ intent: RenameIntent) throws {
+        try publishIntent(intent, to: renameIntentURL)
+    }
+
+    private func publishIntent(_ intent: some Encodable, to url: URL) throws {
+        try PrivateFile.write(JSONEncoder().encode(intent), to: url)
+        let stream = try FileHandle(forWritingTo: url)
         defer { close(stream) }
         try synchronize(stream)
         try synchronizeDirectory()
     }
 
     func clearOrganizationIntent() throws {
-        if unlink(organizationIntentURL.path) != 0, errno != ENOENT {
+        try clearIntent(at: organizationIntentURL)
+    }
+
+    func clearRenameIntent() throws {
+        try clearIntent(at: renameIntentURL)
+    }
+
+    private func clearIntent(at url: URL) throws {
+        if unlink(url.path) != 0, errno != ENOENT {
             throw POSIXError(.init(rawValue: errno) ?? .EIO)
         }
         try synchronizeDirectory()
@@ -161,7 +211,7 @@ struct HistoryJournal {
     }
 
     private func synchronize(_ stream: FileHandle) throws {
-        guard fsync(stream.fileDescriptor) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        guard syncDescriptor(stream.fileDescriptor) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
     }
 
     private func close(_ stream: FileHandle) {

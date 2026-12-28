@@ -84,7 +84,7 @@ import UniformTypeIdentifiers
         #expect(try Data(contentsOf: input) == original)
     }
 
-    @Test func webPStreamingPreservesAndStripsMetadata() async throws {
+    @Test func webPStreamingDropsTagsAndSupportsExplicitRemoval() async throws {
         let folder = try AudioSignals.temporaryFolder()
         defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: folder) } }
         let input = try ImageFixtures.write(
@@ -99,11 +99,32 @@ import UniformTypeIdentifiers
         defer { context.removeStaging() }
         let converted = try Self.output(
             try await ImageEdits.convert(input, ImageConversion(format: .webp), context: context))
-        let metadata = try #require(CGImageSourceCopyMetadataAtIndex(try ImageFixtures.source(converted), 0, nil))
+        let source = try ImageFixtures.source(converted)
+        #expect(CGImageSourceGetCount(source) == 2)
+        for index in 0..<2 {
+            if let metadata = CGImageSourceCopyMetadataAtIndex(source, index, nil) {
+                #expect(CGImageMetadataCopyTagWithPath(metadata, nil, "exifEX:LensModel" as CFString) == nil)
+            }
+        }
+        #expect(context.warnings.isEmpty)
+
+        let tagged = folder.appending(path: "with-tags.webp")
+        let document = try await ImageDocument.load(input)
+        var options = EncodeOptions(quality: 90)
+        options.metadata = try #require(CGImageSourceCopyMetadataAtIndex(try ImageFixtures.source(input), 0, nil))
+        try await ImageEncoder.encodeStreaming(frameCount: 2, as: .webp, options: options, to: tagged) { index in
+            try document.frame(at: index)
+        }
+        let metadata = try #require(CGImageSourceCopyMetadataAtIndex(try ImageFixtures.source(tagged), 0, nil))
         #expect(
             CGImageMetadataCopyStringValueWithPath(metadata, nil, "exifEX:LensModel" as CFString) as String?
                 == Self.lens)
-        let stripped = try Self.output(try await ImageMetadata.strip(converted, fields: [.exif], context: context))
+        let original = try Data(contentsOf: tagged)
+        let preset = try await ImageFixtures.run(.imageCompress, preset: "discord", inputs: [tagged])
+        #expect(preset.outcomes == [.skipped(.alreadyDone)])
+        #expect(try Data(contentsOf: tagged) == original)
+
+        let stripped = try Self.output(try await ImageMetadata.strip(tagged, fields: [.exif], context: context))
         #expect(CGImageSourceGetCount(try ImageFixtures.source(stripped)) == 2)
         if let remaining = CGImageSourceCopyMetadataAtIndex(try ImageFixtures.source(stripped), 0, nil) {
             #expect(CGImageMetadataCopyStringValueWithPath(remaining, nil, "exifEX:LensModel" as CFString) == nil)

@@ -19,6 +19,40 @@ public enum ID3Tag {
         return headerLength + size + footer
     }
 
+    package static func isFrontCover(
+        in reader: FileHandle, size: Int, flags: UInt8, version: UInt8, matching cover: ArraySlice<UInt8>?
+    ) throws -> Bool {
+        let unsynchronized = version == 4 && flags & 0x02 != 0
+        let hasLength = version == 4 && flags & 0x01 != 0
+        guard flags == 0 || (version == 4 && flags & ~0x03 == 0) else { return false }
+        // Only duplicates need the full payload.
+        if cover != nil, size > 2 * Artwork.maximumBytes { return false }
+        let count = cover == nil ? min(size, 512) : size
+        guard let data = try reader.read(upToCount: count), data.count == count else { return false }
+        var picture = data.dropFirst(hasLength ? 4 : 0)
+        // Encoding, terminated MIME type, picture type.
+        guard let encoding = picture.first, encoding <= 3,
+            let end = picture.dropFirst().firstIndex(of: 0), end + 1 < picture.endIndex,
+            picture[end + 1] == frontCover
+        else { return false }
+        guard let cover else { return true }
+        picture = picture[(end + 2)...]
+        if unsynchronized {
+            var previous: UInt8 = 0
+            picture = picture.filter { byte in
+                defer { previous = byte }
+                return previous != 0xFF || byte != 0
+            }
+        }
+        let width = encoding == 1 || encoding == 2 ? 2 : 1
+        while picture.count >= width {
+            let terminator = picture.prefix(width).allSatisfy { $0 == 0 }
+            picture = picture.dropFirst(width)
+            if terminator { return picture.elementsEqual(cover) }
+        }
+        return false
+    }
+
     /// Empty when there is nothing to write.
     public static func encode(_ tags: AudioTags) -> Data {
         var frames = Data()

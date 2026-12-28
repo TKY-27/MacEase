@@ -65,7 +65,7 @@ Run commands from the repository root. Builds treat all warnings as errors.
 | `make test-device` | Runs `build`, `test` with `MACEASE_DEVICE_TESTS=1` and `test-app`. Empty suites and skipped tests fail acceptance |
 | `make test-build` | Regression tests for dependency/media/AI-audio build scripts and `install-dev.sh` (`MACEASE_AI_BUILD_PYTHON` defaults to `python3.11`) |
 | `make test-age` | Runs Go unit tests in `Vendor/AgeBridge` |
-| `make test-feedback` | Verifies Activity auto-show defaults and release-URL migration in an isolated app fixture |
+| `make test-feedback` | Verifies notification defaults, preservation of legacy Activity settings and release-URL migration in an isolated app fixture |
 | `make test-media-integration FIXTURE_URL=… FIXTURES=…` | Runs download integration against a controlled HTTP fixture (`CAPACITY=--capacity` adds the low-disk check) |
 | `scripts/bench.sh` | Runs release-optimized `Benchmarks` (`Packages/MacEaseKit`) |
 | `make bench-features BASELINE=… CANDIDATE=… FIXTURES=… RESULTS=…` | Compares SVG conversion and selective ZIP preview across two release `Benchmarks` binaries (prepare inputs with `scripts/bench.sh feature.fixtures "$FIXTURES"`) |

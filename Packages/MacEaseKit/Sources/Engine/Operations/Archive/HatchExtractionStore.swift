@@ -23,6 +23,7 @@ public struct HatchExtractionResult: Sendable {
 public final class HatchExtractionStore: Sendable {
     public let directory: URL
     private let executableURL: URL?
+    private let plannedSessionID: UUID?
 
     public init(
         supportDirectory: URL,
@@ -30,6 +31,13 @@ public final class HatchExtractionStore: Sendable {
     ) {
         directory = supportDirectory.appending(path: "HatchExtractions", directoryHint: .isDirectory)
         self.executableURL = executableURL
+        plannedSessionID = nil
+    }
+
+    init(store: HatchExtractionStore, sessionID: UUID) {
+        directory = store.directory
+        executableURL = store.executableURL
+        plannedSessionID = sessionID
     }
 
     public func sessions() throws -> [HatchExtractionSession] {
@@ -54,8 +62,11 @@ public final class HatchExtractionStore: Sendable {
         -> HatchExtractionResult
     {
         guard let executableURL else { throw EngineError.unexpected("The HatchZip executable is missing") }
-        let sessionID = id ?? UUID()
-        try await Self.validateLocation(input ?? self.input(for: sessionID))
+        if let input { try await Self.validateLocation(input) }
+        guard let sessionID = id ?? plannedSessionID else {
+            throw EngineError.unexpected("Missing extraction session")
+        }
+        if input == nil { try await Self.validateLocation(self.input(for: sessionID)) }
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let folder = directory.appending(path: sessionID.uuidString, directoryHint: .isDirectory)

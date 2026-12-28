@@ -7,8 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.2.0] - 2026-12-29
+
+### Added
+
+- Bring open MacEase windows to the active Space when switching to Finder.
+  Keep keyboard focus in Finder and respect direct and context clicks.
+- Inspect local status and redacted logs in **Diagnostics & Logs**. Preview
+  a **Report Issue…** draft without logs or file details. MacEase makes no
+  network requests for reports. Only the browser opens the GitHub form.
+- Use **Rename Downloaded Files…** to preview **1, 2, 3** in **Download Order**.
+  Check the subtitle count before renaming media and subtitles together.
+  Undo restores them together. Download rows and **Show in Finder** follow
+  renamed files and folders.
+- Rename files or selected folders in numeric or alphabetical order. Filter
+  and sort the preview, check conflicts and undo dependent changes together.
+  Interrupted sequences recover from a journal when MacEase reopens.
+- Paste or drop several links at once and edit each download's name before
+  saving. Gallery names and subtitle sidecars follow the same choice.
+- Choose **Trim…** before downloading a video. Drag the handles or enter
+  times to keep up to eight sections. MacEase temporarily downloads the
+  full video and joins the selected sections into one MP4 without subtitles.
+
+### Changed
+
+- Leave out embedded details such as GPS, titles and front covers when converting,
+  compressing or editing local media. Their omission no longer blocks
+  replacement. Keep the original if those details matter to you.
+- Skip simulated saves during link analysis and a second page lookup for
+  standalone downloads with subtitles.
+- Reduce bundled tool size and use lossless compression during installation.
+- Keep Finder in focus for background commands. Open Activity automatically
+  only for failures or questions. Successful jobs disappear immediately.
+  Choose **Show Activity** in the menu bar for live progress.
+- Attach Finder Preview to the outside of the window with a collapsible
+  Liquid Glass panel. Drag its outer edge to resize it. Finder keeps its own
+  preview and window size.
+
 ### Fixed
 
+- Keep download progress and results in sync with Activity. Retrying from
+  either window starts one transfer. Saving again in the same editor clears
+  the previous failure for that file.
+- Show the cause of a failed rename first. Keep failed moves available for
+  another Undo attempt. If history cannot be saved after a restore, report
+  how many items were restored and show the history error separately.
+- Use the same video and soundtrack selection during analysis and download.
+  Keep the soundtrack language when lowering the resolution and make the
+  first audio track the default in multi-track Original Format videos.
+  Explain missing audio, keep HDR when converting to MP4 with HEVC Main10,
+  and normalize HEVC copies in MP4 to `hvc1` when parameters stay constant.
+  Streams with mid-stream parameter changes retain `hev1`.
 - Keep the photo inspector open when a delayed dismissal arrives after
   switching back from Markup.
 

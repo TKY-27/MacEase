@@ -530,7 +530,7 @@ import Testing
     }
 
     func videoWithExtraTracks(
-        includeTimecode: Bool = false, includeChapter: Bool = false, includeMetadata: Bool = false,
+        includeTimecode: Bool = false, includeChapter: Bool = false, timedMetadata: [AVMetadataItem] = [],
         includeClosedCaption: Bool = false, sourceURL: URL? = nil, timecodeRate: Int32 = 24, leadingSeconds: Double = 0,
         timecodeDuration: CMTime? = nil, associateTimecode: Bool = true, movieTimeScale: CMTimeScale = 600,
         containerMetadata: [AVMetadataItem] = []
@@ -625,13 +625,9 @@ import Testing
         }
 
         var metadataPair: (AVAssetWriterInput, AVAssetWriterInputMetadataAdaptor, AVTimedMetadataGroup)?
-        if includeMetadata {
-            let tag = AVMutableMetadataItem()
-            tag.keySpace = .quickTimeMetadata
-            tag.key = "com.apple.quicktime.camera.lens_model" as NSString
-            tag.dataType = kCMMetadataBaseDataType_UTF8 as String
-            tag.value = "Wide" as NSString
-            let group = AVTimedMetadataGroup(items: [tag], timeRange: CMTimeRange(start: .zero, duration: duration))
+        if !timedMetadata.isEmpty {
+            let group = AVTimedMetadataGroup(
+                items: timedMetadata, timeRange: CMTimeRange(start: .zero, duration: duration))
             let metadataIn = AVAssetWriterInput(
                 mediaType: .metadata, outputSettings: nil, sourceFormatHint: group.copyFormatDescription())
             let adaptor = AVAssetWriterInputMetadataAdaptor(assetWriterInput: metadataIn)
@@ -769,6 +765,8 @@ import Testing
     @Test(arguments: [true, false])
     func timecodeRetainsSourceAssociationAndTrackProperties(associated: Bool) async throws {
         let source = try await videoWithExtraTracks(includeTimecode: true, associateTimecode: associated)
+        let original = try #require(try await AVURLAsset(url: source).loadTracks(withMediaType: .timecode).first)
+        try #require(try await original.load(.metadata).first?.load(.stringValue) == "Camera timecode")
         let result = try output(try await run(.videoRotate, preset: "right-90", on: source, outputMode: .newFile))
         let asset = AVURLAsset(url: result)
         let video = try #require(try await asset.loadTracks(withMediaType: .video).first)
@@ -778,9 +776,7 @@ import Testing
         #expect(try await timecode.load(.languageCode) == "jpn")
         #expect(try await timecode.load(.extendedLanguageTag) == "ja-JP")
         #expect(try await timecode.load(.isEnabled) == false)
-        let metadata = try await timecode.load(.metadata)
-        #expect(metadata.count == 1)
-        #expect(try await metadata.first?.load(.stringValue) == "Camera timecode")
+        #expect(try await timecode.load(.metadata).isEmpty)
     }
 
     @Test func timecodeKeepsFractionalTrackEndWithoutMovieScaleRounding() async throws {
@@ -993,8 +989,39 @@ import Testing
         #expect(warnings.contains(.streamsOmitted([.subtitle])))
     }
 
-    @Test func timedMetadataTrackRequiresConsentAndReportsOmission() async throws {
-        let input = try await videoWithExtraTracks(includeMetadata: true)
+    private func lensModel() -> AVMetadataItem {
+        let tag = AVMutableMetadataItem()
+        tag.identifier = .quickTimeMetadataCameraLensModel
+        tag.dataType = kCMMetadataBaseDataType_UTF8 as String
+        tag.value = "Wide" as NSString
+        return tag
+    }
+
+    @Test(arguments: [Settings.OutputMode.replace, .newFile])
+    func descriptiveTimedMetadataIsOmittedSilently(mode: Settings.OutputMode) async throws {
+        let input = try await videoWithExtraTracks(timedMetadata: [lensModel()])
+        try #require(try await AVURLAsset(url: input).loadTracks(withMediaType: .metadata).count == 1)
+        let outcome = try await run(.videoConvert, preset: "mp4", on: input, outputMode: mode)
+        guard case .succeeded(let outputs, let warnings) = outcome, let result = outputs.first else {
+            Issue.record("expected conversion without consent, got \(outcome)")
+            return
+        }
+        #expect(warnings.isEmpty)
+        let asset = AVURLAsset(url: result)
+        #expect(try await asset.loadTracks(withMediaType: .metadata).isEmpty)
+        #expect(try await asset.loadTracks(withMediaType: .video).count == 1)
+        #expect(try await asset.loadTracks(withMediaType: .audio).count == 1)
+    }
+
+    @Test(arguments: [
+        AVMetadataIdentifier.quickTimeMetadataVideoOrientation, .init(rawValue: "mdta/com.example.unknown"),
+    ])
+    func mixedTimedMetadataRequiresConsentAndReportsOmission(identifier: AVMetadataIdentifier) async throws {
+        let field = AVMutableMetadataItem()
+        field.identifier = identifier
+        field.dataType = kCMMetadataBaseDataType_SInt16 as String
+        field.value = 6 as NSNumber
+        let input = try await videoWithExtraTracks(timedMetadata: [lensModel(), field])
         let original = try Data(contentsOf: input)
 
         #expect(

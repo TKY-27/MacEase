@@ -5,12 +5,13 @@ import os
 
 @MainActor
 final class FinderWindowTracker: NSObject {
+    static let didFocusWindow = Notification.Name("FinderWindowTracker.didFocusWindow")
+
     struct Target: Equatable {
         let id: CGWindowID
         let frame: CGRect
         let screen: CGRect
         let visible: Bool
-        var slot: FinderPreviewGeometry.PreviewSlot?
         var dragging = false
     }
 
@@ -28,26 +29,14 @@ final class FinderWindowTracker: NSObject {
     private weak var motionScreen: NSScreen?
     private var motionUntil: CFTimeInterval = 0
     private var mouseMonitor: Any?
-    var readsPreview = false {
-        didSet {
-            guard readsPreview != oldValue else { return }
-            previewRead?.cancel()
-            previewRead = nil
-            missedPreviewRead = false
-            target?.slot = nil
-            if readsPreview { updatePreview() }
-        }
-    }
-    private var previewRead: Task<Void, Never>?
-    private var missedPreviewRead = false
-    private var resizingPreview = false
-    private var nextSplitterRead: CFTimeInterval = 0
     private var screenObserver: (any NSObjectProtocol)?
     private var minimized = false
     private var visibilityTimer: Timer?
     private var lastFailure: AXError?
     private var consecutiveTransientErrors = 0
     private var offscreenGlitchCount = 0
+    // Retargeting temporarily discards the sampled window.
+    private var lastReportedTarget: Target?
     private(set) var target: Target?
     var changed: (() -> Void)?
     var focused: (() -> Void)?
@@ -110,23 +99,15 @@ final class FinderWindowTracker: NSObject {
                 guard let self, let target = self.target, target.visible,
                     target.frame.insetBy(dx: -Self.resizeBorder, dy: -Self.resizeBorder).contains(NSEvent.mouseLocation)
                 else { return }
-                let pane = target.slot?.placement(window: target.frame, screen: target.screen)?.frame
-                self.resizingPreview =
-                    pane.map {
-                        abs($0.minX - NSEvent.mouseLocation.x) <= Self.resizeBorder
-                            && $0.minY...$0.maxY ~= NSEvent.mouseLocation.y
-                    } ?? false
                 self.wakeMotion()
                 self.mouseDownOnFinder?()
             }
         }
         try retarget()
-        refresh()
+        refresh(initial: true)
     }
 
     func stop() {
-        previewRead?.cancel()
-        previewRead = nil
         visibilityTimer?.invalidate()
         visibilityTimer = nil
         displayLink?.invalidate()
@@ -148,6 +129,7 @@ final class FinderWindowTracker: NSObject {
         observer = nil
         application = nil
         target = nil
+        lastReportedTarget = nil
         finder = nil
         window = nil
         consecutiveTransientErrors = 0
@@ -188,8 +170,6 @@ final class FinderWindowTracker: NSObject {
 
     // Another Finder window may take focus.
     private func windowClosed() {
-        previewRead?.cancel()
-        previewRead = nil
         if let observer { removeWindowNotifications(observer) }
         window = nil
         target = nil
@@ -235,16 +215,9 @@ final class FinderWindowTracker: NSObject {
         }
         do {
             try sample(previous.id)
-            let now = CACurrentMediaTime()
-            if resizingPreview, now >= nextSplitterRead {
-                nextSplitterRead = now + 1.0 / 30
-                updatePreview()
-            }
-            if NSEvent.pressedMouseButtons & 1 == 0 && now >= motionUntil {
-                resizingPreview = false
+            if NSEvent.pressedMouseButtons & 1 == 0 && CACurrentMediaTime() >= motionUntil {
                 displayLink?.invalidate()
                 displayLink = nil
-                updatePreview()
             }
         } catch { report(error) }
     }
@@ -258,10 +231,6 @@ final class FinderWindowTracker: NSObject {
             return
         }
         if let window, CFEqual(window, focused) { return }
-        previewRead?.cancel()
-        previewRead = nil
-        missedPreviewRead = false
-        resizingPreview = false
         if let observer { removeWindowNotifications(observer) }
         window = focused
         target = nil
@@ -286,16 +255,13 @@ final class FinderWindowTracker: NSObject {
         }
     }
 
-    private func refresh() {
+    private func refresh(initial: Bool = false) {
         guard let finder else { return }
         if finder.isTerminated {
             ended?()
             return
         }
-        guard let window else {
-            changed?()
-            return
-        }
+        guard let window else { return updateTarget(nil, initial: initial) }
         do {
             let id: CGWindowID
             if let target {
@@ -305,17 +271,16 @@ final class FinderWindowTracker: NSObject {
                 guard let records = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]
                 else { throw TrackingError.invalidAttribute }
                 guard let matched = Self.matchWindowID(bounds: bounds, pid: finder.processIdentifier, in: records)
-                else {
-                    changed?()
-                    return
-                }
+                else { return updateTarget(nil, initial: initial) }
                 id = matched
             }
             minimized = try Self.attribute(window, kAXMinimizedAttribute) as? Bool == true
             try sample(id)
-            updatePreview()
             if focusPending {
                 focusPending = false
+                if finderIsFrontmost, target?.visible == true {
+                    NotificationCenter.default.post(name: Self.didFocusWindow, object: self)
+                }
                 focused?()
             }
         } catch { report(error) }
@@ -387,12 +352,16 @@ final class FinderWindowTracker: NSObject {
             dragging: isDragging,
             previouslyVisible: previous?.visible == true,
             offscreenGlitchCount: &offscreenGlitchCount)
-        target = Target(
-            id: id, frame: frame, screen: screen.visibleFrame, visible: visible, slot: previous?.slot,
-            dragging: isDragging)
         lastFailure = nil
         consecutiveTransientErrors = 0
-        if previous != target { changed?() }
+        updateTarget(Target(id: id, frame: frame, screen: screen.visibleFrame, visible: visible, dragging: isDragging))
+    }
+
+    func updateTarget(_ next: Target?, initial: Bool = false) {
+        target = next
+        guard initial || lastReportedTarget != next else { return }
+        lastReportedTarget = next
+        changed?()
     }
 
     static func resolveVisible(
@@ -444,6 +413,7 @@ final class FinderWindowTracker: NSObject {
             logger.error("Finder window tracking failed: \(error.localizedDescription, privacy: .private)")
         }
         target = nil
+        lastReportedTarget = nil
         failed?()
     }
 
@@ -452,72 +422,6 @@ final class FinderWindowTracker: NSObject {
         case .cannotComplete, .noValue, .attributeUnsupported, .failure: true
         default: false
         }
-    }
-
-    private func updatePreview() {
-        guard readsPreview, previewRead == nil, !isDragging || resizingPreview, let pid = finder?.processIdentifier,
-            let snapshot = target, snapshot.visible, let primary = NSScreen.screens.first
-        else { return }
-        let top = primary.frame.maxY
-        previewRead = Task { [weak self] in
-            let slot: FinderPreviewGeometry.PreviewSlot?
-            do {
-                slot = try await offMain {
-                    try Self.previewSlot(pid: pid, frame: snapshot.frame, screenTop: top)
-                }
-            } catch {
-                guard let self, !Task.isCancelled else { return }
-                previewRead = nil
-                guard target == snapshot, snapshot.slot != nil, !isDragging, finderIsFrontmost else { return }
-                if missedPreviewRead {
-                    target?.slot = nil
-                    changed?()
-                }
-                missedPreviewRead = true
-                return
-            }
-            guard let self, !Task.isCancelled else { return }
-            previewRead = nil
-            guard readsPreview, !isDragging || resizingPreview, target == snapshot else { return }
-            missedPreviewRead = false
-            guard target?.slot != slot else { return }
-            target?.slot = slot
-            changed?()
-        }
-    }
-
-    // AX objects stay on the reading thread.
-    nonisolated private static func previewSlot(pid: pid_t, frame: CGRect, screenTop: CGFloat) throws
-        -> FinderPreviewGeometry.PreviewSlot?
-    {
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.25)
-        let window = try element(app, attribute: kAXFocusedWindowAttribute)
-        guard try attribute(window, kAXSubroleAttribute) as? String == kAXStandardWindowSubrole,
-            try attribute(window, kAXIdentifierAttribute) as? String == "FinderWindow"
-        else { return nil }
-        let expected = FinderPreviewGeometry.appKitFrame(axFrame: frame, primaryScreenTop: screenTop)
-        let actual = try bounds(window)
-        guard abs(actual.minX - expected.minX) < 1, abs(actual.minY - expected.minY) < 1,
-            abs(actual.width - expected.width) < 1, abs(actual.height - expected.height) < 1
-        else { throw TrackingError.invalidAttribute }
-        func children(_ parent: AXUIElement, role: String) throws -> [AXUIElement] {
-            let items = try attribute(parent, kAXChildrenAttribute) as? [AXUIElement] ?? []
-            return try items.filter { try attribute($0, kAXRoleAttribute) as? String == role }
-        }
-        let groups = try children(window, role: kAXSplitGroupRole)
-        guard groups.count == 1 else { return nil }
-        let panes = try children(groups[0], role: kAXScrollAreaRole).filter {
-            do { return try attribute($0, kAXIdentifierAttribute) as? String == "previewPaneScrollView" } catch
-                TrackingError.accessibility(.attributeUnsupported), TrackingError.accessibility(.noValue)
-            {
-                return false
-            }
-        }
-        guard panes.count == 1 else { return nil }
-        let pane = try bounds(panes[0])
-        guard try bounds(window) == actual else { throw TrackingError.invalidAttribute }
-        return .init(window: actual, pane: pane)
     }
 
     nonisolated private static func attribute(_ element: AXUIElement, _ name: String) throws -> CFTypeRef {

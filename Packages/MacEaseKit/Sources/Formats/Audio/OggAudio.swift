@@ -45,6 +45,7 @@ public final class OggAudioReader: PCMSource {
     /// From the last granule position, when present.
     public let frameCount: Int64?
     public let multiplexedStreams: Set<SkippedMediaStream>
+    package let commentStreams: Set<SkippedMediaStream>
     private let reader: OggPacketReader
     private let decode: (Data) throws -> [Float]
     private let preSkip: Int64
@@ -55,7 +56,11 @@ public final class OggAudioReader: PCMSource {
     private var lastPageEnd: Int64?
     private var finished = false
 
-    public init(url: URL, allowsMultiplexedStreams: Bool = false) throws {
+    public convenience init(url: URL, allowsMultiplexedStreams: Bool = false) throws {
+        try self.init(url: url, allowsMultiplexedStreams: allowsMultiplexedStreams, readingTags: true)
+    }
+
+    package init(url: URL, allowsMultiplexedStreams: Bool, readingTags: Bool) throws {
         reader = try OggPacketReader(url: url, allowsMultiplexedStreams: allowsMultiplexedStreams)
         multiplexedStreams = reader.multiplexedStreams
         guard let first = try reader.next() else { throw FormatError.corrupt("empty Ogg stream") }
@@ -68,7 +73,8 @@ public final class OggAudioReader: PCMSource {
             codec = .opus
             sampleRate = Double(OpusAudioEncoder.sampleRate)
             channels = head.channels
-            tags = try VorbisComment.decode(tagsPacket.data.dropFirst(OpusHead.tagsMagic.count))
+            (tags, commentStreams) = try VorbisComment.read(
+                tagsPacket.data.dropFirst(OpusHead.tagsMagic.count), readingTags: readingTags)
             decode = decoder.decode
             preSkip = head.preSkip
             gain = head.gain
@@ -78,11 +84,12 @@ public final class OggAudioReader: PCMSource {
                 guard let header = try reader.next() else { throw FormatError.corrupt("Vorbis headers missing") }
                 headers.append(header.data)
             }
-            let decoder = try VorbisAudioDecoder(headers: headers)
+            let decoder = try VorbisAudioDecoder(headers: headers, readingTags: readingTags)
             codec = .vorbis
             sampleRate = Double(decoder.sampleRate)
             channels = decoder.channels
             tags = decoder.tags
+            commentStreams = decoder.commentStreams
             decode = decoder.decode
             preSkip = 0
             gain = 1

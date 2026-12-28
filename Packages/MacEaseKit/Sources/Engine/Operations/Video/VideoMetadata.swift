@@ -15,35 +15,25 @@ struct VideoMetadata {
     private struct TrackAttributes {
         var identifier: CMPersistentTrackID
         var isVideo: Bool
-        var metadata: [AVMetadataItem]
         var languageCode: String?
         var extendedLanguageTag: String?
         var preferredVolume: Float
         var isEnabled: Bool
     }
 
-    private let assetMetadata: [AVMetadataItem]
-    private let mpeg4Metadata: [AVMetadataItem]
-    private let containerMetadata: Set<VideoMetadataProperty>
-    private let sourceContainer: OutputContainer?
+    private let fallbackLosses: Set<VideoMetadataProperty>
     private let video: TrackAttributes?
     private let audio: TrackAttributes?
     private let groups: [[CMPersistentTrackID]]
-    /// Masks withheld binary items.
-    var withheld = false
+    let fullFrameRatePlaybackIntent: UInt8?
 
-    /// Masked outputs keep text, numbers and dates.
     static func load(from input: MediaInput, masked: Bool = false) async throws -> VideoMetadata {
         guard case .asset(let asset, let videoTrack, let audioTrack) = input.backend else {
-            var containerMetadata: Set<VideoMetadataProperty> = []
-            if input.hasContainerDescriptiveMetadata { containerMetadata.insert(.descriptiveMetadata) }
-            if input.hasContainerTrackMetadata { containerMetadata.insert(.trackMetadata) }
             return VideoMetadata(
-                assetMetadata: [], mpeg4Metadata: [], containerMetadata: containerMetadata,
-                sourceContainer: input.originalContainer,
+                fallbackLosses: [],
                 video: input.video.map { attributes(of: $0, disabledTrackNumbers: input.disabledTrackNumbers) },
                 audio: input.audio.map { attributes(of: $0, disabledTrackNumbers: input.disabledTrackNumbers) },
-                groups: [])
+                groups: [], fullFrameRatePlaybackIntent: nil)
         }
         var video: TrackAttributes?
         if let videoTrack { video = try await attributes(of: videoTrack, isVideo: true) } else { video = nil }
@@ -51,145 +41,50 @@ struct VideoMetadata {
         if let audioTrack { audio = try await attributes(of: audioTrack, isVideo: false) } else { audio = nil }
         let groups = try await asset.load(.trackGroups).map { $0.trackIDs.map(\.int32Value) }
             .filter { $0.count > 1 }
-        var withheld = false
         // Private-use subtags hold free text.
         if masked {
-            withheld = video?.extendedLanguageTag != nil || audio?.extendedLanguageTag != nil
             video?.extendedLanguageTag = nil
             audio?.extendedLanguageTag = nil
         }
-        var metadata = try await asset.load(.metadata).filter { !isEncodingMetadata($0) }
-        if masked {
-            let scopes = [metadata, video?.metadata ?? [], audio?.metadata ?? []]
-            let kept = try await MaskedOutput.items(scopes)
-            withheld = withheld || zip(scopes, kept).contains { $0.count > $1.count }
-            metadata = kept[0]
-            video?.metadata = kept[1]
-            audio?.metadata = kept[2]
-        }
-        var mpeg4Metadata: [AVMetadataItem] = []
-        for entry in metadata {
-            guard entry.identifier == .quickTimeMetadataLocationISO6709 else {
-                mpeg4Metadata.append(entry)
-                continue
-            }
-            let mapped = AVMutableMetadataItem()
-            mapped.identifier = .commonIdentifierLocation
-            mapped.value = try await entry.load(.value)
-            mpeg4Metadata.append(mapped)
-        }
-        var containerMetadata: Set<VideoMetadataProperty> = []
+        var fallbackLosses: Set<VideoMetadataProperty> = []
+        let fullFrameRatePlaybackIntent: UInt8?
         if let origin = input.fallbackOrigin {
+            fullFrameRatePlaybackIntent = origin.fullFrameRatePlaybackIntent
             if let enabled = origin.videoEnabled { video?.isEnabled = enabled }
             if let enabled = origin.audioEnabled { audio?.isEnabled = enabled }
             if let volume = origin.videoVolume { video?.preferredVolume = volume }
             if let volume = origin.audioVolume { audio?.preferredVolume = volume }
-            let creationDate = try await asset.load(.creationDate)
-            containerMetadata = try await droppedFallbackMetadata(
-                origin: origin, assetMetadata: metadata, hasCreationDate: creationDate != nil,
-                video: video, audio: audio)
-            if origin.hasAlternateGroups, groups.isEmpty {
-                containerMetadata.insert(.alternateGroups)
+            if origin.isInterlacedFieldOrderChanged || origin.trackAttributesUnknown {
+                fallbackLosses.insert(.trackMetadata)
             }
-        }
-        return VideoMetadata(
-            assetMetadata: metadata, mpeg4Metadata: mpeg4Metadata, containerMetadata: containerMetadata,
-            sourceContainer: input.originalContainer,
-            video: video, audio: audio, groups: groups, withheld: withheld)
-    }
-
-    private static func droppedFallbackMetadata(
-        origin: FallbackSourceDescription, assetMetadata: [AVMetadataItem], hasCreationDate: Bool,
-        video: TrackAttributes?, audio: TrackAttributes?
-    ) async throws -> Set<VideoMetadataProperty> {
-        var dropped: Set<VideoMetadataProperty> = []
-        var formatTags = origin.formatTags
-        for (key, _) in origin.formatTags where key.caseInsensitiveCompare("creation_time") == .orderedSame {
-            if hasCreationDate { formatTags.removeValue(forKey: key) }
-        }
-        if try await hasUnmatchedTags(formatTags, in: assetMetadata) {
-            dropped.insert(.descriptiveMetadata)
-        }
-        if origin.isInterlacedFieldOrderChanged || origin.trackAttributesUnknown {
-            dropped.insert(.trackMetadata)
-        }
-        for (tags, track) in [(origin.videoTags, video), (origin.audioTags, audio)] {
-            var nonLanguage: [String: String] = [:]
-            for (key, value) in tags {
-                if key.caseInsensitiveCompare("language") == .orderedSame {
-                    let lowered = value.lowercased()
-                    if lowered != "und",
-                        track?.languageCode?.lowercased() != lowered,
-                        track?.extendedLanguageTag?.lowercased() != lowered
+            if origin.hasAlternateGroups, groups.isEmpty {
+                fallbackLosses.insert(.alternateGroups)
+            }
+            for (tags, track) in [(origin.videoTags, video), (origin.audioTags, audio)] {
+                for value in tags.values {
+                    let language = value.lowercased()
+                    if language != "und", track?.languageCode?.lowercased() != language,
+                        track?.extendedLanguageTag?.lowercased() != language
                     {
-                        dropped.insert(.language)
+                        fallbackLosses.insert(.language)
                     }
-                } else {
-                    nonLanguage[key] = value
                 }
             }
-            if try await hasUnmatchedTags(nonLanguage, in: track?.metadata ?? []) {
-                dropped.insert(.trackMetadata)
-            }
+        } else {
+            fullFrameRatePlaybackIntent = try await playbackIntent(in: asset)
         }
-        return dropped
+        return VideoMetadata(
+            fallbackLosses: fallbackLosses, video: video, audio: audio, groups: groups,
+            fullFrameRatePlaybackIntent: fullFrameRatePlaybackIntent)
     }
 
-    private static let metadataIdentifierKeys: [AVMetadataIdentifier: String] = [
-        .commonIdentifierTitle: "title",
-        .quickTimeUserDataTrackName: "title",
-        .quickTimeMetadataTitle: "title",
-        .iTunesMetadataSongName: "title",
-        .commonIdentifierArtist: "artist",
-        .quickTimeMetadataArtist: "artist",
-        .iTunesMetadataArtist: "artist",
-        .commonIdentifierAlbumName: "album",
-        .quickTimeMetadataAlbum: "album",
-        .iTunesMetadataAlbum: "album",
-        .commonIdentifierDescription: "comment",
-        .quickTimeMetadataDescription: "comment",
-        .quickTimeUserDataComment: "comment",
-        .iTunesMetadataUserComment: "comment",
-        .commonIdentifierCopyrights: "copyright",
-        .quickTimeMetadataCopyright: "copyright",
-        .commonIdentifierCreationDate: "creation_time",
-        .quickTimeMetadataCreationDate: "creation_time",
-        .quickTimeUserDataCreationDate: "creation_time",
-        .commonIdentifierAuthor: "author",
-        .quickTimeMetadataAuthor: "author",
-        .commonIdentifierLocation: "location",
-        .quickTimeMetadataLocationISO6709: "location",
-    ]
-
-    private static func normalizedTagKey(for entry: AVMetadataItem) -> String? {
-        if let identifier = entry.identifier {
-            if let mapped = metadataIdentifierKeys[identifier] { return mapped }
-            if let prefix = identifier.rawValue.split(separator: "/").last {
-                return prefix.lowercased()
-            }
-        }
-        return (entry.key as? String)?.lowercased()
-    }
-
-    private static func hasUnmatchedTags(_ expected: [String: String], in preserved: [AVMetadataItem]) async throws
-        -> Bool
-    {
-        guard !expected.isEmpty else { return false }
-        var remaining: [(key: String?, value: String)] = []
-        for entry in preserved {
-            if let text = try await entry.load(.stringValue), !text.isEmpty {
-                remaining.append((key: normalizedTagKey(for: entry), value: text))
-            }
-        }
-        for (expectedKey, expectedValue) in expected where !expectedValue.isEmpty {
-            let loweredKey = expectedKey.lowercased()
-            if let index = remaining.firstIndex(where: { $0.key == loweredKey && $0.value == expectedValue }) {
-                remaining.remove(at: index)
-            } else {
-                return true
-            }
-        }
-        return false
+    // High frame rates otherwise trigger slow motion.
+    static func playbackIntent(in asset: AVURLAsset) async throws -> UInt8? {
+        let fields = try await asset.loadMetadata(for: .quickTimeMetadata)
+        guard let intent = fields.first(where: { $0.identifier == .quickTimeMetadataFullFrameRatePlaybackIntent }),
+            let value = try await intent.load(.numberValue), value == 0 || value == 1
+        else { return nil }
+        return value.uint8Value
     }
 
     func losses(
@@ -198,24 +93,15 @@ struct VideoMetadata {
         let selected = [includingVideo ? video : nil, includingAudio ? audio : nil].compactMap { $0 }
         let selectedIDs = Set(selected.map(\.identifier))
         let relevantGroups = groups.filter { !$0.isEmpty && !$0.allSatisfy { !selectedIDs.contains($0) } }
-        var losses: [VideoMetadataProperty] = []
-        losses.append(contentsOf: containerMetadata)
+        var losses = fallbackLosses
         if container?.fileType == nil {
-            if !assetMetadata.isEmpty { losses.append(.descriptiveMetadata) }
-            if selected.contains(where: { !$0.metadata.isEmpty }) {
-                losses.append(.trackMetadata)
-            }
+            if includingVideo, fullFrameRatePlaybackIntent != nil { losses.insert(.trackMetadata) }
             if selected.contains(where: { $0.preferredVolume != ($0.isVideo ? 0 : 1) }) {
-                losses.append(.volume)
+                losses.insert(.volume)
             }
             if container != .mkv, container != .webm, selected.contains(where: { !$0.isEnabled }) {
-                losses.append(.enabledState)
+                losses.insert(.enabledState)
             }
-        }
-        if container == .mp4 || container == .m4v,
-            assetMetadata.contains(where: { $0.identifier == .quickTimeMetadataLocationISO6709 })
-        {
-            losses.append(.descriptiveMetadata)
         }
         if selected.contains(where: { source in
             let language = source.languageCode
@@ -229,17 +115,16 @@ struct VideoMetadata {
                 return hasLanguage || source.extendedLanguageTag != nil
             }
         }) {
-            losses.append(.language)
+            losses.insert(.language)
         }
         if relevantGroups.contains(where: { group in
             container?.fileType == nil || group.contains(where: { !selectedIDs.contains($0) })
                 || Set(group).count != group.count
                 || (group.contains(video?.identifier ?? 0) && group.contains(audio?.identifier ?? 0))
         }) {
-            losses.append(.alternateGroups)
+            losses.insert(.alternateGroups)
         }
-        let unsupported = Set(losses)
-        return VideoMetadataProperty.allCases.filter { unsupported.contains($0) }
+        return VideoMetadataProperty.allCases.filter(losses.contains)
     }
 
     func losses(
@@ -269,18 +154,16 @@ struct VideoMetadata {
         }
 
         let asset = UntrustedMediaAsset.make(output)
-        if !(try await preserves(assetMetadata, in: asset.load(.metadata), container: container)) {
-            unsupported.insert(.descriptiveMetadata)
+        if let fullFrameRatePlaybackIntent, try await Self.playbackIntent(in: asset) != fullFrameRatePlaybackIntent {
+            unsupported.insert(.trackMetadata)
         }
         let writtenVideo = try await asset.loadTracks(withMediaType: .video).first
         let writtenAudio = includingAudio ? try await asset.loadTracks(withMediaType: .audio).first : nil
         if let video {
-            unsupported.formUnion(
-                try await trackLosses(video, output: writtenVideo, container: container))
+            unsupported.formUnion(try await trackLosses(video, output: writtenVideo))
         }
         if includingAudio, let audio {
-            unsupported.formUnion(
-                try await trackLosses(audio, output: writtenAudio, container: container))
+            unsupported.formUnion(try await trackLosses(audio, output: writtenAudio))
         }
         let sourceIDs = Set([video?.identifier, includingAudio ? audio?.identifier : nil].compactMap { $0 })
         var identifiers: [CMPersistentTrackID: CMPersistentTrackID] = [:]
@@ -297,11 +180,10 @@ struct VideoMetadata {
     }
 
     private func trackLosses(
-        _ source: TrackAttributes, output: AVAssetTrack?, container: OutputContainer
+        _ source: TrackAttributes, output: AVAssetTrack?
     ) async throws -> Set<VideoMetadataProperty> {
         guard let output else {
             var unsupported: Set<VideoMetadataProperty> = []
-            if !source.metadata.isEmpty { unsupported.insert(.trackMetadata) }
             if source.languageCode != nil || source.extendedLanguageTag != nil { unsupported.insert(.language) }
             if source.preferredVolume != (source.isVideo ? 0 : 1) { unsupported.insert(.volume) }
             if !source.isEnabled { unsupported.insert(.enabledState) }
@@ -309,9 +191,6 @@ struct VideoMetadata {
         }
         let written = try await Self.attributes(of: output, isVideo: source.isVideo)
         var unsupported: Set<VideoMetadataProperty> = []
-        if !(try await preserves(source.metadata, in: written.metadata, container: container)) {
-            unsupported.insert(.trackMetadata)
-        }
         if source.languageCode != nil && source.languageCode != "und"
             && source.languageCode != written.languageCode
             || source.extendedLanguageTag != nil && source.extendedLanguageTag != written.extendedLanguageTag
@@ -323,44 +202,7 @@ struct VideoMetadata {
         return unsupported
     }
 
-    func preserves(
-        _ source: [AVMetadataItem], in output: [AVMetadataItem], container: OutputContainer
-    ) async throws -> Bool {
-        var remaining = output
-        for expected in source {
-            var match: Int?
-            for index in remaining.indices {
-                if try await matches(expected, remaining[index], container: container) {
-                    match = index
-                    break
-                }
-            }
-            guard let match else { return false }
-            remaining.remove(at: match)
-        }
-        return true
-    }
-
-    private func matches(
-        _ expected: AVMetadataItem, _ written: AVMetadataItem, container: OutputContainer
-    ) async throws -> Bool {
-        let exact = expected.identifier != nil && expected.identifier == written.identifier
-        let common =
-            sourceContainer != container && expected.commonKey != nil
-            && expected.commonKey == written.commonKey
-        let sourceTag = expected.extendedLanguageTag == "und" ? nil : expected.extendedLanguageTag
-        let outputTag = written.extendedLanguageTag == "und" ? nil : written.extendedLanguageTag
-        let sourceLocale = expected.locale?.identifier == "und" ? nil : expected.locale?.identifier
-        let outputLocale = written.locale?.identifier == "und" ? nil : written.locale?.identifier
-        guard (exact || common) && sourceTag == outputTag && sourceLocale == outputLocale else { return false }
-        switch (try await expected.load(.value), try await written.load(.value)) {
-        case (nil, nil): return true
-        case (let original?, let result?): return original.isEqual(result)
-        default: return false
-        }
-    }
-
-    func apply(to tracks: inout [OutputTrack], container: OutputContainer) -> [AVMetadataItem] {
+    func apply(to tracks: inout [OutputTrack], container: OutputContainer) {
         let selectedIDs = Set(tracks.compactMap { $0.track.isVideo ? video?.identifier : audio?.identifier })
         for index in tracks.indices {
             guard let source = tracks[index].track.isVideo ? video : audio else { continue }
@@ -369,7 +211,6 @@ struct VideoMetadata {
             }
             tracks[index].isEnabled = source.isEnabled
             guard container.fileType != nil else { continue }
-            tracks[index].metadata = source.metadata
             tracks[index].languageCode = Self.isISO639Code(source.languageCode) ? source.languageCode : nil
             tracks[index].extendedLanguageTag = source.extendedLanguageTag
             tracks[index].preferredVolume = source.preferredVolume
@@ -380,18 +221,12 @@ struct VideoMetadata {
                 tracks[index].alternateGroup = group
             }
         }
-        switch container {
-        case .mov: return assetMetadata
-        case .mp4, .m4v: return mpeg4Metadata
-        case .mkv, .webm, .avi, .flv: return []
-        }
     }
 
     private static func attributes(of track: AVAssetTrack, isVideo: Bool) async throws -> TrackAttributes {
         try await TrackAttributes(
             identifier: track.trackID,
             isVideo: isVideo,
-            metadata: track.load(.metadata).filter { !isEncodingMetadata($0) },
             languageCode: track.load(.languageCode),
             extendedLanguageTag: track.load(.extendedLanguageTag),
             preferredVolume: track.load(.preferredVolume),
@@ -400,7 +235,7 @@ struct VideoMetadata {
 
     private static func attributes(of track: MediaTrack, disabledTrackNumbers: Set<Int>) -> TrackAttributes {
         TrackAttributes(
-            identifier: kCMPersistentTrackID_Invalid, isVideo: track.isVideo, metadata: [],
+            identifier: kCMPersistentTrackID_Invalid, isVideo: track.isVideo,
             languageCode: track.language, extendedLanguageTag: nil, preferredVolume: track.isVideo ? 0 : 1,
             isEnabled: !disabledTrackNumbers.contains(track.number))
     }
@@ -408,15 +243,5 @@ struct VideoMetadata {
     private static func isISO639Code(_ code: String?) -> Bool {
         guard let code else { return false }
         return code.range(of: #"^[a-z]{3}$"#, options: .regularExpression) != nil
-    }
-
-    private static func isEncodingMetadata(_ entry: AVMetadataItem) -> Bool {
-        switch entry.identifier {
-        case .commonIdentifierSoftware, .quickTimeUserDataSoftware, .quickTimeMetadataSoftware,
-            .iTunesMetadataEncodingTool, .id3MetadataEncodedWith:
-            return true
-        default:
-            return false
-        }
     }
 }

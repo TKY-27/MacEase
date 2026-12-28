@@ -1,13 +1,13 @@
 import AppKit
 import Engine
-import FinderSync
-import OSLog
 import SwiftUI
 
 struct AdvancedSettingsView: View {
     @Bindable var store: SettingsStore
     let jobs: JobCenter
     let rotateToken: () throws -> Void
+    var openDiagnostics: (() -> Void)? = nil
+    var reportIssue: (() -> Void)? = nil
 
     @State private var confirmsClearHistory = false
     @State private var confirmsReset = false
@@ -18,7 +18,6 @@ struct AdvancedSettingsView: View {
         Array(1...processors) + (saved > processors ? [saved] : [])
     }
 
-    private static let consoleBundleID = "com.apple.Console"
     private static let statusDuration: Duration = .seconds(3)
 
     var body: some View {
@@ -65,6 +64,8 @@ struct AdvancedSettingsView: View {
                 }
             }
             Section("Troubleshooting") {
+                if let openDiagnostics { Button("Open Diagnostics & Logs", action: openDiagnostics) }
+                if let reportIssue { Button("Report Issue…", action: reportIssue) }
                 LabeledContent("Logs") {
                     Button("Open Console", action: openConsole)
                 }
@@ -72,7 +73,7 @@ struct AdvancedSettingsView: View {
                     Button("Copy Diagnostics", action: copyDiagnostics)
                 } label: {
                     Text("Diagnostics")
-                    Text("Copies version information and recent logs for a bug report.")
+                    Text("Copies versions and health indicators to this Mac only. Logs are excluded.")
                 }
             }
             if let status {
@@ -124,62 +125,35 @@ struct AdvancedSettingsView: View {
                 try await jobs.engine.history.clear()
                 status = String(localized: "History cleared.")
             } catch {
-                failure = error.localizedDescription
+                failure = UserMessages.describeHistoryError(error)
             }
             await jobs.refreshRecent()
         }
     }
 
     private func openConsole() {
-        guard let console = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.consoleBundleID) else {
-            failure = String(localized: "Console can’t be found.")
-            return
-        }
-        NSWorkspace.shared.openApplication(at: console, configuration: NSWorkspace.OpenConfiguration())
+        if !Diagnostics.openConsole() { failure = String(localized: "Console can’t be found.") }
     }
 
     private func copyDiagnostics() {
         Task {
-            do {
-                let report = Diagnostics.summary() + "\n\n" + (try await Diagnostics.recentLogLines())
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(report, forType: .string)
+            let snapshot = await DiagnosticsSnapshot.capture(history: jobs.engine.history)
+            if snapshot.diagnostics.copy() {
                 status = String(localized: "Diagnostics copied to the clipboard.")
-            } catch {
-                failure = error.localizedDescription
+            } else {
+                failure = String(localized: "The clipboard could not be updated. Try again.")
             }
         }
     }
 }
 
+@MainActor
 enum Diagnostics {
-    private static let logWindow: TimeInterval = 60 * 60
-    private static let maxLogLines = 300
-
-    @MainActor
-    static func summary() -> String {
-        let info = Bundle.main.infoDictionary ?? [:]
-        let location = InstallLocation.current
-        return [
-            "MacEase \(info["CFBundleShortVersionString"] ?? "?") (\(info["CFBundleVersion"] ?? "?"))",
-            "Bundle: \(Bundle.main.bundleIdentifier ?? "?")",
-            "macOS: \(ProcessInfo.processInfo.operatingSystemVersionString)",
-            "Processors: \(ProcessInfo.processInfo.activeProcessorCount)",
-            "Finder extension enabled: \(FIFinderSyncController.isExtensionEnabled)",
-            "In Applications: \(location.isInApplications), translocated: \(location.isTranslocated)",
-        ].joined(separator: "\n")
-    }
-
-    /// The slow scan avoids the main actor.
-    static func recentLogLines() async throws -> String {
-        try await Task.detached {
-            let store = try OSLogStore(scope: .currentProcessIdentifier)
-            let start = store.position(date: Date().addingTimeInterval(-logWindow))
-            let predicate = NSPredicate(format: "subsystem == %@", Logger.subsystem)
-            let lines = try store.getEntries(at: start, matching: predicate)
-                .compactMap { $0 as? OSLogEntryLog }
-                .map { "\($0.date.ISO8601Format()) [\($0.category)] \($0.composedMessage)" }
-            return lines.suffix(maxLogLines).joined(separator: "\n")
-        }.value
+    static func openConsole() -> Bool {
+        guard let console = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Console") else {
+            return false
+        }
+        NSWorkspace.shared.openApplication(at: console, configuration: NSWorkspace.OpenConfiguration())
+        return true
     }
 }

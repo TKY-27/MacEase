@@ -170,7 +170,18 @@ final class EditorCloseFlowPropertyTests: XCTestCase {
 
     @MainActor
     func testRandomCloseAndQuitSequencesNeverLoseWorkOrGetStuck() async throws {
-        for seed in UInt64(1)...40 {
+        try await checkSequences(1...20)
+    }
+
+    @MainActor
+    func testAdditionalCloseAndQuitSequencesNeverLoseWorkOrGetStuck() async throws {
+        try await checkSequences(21...40)
+    }
+
+    // XCTest drains AppKit autoreleases between tests.
+    @MainActor
+    private func checkSequences(_ seeds: ClosedRange<UInt64>) async throws {
+        for seed in seeds {
             var random = SeededRandom(seed: seed)
             let host = FeatureWindowHost()
             let fakes = (0..<Int.random(in: 1...3, using: &random)).map { _ in FakeEditor() }

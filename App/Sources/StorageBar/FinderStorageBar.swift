@@ -147,7 +147,9 @@ final class FinderStorageBarPanel: NSPanel {
         animationBehavior = .none
         // Display only; clicks reach Finder's own bar.
         ignoresMouseEvents = true
-        collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle, .transient]
+        collectionBehavior = [
+            .moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle, .transient, .canJoinAllApplications,
+        ]
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false

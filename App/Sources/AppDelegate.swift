@@ -19,6 +19,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var jobs: JobCenter?
     private var panels: PanelCoordinator?
     private var finderPreview: FinderPreviewCoordinator?
+    private let finderCompanions = FinderCompanionCoordinator()
+    private var diagnostics: DiagnosticsWindow?
+    private let finderClicks = FinderContextClickMonitor()
     private var organization: OrganizationController?
     private var activity: ActivityWindow?
     private var finderCommands: FinderCommands?
@@ -68,12 +71,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         jobs.presentPanel = { [weak panels] in panels?.present($0, inputs: $1) }
         jobs.presentReport = { [weak panels] in panels?.presentReport($0, operation: $1) }
         jobs.askAgain = { [weak panels] in panels?.askAgain($0, files: $1, reason: $2) ?? false }
-        jobs.presentFailure = { [weak panels] in panels?.showFailure($0, message: $1) }
-        let activity = ActivityWindow(jobs: jobs, settings: settings, notifier: notifier)
+        jobs.presentFailure = { [weak panels] in panels?.showFailure($0, message: $1, context: $2) }
+        let activity = ActivityWindow(jobs: jobs, notifier: notifier)
         self.activity = activity
-        jobs.onStart = { [weak activity] in activity?.started($0) }
-        jobs.showsFinished = { [weak activity] in activity?.finished($0, outcome: $1) ?? false }
-        jobs.onScanEnd = { [weak activity] in activity?.scanEnded($0) }
+        let diagnostics = DiagnosticsWindow(snapshot: { [settings, folders, weak jobs] in
+            await DiagnosticsSnapshot.capture(
+                history: engine.history, folders: folders.locations,
+                finder: {
+                    .init(
+                        previewEnabled: settings.finderPreviewEnabled, previewDocked: finderPreview.isPreviewDocked,
+                        storageBarEnabled: settings.finderStorageBarEnabled,
+                        storageBarVisible: finderPreview.isStorageBarVisible)
+                },
+                organization: { organization.diagnosticsCounts },
+                recentDownloadFailure: jobs?.recentDownloadFailure)
+        })
+        self.diagnostics = diagnostics
+        jobs.onReportIssue = { [weak diagnostics] in diagnostics?.reportIssue($0) }
         let finderCommands = FinderCommands(jobs: jobs, settings: settings)
         self.finderCommands = finderCommands
         router = RequestRouter(
@@ -88,7 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     } catch {
                         panels?.showFailure(
                             title: MenuStrings.command(request.action.command),
-                            message: FinderCommands.describe(error, paths: request.paths))
+                            message: FinderCommands.describe(error, paths: request.paths),
+                            context: IssueFailureContext(area: .finderMenu, operation: nil, category: .none))
                     }
                 }
             })
@@ -101,11 +116,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             configuration: configuration, jobs: jobs, settings: settings, updates: updates,
             showProgress: { [weak activity] in activity?.show() },
             openUpdate: { [weak self] in self?.showUpdate() },
+            openDiagnostics: { [weak self] in self?.diagnostics?.show() },
+            reportIssue: { [weak self] in self?.diagnostics?.reportIssue() },
             confirmCopy: { [weak self] in self?.notifier.notify(title: $0, body: $1) }
         ) { [weak self] in self?.showSettings() }
         NSApp.mainMenu = MainMenu.make(
             openSettings: { [weak self] in self?.showSettings() },
-            openActivity: { [weak activity] in activity?.show() })
+            openActivity: { [weak activity] in activity?.show() },
+            openDiagnostics: { [weak self] in self?.diagnostics?.show() },
+            reportIssue: { [weak self] in self?.diagnostics?.reportIssue() })
         settings.onChange = { [weak self] in self?.settingsChanged() }
         folders.onChange = { [weak self] in self?.refreshMenuFile() }
         for name in [
@@ -129,6 +148,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.servicesProvider = service
         NSUpdateDynamicServices()
         finderPreview.start()
+        if configuration.interactive {
+            finderClicks.onSuppressCompanionSurface = finderCompanions.suppressCompanionSurface
+            finderClicks.onDirectLeftClickFinderWindow = finderCompanions.directLeftClickFinderWindow
+            finderCompanions.start()
+            finderClicks.start()
+        }
         Task { await finishLaunching(engine: engine, jobs: jobs) }
         let isDefaultLaunch = notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool ?? false
         if NSClassFromString("XCTestCase") == nil,
@@ -176,7 +201,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 store: settings, folders: folders, notifier: notifier, jobs: jobs, organization: organization,
                 supportDirectory: configuration.supportDirectory,
                 showWelcome: { [weak self] in self?.welcomeWindow?.show() },
-                rotateToken: { [weak self] in try self?.rotateToken() }
+                rotateToken: { [weak self] in try self?.rotateToken() },
+                openDiagnostics: { [weak self] in self?.diagnostics?.show() },
+                reportIssue: { [weak self] in self?.diagnostics?.reportIssue() }
             )
         }
         welcomeWindow = SingleWindowPresenter { [unowned self] in
@@ -264,6 +291,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if configuration.interactive {
+            finderClicks.stop()
+            finderCompanions.stop()
+        }
         finderPreview?.stop()
         finderCommands?.prepareForTermination()
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }

@@ -45,6 +45,30 @@ final class ActivityUpdateTests: XCTestCase {
         XCTAssertEqual(ActivityResult(outcome).noteCount, 0)
     }
 
+    func testCancellationAloneDoesNotNotifyOrRequestMenuAttention() async throws {
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        settings.notificationsEnabled = true
+        var banners: [String] = []
+        let notifier = BatchNotifier(settings: settings) { request, completion in
+            banners.append(request.content.body)
+            completion(nil)
+        }
+        let engine = try JobEngine(supportDirectory: makeTemporaryFolder(), concurrency: 1)
+        let jobs = JobCenter(engine: engine, settings: settings, notifier: notifier)
+        let stopped = WorkItem(inputs: []) { _ in throw EngineError.cancelled }
+        let failure = WorkItem(inputs: []) { _ in throw EngineError.protectionDiskFull }
+        _ = await jobs.run(batch: Batch(operation: .imageConvert, items: [stopped, stopped])).value
+        let cancelled = try XCTUnwrap(jobs.completed.first)
+        XCTAssertFalse(cancelled.hasFailures)
+        XCTAssertEqual(cancelled.summary.title, MenuStrings.operationName(.imageConvert))
+        XCTAssertEqual(cancelled.summary.body, String(localized: "Cancelled."))
+        XCTAssertTrue(banners.isEmpty)
+        _ = await jobs.run(batch: Batch(operation: .imageConvert, items: [stopped, failure])).value
+        XCTAssertEqual(jobs.completed.first?.hasFailures, true)
+        XCTAssertEqual(banners.count, 1)
+        XCTAssertTrue(try XCTUnwrap(banners.first).contains(String(localized: "\(1) failed")))
+    }
+
     func testDecodeFailureExposesTechnicalDetailOutsideTheHeadlineAndNotification() async throws {
         let detail = "Decoder fixture: missing sample at offset 42"
         let outcome = try await runBatch([{ _ in throw EngineError.decodeFailed(detail) }])
@@ -72,6 +96,24 @@ final class ActivityUpdateTests: XCTestCase {
         let summary = BatchSummary(outcome)
         XCTAssertFalse(summary.body.contains(cause))
         XCTAssertEqual(summary.details.components(separatedBy: cause).count, 2)
+    }
+
+    func testResolvedFailuresDisappearFromProblemsAndTheFullReport() async throws {
+        let outcome = try await runBatch([
+            { _ in throw EngineError.decodeFailed("fixed diagnostic") },
+            { _ in throw EngineError.encodeFailed("remaining diagnostic") },
+            { _ in throw EngineError.cancelled },
+        ])
+        let result = ActivityResult(outcome, excluding: [0, 2])
+        XCTAssertEqual(result.status, .failed)
+        XCTAssertEqual(result.problems.map(\.technicalDetail), ["remaining diagnostic"])
+        XCTAssertTrue(result.details.contains("input-2.txt"))
+        XCTAssertTrue(result.details.contains("remaining diagnostic"))
+        XCTAssertFalse(result.details.contains("input-1.txt"))
+        XCTAssertFalse(result.details.contains("fixed diagnostic"))
+        XCTAssertFalse(result.details.contains("input-3.txt"))
+        XCTAssertTrue(result.batchSummary.body.contains("1 failed"))
+        XCTAssertFalse(result.batchSummary.body.contains("diagnostic"))
     }
 
     func testMixedResultsKeepFailuresSeparateFromNotesAndSkipsNeutral() async throws {
@@ -110,6 +152,12 @@ final class ActivityUpdateTests: XCTestCase {
         XCTAssertNil(UserMessages.technicalDetail(.permissionDenied(.downloads)))
         XCTAssertNil(UserMessages.technicalDetail(.decodeFailed("")))
         XCTAssertEqual(UserMessages.noteCount(1), String(localized: "1 note"))
+    }
+
+    func testHistoryRecoveryFailureExplainsHowToResolveConflicts() {
+        XCTAssertEqual(
+            UserMessages.describeHistoryError(EngineError.renameRecoveryRequired),
+            String(localized: "Some names could not be restored. Resolve any name conflicts and try again."))
     }
 
     func testFallbackErrorsAndPhaseMessages() {
@@ -159,6 +207,97 @@ final class ActivityUpdateTests: XCTestCase {
         batch.itemPhases = [.extractingInPlace, .finished]
         XCTAssertTrue(batch.canPauseArchiveExtraction)
         XCTAssertEqual(UserMessages.describe(.extractingInPlace), "Extracting")
+    }
+
+    func testConcurrentJobRefreshExcludesEveryNewHatchSessionUntilPaused() async throws {
+        let directory = try makeTemporaryFolder()
+        let executable = directory.appending(path: "extract")
+        let script = """
+            #!/bin/bash
+            set -eu
+            IFS= read -r request
+            folder=$(printf %s "$request" | /usr/bin/plutil -extract directory raw -o - -)
+            /bin/mkdir "$folder"
+            echo '{"input":"/archive.zip","output":"/output","state":"extracting"}' > "$folder/draft"
+            /bin/mv "$folder/draft" "$folder/manifest.json"
+            echo '{"event":"progress","fraction":0.5}'
+            read -t 20 pause
+            test "$pause" = pause
+            echo '{"event":"paused","output":"/output"}'
+            """
+        try Data(script.utf8).write(to: executable)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        let archives = try ["A", "B"].map { name in
+            let folder = directory.appending(path: name)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            let archive = folder.appending(path: "archive.zip")
+            let writer = Process()
+            writer.executableURL = URL(filePath: "/usr/bin/zip")
+            writer.arguments = ["-q", "-j", archive.path, executable.path]
+            try writer.run()
+            writer.waitUntilExit()
+            XCTAssertEqual(writer.terminationStatus, 0)
+            return archive
+        }
+        let store = HatchExtractionStore(supportDirectory: directory, executableURL: executable)
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        settings.notificationsEnabled = false
+        let engine = try JobEngine(supportDirectory: directory, concurrency: 2, hatchExtractions: store)
+        let jobs = JobCenter(engine: engine, settings: settings, notifier: BatchNotifier(settings: settings))
+        let extraction = jobs.run(
+            OperationRequest(
+                op: .archiveHatchExtract, options: .archive(.hatchExtract(password: nil)), inputs: archives))
+        defer { extraction.cancel() }
+        let deadline = ContinuousClock.now + .seconds(10)
+        while try store.sessions().count < 2, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let running = try XCTUnwrap(jobs.active.first)
+        XCTAssertEqual(running.operation, .archiveHatchExtract)
+        let other = WorkItem(inputs: [], lane: .download) { _ in .skipped(.alreadyDone) }
+        _ = await jobs.run(batch: Batch(operation: .folderAnalyze, items: [other])).value
+        await jobs.refreshRecent()
+        let ids = Set(jobs.hatchSessions.map(\.id))
+        XCTAssertEqual(ids.count, 2)
+        XCTAssertEqual(running.extractionSessionIDs, ids)
+        XCTAssertTrue(jobs.pausedExtractions.isEmpty)
+        jobs.cancel(running.id)
+        let paused = await extraction.value
+        XCTAssertEqual(Set(paused?.details.compactMap(\.pausedArchiveSessionID) ?? []), ids)
+        XCTAssertEqual(Set(jobs.pausedExtractions.map(\.id)), ids)
+    }
+
+    func testResumingOneArchiveLeavesTheOtherSameNamedSessionPaused() async throws {
+        let directory = try makeTemporaryFolder()
+        let store = HatchExtractionStore(supportDirectory: directory, executableURL: nil)
+        for name in ["A", "B"] {
+            let folder = store.directory.appending(path: UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let source = directory.appending(path: "\(name)/archive.zip")
+            let manifest = ["input": source.path, "output": folder.path, "state": "paused"]
+            try JSONEncoder().encode(manifest).write(to: folder.appending(path: "manifest.json"))
+        }
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        settings.notificationsEnabled = false
+        let engine = try JobEngine(supportDirectory: directory, concurrency: 1, hatchExtractions: store)
+        let jobs = JobCenter(engine: engine, settings: settings, notifier: BatchNotifier(settings: settings))
+        await jobs.refreshRecent()
+        let sessions = jobs.pausedExtractions.sorted { $0.input.path < $1.input.path }
+        XCTAssertEqual(sessions.map(\.input.lastPathComponent), ["archive.zip", "archive.zip"])
+        let first = try XCTUnwrap(sessions.first)
+        let second = try XCTUnwrap(sessions.last)
+        let finished = expectation(description: "Resume finished")
+        jobs.onStart = { [weak jobs] batch in
+            XCTAssertEqual(batch.extractionSessionIDs, [first.id])
+            XCTAssertEqual(jobs?.pausedExtractions.map(\.id), [second.id])
+        }
+        jobs.showsFinished = { _, _ in
+            finished.fulfill()
+            return false
+        }
+        jobs.resume(first)
+        await fulfillment(of: [finished], timeout: 5)
+        XCTAssertEqual(Set(jobs.pausedExtractions.map(\.id)), [first.id, second.id])
     }
 
     func testUnsupportedArchiveMessagesDescribeExtraction() {
@@ -236,6 +375,82 @@ final class ActivityUpdateTests: XCTestCase {
         return await engine.run(Batch(operation: .imageConvert, items: work), settings: Settings()) { _ in }
     }
 
+    func testPermissionFailureKeepsSettingsActionWithoutDuplicateBanner() async throws {
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        var banners: [String] = []
+        let notifier = BatchNotifier(settings: settings) { request, completion in
+            banners.append(request.content.categoryIdentifier)
+            completion(nil)
+        }
+        let engine = try JobEngine(supportDirectory: makeTemporaryFolder(), concurrency: 1)
+        let jobs = JobCenter(engine: engine, settings: settings, notifier: notifier)
+        let activity = ActivityWindow(jobs: jobs, notifier: notifier)
+        let work = WorkItem(inputs: []) { _ in throw EngineError.permissionDenied(.downloads) }
+        let finished = await jobs.run(batch: Batch(operation: .folderAnalyze, items: [work])).value
+        let outcome = try XCTUnwrap(finished)
+        XCTAssertEqual(ActivityResult(outcome).problems.first?.permissionLocation, .downloads)
+        XCTAssertTrue(NSApp.windows.contains { $0.delegate === activity && $0.isVisible })
+        XCTAssertTrue(banners.isEmpty)
+        activity.dismissBatch(outcome.batchID)
+        notifier.notify(outcome)
+        XCTAssertEqual(banners, ["permission"])
+    }
+
+    func testLongJobShowsProgressOnlyOnRequestAndDisappearsBeforeUndo() async throws {
+        let directory = try makeTemporaryFolder()
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        var banners: [String] = []
+        let notifier = BatchNotifier(settings: settings) { request, completion in
+            banners.append(request.identifier)
+            completion(nil)
+        }
+        let engine = try JobEngine(supportDirectory: directory.appending(path: "engine"), concurrency: 1)
+        let jobs = JobCenter(engine: engine, settings: settings, notifier: notifier)
+        let activity = ActivityWindow(jobs: jobs, notifier: notifier)
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        let output = directory.appending(path: "report.txt")
+        let work = WorkItem(inputs: []) { context in
+            for await _ in gate.stream { break }
+            let staged = try context.stagingURL(for: directory, name: "report.txt")
+            try Data("report".utf8).write(to: staged)
+            context.warn(.metadataDropped)
+            return .derived(
+                nextTo: output, outputs: [StagedFile(url: staged, name: "report.txt", check: .text(.utf8))])
+        }
+        let batch = Batch(operation: .folderAnalyze, items: [work])
+        let started = expectation(description: "Activity registered the running batch")
+        let register = jobs.onStart
+        jobs.onStart = { running in
+            register?(running)
+            started.fulfill()
+        }
+        let task = jobs.run(batch: batch)
+        await fulfillment(of: [started], timeout: 5)
+        try await Task.sleep(for: .milliseconds(2_150))
+        XCTAssertEqual(jobs.active.map(\.batchID), [batch.id])
+        XCTAssertFalse(NSApp.windows.contains { $0.delegate === activity && $0.isVisible })
+        activity.show(activating: false)
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === activity })
+        XCTAssertTrue(panel.isVisible)
+        gate.continuation.finish()
+        let finished = await task.value
+        let outcome = try XCTUnwrap(finished)
+        XCTAssertEqual(ActivityResult(outcome).noteCount, 1)
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertEqual(banners, [batch.id.uuidString])
+        XCTAssertEqual(jobs.completed.count, 1)
+        XCTAssertTrue(jobs.sessions.isEmpty)
+        activity.show(activating: false)
+        XCTAssertFalse(panel.isVisible)
+        await jobs.refreshRecent()
+        XCTAssertEqual(jobs.recent.first?.id, batch.id)
+        XCTAssertEqual(try String(contentsOf: output, encoding: .utf8), "report")
+        let undo = try await jobs.undoBatch(batch.id)
+        XCTAssertEqual(undo, [.restored])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+    }
+
     func testClosingActivityClearsFailedResultButKeepsHistoryUndo() async throws {
         let suite = "MacEaseActivityTests-\(UUID().uuidString)"
         let defaults = try makeIsolatedDefaults()
@@ -248,15 +463,16 @@ final class ActivityUpdateTests: XCTestCase {
         let engine = try JobEngine(supportDirectory: directory, concurrency: 1)
         let notifier = BatchNotifier(settings: settings)
         let jobs = JobCenter(engine: engine, settings: settings, notifier: notifier)
-        let activity = ActivityWindow(jobs: jobs, settings: settings, notifier: notifier)
+        let activity = ActivityWindow(jobs: jobs, notifier: notifier)
         let output = directory.appendingPathComponent("result.txt")
         let successful = await engine.saveReport("report", to: output, operation: .folderAnalyze)
         let successID = UUID()
         let success = JobCenter.ActiveBatch(
             id: successID, batchID: successful.batchID, operation: .folderAnalyze, fileNames: ["result.txt"])
         activity.started(success)
-        settings.activityClosesAfterSuccess = false
         XCTAssertFalse(activity.finished(success, outcome: successful))
+        activity.show(activating: false)
+        XCTAssertFalse(NSApp.windows.contains { $0.delegate === activity && $0.isVisible })
 
         let invalid = try XCTUnwrap(URL(string: "https://example.invalid/result.txt"))
         let failed = await engine.saveReport("report", to: invalid, operation: .folderAnalyze)
@@ -264,9 +480,8 @@ final class ActivityUpdateTests: XCTestCase {
         let failure = JobCenter.ActiveBatch(
             id: failureID, batchID: failed.batchID, operation: .folderAnalyze, fileNames: ["result.txt"])
         activity.started(failure)
-        activity.show(activating: false)
         XCTAssertTrue(activity.finished(failure, outcome: failed))
-        let panel = try XCTUnwrap(NSApp.windows.first { $0.title == String(localized: "MacEase Activity") })
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === activity })
         XCTAssertTrue(panel.isVisible)
         activity.dismissBatch(successful.batchID)
         XCTAssertTrue(panel.isVisible)

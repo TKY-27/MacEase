@@ -26,17 +26,31 @@ final class BatchNotifier: NSObject {
     var onShow: ((UUID) -> Void)?
     var onDismissBatch: ((UUID) -> Void)?
     var onOpenUpdate: (() -> Void)?
+    typealias Presentation = (status: UNAuthorizationStatus, alertStyle: UNAlertStyle, center: UNNotificationSetting)
+    private let presentation: @Sendable () async -> Presentation
     private let deliver: (UNNotificationRequest, @escaping @Sendable (Error?) -> Void) -> Void
     private let settings: SettingsStore
     private let center = UNUserNotificationCenter.current()
     private let logger = Logger(category: "notifications")
 
-    init(
-        settings: SettingsStore,
-        deliver: @escaping (UNNotificationRequest, @escaping @Sendable (Error?) -> Void) -> Void = {
+    convenience init(settings: SettingsStore) {
+        self.init(
+            settings: settings,
+            presentation: {
+                let current = await UNUserNotificationCenter.current().notificationSettings()
+                return (current.authorizationStatus, current.alertStyle, current.notificationCenterSetting)
+            }
+        ) {
             UNUserNotificationCenter.current().add($0, withCompletionHandler: $1)
         }
+    }
+
+    init(
+        settings: SettingsStore,
+        presentation: @escaping @Sendable () async -> Presentation = { (.authorized, .banner, .enabled) },
+        deliver: @escaping (UNNotificationRequest, @escaping @Sendable (Error?) -> Void) -> Void
     ) {
+        self.presentation = presentation
         self.deliver = deliver
         self.settings = settings
         super.init()
@@ -47,8 +61,7 @@ final class BatchNotifier: NSObject {
         )
         let show = UNNotificationAction(
             identifier: Identifier.show,
-            title: String(localized: "Show in Finder", comment: "Notification action that reveals outputs"),
-            options: [.foreground]
+            title: String(localized: "Show in Finder", comment: "Notification action that reveals outputs")
         )
         let permissions = UNNotificationAction(
             identifier: Identifier.permissions,
@@ -97,8 +110,20 @@ final class BatchNotifier: NSObject {
         }
     }
 
-    func notify(_ outcome: BatchOutcome, fileNames: [String]? = nil) {
-        let summary = BatchSummary(outcome, fileNames: fileNames)
+    func notify(
+        _ outcome: BatchOutcome, fileNames: [String]? = nil, summary supplied: BatchSummary? = nil,
+        excluding resolved: Set<Int> = []
+    ) {
+        guard
+            outcome.historyFailed
+                || outcome.outcomes.indices.contains(where: { index in
+                    !resolved.contains(index)
+                        && (outcome.outcomes[index] != .failed(.cancelled)
+                            || outcome.details.indices.contains(index)
+                                && outcome.details[index].pausedArchiveSessionID != nil)
+                })
+        else { return }
+        let summary = supplied ?? BatchSummary(outcome, fileNames: fileNames)
         let content = UNMutableNotificationContent()
         content.title = summary.title
         content.body = summary.body
@@ -107,8 +132,9 @@ final class BatchNotifier: NSObject {
         if outcome.record != nil {
             content.categoryIdentifier = outcome.record?.canUndo == true ? Identifier.category : Identifier.showCategory
         }
-        if let location = outcome.outcomes.lazy.compactMap({ result -> PermissionLocation? in
-            guard case .failed(.permissionDenied(let location)) = result else { return nil }
+        if let location = outcome.outcomes.indices.lazy.compactMap({ index -> PermissionLocation? in
+            guard !resolved.contains(index), case .failed(.permissionDenied(let location)) = outcome.outcomes[index]
+            else { return nil }
             return location
         }).first {
             content.categoryIdentifier =
@@ -128,11 +154,22 @@ final class BatchNotifier: NSObject {
         post(content, id: UUID().uuidString)
     }
 
-    func notify(title: String, body: String) {
+    func notify(title: String, body: String, completion: @escaping @Sendable (Bool) -> Void = { _ in }) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        post(content, id: UUID().uuidString)
+        post(content, id: UUID().uuidString, completion: completion)
+    }
+
+    func notifyFailure(title: String, body: String) async -> Bool {
+        guard settings.notificationsEnabled else { return false }
+        let current = await presentation()
+        guard current.status == .authorized || current.status == .provisional,
+            current.alertStyle != .none || current.center == .enabled
+        else { return false }
+        return await withCheckedContinuation { continuation in
+            notify(title: title, body: body) { continuation.resume(returning: $0) }
+        }
     }
 
     @discardableResult
@@ -152,8 +189,10 @@ final class BatchNotifier: NSObject {
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 
-    private func post(_ content: UNMutableNotificationContent, id: String) {
-        guard settings.notificationsEnabled else { return }
+    private func post(
+        _ content: UNMutableNotificationContent, id: String, completion: @escaping @Sendable (Bool) -> Void = { _ in }
+    ) {
+        guard settings.notificationsEnabled else { return completion(false) }
         deliver(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { [logger] error in
             if let error {
                 let failure = error as NSError
@@ -161,6 +200,7 @@ final class BatchNotifier: NSObject {
                     "Notification failed (\(failure.domain, privacy: .public) \(failure.code, privacy: .public)): \(failure.localizedDescription, privacy: .private)"
                 )
             }
+            completion(error == nil)
         }
     }
 }

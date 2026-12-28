@@ -4,7 +4,8 @@ import AppKit
 enum MainMenu {
     @MainActor
     static func make(
-        openSettings: @escaping @MainActor () -> Void, openActivity: @escaping @MainActor () -> Void
+        openSettings: @escaping @MainActor () -> Void, openActivity: @escaping @MainActor () -> Void,
+        openDiagnostics: (@MainActor () -> Void)? = nil, reportIssue: (@MainActor () -> Void)? = nil
     ) -> NSMenu {
         let main = NSMenu()
         main.addItem(
@@ -46,17 +47,28 @@ enum MainMenu {
                     submenu(String(localized: "Markup Tools", comment: "Image submenu"), editorItems(.markup)),
                 ]))
         main.addItem(submenu(String(localized: "Arrange", comment: "Main menu title"), editorItems(.arrange)))
+        var windows: [NSMenuItem] = [
+            ClosureMenuItem(
+                title: String(localized: "Show Activity", comment: "Window menu item"), handler: openActivity)
+        ]
+        if let openDiagnostics {
+            windows.append(ClosureMenuItem(title: String(localized: "Diagnostics & Logs…"), handler: openDiagnostics))
+        }
         main.addItem(
             submenu(
                 String(localized: "Window", comment: "Main menu title"),
-                [
-                    ClosureMenuItem(
-                        title: String(localized: "Show Activity", comment: "Window menu item"), handler: openActivity),
+                windows + [
                     .separator(),
                     menuItem(
                         String(localized: "Close", comment: "Window menu item"), #selector(NSWindow.performClose(_:)),
                         "w"),
                 ]))
+        if let reportIssue {
+            main.addItem(
+                submenu(
+                    String(localized: "Help"),
+                    [ClosureMenuItem(title: String(localized: "Report Issue…"), handler: reportIssue)]))
+        }
         return main
     }
 

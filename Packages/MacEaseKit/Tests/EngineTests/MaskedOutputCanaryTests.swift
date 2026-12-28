@@ -10,14 +10,13 @@ import UniformTypeIdentifiers
 @testable import Engine
 @testable import Formats
 
-/// Masked content leaves no trace anywhere.
 @Suite(TestTemporaryFolders(), .serialized) struct MaskedOutputCanaryTests {
     private static var maskedEverything: EditOverlay { EditOverlay(mark: .redaction(rect: EditCrop(), style: .solid)) }
 
     // MARK: Photos
 
     @Test(arguments: [UTType.jpeg, .png, .tiff, .heic], [Settings.OutputMode.newFile, .replace])
-    func photoKeepsNoCanaryAndKeepsListedMetadata(type: UTType, mode: Settings.OutputMode) async throws {
+    func photoDropsCanariesAndDescriptiveTags(type: UTType, mode: Settings.OutputMode) async throws {
         let canary = try Canary()
         let started = Date()
         let folder = mode == .replace ? try TestVolume.makeFolder() : try AudioSignals.temporaryFolder()
@@ -25,6 +24,7 @@ import UniformTypeIdentifiers
         let sources = try (0..<2).map { index in
             try Self.photo(canary, to: folder.appending(path: "canary\(index).\(suffix)"), type: type)
         }
+        let originals = try sources.map { try Data(contentsOf: $0) }
         let engine = try ImageFixtures.engine(concurrency: 1)
         var settings = Settings()
         settings.outputMode = mode
@@ -42,26 +42,21 @@ import UniformTypeIdentifiers
             var oracle = CanaryOracle(canary, source: source)
             try oracle.searchImage(output)
             #expect(oracle.findings.isEmpty, "\(suffix) \(mode): \(oracle.findings)")
-            let properties = try ImageFixtures.properties(output)
-            let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
-            let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
-            let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any]
-            #expect(tiff?[kCGImagePropertyTIFFMake] as? String == "Canary Camera")
-            #expect(tiff?[kCGImagePropertyTIFFModel] == nil, "a path is not a model")
-            #expect(exif?[kCGImagePropertyExifLensModel] == nil, "a URL is not a lens")
-            #expect(exif?[kCGImagePropertyExifDateTimeOriginal] as? String == "2024:05:01 10:00:00")
-            #expect(exif?[kCGImagePropertyExifExposureTime] as? Double == 0.01)
-            #expect(gps?[kCGImagePropertyGPSLatitude] as? Double == 35.5)
+            try Self.expectNoPhotoTags(output)
+            #expect(try Data(contentsOf: output).range(of: Data("Canary Camera".utf8)) == nil)
         }
-        #expect(ImageFixtures.warnings(of: outcome).contains(.maskedContentDropped))
+        for case .succeeded(_, let warnings) in outcome.outcomes {
+            #expect(!warnings.contains(.maskedContentDropped))
+        }
         try Self.expectNoLeftovers(
             canary, since: started, engine: engine, excluding: sources + outputs, volume: mode == .replace)
         if mode == .replace {
             let record = try #require(outcome.record)
             #expect(try await engine.history.undo(record.id) == [.restored, .restored])
-            for source in sources {
-                #expect(try CanaryOracle.attributes(of: source)["com.macease.canary"] == canary.bytes)
-            }
+        }
+        for (source, original) in zip(sources, originals) {
+            #expect(try Data(contentsOf: source) == original)
+            #expect(try CanaryOracle.attributes(of: source)["com.macease.canary"] == canary.bytes)
         }
     }
 
@@ -87,8 +82,10 @@ import UniformTypeIdentifiers
             var oracle = CanaryOracle(canary, source: source)
             try oracle.searchImage(output)
             #expect(try ImageSDR.classification(output) == .sdr)
+            try Self.expectNoPhotoTags(output)
             #expect(oracle.findings.isEmpty, "HDR \(type.identifier): \(oracle.findings)")
         }
+        #expect(ImageFixtures.warnings(of: outcome).filter { $0 == .maskedContentDropped }.count == 1)
         try Self.expectNoLeftovers(
             canary, since: started, engine: engine, excluding: [source] + outputs, volume: false)
     }
@@ -123,6 +120,10 @@ import UniformTypeIdentifiers
                 metadata, nil, "photoshop:ICCProfile" as CFString, "sRGB IEC61966-2.1" as CFString))
         CGImageDestinationAddImageAndMetadata(destination, try #require(context.makeImage()), metadata, nil)
         try #require(CGImageDestinationFinalize(destination))
+        let planted = try #require(CGImageSourceCopyMetadataAtIndex(try ImageFixtures.source(source), 0, nil))
+        try #require(
+            CGImageMetadataCopyStringValueWithPath(planted, nil, "photoshop:ICCProfile" as CFString) as String?
+                == "sRGB IEC61966-2.1")
         var edit = ImageEdit()
         // Only the spare last patch is covered.
         let covered = 1 / Double(patches.count + 1)
@@ -139,7 +140,7 @@ import UniformTypeIdentifiers
         #expect(saved.colorSpace?.copyICCData() as Data? == system, "\(space) output embeds the system profile")
         let named = CGImageSourceCopyMetadataAtIndex(try ImageFixtures.source(output), 0, nil)
             .flatMap { CGImageMetadataCopyStringValueWithPath($0, nil, "photoshop:ICCProfile" as CFString) }
-        #expect(named as String? == ImageSDR.profileNames[name])
+        #expect(named == nil)
         let original = try ImageFixtures.image(source)
         var largest = 0.0
         for index in patches.indices {
@@ -170,11 +171,12 @@ import UniformTypeIdentifiers
     // MARK: Videos
 
     @Test(arguments: [Settings.OutputMode.newFile, .replace], ["mp4", "mov"])
-    func videoKeepsNoCanaryAndKeepsListedItems(mode: Settings.OutputMode, container: String) async throws {
+    func videoDropsCanariesAndDescriptiveTags(mode: Settings.OutputMode, container: String) async throws {
         let canary = try Canary()
         let started = Date()
         let folder = mode == .replace ? try TestVolume.makeFolder() : try AudioSignals.temporaryFolder()
         let source = try await Self.movie(canary, to: folder.appending(path: "canary.\(container)"))
+        let original = try Data(contentsOf: source)
         let engine = try ImageFixtures.engine(concurrency: 1)
         var settings = Settings()
         settings.outputMode = mode
@@ -187,27 +189,33 @@ import UniformTypeIdentifiers
             var oracle = CanaryOracle(canary, source: source)
             try await oracle.searchMovie(output)
             #expect(oracle.findings.isEmpty, "video \(mode) \(container): \(oracle.findings)")
-            let items = try await AVURLAsset(url: output).load(.metadata)
-            #expect(items.first { $0.commonKey == .commonKeyTitle } == nil, "titles may describe what masks hide")
-            let track = try #require(try await AVURLAsset(url: output).loadTracks(withMediaType: .video).first)
+            let asset = AVURLAsset(url: output)
+            try await Self.expectNoMovieTags(asset)
+            let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
             #expect(try await track.load(.extendedLanguageTag) == nil, "language tags hold free text")
             #expect(try await track.load(.languageCode) == "eng")
             let privateUse = Data(Self.languageTag(canary).dropFirst(5).utf8)
-            #expect(try Data(contentsOf: output).range(of: privateUse) == nil, "\(container) keeps the language tag")
+            let bytes = try Data(contentsOf: output)
+            #expect(bytes.range(of: privateUse) == nil, "\(container) keeps the language tag")
             if container == "mov" {
-                for (identifier, value) in Self.listedMovieItems {
-                    let kept = try #require(items.first { $0.identifier == identifier }, "\(identifier.rawValue)")
-                    #expect(try await kept.load(.stringValue) == value)
+                for (identifier, value) in Self.movieTags {
+                    #expect(bytes.range(of: Data(value.utf8)) == nil, "\(identifier.rawValue)")
                 }
             }
         }
-        #expect(ImageFixtures.warnings(of: outcome).contains(.maskedContentDropped))
+        #expect(!ImageFixtures.warnings(of: outcome).contains(.maskedContentDropped))
         try Self.expectNoLeftovers(
             canary, since: started, engine: engine, excluding: [source] + outputs, volume: mode == .replace)
+        if mode == .replace {
+            let record = try #require(outcome.record)
+            #expect(try await engine.history.undo(record.id) == [.restored])
+        }
+        #expect(try Data(contentsOf: source) == original)
+        #expect(try CanaryOracle.attributes(of: source)["com.macease.canary"] == canary.bytes)
     }
 
     /// Same fields under other scopes and aliases.
-    @Test func videoKeepsEachListedFieldOnceWithinItsTextBound() async throws {
+    @Test func videoDropsAllAliasesAcrossFileVideoAndAudio() async throws {
         let canary = try Canary()
         let folder = try AudioSignals.temporaryFolder()
         // Valid names; user data text is single-byte.
@@ -219,8 +227,10 @@ import UniformTypeIdentifiers
                 return Self.item(identifier, String(repeating: Character(letter), count: 64) as NSString)
             }
         }
+        let intent = Self.item(.quickTimeMetadataFullFrameRatePlaybackIntent, NSNumber(value: UInt8(1)))
+        intent.dataType = kCMMetadataBaseDataType_UInt8 as String
         let scoped = [
-            items([(.quickTimeUserDataMake, 0), (.quickTimeUserDataModel, 1)]),
+            items([(.quickTimeUserDataMake, 0), (.quickTimeUserDataModel, 1)]) + [intent],
             items([(.quickTimeMetadataMake, 2), (.quickTimeMetadataModel, 3), (.quickTimeUserDataModel, 4)]),
             items([(.quickTimeMetadataMake, 5), (.quickTimeMetadataModel, 6), (.quickTimeUserDataMake, 7)]),
         ]
@@ -233,25 +243,11 @@ import UniformTypeIdentifiers
         ) { _ in }
         let output = try #require(try Self.outputs(of: outcome, count: 1).first)
         let asset = AVURLAsset(url: output)
-        var kept = try await asset.load(.metadata)
-        var audioTracks = 0
-        for track in try await asset.load(.tracks) {
-            kept += try await track.load(.metadata)
-            if track.mediaType == .audio { audioTracks += 1 }
-        }
-        #expect(audioTracks == 1)
-        let aliases: [[AVMetadataIdentifier]] = [
-            [.commonIdentifierMake, .quickTimeMetadataMake, .quickTimeUserDataMake],
-            [.commonIdentifierModel, .quickTimeMetadataModel, .quickTimeUserDataModel],
-        ]
-        for group in aliases {
-            let count = kept.filter { $0.identifier.map(group.contains) == true }.count
-            #expect(count <= 1, "\(group.first?.rawValue ?? "") kept \(count) times")
-        }
-        var bytes = 0
-        for item in kept { bytes += try await item.load(.stringValue)?.utf8.count ?? 0 }
-        // Date 35, place 47, short text 256.
-        #expect(bytes <= 338, "\(bytes) bytes of inherited text")
+        try await Self.expectNoMovieTags(asset, playbackIntent: 1)
+        #expect(try await asset.loadTracks(withMediaType: .audio).count == 1)
+        var oracle = CanaryOracle(canary, source: source)
+        try await oracle.searchMovie(output)
+        #expect(oracle.findings.isEmpty, "\(oracle.findings)")
     }
 
     @Test func joinedVideoAndFrameStillKeepNoCanary() async throws {
@@ -271,6 +267,7 @@ import UniformTypeIdentifiers
         for output in try Self.outputs(of: outcome, count: 1) {
             var oracle = CanaryOracle(canary, source: sources[0])
             try await oracle.searchMovie(output)
+            try await Self.expectNoMovieTags(AVURLAsset(url: output))
             #expect(oracle.findings.isEmpty, "joined video: \(oracle.findings)")
             checked.append(output)
         }
@@ -282,6 +279,7 @@ import UniformTypeIdentifiers
             for output in try Self.outputs(of: still, count: 1) {
                 var oracle = CanaryOracle(canary, source: sources[0])
                 try oracle.searchImage(output)
+                try Self.expectNoPhotoTags(output)
                 #expect(oracle.findings.isEmpty, "frame still of \(edit.sources?.count ?? 1): \(oracle.findings)")
                 checked.append(output)
             }
@@ -305,6 +303,14 @@ import UniformTypeIdentifiers
         for output in try Self.outputs(of: outcome, count: 1) {
             var oracle = CanaryOracle(canary, source: source)
             try oracle.searchFile(output)
+            if case .matroska = try ContainerSignature.detect(output) {
+                let written = try MatroskaDemuxer(url: output)
+                #expect(!written.hasDescriptiveMetadata)
+                #expect(!written.hasTrackMetadata)
+                #expect(!written.skippedStreams.contains(.attachment))
+            } else {
+                try await Self.expectNoMovieTags(AVURLAsset(url: output))
+            }
             // AVFoundation decodes frames only from QuickTime files.
             let frames = folder.appending(path: "frames.mov")
             try await Self.runFFmpeg(["-i", output.path, "-map", "0:v", "-c", "copy", frames.path], in: folder)
@@ -384,13 +390,13 @@ import UniformTypeIdentifiers
             """
         let metadata = try #require(
             CGImageMetadataCreateFromXMPData(Data(packet.utf8) as CFData).flatMap(CGImageMetadataCreateMutableCopy))
-        let listed: [(CFString, CFString, CFTypeRef)] = [
+        let properties: [(CFString, CFString, CFTypeRef)] = [
             (kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFMake, "Canary Camera" as CFString),
             (kCGImagePropertyExifDictionary, kCGImagePropertyExifDateTimeOriginal, "2024:05:01 10:00:00" as CFString),
             (kCGImagePropertyGPSDictionary, kCGImagePropertyGPSLatitude, 35.5 as CFNumber),
             (kCGImagePropertyGPSDictionary, kCGImagePropertyGPSLatitudeRef, "N" as CFString),
         ]
-        for (dictionary, key, value) in listed {
+        for (dictionary, key, value) in properties {
             try #require(CGImageMetadataSetValueMatchingImageProperty(metadata, dictionary, key, value))
         }
         // Apple maker notes keep 36 characters.
@@ -529,14 +535,13 @@ import UniformTypeIdentifiers
 
     // MARK: Video sources
 
-    /// Listed items with values masked output keeps.
-    private static let listedMovieItems: [(AVMetadataIdentifier, String)] = [
+    private static let movieTags: [(AVMetadataIdentifier, String)] = [
         (.quickTimeMetadataMake, "Canary Camera"),
         (.quickTimeMetadataCreationDate, "2024-05-01T10:00:00+0900"),
         (.quickTimeMetadataLocationISO6709, "+35.5000+139.7000/"),
     ]
 
-    private static func item(_ identifier: AVMetadataIdentifier, _ value: any NSCopying & NSObjectProtocol)
+    static func item(_ identifier: AVMetadataIdentifier, _ value: any NSCopying & NSObjectProtocol)
         -> AVMutableMetadataItem
     {
         let item = AVMutableMetadataItem()
@@ -545,7 +550,7 @@ import UniformTypeIdentifiers
         return item
     }
 
-    private static func unknownItem(_ key: String, _ value: String) -> AVMutableMetadataItem {
+    static func unknownItem(_ key: String, _ value: String) -> AVMutableMetadataItem {
         let item = AVMutableMetadataItem()
         item.keySpace = .quickTimeMetadata
         item.key = key as NSString
@@ -588,7 +593,7 @@ import UniformTypeIdentifiers
                 item(.quickTimeMetadataAuthor, url.path as NSString),
                 item(.quickTimeMetadataModel, url.absoluteString as NSString),
             ]
-            planted += listedMovieItems.map { item($0.0, $0.1 as NSString) }
+            planted += movieTags.map { item($0.0, $0.1 as NSString) }
         } else {
             planted += [
                 item(.iTunesMetadataUserComment, canary.pictureText as NSString),
@@ -723,10 +728,10 @@ import UniformTypeIdentifiers
                 "-metadata:s:v:0", "title=\(canary.hex)", "-metadata:s:v:0", "location=\(url.absoluteString)",
                 url.path,
             ], in: folder)
-        let input = try await MediaInput.open(url)
+        let input = try MatroskaDemuxer(url: url)
         try #require(input.skippedStreams.contains(.attachment), "attachment")
-        try #require(input.hasContainerDescriptiveMetadata, "file tags")
-        try #require(input.hasContainerTrackMetadata, "track tags")
+        try #require(input.hasDescriptiveMetadata, "file tags")
+        try #require(input.hasTrackMetadata, "track tags")
         var oracle = CanaryOracle(canary, source: url)
         try oracle.searchFile(url)
         for needle in ["canary JPEG", "canary JPEG in base64", "random bytes in hex", "source path", "source URL"] {
@@ -760,7 +765,7 @@ import UniformTypeIdentifiers
         return buffer
     }
 
-    private static func videoEdit(sources: [URL]) throws -> VideoEdit {
+    static func videoEdit(sources: [URL]) throws -> VideoEdit {
         var edit = VideoEdit()
         edit.sourceStamp = try MediaSourceStamp(url: sources[0])
         if sources.count > 1 {
@@ -776,6 +781,76 @@ import UniformTypeIdentifiers
     }
 
     // MARK: Outcomes
+
+    static func expectNoPhotoTags(_ output: URL) throws {
+        let source = try ImageFixtures.source(output)
+        let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        #expect(tiff?[kCGImagePropertyTIFFMake] == nil)
+        #expect(tiff?[kCGImagePropertyTIFFModel] == nil)
+        #expect(exif?[kCGImagePropertyExifLensModel] == nil)
+        #expect(exif?[kCGImagePropertyExifDateTimeOriginal] == nil)
+        #expect(exif?[kCGImagePropertyExifExposureTime] == nil)
+        #expect(exif?[kCGImagePropertyExifUserComment] == nil)
+        #expect(properties[kCGImagePropertyGPSDictionary] == nil)
+        #expect(properties[kCGImagePropertyMakerAppleDictionary] == nil)
+        #expect(properties[kCGImagePropertyIPTCDictionary] == nil)
+        if let orientation = properties[kCGImagePropertyOrientation] { #expect(orientation as? Int == 1) }
+        guard let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil) else { return }
+        var tags: [(String, CGImageMetadataTag)] = []
+        CGImageMetadataEnumerateTagsUsingBlock(metadata, nil, nil) { path, tag in
+            if CGImageMetadataTagCopyPrefix(tag) as String? != "iio" { tags.append((path as String, tag)) }
+            return true
+        }
+        let rasterKeys = [
+            "tiff:Compression": kCGImagePropertyTIFFCompression,
+            "tiff:PhotometricInterpretation": kCGImagePropertyTIFFPhotometricInterpretation,
+            "tiff:TileWidth": kCGImagePropertyTIFFTileWidth,
+            "tiff:TileLength": kCGImagePropertyTIFFTileLength,
+        ]
+        // ImageIO synthesizes raster description tags.
+        for (path, tag) in tags {
+            let value = try #require(CGImageMetadataTagCopyValue(tag) as? String, "\(output.lastPathComponent) \(path)")
+            switch path {
+            case "tiff:Orientation": #expect(value == "1")
+            case "tiff:ImageWidth", "exif:PixelXDimension":
+                let width = try #require(properties[kCGImagePropertyPixelWidth] as? Int)
+                #expect(value == String(width))
+            case "tiff:ImageLength", "exif:PixelYDimension":
+                let height = try #require(properties[kCGImagePropertyPixelHeight] as? Int)
+                #expect(value == String(height))
+            case "tiff:ResolutionUnit": #expect(["1", "2", "3"].contains(value))
+            case "tiff:XResolution", "tiff:YResolution":
+                #expect(value.wholeMatch(of: #/[0-9]{1,10}(\.[0-9]{1,10}|/[1-9][0-9]{0,9})?/#) != nil)
+            case "exif:ColorSpace": #expect(["1", "2", "65535"].contains(value))
+            default:
+                let key = try #require(rasterKeys[path], "\(output.lastPathComponent) contains \(path)")
+                let actual = try #require(tiff?[key] as? Int)
+                #expect(actual > 0 && value == String(actual))
+            }
+        }
+        let size = (CGImageMetadataCreateXMPData(metadata, nil) as Data?)?.count ?? 0
+        #expect(size < 8_192, "\(size) bytes of XMP")
+    }
+
+    static func expectNoMovieTags(_ asset: AVURLAsset, playbackIntent: UInt8? = nil) async throws {
+        let fields = try await asset.load(.metadata)
+        if let playbackIntent {
+            let intent = try #require(fields.first)
+            #expect(fields.count == 1)
+            #expect(intent.identifier == .quickTimeMetadataFullFrameRatePlaybackIntent)
+            #expect(try await intent.load(.value) as? NSNumber == NSNumber(value: playbackIntent))
+        } else {
+            #expect(fields.isEmpty, "\(fields.map(\.identifier))")
+        }
+        let tracks = try await asset.load(.tracks)
+        try #require(tracks.contains { $0.mediaType == .video })
+        for track in tracks {
+            let tags = try await track.load(.metadata)
+            #expect(tags.isEmpty, "track \(track.trackID) contains \(tags.map(\.identifier))")
+        }
+    }
 
     private static func outputs(of outcome: BatchOutcome, count: Int) throws -> [URL] {
         let urls = outcome.outcomes.flatMap { item -> [URL] in

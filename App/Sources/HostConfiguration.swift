@@ -24,6 +24,13 @@ struct HostConfiguration: Sendable {
 
     var menuFile: URL { supportDirectory.appending(path: "menu.json") }
 
+    @MainActor private static let presentedWindows = NSHashTable<NSWindow>.weakObjects()
+
+    @MainActor
+    static func registeredCompanionWindows() -> [NSWindow] {
+        presentedWindows.allObjects
+    }
+
     /// Brings the app forward for the user.
     @MainActor
     func activate() {
@@ -34,8 +41,9 @@ struct HostConfiguration: Sendable {
     /// Test hosts order windows behind the desktop.
     @MainActor
     func present(_ window: NSWindow, activating: Bool = true) {
+        Self.presentedWindows.add(window)
         if !interactive { window.level = .belowDesktop }
-        guard activating else { return window.orderFrontRegardless() }
+        guard interactive, activating else { return window.orderFrontRegardless() }
         activate()
         window.makeKeyAndOrderFront(nil)
     }

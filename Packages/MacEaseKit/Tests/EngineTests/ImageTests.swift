@@ -49,7 +49,7 @@ private func animatedGIF(in folder: URL, frames: Int = 4) throws -> URL {
         #expect(OperationPlanner.options(for: .imageConvert, preset: "webp", settings: Settings()) != nil)
     }
 
-    @Test func platformPresetsCarryTheirLimitsAndGPSSetting() throws {
+    @Test func platformPresetsApplyLimitsAndRemoveMetadata() throws {
         var settings = Settings()
         settings.image.keepGPSOnPlatformPresets = true
         let operation = ImagePlanner.operation(for: .imageCompress, preset: "instagram", settings: settings)
@@ -58,7 +58,7 @@ private func animatedGIF(in folder: URL, frames: Int = 4) throws -> URL {
             return
         }
         #expect(preset.image?.formats == ["jpeg"])
-        #expect(!compression.stripsGPS)
+        #expect(compression.stripsGPS)
     }
 
     @Test func orientationComposesWithRotation() {
@@ -70,7 +70,12 @@ private func animatedGIF(in folder: URL, frames: Int = 4) throws -> URL {
         #expect(Orientation.rotating(8, clockwiseQuarterTurns: 4) == 8)
     }
 
-    @Test func formatsMapFromContentTypes() {
+    @Test func formatsMapFromContentTypes() throws {
+        let identifiers = try #require(CGImageSourceCopyTypeIdentifiers() as? [String])
+        for identifier in identifiers {
+            guard let registered = UTType(identifier) else { continue }
+            #expect(UTType(imageIOIdentifier: identifier).identifier == registered.identifier)
+        }
         #expect(ImageFormat(contentType: .jpeg) == .jpeg)
         #expect(ImageFormat(contentType: .heics) == .heic)
         #expect(ImageFormat(contentType: UTType("com.adobe.raw-image") ?? .rawImage) == nil)
@@ -79,7 +84,7 @@ private func animatedGIF(in folder: URL, frames: Int = 4) throws -> URL {
 }
 
 @Suite(TestTemporaryFolders(), .serialized) struct ImageEditTests {
-    @Test func resizeHalvesKeepsNameMetadataAndTrashesOriginal() async throws {
+    @Test func resizeHalvesDropsTagsAndTrashesOriginal() async throws {
         let folder = try TestVolume.makeFolder()
         let input = try Fixture.write(
             [try Fixture.photo()], as: .jpeg, to: folder.appending(path: "photo.jpg"), properties: [:],
@@ -90,13 +95,20 @@ private func animatedGIF(in folder: URL, frames: Int = 4) throws -> URL {
         let output = try Fixture.output(of: outcome)
         #expect(output == input)
         #expect(try Fixture.image(output).width == 320)
-        let exif = try Fixture.properties(output)[kCGImagePropertyExifDictionary] as? [CFString: Any]
-        #expect(exif?[kCGImagePropertyExifLensModel] as? String == "Test Lens")
+        let properties = try Fixture.properties(output)
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        #expect(exif?[kCGImagePropertyExifLensModel] == nil)
+        #expect(properties[kCGImagePropertyGPSDictionary] == nil)
+        #expect(properties[kCGImagePropertyIPTCDictionary] == nil)
+        #expect(Fixture.warnings(of: outcome).isEmpty)
         guard case .replaced(_, let trashed, _, _, _) = try #require(outcome.record?.items.first) else {
             Issue.record("expected a replace record")
             return
         }
-        #expect(try Fixture.image(URL(fileURLWithPath: trashed)).width == 640)
+        let original = URL(fileURLWithPath: trashed)
+        #expect(try Fixture.image(original).width == 640)
+        let before = try Fixture.properties(original)[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        #expect(before?[kCGImagePropertyExifLensModel] as? String == "Test Lens")
     }
 
     @Test func resizeNeverUpscalesFromPresets() async throws {
@@ -189,17 +201,21 @@ private func animatedGIF(in folder: URL, frames: Int = 4) throws -> URL {
         #expect(FileManager.default.fileExists(atPath: other.path))
     }
 
-    @Test func jpegQuarterTurnsOnlyEditTheOrientationTag() async throws {
+    @Test func jpegQuarterTurnsKeepPixelsAndReplaceTagsWithOrientation() async throws {
         let folder = try TestVolume.makeFolder()
         let input = try Fixture.write(
             [try Fixture.photo(width: 64, height: 48)], as: .jpeg, to: folder.appending(path: "turn.jpg"),
-            frameProperties: [kCGImagePropertyOrientation: 6])
+            frameProperties: exifProperties.merging([kCGImagePropertyOrientation: 6]) { first, _ in first })
         let pixels = try Fixture.rawBytes(input)
 
         let outcome = try await Fixture.run(.imageRotate, preset: "right-90", inputs: [input])
 
         let output = try Fixture.output(of: outcome)
-        #expect(try Fixture.properties(output)[kCGImagePropertyOrientation] as? Int == 3)
+        let properties = try Fixture.properties(output)
+        #expect(properties[kCGImagePropertyOrientation] as? Int == 3)
+        #expect(properties[kCGImagePropertyGPSDictionary] == nil)
+        #expect(properties[kCGImagePropertyIPTCDictionary] == nil)
+        #expect((properties[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifLensModel] == nil)
         #expect(try Fixture.rawBytes(output) == pixels)
     }
 
@@ -361,14 +377,17 @@ private func animatedGIF(in folder: URL, frames: Int = 4) throws -> URL {
         }
     }
 
-    @Test(.enabled(if: ImageFixtures.canEncodeHEIC)) func stripRemovesGPSFromHEIC() async throws {
+    @Test(.enabled(if: ImageFixtures.canEncodeHEIC), arguments: ["all", "gps"])
+    func stripRemovesSelectedFieldsFromHEIC(_ selection: String) async throws {
         let folder = try TestVolume.makeFolder()
         let input = try Fixture.write(
             [try Fixture.photo(width: 64, height: 48)], as: .heic, to: folder.appending(path: "gps.heic"),
             frameProperties: exifProperties)
-        let outcome = try await Fixture.run(.imageStripMetadata, preset: "all", inputs: [input])
+        let outcome = try await Fixture.run(.imageStripMetadata, preset: selection, inputs: [input])
         let properties = try Fixture.properties(try Fixture.output(of: outcome))
         #expect(properties[kCGImagePropertyGPSDictionary] == nil)
-        #expect(properties[kCGImagePropertyIPTCDictionary] == nil)
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        #expect(exif?[kCGImagePropertyExifLensModel] as? String == (selection == "gps" ? "Test Lens" : nil))
+        if selection == "all" { #expect(properties[kCGImagePropertyIPTCDictionary] == nil) }
     }
 }

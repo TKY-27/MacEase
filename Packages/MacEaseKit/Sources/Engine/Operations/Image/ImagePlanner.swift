@@ -44,8 +44,7 @@ public enum ImagePlanner {
     public static func compression(for preset: PlatformPreset, settings: Settings) -> ImageCompression {
         ImageCompression(
             goal: .platform(preset), allowsDownscale: settings.image.allowDownscale,
-            allowsFrameRateReduction: settings.image.allowFrameRateReduction,
-            stripsGPS: !settings.image.keepGPSOnPlatformPresets)
+            allowsFrameRateReduction: settings.image.allowFrameRateReduction, stripsGPS: true)
     }
 
     static func batch(for operation: ImageOperation, request: OperationRequest, inputs: [URL]) -> Batch {

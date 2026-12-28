@@ -1067,6 +1067,20 @@ private func replacing(_ original: URL, name: String, text: String) -> WorkItem 
         #expect(try AvailableName.url(for: "backup.tar.gz", in: folder).lastPathComponent == "backup (2).tar.gz")
     }
 
+    @Test func dottedFolderCollisionsKeepTheWholeDirectoryName() async throws {
+        let root = try TestTemporaryFolders.makeFolder()
+        try makeTree(["trip.2026/keep": "original", "staged/photo": "new", "another/": ""], in: root)
+        let staged = StagedFile(url: folderURL(root, "staged"), name: "trip.2026", check: .folder)
+        let committer = FileCommitter()
+        let created = try await committer.create([staged], in: root)
+        #expect(created.map(\.output.lastPathComponent) == ["trip.2026 (2)"])
+        let renamed = try committer.rename(folderURL(root, "another"), to: "trip.2026")
+        #expect(renamed.output.lastPathComponent == "trip.2026 (3)")
+        #expect(try read(root.appending(path: "trip.2026/keep")) == "original")
+        #expect(try read(root.appending(path: "trip.2026 (2)/photo")) == "new")
+        #expect(try AvailableName.url(for: "trip.2026", in: root).lastPathComponent == "trip (2).2026")
+    }
+
     @Test func nameRetriesAdvanceAfterACollisionDisappears() throws {
         let folder = try TestVolume.makeFolder()
         let collision = folder.appending(path: "result.txt")

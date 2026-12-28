@@ -22,8 +22,10 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
     GCC_TREAT_WARNINGS_AS_ERRORS: YES
-    MARKETING_VERSION: "5.1.0"
-    CURRENT_PROJECT_VERSION: "13"
+    # These targets declare no App Intents.
+    LM_SKIP_METADATA_EXTRACTION: YES
+    MARKETING_VERSION: "5.2.0"
+    CURRENT_PROJECT_VERSION: "14"
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
     DEVELOPMENT_TEAM: ""
@@ -139,8 +141,6 @@ targets:
         buildPhase: resources
     dependencies:
       - target: MacEase
-      - package: MacEaseKit
-        product: Engine
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(MACEASE_BUNDLE_ID).AppTests

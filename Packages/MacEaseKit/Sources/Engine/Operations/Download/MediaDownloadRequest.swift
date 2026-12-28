@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 public struct MediaSubtitle: Hashable, Sendable {
     public let language: String
@@ -77,6 +78,7 @@ public enum MediaSubtitleFormat: String, CaseIterable, Codable, Sendable {
 
 public struct MediaDownloadSelection: Hashable, Sendable {
     public static let audioBitrates = [128, 192, 256, 320]
+    public static let maximumVideoRanges = 8
 
     public let source: MediaSource
     public let format: MediaDownloadFormat
@@ -85,23 +87,65 @@ public struct MediaDownloadSelection: Hashable, Sendable {
     public let subtitleFormat: MediaSubtitleFormat
     /// Kilobits per second; `nil` is default.
     public let audioBitrate: Int?
+    public let customName: String?
+    public let videoRanges: [Range<Double>]
+
+    public static func duration(of ranges: [Range<Double>]) -> Double {
+        ranges.reduce(0) { $0 + ($1.upperBound - $1.lowerBound) }
+    }
+
+    public static func validVideoRanges(_ ranges: [Range<Double>], duration: Double?) -> Bool {
+        let limit = duration ?? Double(Int32.max)
+        guard limit.isFinite, ranges.count <= maximumVideoRanges else { return false }
+        var previousEnd = 0.0
+        for range in ranges {
+            guard range.lowerBound >= previousEnd, range.upperBound <= min(limit, Double(Int32.max)),
+                (range.lowerBound + 0.1).nextDown <= range.upperBound
+            else { return false }
+            previousEnd = range.upperBound
+        }
+        return true
+    }
+
+    var subtitleSuffix: String? { subtitle.map { "." + $0.language + "." + subtitleFormat.rawValue } }
+
+    public static func normalizedName(_ name: String?) -> String? {
+        guard let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines.union(.init(charactersIn: "."))),
+            !trimmed.isEmpty
+        else { return nil }
+        return trimmed
+    }
 
     public init(
         source: MediaSource, format: MediaDownloadFormat = .source, resolution: Int? = nil,
-        subtitle: MediaSubtitle? = nil, subtitleFormat: MediaSubtitleFormat = .vtt, audioBitrate: Int? = nil
+        subtitle: MediaSubtitle? = nil, subtitleFormat: MediaSubtitleFormat = .vtt, audioBitrate: Int? = nil,
+        customName: String? = nil, videoRanges: [Range<Double>] = []
     ) {
         self.source = source
         self.format = format
-        self.resolution = resolution
+        self.resolution = format.audioOnly ? nil : resolution
         self.subtitle = subtitle
         self.subtitleFormat = subtitleFormat
         self.audioBitrate = audioBitrate
+        self.customName = Self.normalizedName(customName)
+        self.videoRanges = videoRanges
     }
+}
+
+public struct MediaDownloadReceipt: Sendable {
+    public let dimensions: MediaVideoDimensions?
+    public let videoCodec: String?
+    public let audioCodec: String?
 }
 
 public struct MediaDownloadRequest: Sendable {
     public let destination: URL
     public let selections: [MediaDownloadSelection]
+    let receipts = OSAllocatedUnfairLock(initialState: [Int: MediaDownloadReceipt]())
+
+    public func receipt(at index: Int) -> MediaDownloadReceipt? {
+        receipts.withLock { $0[index] }
+    }
 
     public init(destination: URL, selections: [MediaDownloadSelection]) {
         self.destination = destination

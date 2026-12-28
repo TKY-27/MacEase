@@ -84,6 +84,8 @@ extension PanelBar where Accessory == EmptyView {
 struct PanelFailure: View {
     let message: String
     let close: () -> Void
+    var reportContext: IssueFailureContext? = nil
+    var reportIssue: ((IssueFailureContext) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: PanelLayout.rowSpacing) {
@@ -91,6 +93,9 @@ struct PanelFailure: View {
                 .symbolRenderingMode(.multicolor)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
+                if let reportContext, let reportIssue {
+                    Button("Report Issue…") { reportIssue(reportContext) }
+                }
                 Spacer()
                 Button("Close", action: close)
                     .keyboardShortcut(.defaultAction)

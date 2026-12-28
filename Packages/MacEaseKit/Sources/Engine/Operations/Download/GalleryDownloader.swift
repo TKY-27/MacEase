@@ -161,7 +161,10 @@ struct GalleryDownloader: Sendable {
         }
     }
 
-    func download(_ source: MediaSource, destination: URL, context: ItemContext) async throws -> ItemResult {
+    func download(_ selection: MediaDownloadSelection, destination: URL, context: ItemContext) async throws
+        -> ItemResult
+    {
+        let source = selection.source
         let fresh = try await analyze(source.webpageURL)
         guard fresh.galleryCount == source.galleryCount else {
             throw EngineError.decodeFailed("The gallery changed. Analyze it again before downloading")
@@ -189,7 +192,10 @@ struct GalleryDownloader: Sendable {
             to: output.appending(path: GalleryProvenance.filename), options: .withoutOverwriting)
         return .created(
             in: destination,
-            outputs: [StagedFile(url: output, name: MediaDownloader.safeName(fresh.title), check: .folder)])
+            outputs: [
+                StagedFile(
+                    url: output, name: MediaDownloader.safeName(selection.customName ?? fresh.title), check: .folder)
+            ])
     }
 
     static func verifyImages(in directory: URL, expectedCount: Int) async throws -> [URL] {

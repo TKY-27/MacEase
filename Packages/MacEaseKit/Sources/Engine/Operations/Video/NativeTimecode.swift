@@ -36,7 +36,6 @@ final class NativeTimecode {
             for sample in samples { try Self.validate(sample, format: format) }
             let input = AVAssetWriterInput(mediaType: .timecode, outputSettings: nil, sourceFormatHint: format)
             input.mediaTimeScale = mediaScale
-            input.metadata = try await track.load(.metadata)
             input.languageCode = try await track.load(.languageCode)
             input.extendedLanguageTag = try await track.load(.extendedLanguageTag)
             input.marksOutputTrackAsEnabled = try await track.load(.isEnabled)
@@ -119,12 +118,10 @@ final class NativeTimecode {
         guard Set(associated.map(\.trackID)) == expectedAssociated else {
             throw EngineError.invalidInput(.unpreservedStreams([.timecode]))
         }
-        let metadata = try await VideoMetadata.load(from: MediaInput.open(original))
         for (source, written) in zip(sourceTracks, outputTracks) {
             guard try await source.load(.isEnabled) == written.load(.isEnabled),
                 try await source.load(.languageCode) == written.load(.languageCode),
-                try await source.load(.extendedLanguageTag) == written.load(.extendedLanguageTag),
-                try await metadata.preserves(source.load(.metadata), in: written.load(.metadata), container: .mov)
+                try await source.load(.extendedLanguageTag) == written.load(.extendedLanguageTag)
             else { throw EngineError.invalidInput(.unpreservedStreams([.timecode])) }
             let originalRange = try await source.load(.timeRange)
             let writtenRange = try await written.load(.timeRange)

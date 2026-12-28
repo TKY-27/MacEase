@@ -38,12 +38,6 @@ struct ImageSettingsView: View {
                 ForEach(MetadataField.allCases, id: \.self) { field in
                     Toggle(field.title, isOn: stripping(field))
                 }
-                Toggle(isOn: $store.settings.image.keepGPSOnPlatformPresets) {
-                    Text("Keep location for platform presets")
-                    Text("Applies to Compress items that target a size.")
-                }
-                .accessibilityLabel(Text("Keep location for platform presets"))
-                .accessibilityHint(Text("Applies to Compress items that target a size."))
             }
             Section("Background") {
                 Picker(

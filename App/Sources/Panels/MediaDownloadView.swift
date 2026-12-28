@@ -1,21 +1,65 @@
 import AppKit
+import Darwin
 import Engine
 import Observation
 import SwiftUI
 import os
+
+struct MediaLinkIntake {
+    private(set) var additions: [URL] = []
+    private(set) var invalid: [Int] = []
+    private(set) var exceedsLimit = false
+    private(set) var multiple = false
+
+    init(_ text: String, existing: Set<URL> = []) {
+        var seen = existing
+        for (offset, candidate) in text.split(separator: #/\s+|,(?=(?i:https?)://)/#).enumerated() {
+            if offset > 0 { multiple = true }
+            guard let url = try? MediaDownloader.validateURL(String(candidate)) else {
+                invalid.append(offset + 1)
+                continue
+            }
+            guard seen.insert(url).inserted else { continue }
+            guard seen.count <= MediaDownloader.inputLimit else {
+                exceedsLimit = true
+                break
+            }
+            additions.append(url)
+        }
+    }
+}
 
 @MainActor
 @Observable
 final class MediaDownloadModel {
     typealias StartDownloads = (MediaDownloadRequest) throws -> (batchID: UUID, task: Task<BatchOutcome?, Never>)
 
+    @ObservationIgnored var onRetryFromBatch:
+        ((MediaDownloadRequest, UUID, [Int]) throws -> (batchID: UUID, task: Task<BatchOutcome?, Never>))?
+    @ObservationIgnored var onRequestRename: (([DownloadedRenameTarget]) -> Void)?
+
     struct Download: Identifiable {
         let id = UUID()
-        let selection: MediaDownloadSelection
-        let destination: URL
+        var request: MediaDownloadRequest
+        // Continuations write receipts at the original index.
+        var originalIndex: Int?
+        var selection: MediaDownloadSelection { request.selections[originalIndex ?? index] }
+        var receipt: MediaDownloadReceipt? { request.receipt(at: originalIndex ?? index) }
+        var destination: URL { request.destination }
         var batchID: UUID
         var index: Int
         var outcome: ItemOutcome?
+        var outputStamps: [URL: FileStamp] = [:]
+        var retryable = false
+
+        var savedFile: URL? {
+            guard selection.source.galleryCount == nil, case .succeeded(let outputs, _) = outcome,
+                let primary = outputs.first, outputStamps[primary]?.size != nil
+            else { return nil }
+            return primary
+        }
+
+        var displayName: String { savedFile?.lastPathComponent ?? selection.customName ?? selection.source.title }
     }
 
     enum DownloadStatus: Equatable {
@@ -24,6 +68,7 @@ final class MediaDownloadModel {
         case done([URL])
         case decision
         case failed(String)
+        case skipped(String)
         case cancelled
     }
 
@@ -117,6 +162,10 @@ final class MediaDownloadModel {
     var resolution: Int?
     var subtitle: MediaSubtitle?
     var selectedIDs: Set<String> = []
+    private(set) var customNames: [String: String] = [:]
+    private(set) var videoRanges: [String: [Range<Double>]] = [:]
+    private(set) var editingID: String?
+    var nameDraft = ""
     private(set) var sources: [MediaSource] = []
     private(set) var failures: [MediaAnalysisFailure] = []
     private(set) var pending: [URL] = []
@@ -126,6 +175,7 @@ final class MediaDownloadModel {
     private(set) var thumbnails: [URL: CGImage] = [:]
     private(set) var clipboardHasURL = false
     private(set) var downloads: [Download] = []
+    @ObservationIgnored private var pendingRenames: [UUID: [[String: URL]]] = [:]
     private let tools: MediaDownloadTools?
     private var submittedText: String?
     private var workers: [UUID: Task<Void, Never>] = [:]
@@ -153,6 +203,123 @@ final class MediaDownloadModel {
     var canAnalyze: Bool { !closed && (hasDraft || (!isAnalyzing && submittedText != nil)) }
     var exceedsSelectionLimit: Bool { selectedIDs.count > MediaDownloader.selectionLimit }
     var canDownload: Bool { !closed && !selectedIDs.isEmpty && !exceedsSelectionLimit }
+    var hasSavedFiles: Bool { downloads.contains { $0.savedFile != nil } }
+    var canRenameDownloads: Bool { !closed && hasSavedFiles && !downloads.contains { $0.outcome == nil } }
+
+    func downloadedRenameTargets() -> [DownloadedRenameTarget] {
+        downloads.compactMap { row in
+            guard let primary = row.savedFile, case .succeeded(let outputs, _) = row.outcome else { return nil }
+            let stamps = row.outputStamps.filter { Self.matchingFile(at: $0.key, original: $0.value) != nil }
+            guard stamps[primary] != nil else { return nil }
+            let sidecars = outputs.dropFirst().filter { stamps[$0] != nil }
+            return DownloadedRenameTarget(
+                primary: primary, sidecars: sidecars, stamps: stamps, selection: row.selection)
+        }
+    }
+
+    func requestRename() {
+        guard canRenameDownloads else { return }
+        let targets = downloadedRenameTargets()
+        guard !targets.isEmpty else {
+            error = String(localized: "No files to rename.")
+            return
+        }
+        onRequestRename?(targets)
+    }
+
+    func applyRenamedURLs(_ mapping: [URL: URL]) {
+        var paths: [String: URL] = [:]
+        for (source, destination) in mapping { paths[source.path] = destination }
+        var pending = Set<UUID>()
+        for position in downloads.indices {
+            let row = downloads[position]
+            guard row.selection.source.galleryCount == nil else { continue }
+            if row.outcome == nil {
+                pending.insert(row.batchID)
+            } else {
+                Self.applyRenames([paths], to: &downloads[position])
+            }
+        }
+        for batchID in pending { pendingRenames[batchID, default: []].append(paths) }
+    }
+
+    private static func destination(of url: URL, in mapping: [String: URL]) -> URL? {
+        var path = url.path
+        while !path.isEmpty && path != "/" {
+            if let moved = mapping[path] {
+                if path == url.path { return moved }
+                return moved.appending(path: url.path.dropFirst(path.count + 1), directoryHint: .notDirectory)
+            }
+            path = (path as NSString).deletingLastPathComponent
+        }
+        return nil
+    }
+
+    private static func applyRenames(_ mappings: [[String: URL]], to row: inout Download) {
+        guard !mappings.isEmpty, !row.outputStamps.isEmpty,
+            case .succeeded(let outputs, let warnings) = row.outcome
+        else { return }
+        var stamps: [URL: FileStamp] = [:]
+        let updated = outputs.map { url in
+            guard let original = row.outputStamps[url] else { return url }
+            // Intermediate names may already be gone.
+            var candidates = [url]
+            for mapping in mappings {
+                for source in candidates {
+                    guard let moved = destination(of: source, in: mapping) else { continue }
+                    candidates.removeAll { $0 == moved }
+                    candidates.append(moved)
+                }
+            }
+            if candidates.count > 1 {
+                var match: (url: URL, stamp: FileStamp)?
+                for candidate in candidates.reversed() {
+                    guard let file = matchingFile(at: candidate, original: original) else { continue }
+                    // Hard links can make attribution ambiguous.
+                    guard match == nil else { return url }
+                    match = (candidate, file.stamp)
+                    if !file.hasOtherLinks { break }
+                }
+                if let match {
+                    stamps[match.url] = match.url == url ? original : match.stamp
+                    return match.url
+                }
+            }
+            stamps[url] = original
+            return url
+        }
+        guard updated != outputs || stamps.count != row.outputStamps.count, Set(updated).count == updated.count
+        else { return }
+        row.outputStamps = stamps
+        if updated != outputs { row.outcome = .succeeded(outputs: updated, warnings: warnings) }
+    }
+
+    func finderURLs(for id: Download.ID, progress: JobCenter.ActiveBatch?) -> [URL] {
+        guard var row = downloads.first(where: { $0.id == id }),
+            case .succeeded(let outputs, let warnings) = outcome(of: row, progress: progress)
+        else { return [] }
+        if row.selection.source.galleryCount != nil { return outputs }
+        if row.outcome == nil {
+            row.outcome = .succeeded(outputs: outputs, warnings: warnings)
+            row.outputStamps = progress?.downloadStamps[row.index] ?? [:]
+            Self.applyRenames(pendingRenames[row.batchID] ?? [], to: &row)
+        }
+        guard case .succeeded(let saved, _) = row.outcome else { return [] }
+        let verified = saved.filter { url in
+            guard let original = row.outputStamps[url] else { return false }
+            return Self.matchingFile(at: url, original: original) != nil
+        }
+        if verified.isEmpty { error = UserMessages.describeActivity(ActivityAvailability.unavailable) }
+        return verified
+    }
+
+    private static func matchingFile(at url: URL, original: FileStamp) -> (stamp: FileStamp, hasOtherLinks: Bool)? {
+        var status = stat()
+        guard url.isFileURL, lstat(url.path, &status) == 0, status.st_mode & S_IFMT == S_IFREG
+        else { return nil }
+        let current = FileStamp(fileStatus: status, includingIdentity: true)
+        return current.hasSameIdentity(as: original) ? (current, status.st_nlink > 1) : nil
+    }
 
     var resolutions: [Int] {
         let candidates = selectedIDs.isEmpty ? sources : selectedSources
@@ -168,7 +335,9 @@ final class MediaDownloadModel {
     }
 
     var subtitles: [MediaSubtitle] {
-        let candidates = selectedIDs.isEmpty ? sources : selectedSources
+        let candidates = (selectedIDs.isEmpty ? sources : selectedSources).filter {
+            kind != .video || videoRanges[$0.id] == nil
+        }
         guard let first = candidates.first else { return [] }
         return candidates.dropFirst().reduce(Set(first.subtitles)) {
             $0.intersection($1.subtitles)
@@ -194,6 +363,30 @@ final class MediaDownloadModel {
         urls = ""
     }
 
+    func setVideoRanges(_ ranges: [Range<Double>], for source: MediaSource) {
+        videoRanges[source.id] = ranges.isEmpty ? nil : ranges
+        if !ranges.isEmpty { selectedIDs.insert(source.id) }
+        normalizeOptions()
+    }
+
+    func editName(_ source: MediaSource) {
+        commitName()
+        editingID = source.id
+        nameDraft = customNames[source.id] ?? source.title
+    }
+
+    func commitName() {
+        guard let editingID else { return }
+        let title = sources.first { $0.id == editingID }?.title
+        customNames[editingID] = nameDraft == title ? nil : MediaDownloadSelection.normalizedName(nameDraft)
+        cancelName()
+    }
+
+    func cancelName() {
+        editingID = nil
+        nameDraft = ""
+    }
+
     func clearResults() {
         guard !isAnalyzing else { return }
         submittedText = nil
@@ -206,32 +399,44 @@ final class MediaDownloadModel {
         resultCounts.removeAll()
         seen.removeAll()
         sources.removeAll()
+        cancelName()
+        customNames.removeAll()
+        videoRanges.removeAll()
         selectedIDs.removeAll()
         resolution = nil
         subtitle = nil
         failures.removeAll()
     }
 
-    func analyze() {
+    func editURLs(_ text: String) {
+        let wasEmpty = urls.isEmpty
+        urls = text
+        if wasEmpty { analyze(multipleOnly: true) }
+    }
+
+    func analyze(multipleOnly: Bool = false) {
         guard canAnalyze else { return }
         error = nil
-        let parsed: [URL]
-        do {
-            let lines = urls.split(whereSeparator: \.isNewline).lazy
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
-            parsed = try lines.prefix(MediaDownloader.inputLimit + 1).map(MediaDownloader.validateURL)
-        } catch {
-            self.error = String(localized: "Enter one valid HTTP or HTTPS URL per line.")
+        let refresh = submittedText == urls
+        let existing = refresh ? [] : Set(pages)
+        let intake = MediaLinkIntake(urls, existing: existing)
+        if multipleOnly && !intake.multiple { return }
+        guard !intake.exceedsLimit,
+            refresh || existing.union(failures.map(\.url)).union(intake.additions).count <= MediaDownloader.inputLimit
+        else {
+            error = String(localized: "Analyze up to 100 links at a time.")
             return
         }
-        guard !parsed.isEmpty else { return }
-        let refresh = submittedText == urls
-        var known = refresh ? Set<URL>() : Set(pages)
-        let additions = parsed.filter { known.insert($0).inserted }
-        if !refresh { known.formUnion(failures.map(\.url)) }
-        guard parsed.count <= MediaDownloader.inputLimit, known.count <= MediaDownloader.inputLimit else {
-            error = String(localized: "Analyze up to 100 links at a time.")
+        let additions = intake.additions
+        let invalid = intake.invalid.map(String.init).formatted(.list(type: .and))
+        let warning =
+            invalid.isEmpty
+            ? nil
+            : String(
+                localized: "Use public HTTP or HTTPS URLs without credentials for entries \(invalid).")
+        guard !additions.isEmpty else {
+            if warning == nil { prepareForMoreLinks() }
+            error = warning
             return
         }
         let downloader: MediaDownloader
@@ -242,6 +447,7 @@ final class MediaDownloadModel {
             return
         }
         if refresh { clearResults() }
+        failures.removeAll { additions.contains($0.url) }
         if pages.isEmpty && failures.isEmpty {
             submittedText = urls
         } else {
@@ -249,7 +455,7 @@ final class MediaDownloadModel {
         }
         pages += additions
         pending += additions
-        failures.removeAll { additions.contains($0.url) }
+        error = warning
         startNext(downloader)
     }
 
@@ -342,11 +548,14 @@ final class MediaDownloadModel {
     }
 
     func addDroppedURLs(_ dropped: [URL]) {
-        let accepted = dropped.filter { ["http", "https"].contains($0.scheme?.lowercased()) }
-        guard !closed, !accepted.isEmpty else { return }
+        addDroppedLinks(dropped.map(\.absoluteString))
+    }
+
+    func addDroppedLinks(_ dropped: [String]) {
+        guard !closed, !dropped.isEmpty else { return }
         if submittedText != nil { prepareForMoreLinks() }
         let existing = urls.trimmingCharacters(in: .whitespacesAndNewlines)
-        urls = ([existing].filter { !$0.isEmpty } + accepted.map(\.absoluteString)).joined(separator: "\n")
+        urls = ([existing].filter { !$0.isEmpty } + dropped).joined(separator: "\n")
         analyze()
     }
 
@@ -362,22 +571,37 @@ final class MediaDownloadModel {
     }
 
     func submitURLs(_ start: StartDownloads) {
+        if editingID != nil {
+            commitName()
+            return
+        }
         if hasDraft || sources.isEmpty { analyze() } else { download(start) }
     }
 
     func download(_ start: StartDownloads) {
+        commitName()
         guard canDownload else { return }
         normalizeOptions()
-        let selections = selectedSources.map {
-            MediaDownloadSelection(
-                source: $0, format: format, resolution: isAudioOnly ? nil : resolution,
-                subtitle: subtitle, subtitleFormat: subtitleFormat,
-                audioBitrate: format.acceptsAudioBitrate ? audioBitrate : nil)
+        let selections = selectedSources.map { source in
+            let ranges = kind == .video ? videoRanges[source.id] ?? [] : []
+            return MediaDownloadSelection(
+                source: source, format: ranges.isEmpty ? format : .mp4, resolution: resolution,
+                subtitle: ranges.isEmpty ? subtitle : nil, subtitleFormat: subtitleFormat,
+                audioBitrate: format.acceptsAudioBitrate ? audioBitrate : nil, customName: customNames[source.id],
+                videoRanges: ranges)
         }
         let request = MediaDownloadRequest(destination: destination, selections: selections)
-        guard let batchID = track(request, start) else { return }
+        guard let started = submit(request, start) else { return }
         downloads += selections.indices.map {
-            Download(selection: selections[$0], destination: destination, batchID: batchID, index: $0)
+            Download(request: request, batchID: started.batchID, index: $0)
+        }
+        Task { [weak self] in
+            let outcome = await started.task.value
+            self?.finish(started.batchID, outcome: outcome)
+        }
+        for id in selectedIDs {
+            customNames[id] = nil
+            videoRanges[id] = nil
         }
         var offset = 0
         for page in pages {
@@ -395,37 +619,122 @@ final class MediaDownloadModel {
         if sources.isEmpty && !isAnalyzing && failures.isEmpty { clearResults() }
     }
 
-    func retry(_ id: Download.ID, progress: JobCenter.ActiveBatch? = nil, _ start: StartDownloads) {
-        guard let position = downloads.firstIndex(where: { $0.id == id }),
-            case .failed(let error) = outcome(of: downloads[position], progress: progress), error != .cancelled
-        else { return }
-        if case .invalidInput(.unpreservedStreams) = error { return }
-        let download = downloads[position]
-        let request = MediaDownloadRequest(destination: download.destination, selections: [download.selection])
-        guard let batchID = track(request, start) else { return }
-        downloads[position].batchID = batchID
-        downloads[position].index = 0
-        downloads[position].outcome = nil
+    func canRetry(_ download: Download, progress: JobCenter.ActiveBatch?) -> Bool {
+        if download.outcome != nil { return download.retryable }
+        // Receipts precede commits. Await final output stamps.
+        return download.receipt == nil && JobCenter.DownloadSession.canRetry(outcome(of: download, progress: progress))
     }
 
-    private func track(_ request: MediaDownloadRequest, _ start: StartDownloads) -> UUID? {
+    func retry(_ id: Download.ID, progress: JobCenter.ActiveBatch? = nil, _ start: StartDownloads) {
+        guard let download = downloads.first(where: { $0.id == id }), canRetry(download, progress: progress) else {
+            return
+        }
+        let request = MediaDownloadRequest(destination: download.destination, selections: [download.selection])
+        let started = submit(request) { request in
+            if let onRetryFromBatch {
+                return try onRetryFromBatch(request, download.batchID, [download.index])
+            }
+            return try start(request)
+        }
+        guard let started else { return }
+        let origin = JobCenter.RetryOrigin(parentBatchID: download.batchID, itemIndices: [download.index])
+        followRetry(origin, request: request, started: started)
+    }
+
+    func followRetry(
+        _ origin: JobCenter.RetryOrigin, request: MediaDownloadRequest?,
+        started: (batchID: UUID, task: Task<BatchOutcome?, Never>)
+    ) {
+        guard !closed else { return }
+        for position in downloads.indices where downloads[position].batchID == origin.parentBatchID {
+            let row = downloads[position]
+            guard let index = origin.itemIndices.firstIndex(of: row.index) else { continue }
+            if let request {
+                downloads[position].request = request
+                downloads[position].originalIndex = nil
+            } else {
+                downloads[position].originalIndex = row.index
+            }
+            downloads[position].batchID = started.batchID
+            downloads[position].index = index
+            downloads[position].outcome = nil
+            downloads[position].outputStamps = [:]
+            downloads[position].retryable = false
+        }
+        Task { [weak self] in
+            let outcome = await started.task.value
+            self?.finish(started.batchID, outcome: outcome)
+        }
+    }
+
+    func decline(_ batchID: UUID, indices: Set<Int>) {
+        for position in downloads.indices
+        where downloads[position].batchID == batchID
+            && indices.contains(downloads[position].index)
+        {
+            downloads[position].outcome = .failed(.cancelled)
+            downloads[position].retryable = false
+        }
+    }
+
+    private func submit(_ request: MediaDownloadRequest, _ start: StartDownloads) -> (
+        batchID: UUID, task: Task<BatchOutcome?, Never>
+    )? {
         guard !closed else { return nil }
         do {
-            let started = try start(request)
-            Task { finish(started.batchID, outcome: await started.task.value) }
-            return started.batchID
+            return try start(request)
         } catch {
-            self.error = UserMessages.describeActivity(error)
+            self.error = UserMessages.describeDownloadRequestError(error)
             return nil
         }
     }
 
+    private static func committedStamps(_ batch: BatchOutcome) -> [Int: [URL: FileStamp]] {
+        guard batch.operation == .folderDownloadMedia else { return [:] }
+        if let record = batch.record,
+            record.id != batch.batchID || record.operation != batch.operation || record.undone
+        {
+            return [:]
+        }
+        let commits = batch.downloadCommits.isEmpty ? batch.record?.items ?? [] : batch.downloadCommits
+        var created: [String: [FileStamp?]] = [:]
+        for case .derived(let path, let stamp) in commits { created[path, default: []].append(stamp) }
+        var claims: [String: [(index: Int, url: URL, stamp: FileStamp?)]] = [:]
+        for (index, result) in batch.outcomes.enumerated() {
+            guard case .succeeded(let outputs, _) = result else { continue }
+            let details = batch.details.indices.contains(index) ? batch.details[index].outputStamps : [:]
+            for url in outputs { claims[url.path, default: []].append((index, url, details[url])) }
+        }
+        var verified: [Int: [URL: FileStamp]] = [:]
+        for (path, rows) in claims {
+            guard let commits = created[path] else { continue }
+            for row in rows {
+                // Only unambiguous paths allow history alone.
+                let fallback = rows.count == 1 && commits.count == 1 ? commits[0] : nil
+                guard let stamp = row.stamp ?? fallback, stamp.hasSameIdentity(as: stamp),
+                    commits.count(where: { $0 == stamp }) == 1,
+                    rows.count(where: { $0.stamp == stamp }) <= 1
+                else { continue }
+                verified[row.index, default: [:]][row.url] = stamp
+            }
+        }
+        return verified
+    }
+
     private func finish(_ batchID: UUID, outcome: BatchOutcome?) {
-        for position in downloads.indices where downloads[position].batchID == batchID {
+        let created = outcome.map(Self.committedStamps) ?? [:]
+        let mappings = pendingRenames.removeValue(forKey: batchID) ?? []
+        for position in downloads.indices
+        where downloads[position].batchID == batchID && downloads[position].outcome == nil {
             let index = downloads[position].index
             downloads[position].outcome =
                 outcome.flatMap { $0.outcomes.indices.contains(index) ? $0.outcomes[index] : nil }
                 ?? .failed(.cancelled)
+            if downloads[position].selection.source.galleryCount == nil {
+                downloads[position].outputStamps = created[index] ?? [:]
+                Self.applyRenames(mappings, to: &downloads[position])
+            }
+            downloads[position].retryable = outcome.map { JobCenter.DownloadSession.canRetry($0, at: index) } ?? false
         }
     }
 
@@ -444,7 +753,7 @@ final class MediaDownloadModel {
         case .failed(.invalidInput(.unpreservedStreams)): return .decision
         case .failed(.cancelled): return .cancelled
         case .failed(let error): return .failed(UserMessages.describeDownloadFailure(error, title: title))
-        case .skipped(let reason): return .failed(UserMessages.describe(reason, file: title))
+        case .skipped(let reason): return .skipped(UserMessages.describe(reason, file: title))
         case nil: break
         }
         let index = download.index
@@ -477,10 +786,12 @@ struct MediaDownloadView: View {
     let start: MediaDownloadModel.StartDownloads
     let progress: (UUID) -> JobCenter.ActiveBatch?
     @FocusState private var urlsFocused: Bool
+    @FocusState private var focusedName: String?
+    @State private var trimming: MediaSource?
 
     private var linkPrompt: LocalizedStringKey {
         if model.isAnalyzing || !model.sources.isEmpty || !model.downloads.isEmpty { return "Add more links" }
-        return model.images ? "Paste image gallery URLs" : "Paste video or playlist URLs"
+        return "Paste links separated by spaces or new lines"
     }
 
     var body: some View {
@@ -497,9 +808,21 @@ struct MediaDownloadView: View {
         .dropDestination(for: URL.self) { dropped, _ in
             model.addDroppedURLs(dropped)
         }
+        .dropDestination(for: String.self) { dropped, _ in
+            model.addDroppedLinks(dropped)
+        }
         .task { await model.checkClipboard() }
+        .sheet(item: $trimming) { source in
+            DownloadTrimSheet(source: source, ranges: model.videoRanges[source.id] ?? []) {
+                model.setVideoRanges($0, for: source)
+            }
+        }
         .onAppear { urlsFocused = true }
         .onChange(of: model.selectedIDs) { model.normalizeOptions() }
+        .onChange(of: model.kind) { model.normalizeOptions() }
+        .onChange(of: focusedName) { previous, current in
+            if previous == model.editingID, current == nil { model.commitName() }
+        }
     }
 
     private var urlBar: some View {
@@ -521,13 +844,13 @@ struct MediaDownloadView: View {
                 }
             }
             HStack(alignment: .top, spacing: 10) {
-                TextField(linkPrompt, text: $model.urls, axis: .vertical)
+                TextField(linkPrompt, text: Binding(get: { model.urls }, set: model.editURLs), axis: .vertical)
                     .lineLimit(1...4)
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.large)
                     .focused($urlsFocused)
                     .onSubmit { model.submitURLs(start) }
-                    .accessibilityLabel(Text("URLs, one per line"))
+                    .accessibilityLabel(Text("Paste links separated by spaces or new lines"))
                 if !model.hasDraft && !model.urls.isEmpty && (model.isAnalyzing || !model.sources.isEmpty) {
                     Button("Add Links") {
                         model.prepareForMoreLinks()
@@ -576,7 +899,7 @@ struct MediaDownloadView: View {
                         Button {
                             model.pasteClipboardURLs()
                         } label: {
-                            Label("Paste Link from Clipboard", systemImage: "doc.on.clipboard")
+                            Label("Paste Links from Clipboard", systemImage: "doc.on.clipboard")
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
@@ -609,8 +932,18 @@ struct MediaDownloadView: View {
                     }
                 }
                 if !model.downloads.isEmpty {
-                    Section("Downloads") {
+                    Section {
                         ForEach(model.downloads) { download in downloadRow(download) }
+                    } header: {
+                        HStack {
+                            Text("Downloads")
+                            Spacer()
+                            if model.onRequestRename != nil, model.hasSavedFiles {
+                                Button("Rename Downloaded Files…", action: model.requestRename)
+                                    .buttonStyle(.link)
+                                    .disabled(!model.canRenameDownloads)
+                            }
+                        }
                     }
                 }
             }
@@ -624,7 +957,7 @@ struct MediaDownloadView: View {
         return HStack(spacing: 12) {
             statusSymbol(status)
             VStack(alignment: .leading, spacing: 4) {
-                Text(download.selection.source.title).lineLimit(1).truncationMode(.middle)
+                Text(download.displayName).lineLimit(1).truncationMode(.middle)
                     .help(download.selection.source.title)
                 switch status {
                 case .queued:
@@ -638,13 +971,15 @@ struct MediaDownloadView: View {
                             .fixedSize()
                     }
                 case .done:
-                    Text(String(localized: "Done.", comment: "Activity status"))
+                    Text(Self.completionText(download))
                         .font(.caption).foregroundStyle(.secondary)
                 case .decision:
                     Text("Review download in Activity.").font(.caption).foregroundStyle(.secondary)
                 case .failed(let message):
                     Text(message).font(.caption).foregroundStyle(.red).lineLimit(1).truncationMode(.tail)
                         .help(message)
+                case .skipped(let message):
+                    Text(message).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(message)
                 case .cancelled:
                     Text(String(localized: "Cancelled.", comment: "Activity status"))
                         .font(.caption).foregroundStyle(.secondary)
@@ -652,11 +987,13 @@ struct MediaDownloadView: View {
             }
             Spacer(minLength: 0)
             switch status {
-            case .done(let outputs):
+            case .done:
                 Button(String(localized: "Show in Finder", comment: "Activity button")) {
+                    let outputs = model.finderURLs(for: download.id, progress: progress(download.batchID))
+                    guard !outputs.isEmpty else { return }
                     NSWorkspace.shared.activateFileViewerSelecting(outputs)
                 }
-            case .failed:
+            case .failed where model.canRetry(download, progress: progress(download.batchID)):
                 Button(String(localized: "Retry")) {
                     model.retry(download.id, progress: progress(download.batchID), start)
                 }
@@ -676,12 +1013,26 @@ struct MediaDownloadView: View {
             case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
             case .decision: Image(systemName: "questionmark.circle").foregroundStyle(.tint)
             case .failed: Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
-            case .cancelled: Image(systemName: "minus.circle").foregroundStyle(.secondary)
+            case .cancelled, .skipped: Image(systemName: "minus.circle").foregroundStyle(.secondary)
             }
         }
         .font(.title3)
         .frame(width: 24)
         .accessibilityHidden(true)
+    }
+
+    private static func completionText(_ download: MediaDownloadModel.Download) -> String {
+        var parts = [String(localized: "Done.", comment: "Activity status")]
+        if let receipt = download.receipt {
+            if let size = receipt.dimensions { parts.append("\(size.width) × \(size.height)") }
+            for codec in [receipt.videoCodec, receipt.audioCodec].compactMap({ $0 }) where codec != "none" {
+                guard let name = codec.split(separator: ".").first, name.count <= 16,
+                    name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" })
+                else { continue }
+                parts.append(name == "h264" ? "H.264" : name.uppercased())
+            }
+        }
+        return parts.joined(separator: " · ")
     }
 
     private func sourceRow(_ source: MediaSource) -> some View {
@@ -706,20 +1057,79 @@ struct MediaDownloadView: View {
             .background(.quaternary)
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .accessibilityHidden(true)
+            .onTapGesture { selected.wrappedValue.toggle() }
             VStack(alignment: .leading, spacing: 3) {
-                Text(source.title).lineLimit(1).truncationMode(.middle).help(source.title)
+                nameField(source)
                 Text(Self.details(source).joined(separator: " · "))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .onTapGesture { selected.wrappedValue.toggle() }
             }
             Spacer(minLength: 0)
+            if model.kind == .video {
+                let canTrim = (0.1...Double(Int32.max)).contains(source.duration ?? 0)
+                Button {
+                    model.commitName()
+                    trimming = source
+                } label: {
+                    if let ranges = model.videoRanges[source.id] {
+                        let total = MediaDownloadSelection.duration(of: ranges)
+                        Label("Trimmed to \(Timecode.string(total, fractionDigits: 1))", systemImage: "scissors")
+                    } else {
+                        Label("Trim…", systemImage: "scissors")
+                    }
+                }
+                .fixedSize()
+                .disabled(!canTrim)
+                .help(
+                    canTrim ? String(localized: "Trim") : String(localized: "Trimming requires a known video length."))
+            }
         }
         .padding(.vertical, 4)
-        .contentShape(Rectangle())
-        .onTapGesture { selected.wrappedValue.toggle() }
         .contextMenu {
+            Button("Rename") { model.editName(source) }
             Link("Open Source Page", destination: source.webpageURL)
+        }
+    }
+
+    private func nameField(_ source: MediaSource) -> some View {
+        let name = model.customNames[source.id] ?? source.title
+        return HStack(spacing: 6) {
+            if model.editingID == source.id {
+                TextField("Name", text: $model.nameDraft)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($focusedName, equals: source.id)
+                    .onAppear { focusedName = source.id }
+                    .onSubmit { model.commitName() }
+                    .onExitCommand { model.cancelName() }
+            } else {
+                Button {
+                    model.editName(source)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(name).lineLimit(1).truncationMode(.middle)
+                        Image(systemName: "pencil").foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Rename “\(name)”"))
+                .help(String(localized: "Click to change the saved name.") + "\n" + source.title)
+            }
+            Group {
+                if model.images {
+                    Image(systemName: "folder").accessibilityLabel(Text("Folder"))
+                } else if model.kind == .video, model.videoRanges[source.id] != nil {
+                    Text(verbatim: ".mp4")
+                } else if model.format == .source || model.format == .audio {
+                    Text("Original Format")
+                } else {
+                    Text(verbatim: "." + model.format.rawValue)
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize()
         }
     }
 
@@ -751,10 +1161,12 @@ struct MediaDownloadView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
         } else {
+            let trimmed = model.kind == .video ? model.selectedIDs.count { model.videoRanges[$0] != nil } : 0
+            let allTrimmed = trimmed > 0 && trimmed == model.selectedIDs.count
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .bottom, spacing: 16) {
                     option(String(localized: "Format")) {
-                        Picker("Format", selection: $model.format) {
+                        Picker("Format", selection: allTrimmed ? .constant(.mp4) : $model.format) {
                             let formats = model.kind.formats
                             Section("No Re-encoding") {
                                 ForEach(formats.filter { !$0.requiresReencoding }, id: \.self) { format in
@@ -768,6 +1180,7 @@ struct MediaDownloadView: View {
                             }
                         }
                         .fixedSize()
+                        .disabled(allTrimmed)
                     }
                     if model.format.acceptsAudioBitrate {
                         option(String(localized: "Quality")) {
@@ -818,15 +1231,18 @@ struct MediaDownloadView: View {
                 }
                 .labelsHidden()
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(
-                        model.format.requiresReencoding
-                            ? String(
-                                localized: "May re-encode to match the selected format.")
-                            : String(
-                                localized:
-                                    "Keeps the original quality without re-encoding.")
-                    )
-                    if model.format == .mp4 || model.format == .webm {
+                    if trimmed > 0 {
+                        Text(
+                            "Trimmed videos are re-encoded as MP4 without subtitles. Format and subtitle settings apply to untrimmed videos."
+                        )
+                    } else {
+                        Text(
+                            model.format.requiresReencoding
+                                ? String(localized: "May re-encode to match the selected format.")
+                                : String(localized: "Keeps the original quality without re-encoding.")
+                        )
+                    }
+                    if trimmed > 0 || model.format == .mp4 || model.format == .webm {
                         Text(
                             "Only the first video and audio tracks are saved. Activity asks before leaving out extra tracks or embedded subtitles."
                         )
@@ -867,13 +1283,13 @@ struct MediaDownloadView: View {
                     : String(localized: "Close", comment: "Panel button"),
                 action: close
             )
-            .keyboardShortcut(.cancelAction)
+            .keyboardShortcut(model.editingID == nil ? .cancelAction : nil)
             Button(String(localized: "Download")) {
                 model.download(start)
                 urlsFocused = true
             }
             .buttonStyle(.borderedProminent)
-            .keyboardShortcut(.defaultAction)
+            .keyboardShortcut(model.editingID == nil ? .defaultAction : nil)
             .disabled(!model.canDownload)
         }
         .padding(16)

@@ -6,6 +6,34 @@ import Testing
 
 /// Pinned yt-dlp site compatibility regressions.
 @Suite(TestTemporaryFolders()) struct MediaSiteCompatibilityTests {
+    @Test func shortenedPostsExcludeCatalogMusicAndUnplayableRenditions() async throws {
+        let folder = try TestVolume.makeFolder()
+        let tools = try MediaDownloadPolicyTests.wrappedTools(
+            MediaDownloadPolicyTests.pinnedTools(), in: folder,
+            prefix: """
+                from yt_dlp.extractor.generic import GenericIE
+                def post(self, url):
+                    video = dict(url='https://cdn.invalid/v', ext='mp4', vcodec='hevc', acodec='none', height=1080)
+                    music = dict(url='https://cdn.invalid/music', ext='mp3', vcodec='none', acodec='mp3', format_id='audio')
+                    formats = [dict(video, height=2160, vcodec='bytevc2'), dict(video, height=1440, preference=-100), music]
+                    if url.endswith('/video'):
+                        formats.append(video)
+                    return dict(id='1', title='Post', extractor_key='TikTok', formats=formats)
+                GenericIE._real_extract = post
+                """)
+        let pages = try ["video", "slides"].map { try #require(URL(string: "https://short.invalid/" + $0)) }
+        let downloader = try MediaDownloader(tools: tools)
+        let result = try await downloader.analyze(urls: pages)
+        #expect(result.sources.map(\.requestedPage) == pages)
+        #expect(result.sources.map(\.resolutions) == [[1080], []])
+        #expect(result.sources.map(\.availableFormats) == [["mp4"], ["mp3"]])
+        let source = try #require(result.sources.first)
+        let engine = try JobEngine(supportDirectory: folder.appending(path: "support"), concurrency: 1)
+        let request = MediaDownloadRequest(destination: folder, selections: [.init(source: source, format: .audio)])
+        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        #expect(outcome.outcomes == [.failed(.decodeFailed(MediaDownloader.noAudioMessage))])
+    }
+
     @Test func niconicoPlaylistResolvesEntriesAndOmitsUnavailableOnes() async throws {
         let folder = try TestVolume.makeFolder()
         let tools = try MediaDownloadPolicyTests.wrappedTools(
@@ -240,6 +268,10 @@ import Testing
                 return
             }
             #expect(saved.lastPathComponent == "Nico AES HLS.mp4")
+            let receipt = try #require(request.receipt(at: 0))
+            #expect(receipt.dimensions == MediaVideoDimensions(width: 320, height: 180))
+            #expect(receipt.videoCodec == "h264")
+            #expect(receipt.audioCodec == "aac")
             #expect(progress.seen.withLock { $0 })
         }
     }
@@ -341,13 +373,13 @@ import Testing
                 """)
         let page = try #require(URL(string: "https://example.com/nested"))
         let result = try await MediaDownloader(tools: tools).analyze(urls: [page])
-        let item = try #require(result.sources.first { $0.id.hasSuffix("#2-1") })
-        let position = try #require(item.playlistIndex)
+        let nested = try #require(result.sources.first { $0.id.hasSuffix("#2-1") })
+        let position = try #require(nested.playlistIndex)
         let arguments =
-            MediaDownloader.toolArguments(tools, playlistParents: item.playlistParents)
+            MediaDownloader.toolArguments(tools, playlistParents: nested.playlistParents)
             + [
                 "--simulate", "--print", "id", "--yes-playlist", "--playlist-items", String(position),
-                "--", item.resolverPage.absoluteString,
+                "--", nested.resolverPage.absoluteString,
             ]
         let selected = try await MediaToolProcess().run(
             executable: tools.python, arguments: arguments, directory: folder, tools: tools)

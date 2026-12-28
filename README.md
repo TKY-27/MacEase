@@ -16,7 +16,13 @@ Files are processed on your Mac. Requires Apple Silicon and macOS 26 or later.
 
 Select files or folders in Finder, right-click, and choose an action from **MacEase**. You can convert or compress files without importing them into another app or uploading them to a service. By default, MacEase keeps the original and saves the result in the same folder.
 
-To undo a conversion or compression, open MacEase in the menu bar, find the operation, and click **Undo**.
+When you convert, compress or edit images, video or audio, MacEase leaves out embedded details such as location, title and cover art. This applies to **Replace original** too. Keep the original if you need those details.
+
+Opening or switching to Finder brings visible MacEase windows to the current Space. Finder keeps keyboard focus. Click a Finder window from MacEase to keep it on top. Right-clicking brings only Finder forward.
+
+Background jobs leave Finder in focus. To check progress, choose **Show Activity** from the MacEase menu bar icon. Activity opens automatically only for problems or questions. Successful jobs disappear immediately. To undo one, find it in the menu bar and click **Undo**.
+
+Retry a failed download in either window. The download row follows the new attempt and offers **Show in Finder** when it finishes. If an editor save fails, fix the cause and save again in the same window to clear the error in Activity.
 
 <div align="center">
 <table>
@@ -25,8 +31,7 @@ To undo a conversion or compression, open MacEase in the menu bar, find the oper
 <img src="docs/images/convert-en.png" width="270" alt="Finder’s MacEase menu with JPEG selected under Convert for a PNG image">
 </td>
 <td align="center" width="60%">
-<img src="docs/images/compress-en.png" width="410" alt="A 5 MB target for a 13.4 MB image"><br><br>
-<img src="docs/images/activity-done-en.png" width="410" alt="Activity after compression with Compare, Undo, and Show in Finder">
+<img src="docs/images/compress-en.png" width="410" alt="A 5 MB target for a 13.4 MB image">
 </td>
 </tr>
 </table>
@@ -36,13 +41,16 @@ To undo a conversion or compression, open MacEase in the menu bar, find the oper
 
 - **Compress a photo or screen recording.** Choose a preset such as **Discord** or **X** under **Compress**. For a 5 MB attachment limit, choose **Compress ▸ Custom Size…** and enter `5`.
 - **Convert PNG images to JPEG.** Select one or more PNG files and choose **Convert ▸ JPEG**. MacEase saves a separate JPEG for each image.
-- **Edit a photo or video before sharing it.** To hide a street address in a photo, choose **Edit Photo…**, press `X`, select **Solid**, and draw a rectangle over the address. Masking an HDR photo saves an SDR copy. The saved photo may still contain location metadata. In **Edit Video…**, you can cut unwanted scenes or remove silent pauses.
+- **Edit a photo or video before sharing it.** To hide a street address in a photo, choose **Edit Photo…**, press `X`, select **Solid**, and draw a rectangle over the address. Masking an HDR photo saves an SDR copy. In **Edit Video…**, you can cut unwanted scenes or remove silent pauses.
 - **Organize a folder.** Choose **Analyze…** to see what takes up space in a folder. **Remove Duplicates…** compares files byte for byte and keeps at least one copy of each. **Remove Empty Folders…** lets you review the folders before moving them to the Trash. With **Organize…**, you can review the folders Apple Intelligence suggests before moving any files.
 - **Change directories in Terminal.** Right-click a folder and choose **MacEase ▸ Copy Path**. In Terminal, type `cd` followed by a space, paste the path, and press Return. MacEase adds shell quotes when needed, including for paths with spaces.
-- **Inspect a CSV or ZIP file.** Turn on **Show Finder Preview**. In Finder, choose **View ▸ Show Preview** (⇧⌘P) to reserve room for the panel in supported views. You can sort CSV columns or browse a ZIP without extracting it.
-- **Download several videos.** Right-click the destination folder, choose **yt-dlp…**, and paste one public URL per line. Start downloads as results appear or add more links. Video and audio each remember your last format. All three modes start with the original format.
+- **Rename files in order.** In Finder, right-click an empty area inside a folder and choose **MacEase ▸ Rename…**. Filter by type or extension, sort the files, then choose **1, 2, 3**, **a, b, c** or **A, B, C**. Check the preview before clicking **Rename**. To rename several folders themselves, select them together and right-click. Use an APFS volume for sequences. They’re unavailable on exFAT and FAT32.
+- **Inspect a CSV or ZIP file.** Turn on **Show Finder Preview** to sort CSV columns or browse a ZIP without extracting it. Drag the panel’s outer edge to resize it. If neither side of Finder has room, click the tab to expand it.
+- **Download several videos.** Right-click the destination folder, choose **yt-dlp…**, and paste public links separated by spaces or new lines. Click a title to change the saved name. Choose **Trim…** to keep up to eight parts of a video. MacEase downloads the full video temporarily and saves the selected parts as one MP4 without subtitles. Video and audio each remember your last format. All three modes start with the original format.
+- **Number saved downloads.** Click **Rename Downloaded Files…** to preview **1, 2, 3** in **Download Order** and see how many subtitles will also change. Subtitles follow their video through Rename and Undo. The rows and **Show in Finder** update together.
+- **Troubleshoot locally.** Open **Diagnostics & Logs…** from the menu bar. **Report Issue…** previews a draft with predefined fields and optional environment details. MacEase sends nothing. Only opening the GitHub form in your browser shares those fields. Logs and file details stay out.
 
-See the [User Guide](docs/guide.md) for supported formats, settings, and which actions you can undo.
+If MacEase restores files but cannot save the updated undo history, it tells you how many items it restored. See the [User Guide](docs/guide.md) for supported formats, settings, and which actions you can undo.
 
 <details>
 <summary>View folder commands, conversion progress, and settings</summary>
@@ -52,7 +60,6 @@ See the [User Guide](docs/guide.md) for supported formats, settings, and which a
 <img src="docs/images/activity-run-en.png" width="420" alt="Activity after converting 41 of 48 images">
 </p>
 
-<img src="docs/images/settings-general-en.png" width="640" alt="Save options in General settings"><br>
 <img src="docs/images/settings-finder-en.png" width="640" alt="Finder Menu settings for images">
 
 </details>
@@ -90,6 +97,8 @@ Quit MacEase if it is running, then run:
 </details>
 
 ## Build from Source
+
+Smaller bundled tools and lossless compression in the installer save disk space. MacEase reuses rename sorting and verified media details, and reads Matroska headers with fewer allocations.
 
 Requires Xcode 26+ (Xcode 27 for macOS 27 features) and [Homebrew](https://brew.sh). `make bootstrap` installs any missing build tools (XcodeGen, CMake, Meson, Ninja, pkg-config, Rust 1.93+, Go, Python 3.11) and builds the pinned dependencies.
 

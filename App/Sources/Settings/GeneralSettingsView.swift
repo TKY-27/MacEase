@@ -36,7 +36,7 @@ struct GeneralSettingsView: View {
                 .accessibilityLabel(Text("Check for updates automatically"))
                 .accessibilityHint(Text("Checks GitHub for a newer version once a day."))
             }
-            Section("Saving Results") {
+            Section {
                 Picker("Save results", selection: $store.settings.outputMode) {
                     outputModeChoice(
                         String(localized: "Save as new file", comment: "Output mode"),
@@ -65,23 +65,13 @@ struct GeneralSettingsView: View {
                 }
                 .accessibilityLabel(Text("If some content can’t be kept"))
                 .accessibilityHint(Text(Self.unpreservedStreamsCaption))
-            }
-            Section {
-                Toggle(isOn: $store.showsActivity) {
-                    Text("Show Activity automatically")
-                    Text("Opens when an operation takes longer than 2 seconds.")
-                }
-                .accessibilityLabel(Text("Show Activity automatically"))
-                .accessibilityHint(Text("Opens when an operation takes longer than 2 seconds."))
-                LabeledContent("Close automatically") {
-                    VStack(alignment: .leading) {
-                        Toggle("After success", isOn: $store.activityClosesAfterSuccess)
-                        Toggle("After cancellation", isOn: $store.activityClosesAfterCancel)
-                        Toggle("After failure", isOn: $store.activityClosesAfterFailure)
-                    }
-                    .toggleStyle(.checkbox)
-                }
-                .disabled(!store.showsActivity)
+            } header: {
+                Text("Saving Results")
+            } footer: {
+                Text(
+                    "Conversions, edits and compression omit embedded titles, locations and cover art."
+                )
+                .foregroundStyle(.secondary)
             }
             Section("Menu Bar") {
                 Toggle(isOn: $store.showsStatusItem) {
