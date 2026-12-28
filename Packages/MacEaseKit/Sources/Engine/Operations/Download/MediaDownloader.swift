@@ -698,11 +698,12 @@ public struct MediaDownloader: Sendable {
                 chapterSource = nil
                 arguments += Self.videoRangeArguments(
                     ranges, audioInput: audioStream == nil ? nil : (donor == nil ? 0 : 1))
+                arguments += videoStream.mp4Arguments(editing: true)
             } else {
                 arguments += ["-map", "0:V:0", "-map", firstAudio]
+                arguments += videoStream.mp4Arguments(editing: false)
                 arguments += ["-c:a", ["aac", "alac", "mp3", "ac3", "eac3"].contains(audio ?? "") ? "copy" : "aac"]
             }
-            arguments += videoStream.mp4Arguments(editing: !selection.videoRanges.isEmpty)
         case .source where singleSource:
             arguments += ["-map", "0", "-map_metadata", "0", "-c", "copy"]
             losses = []

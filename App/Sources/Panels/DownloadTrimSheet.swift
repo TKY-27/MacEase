@@ -169,7 +169,7 @@ struct DownloadTrimSheet: View {
             }
             .padding(.horizontal, 16)
             HStack {
-                Text(verbatim: Timecode.string(0))
+                Text(verbatim: Timecode.string(0, fractionDigits: 3))
                 Spacer()
                 Text(verbatim: Timecode.string(duration, fractionDigits: 3))
             }
