@@ -60,12 +60,14 @@ Run commands from the repository root. Builds treat all warnings as errors.
 
 | Command | What it does |
 | --- | --- |
+| `make test-quick` | Runs the package checks for daily work, excluding the two real-time download watchdog tests |
+| `make test-download-timing` | Runs only the two download tests that wait for real progress and timeouts |
 | `make test` | Runs `test-build`, QuickJS isolation probe, Go `age` bridge tests and sequential Swift tests using the committed `Package.resolved` |
-| `make test-app` | Runs app-hosted tests (`MacEaseAppTests`) under the non-activating `DebugTests` host |
-| `make test-device` | Runs `build`, `test` with `MACEASE_DEVICE_TESTS=1` and `test-app`. Empty suites and skipped tests fail acceptance |
+| `make test-app` | Runs app-hosted tests (`MacEaseAppTests`) under the non-activating `DebugTests` host, after checking the idle test host’s [Metal usage cache](docs/spikes.md#metal-archive-usage-in-the-app-test-host-2026-12-31) |
+| `make test-device` | Builds and runs all package and host checks in device mode. Empty suites and skipped tests fail acceptance. Project generation and helper signing run once |
 | `make test-build` | Regression tests for dependency/media/AI-audio build scripts and `install-dev.sh` (`MACEASE_AI_BUILD_PYTHON` defaults to `python3.11`) |
 | `make test-age` | Runs Go unit tests in `Vendor/AgeBridge` |
-| `make test-feedback` | Verifies notification defaults, preservation of legacy Activity settings and release-URL migration in an isolated app fixture |
+| `make test-feedback` | Runs only the app-hosted notification, legacy Activity and release URL migration checks included in `make test-app` |
 | `make test-media-integration FIXTURE_URL=… FIXTURES=…` | Runs download integration against a controlled HTTP fixture (`CAPACITY=--capacity` adds the low-disk check) |
 | `scripts/bench.sh` | Runs release-optimized `Benchmarks` (`Packages/MacEaseKit`) |
 | `make bench-features BASELINE=… CANDIDATE=… FIXTURES=… RESULTS=…` | Compares SVG conversion and selective ZIP preview across two release `Benchmarks` binaries (prepare inputs with `scripts/bench.sh feature.fixtures "$FIXTURES"`) |

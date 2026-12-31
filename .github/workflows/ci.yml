@@ -85,11 +85,7 @@ jobs:
           trap 'kill "$reporter" 2>/dev/null || true' EXIT
           make test TEST_EVENTS="$RUNNER_TEMP/tests.jsonl"
 
-      - name: Build app
+      - name: Build app and test host
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
-        run: make build
-
-      - name: Test host
-        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
-        timeout-minutes: 45
-        run: make test-app
+        timeout-minutes: 75
+        run: make -k build test-app
