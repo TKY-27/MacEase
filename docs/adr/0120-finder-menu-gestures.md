@@ -1,0 +1,35 @@
+# ADR 0120. Finder menu gestures and requested windows
+
+Date: 2026-12-31
+Status: Accepted
+
+## Context
+
+Finder Sync contributes commands after Finder decides to open its menu.
+Recognizing a second press or a hold before that menu appears requires
+delaying the first click. Other utilities may already use the same inputs.
+Opening a background URL also leaves Finder active while AppKit considers
+the host's activation request.
+
+## Decision
+
+Keep the passive focus monitor from ADR 0117. Add a separate Finder-only
+right-button filter when the user enables a gesture. Put it at the end
+of the tap chain. Check Accessibility off the event callback and read the
+selection through the existing Finder reader. Return unclaimed events
+to the same Finder process. Reuse the host catalog and request router.
+
+For requested windows, ask for activation and explicitly order the window
+forward while Finder is still active. Discard older click notifications.
+Preserve normal window levels and the behavior of background jobs.
+
+## Consequences
+
+Matching single clicks wait for release and, with double-click enabled,
+up to another 250 ms by default. The two thresholds are independent.
+Six slots can be pinned by kind. A delayed action must match both the
+original hit and the same Finder selection. In-place extraction always
+requires another menu choice. A shifted wheel requires crossing its center
+before a release can select a sector. Both gestures default to off. Each can require Option.
+Another utility can still consume the same input earlier in the event chain.
+Control-click remains available for the system menu.

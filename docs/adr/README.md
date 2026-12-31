@@ -130,3 +130,11 @@ When a product or engineering decision changes, update **[../SPEC.md](../SPEC.md
 | [0117](0117-finder-focus-exterior-glass-downloads-and-sequential-rename.md) | 2026-12-26 | Finder focus, exterior preview, downloads and sequential rename | Preserves 0095 and the download queues in 0112 |
 | [0118](0118-descriptive-media-tags.md) | 2026-12-27 | Omit descriptive media tags | Revises 0019, 0026, 0053, 0082 and 0103 |
 | [0119](0119-trim-before-download.md) | 2026-12-29 | Select video sections before download | Extends 0117 |
+| [0120](0120-finder-menu-gestures.md) | 2026-12-31 | Finder menu gestures and requested windows | Refines 0117 |
+| [0121](0121-finder-search-and-saved-workflows.md) | 2026-12-31 | Finder search and saved workflows | Keeps the retirement in 0094 |
+| [0122](0122-finder-selection-size.md) | 2026-12-31 | Combined file size in the Finder storage bar | Refines 0076 |
+| [0123](0123-daily-and-device-checks.md) | 2026-12-31 | Daily checks and device acceptance | Preserves 0060 |
+| [0124](0124-finder-preview-and-download-queue.md) | 2026-12-31 | Restoring Finder windows and keeping analyzed downloads | Refines 0112, 0117 and 0120 |
+| [0125](0125-media-quality-and-repeated-work.md) | 2026-12-31 | Audio quality and repeated media work | Refines 0010, 0053 and 0117 |
+| [0126](0126-bounded-preview-and-media-work.md) | 2026-12-31 | Finder selection, compression and download scheduling | Refines 0120–0122, 0124 and 0125 |
+| [0127](0127-reusing-preview-and-selection-work.md) | 2027-01-01 | Reusing preview and selection work | Refines 0120–0122 and 0124–0126 |

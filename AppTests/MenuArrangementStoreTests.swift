@@ -122,8 +122,23 @@ final class MenuArrangementStoreTests: XCTestCase {
         store.rearrangeMenu(.image) { $0.hide([self.convert]) }
         store.rearrangeMenu(.commands) { $0.move([MenuGroupID(.preview)], to: .more) }
         store.resetAll()
-        XCTAssertEqual(store.menuArrangement, MenuArrangement())
-        XCTAssertEqual(SettingsStore(defaults: defaults).menuArrangement, MenuArrangement())
+        var expected = MenuArrangement()
+        for (scope, ids) in [
+            (MenuScope.image, ["image.aiRename"]), (.pdf, ["pdf.aiRename"]),
+            (.folder, ["folder.organize", "folder.aiRename"]),
+        ] {
+            var layout = expected.resolved(scope)
+            layout.hide(ids.map(MenuGroupID.init(rawValue:)))
+            expected.set(layout)
+        }
+        XCTAssertEqual(store.menuArrangement, expected)
+        XCTAssertEqual(SettingsStore(defaults: defaults).menuArrangement, expected)
+        XCTAssertTrue(store.isMenuDefault(.image))
+        XCTAssertTrue(store.isMenuDefault(.folder))
+        let rename = MenuGroupID(rawValue: "image.aiRename")
+        store.rearrangeMenu(.image) { $0.show([rename]) }
+        XCTAssertEqual(SettingsStore(defaults: defaults).menuScope(.image).section(of: rename), .more)
+        XCTAssertFalse(store.isMenuDefault(.image))
     }
 
     func testUnreadableArrangementIsKeptAsideAndDefaultsApply() throws {
@@ -160,13 +175,11 @@ final class MenuArrangementStoreTests: XCTestCase {
         store.rearrangeMenu(.video) { $0.move([MenuGroupID(rawValue: "video.convert")], to: .more) }
         let values = store.settings.menuValues
         store.restoreMenuDefaults(.image)
-        XCTAssertFalse(store.menuArrangement.isCustomized(.image))
+        XCTAssertTrue(store.isMenuDefault(.image))
+        XCTAssertEqual(store.menuScope(.image)[.hidden], [MenuGroupID(rawValue: "image.aiRename")])
+        XCTAssertEqual(store.menuScope(.image).section(of: convert), .menu)
         XCTAssertTrue(store.menuArrangement.isCustomized(.video))
-        XCTAssertEqual(
-            store.hiddenEntries,
-            newInstallResize.union([
-                "image.convert/bmp", "image.convert/ico", "image.convert/icns", "video.convert/mov",
-            ]))
+        XCTAssertEqual(store.hiddenEntries, newInstallResize.union(["video.convert/mov"]))
         XCTAssertEqual(store.settings.menuValues, values)
     }
 

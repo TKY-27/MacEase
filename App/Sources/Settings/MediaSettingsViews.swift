@@ -6,9 +6,9 @@ import SwiftUI
 struct ImageSettingsView: View {
     @Bindable var store: SettingsStore
 
-    private static let toleranceRange = 0.0...1.0
-    private static let blurRadiusRange = 0...100
-    private static let svgColorRange = 1...8
+    static let toleranceRange = 0.0...1.0
+    static let blurRadiusRange = 0...100
+    static let svgColorRange = 1...8
 
     var body: some View {
         Form {
@@ -130,9 +130,9 @@ struct VideoSettingsView: View {
     @Bindable var store: SettingsStore
     @State private var rejectedAnimationRange = false
 
-    private static let gifWidthRange = 16...3840
-    private static let gifFrameRateRange = 1...50
-    private static let gifColorRange = 2...256
+    static let gifWidthRange = 16...3840
+    static let gifFrameRateRange = 1...50
+    static let gifColorRange = 2...256
 
     var body: some View {
         Form {
@@ -223,12 +223,12 @@ struct VideoSettingsView: View {
 struct AudioSettingsView: View {
     @Bindable var store: SettingsStore
 
-    private static let mp3Bitrates = [64, 96, 128, 160, 192, 224, 256, 320]
-    private static let aacBitrates = [64, 96, 128, 160, 192, 256, 320]
-    private static let opusBitrates = [32, 48, 64, 96, 128, 160, 192, 256]
-    private static let vorbisBitrates = [64, 96, 128, 160, 192, 256, 320]
-    private static let vbrQualities = 0...9
-    private static let extractionBitrates = [64, 96, 128, 160, 192, 256]
+    static let mp3Bitrates = AudioFormat.mp3Kilobits
+    static let aacBitrates = [64, 96, 128, 160, 192, 256, 320]
+    static let opusBitrates = [32, 48, 64, 96, 128, 160, 192, 256]
+    static let vorbisBitrates = [64, 96, 128, 160, 192, 256, 320]
+    static let vbrQualities = 0...9
+    static let extractionBitrates = mp3Bitrates
 
     var body: some View {
         Form {

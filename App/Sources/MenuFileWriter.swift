@@ -45,6 +45,7 @@ struct MenuFileWriter {
             frameRates: MenuStrings.frameRates(settings), loudnessTargets: MenuStrings.loudnessTargets(settings),
             sizeTargets: sizeTargets, resizeTargets: resizeTargets, parameterVersion: parameterVersion,
             arrangement: arrangement, moreTitle: String(localized: "More"),
+            developerTitle: String(localized: "Developer"), moreFormatsTitle: String(localized: "More"),
             commandTitles: [
                 .update: availableVersion.map { String(localized: "Update Available (v\($0))") },
                 .preview: MenuStrings.previewTitle(open: previewOpen),

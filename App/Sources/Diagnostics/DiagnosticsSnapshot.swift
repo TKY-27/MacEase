@@ -69,6 +69,17 @@ struct DiagnosticsSnapshot: Sendable {
         let previewDocked: Bool
         let storageBarEnabled: Bool
         let storageBarVisible: Bool
+        var gesturesEnabled = false
+        var gesturesMonitoring = false
+        var finderAuthorized = false
+
+        enum GestureStatus { case off, missingPermission, stopped, monitoring }
+
+        func gestureStatus(trusted: Bool) -> GestureStatus {
+            guard gesturesEnabled else { return .off }
+            guard trusted && finderAuthorized else { return .missingPermission }
+            return gesturesMonitoring ? .monitoring : .stopped
+        }
     }
 
     let environment: IssueEnvironmentSummary
@@ -89,6 +100,12 @@ struct DiagnosticsSnapshot: Sendable {
         finder: () -> FinderWindows? = { nil }, organization: () -> (watchers: Int, held: Int)? = { nil },
         recentDownloadFailure: IssueFailureCategory? = nil
     ) async -> Self {
+        var windows = finder()
+        if windows?.gesturesEnabled == true {
+            windows?.finderAuthorized = await Task.detached(priority: .utility) {
+                FinderSelectionReader.automationPermission(asking: false) == noErr
+            }.value
+        }
         let (menu, tools) = await Task.detached(priority: .utility) {
             (MenuStatus.read(menuFile), Tool.available(in: Bundle.main.resourceURL))
         }.value
@@ -119,7 +136,7 @@ struct DiagnosticsSnapshot: Sendable {
             }
         }
         return Self(
-            environment: environment, menu: menu, finder: finder(), folderAccess: access,
+            environment: environment, menu: menu, finder: windows, folderAccess: access,
             tools: tools, recentDownloadFailure: recentDownloadFailure, organization: organization(),
             historyRecords: status.records, historySetAside: status.setAside, acceptingWork: status.acceptingWork)
     }

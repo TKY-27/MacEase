@@ -143,6 +143,25 @@ struct FinderCompanionTests {
         #expect(fixture.pending.isEmpty)
     }
 
+    @Test func explicitWindowRequestCancelsPendingActivationAndSpaceRetry() {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let coordinator = fixture.coordinator()
+        coordinator.applicationActivated(.finder)
+        coordinator.windowRequested(Notification(name: HostConfiguration.willPresentWindow))
+        fixture.advance()
+        #expect(fixture.orders.isEmpty)
+        fixture.offSpace = [fixture.a]
+        coordinator.finderRevealed()
+        #expect(fixture.a.collectionBehavior.contains(.moveToActiveSpace))
+        coordinator.windowRequested(Notification(name: HostConfiguration.willPresentWindow))
+        fixture.offSpace.removeAll()
+        fixture.orders.removeAll()
+        fixture.advance(0.04)
+        #expect(!fixture.a.collectionBehavior.contains(.moveToActiveSpace))
+        #expect(fixture.orders.isEmpty)
+    }
+
     @Test func earlierSpaceSwitchCannotExpireLaterMigration() {
         let fixture = Fixture()
         defer { fixture.close() }
@@ -178,6 +197,113 @@ struct FinderCompanionTests {
         #expect(!fixture.b.collectionBehavior.contains(.moveToActiveSpace))
         #expect(fixture.orders == [Order(fixture.a, .above, 42)])
         #expect(fixture.pending.isEmpty)
+    }
+
+    @Test func returningToFinderSurvivesLateFocusAndExcludesActivity() {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        HostConfiguration.current.present(fixture.b, activating: false, followsFinder: false)
+        let coordinator = fixture.coordinator()
+        coordinator.applicationActivated(.other)
+        coordinator.applicationActivated(.finder)
+        fixture.advance()
+        let companions = [fixture.a, fixture.c]
+        #expect(fixture.orders == companions.map { Order($0, .above, 42) })
+        fixture.orders.removeAll()
+        fixture.finderIDs = [17, 42]
+        coordinator.finderWindowFocused(17)
+        #expect(fixture.orders == companions.map { Order($0, .above, 17) })
+        fixture.orders.removeAll()
+        coordinator.finderWindowFocused(42)
+        #expect(fixture.orders.isEmpty)
+    }
+
+    @Test func directClickOnExistingWindowWinsBeforeOrAfterActivationRepairs() {
+        for delay in [0.0, 0.05, 0.25] {
+            let fixture = Fixture()
+            defer { fixture.close() }
+            let coordinator = fixture.coordinator()
+            coordinator.applicationActivated(.other)
+            coordinator.applicationActivated(.finder)
+            fixture.advance()
+            let clicked = fixture.now
+            fixture.finderIDs = [17, 42]
+            fixture.screenIDs = [17] + fixture.windows.map { CGWindowID($0.windowNumber) }
+            coordinator.finderWindowFocused(17)
+            fixture.advance(delay)
+            coordinator.pollActiveFinderWindows()
+            fixture.orders.removeAll()
+            coordinator.directLeftClickFinderWindow(17, clicked)
+            fixture.advance(0.05)
+            fixture.advance(0.2)
+            coordinator.pollActiveFinderWindows()
+            #expect(fixture.orders == fixture.windows.reversed().map { Order($0, .below, 17) })
+        }
+    }
+
+    @Test func clickingTheFrontWindowWinsDuringActivationAndSpaceArrival() {
+        for (delay, migrating) in [(0.01, false), (0.03, false), (0.75, true)] {
+            let fixture = Fixture()
+            defer { fixture.close() }
+            let coordinator = fixture.coordinator()
+            if migrating { fixture.offSpace = [fixture.a] }
+            coordinator.applicationActivated(.other)
+            coordinator.applicationActivated(.finder)
+            if delay > 0.02 {
+                fixture.advance()
+                fixture.advance(delay - 0.02)
+            } else {
+                fixture.advance(delay)
+            }
+            fixture.orders.removeAll()
+            fixture.screenIDs = [42] + fixture.windows.map { CGWindowID($0.windowNumber) }
+            coordinator.directLeftClickFinderWindow(42, fixture.now)
+            fixture.advance(0.02)
+            #expect(fixture.orders == fixture.windows.reversed().map { Order($0, .below, 42) })
+            fixture.orders.removeAll()
+            fixture.offSpace.removeAll()
+            fixture.advance(0.25)
+            coordinator.pollActiveFinderWindows()
+            #expect(fixture.orders == (migrating ? [Order(fixture.a, .below, 42)] : []))
+            #expect(fixture.pending.isEmpty)
+            #expect(!fixture.a.collectionBehavior.contains(.moveToActiveSpace))
+        }
+    }
+
+    @Test func activationRepairsLateReorderingOnlyOnce() {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let coordinator = fixture.coordinator()
+        coordinator.applicationActivated(.finder)
+        fixture.advance()
+        fixture.advance(0.04)
+        fixture.orders.removeAll()
+        fixture.screenIDs = [42] + fixture.windows.map { CGWindowID($0.windowNumber) }
+        fixture.advance(0.2)
+        coordinator.pollActiveFinderWindows()
+        #expect(fixture.orders == fixture.windows.map { Order($0, .above, 42) })
+        fixture.orders.removeAll()
+        coordinator.pollActiveFinderWindows()
+        #expect(fixture.orders.isEmpty)
+    }
+
+    @Test func lateFocusRetainsTheOriginalActivationRepairDeadline() {
+        for elapsed in [0.25, 0.55] {
+            let fixture = Fixture()
+            defer { fixture.close() }
+            let coordinator = fixture.coordinator()
+            coordinator.applicationActivated(.finder)
+            fixture.advance()
+            fixture.advance(0.15)
+            fixture.finderIDs = [17, 42]
+            coordinator.finderWindowFocused(17)
+            fixture.advance(0.05)
+            fixture.orders.removeAll()
+            fixture.screenIDs = [17] + fixture.windows.map { CGWindowID($0.windowNumber) }
+            fixture.advance(elapsed - 0.2)
+            coordinator.pollActiveFinderWindows()
+            #expect(fixture.orders == (elapsed < 0.5 ? fixture.windows.map { Order($0, .above, 17) } : []))
+        }
     }
 
     @Test func retriesOnlyWindowsBehindNewFinderWindowOnce() {
@@ -260,6 +386,10 @@ struct FinderCompanionTests {
             fixture.finderIDs = [17, 42]
             coordinator.directLeftClickFinderWindow(17, fixture.now)
             #expect(fixture.orders == [Order(c, .below, 17), Order(b, .below, 17), Order(a, .below, 17)])
+            fixture.orders.removeAll()
+            coordinator.finderWindowFocused(17)
+            coordinator.revealIfFinderFrontmost()
+            #expect(fixture.orders.isEmpty)
         }
     }
 
@@ -279,6 +409,65 @@ struct FinderCompanionTests {
                     Order(fixture.c, .below, 17), Order(fixture.b, .below, 17), Order(fixture.a, .below, 17),
                 ])
         }
+    }
+
+    @Test func lateSpaceNotificationCannotUndoADirectClickOrExtendItsDeadline() {
+        for lateClick in [false, true] {
+            let fixture = Fixture()
+            defer { fixture.close() }
+            let coordinator = fixture.coordinator()
+            coordinator.applicationActivated(.macEase)
+            let clicked = fixture.now
+            if !lateClick { coordinator.directLeftClickFinderWindow(17, clicked) }
+            coordinator.applicationActivated(.finder)
+            fixture.advance()
+            if lateClick {
+                fixture.orders.removeAll()
+                coordinator.directLeftClickFinderWindow(17, clicked)
+            }
+            #expect(fixture.orders == fixture.windows.reversed().map { Order($0, .below, 17) })
+            fixture.orders.removeAll()
+            fixture.advance(0.3)
+            coordinator.pollActiveFinderWindows()
+            coordinator.revealIfFinderFrontmost()
+            fixture.finderIDs = [17, 42]
+            coordinator.revealIfFinderFrontmost()
+            coordinator.pollActiveFinderWindows()
+            #expect(fixture.orders.isEmpty)
+            fixture.advance(0.3)
+            coordinator.revealIfFinderFrontmost()
+            #expect(fixture.orders == fixture.windows.map { Order($0, .above, 17) })
+        }
+    }
+
+    @Test func clickBeforeWindowOrderChangesSurvivesStaleFocusNotifications() {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let coordinator = fixture.coordinator()
+        coordinator.applicationActivated(.other)
+        coordinator.applicationActivated(.finder)
+        fixture.advance()
+        fixture.orders.removeAll()
+        coordinator.directLeftClickFinderWindow(17, fixture.now)
+        coordinator.finderWindowFocused(42)
+        coordinator.pollActiveFinderWindows()
+        fixture.finderIDs = [17, 42]
+        coordinator.revealIfFinderFrontmost()
+        #expect(fixture.orders == fixture.windows.reversed().map { Order($0, .below, 17) })
+    }
+
+    @Test func switchingToANewFinderWindowAfterADirectClickStillSurfacesCompanions() {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let coordinator = fixture.coordinator()
+        coordinator.applicationActivated(.macEase)
+        coordinator.directLeftClickFinderWindow(42, fixture.now)
+        coordinator.applicationActivated(.finder)
+        fixture.advance()
+        fixture.orders.removeAll()
+        fixture.finderIDs = [80, 42, 17]
+        coordinator.revealIfFinderFrontmost()
+        #expect(fixture.orders == fixture.windows.map { Order($0, .above, 80) })
     }
 
     @Test func lateDirectAndContextClicksReverseActivationOrder() {
@@ -374,6 +563,10 @@ struct FinderCompanionTests {
         fixture.finderIDs = [17, 80, 42]
         coordinator.pollActiveFinderWindows()
         #expect(fixture.orders == [Order(c, .below, 17), Order(b, .below, 17), Order(a, .below, 17)])
+        fixture.screenIDs = [17] + fixture.windows.map { CGWindowID($0.windowNumber) }
+        fixture.advance(0.25)
+        coordinator.pollActiveFinderWindows()
+        #expect(fixture.orders.count == 3)
         coordinator.applicationActivated(.other)
         fixture.finderIDs = [99]
         coordinator.pollActiveFinderWindows()

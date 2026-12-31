@@ -32,12 +32,13 @@ final class MediaDownloadModelTests: XCTestCase {
                 + ",HTTP://Example.COM/b\tbad\nhttps://example.com/c\r\nhttp://example.com/b",
             existing: [known])
         XCTAssertEqual(
-            intake.additions.map(\.absoluteString),
+            intake.additions.map(\.url.absoluteString),
             [
                 "https://example.com/a,b?q=1,2&next=https://other.test/x%20y%2Cz",
                 "http://example.com/b", "https://example.com/c",
             ])
         XCTAssertEqual(intake.invalid, [4])
+        XCTAssertEqual(intake.additions.map(\.number), [2, 3, 5])
         XCTAssertFalse(intake.exceedsLimit)
     }
 
@@ -47,7 +48,7 @@ final class MediaDownloadModelTests: XCTestCase {
         let repeated = Array(repeating: pages[1], count: 105)
         let within = MediaLinkIntake((repeated + pages.prefix(100)).joined(separator: " "), existing: [queued])
         XCTAssertFalse(within.exceedsLimit)
-        XCTAssertEqual(within.additions.map(\.absoluteString), Array(pages[1..<100]))
+        XCTAssertEqual(within.additions.map(\.url.absoluteString), Array(pages[1..<100]))
         let over = MediaLinkIntake(pages.dropFirst().joined(separator: "\t"), existing: [queued])
         XCTAssertTrue(over.exceedsLimit)
     }
@@ -69,7 +70,7 @@ final class MediaDownloadModelTests: XCTestCase {
         model.editURLs("https://example.com/kept \(failed)")
         try await eventually { !model.isAnalyzing }
         XCTAssertEqual(model.failures.map(\.url), [failed])
-        model.prepareForMoreLinks()
+        XCTAssertTrue(model.urls.isEmpty)
         model.editURLs((1...99).map { "https://example.com/\($0)" }.joined(separator: " "))
         XCTAssertNotNil(model.error)
         XCTAssertTrue(model.pending.isEmpty)
@@ -82,6 +83,295 @@ final class MediaDownloadModelTests: XCTestCase {
         try await eventually { !model.isAnalyzing }
         XCTAssertEqual(model.sources.map(\.title), ["kept", "again"])
         XCTAssertTrue(model.failures.isEmpty)
+    }
+
+    func testEmptyPlaylistStaysRetryableButDuplicateResultsDoNot() async throws {
+        let root = try fixtureFolder()
+        let tools = try fakeTools(in: root)
+        let model = MediaDownloadModel(destination: root, tools: tools)
+        addTeardownBlock { await model.close() }
+        let script = """
+            #!/bin/sh
+            for page; do :; done
+            if [ "$page" = https://example.com/empty ]; then
+                if [ ! -f '\(root.path)/ready' ]; then echo '{"entries":[]}'; exit 0; fi
+                echo '{"id":"new","title":"New","webpage_url":"https://example.com/new"}'
+            else
+                echo '{"id":"same","title":"Same","webpage_url":"https://example.com/same"}'
+            fi
+            """
+        try Data(script.utf8).write(to: tools.python)
+        model.editURLs("https://example.com/one https://example.com/empty https://example.com/two")
+        try await eventually { !model.isAnalyzing }
+        XCTAssertEqual(model.sources.map(\.title), ["Same"])
+        XCTAssertEqual(model.failures.map(\.url.absoluteString), ["https://example.com/empty"])
+        XCTAssertTrue(model.canRetryAnalysis)
+        try Data().write(to: root.appending(path: "ready"))
+        model.retryAnalysis()
+        try await eventually { !model.isAnalyzing }
+        XCTAssertTrue(model.failures.isEmpty)
+        XCTAssertEqual(Set(model.sources.map(\.title)), ["New", "Same"])
+    }
+
+    func testFailedLinksRetrySeparatelyOrTogetherWithoutLosingDraftOrEdits() async throws {
+        let root = try fixtureFolder()
+        let tools = try fakeTools(in: root)
+        let model = MediaDownloadModel(destination: root, tools: tools)
+        addTeardownBlock { await model.close() }
+        let script = """
+            #!/bin/sh
+            for page; do :; done
+            name=${page##*/}
+            if [ "$name" != kept ] && [ ! -e '\(root.path)/ready' ]; then exit 1; fi
+            printf '{"id":"%s","title":"%s","webpage_url":"%s","duration":10}' "$name" "$name" "$page"
+            """
+        try Data(script.utf8).write(to: tools.python)
+        let pages = try ["first?token=secret", "kept", "second", "third"].map {
+            try XCTUnwrap(URL(string: "https://example.com/" + $0))
+        }
+        model.editURLs(pages.map(\.absoluteString).joined(separator: " "))
+        try await eventually { !model.isAnalyzing }
+        let kept = try XCTUnwrap(model.sources.first)
+        model.setVideoRanges([1..<4], for: kept)
+        model.editName(kept)
+        model.nameDraft = "Edited"
+        model.commitName()
+        XCTAssertTrue(model.canRetryAnalysis)
+        let labels = model.failures.map { model.failureLabel($0) }
+        XCTAssertEqual(Set(labels).count, 3)
+        XCTAssertTrue(labels.allSatisfy { $0.contains("example.com") && !$0.contains("secret") })
+        try Data().write(to: root.appending(path: "ready"))
+        model.urls = "https://example.com/draft"
+        XCTAssertFalse(model.canRetryAnalysis)
+        model.retryAnalysis(pages[2])
+        model.retryAnalysis(pages[2])
+        XCTAssertEqual(model.pending, [pages[2]])
+        try await eventually { !model.isAnalyzing }
+        XCTAssertEqual(model.urls, "https://example.com/draft")
+        XCTAssertEqual(model.sources.map(\.webpageURL), [pages[1], pages[2]])
+        model.urls = ""
+        model.retryAnalysis()
+        XCTAssertEqual(model.pending, [pages[0], pages[3]])
+        try await eventually { !model.isAnalyzing }
+        XCTAssertEqual(model.sources.map(\.webpageURL), pages)
+        XCTAssertTrue(model.failures.isEmpty)
+        XCTAssertFalse(model.canRetryAnalysis)
+        XCTAssertEqual(model.videoRanges[kept.id], [1..<4])
+        XCTAssertEqual(model.customNames[kept.id], "Edited")
+    }
+
+    func testFailuresKeepInputNumbersAcrossCompletionRemovalAndRetry() async throws {
+        let root = try fixtureFolder()
+        let tools = try fakeTools(in: root)
+        let model = MediaDownloadModel(destination: root, tools: tools)
+        addTeardownBlock { await model.close() }
+        let release = root.appending(path: "release")
+        let script = """
+            #!/bin/sh
+            for page; do :; done
+            case "$page" in
+              */kept) echo '{"id":"kept","title":"Kept","webpage_url":"https://example.com/kept"}'; exit 0;;
+              */slow) while [ ! -e '\(release.path)' ]; do sleep 0.05; done;;
+            esac
+            exit 1
+            """
+        try Data(script.utf8).write(to: tools.python)
+        model.editURLs(
+            "https://example.com/kept invalid https://example.com/slow https://example.com/kept https://example.com/fast"
+        )
+        XCTAssertTrue(try XCTUnwrap(model.error).contains("2"))
+        try await eventually { model.failures.first?.url.lastPathComponent == "fast" }
+        try Data().write(to: release)
+        try await eventually { !model.isAnalyzing }
+        XCTAssertEqual(model.failures.map(\.url.lastPathComponent), ["slow", "fast"])
+        XCTAssertEqual(model.failures.map { model.failureLabel($0) }, ["#3  example.com", "#5  example.com"])
+        let kept = try XCTUnwrap(model.sources.first)
+        model.removeSources([kept.id])
+        model.retryAnalysis(model.failures.first?.url)
+        model.addDroppedLinks(["https://example.com/last"])
+        try await eventually { !model.isAnalyzing }
+        XCTAssertEqual(model.failures.map(\.url.lastPathComponent), ["slow", "fast", "last"])
+        XCTAssertEqual(
+            model.failures.map { model.failureLabel($0) }, ["#3  example.com", "#5  example.com", "#6  example.com"])
+        let removed = model.failures[1].url
+        model.removeFailure(removed)
+        model.retryAnalysis()
+        XCTAssertEqual(model.pending.map(\.lastPathComponent), ["slow", "last"])
+        try await eventually { !model.isAnalyzing }
+        model.images = true
+        XCTAssertFalse(model.urls.contains(removed.absoluteString))
+        XCTAssertTrue(model.urls.contains("https://example.com/last"))
+    }
+
+    func testSwitchingToImagesRestoresOnlyRemainingPagesInInputOrderBeforeDraft() async throws {
+        let root = try fixtureFolder()
+        let tools = try fakeTools(in: root)
+        let model = MediaDownloadModel(destination: root, tools: tools)
+        addTeardownBlock { await model.close() }
+        let script = """
+            #!/bin/sh
+            for page; do :; done
+            name=${page##*/}
+            if [ "$name" = failed ]; then exit 1; fi
+            printf '{"id":"%s","title":"%s","webpage_url":"%s"}' "$name" "$name" "$page"
+            """
+        try Data(script.utf8).write(to: tools.python)
+        let links = ["removed", "failed", "downloaded", "kept", "pending", "draft"].map { "https://example.com/" + $0 }
+        model.editURLs(links.prefix(4).joined(separator: " "))
+        try await eventually { !model.isAnalyzing }
+        XCTAssertEqual(model.sources.map(\.title), ["removed", "downloaded", "kept"])
+        XCTAssertEqual(model.failures.map(\.url.absoluteString), [links[1]])
+        model.removeSources([try XCTUnwrap(model.sources.first).id])
+        model.selectedIDs = [try XCTUnwrap(model.sources.first).id]
+        model.download { _ in (UUID(), Task { nil }) }
+        model.addDroppedLinks([links[4]])
+        model.urls = links[5]
+        model.kind = .audio
+        XCTAssertEqual(model.sources.map(\.title), ["kept"])
+        XCTAssertEqual(model.urls, links[5])
+        model.kind = .images
+        XCTAssertEqual(model.urls, [links[1], links[3], links[4], links[5]].joined(separator: "\n"))
+        XCTAssertTrue(model.sources.isEmpty && model.failures.isEmpty && model.pending.isEmpty)
+        XCTAssertEqual(model.downloads.map(\.selection.source.title), ["downloaded"])
+    }
+
+    private func thumbnailFixture(in root: URL) async throws -> (MediaDownloadModel, [URL], URL) {
+        let tools = try fakeTools(in: root)
+        let model = MediaDownloadModel(destination: root, tools: tools)
+        addTeardownBlock { await model.close() }
+        let entries = (0..<68).map { index in
+            [
+                "id": String(index), "title": "Video",
+                "webpage_url": "https://example.com/\(index)", "thumbnail": "https://cdn.example.com/\(index)",
+            ]
+        }
+        let listing = try JSONSerialization.data(withJSONObject: ["entries": entries])
+        try listing.write(to: root.appending(path: "listing"))
+        let image = try XCTUnwrap(
+            CGContext(
+                data: nil, width: 2, height: 1, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .makeImage())
+        let png = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        try png.write(to: root.appending(path: "image"))
+        let packet = withUnsafeBytes(of: UInt32(png.count).bigEndian) { Data($0) } + png
+        try packet.write(to: root.appending(path: "packet"))
+        let log = root.appending(path: "fetches")
+        let script = """
+            #!/bin/sh
+            case "$5" in
+            https://cdn.example.com/*)
+                shift 4
+                echo "$*" >> '\(log.path)'
+                if [ "$#" -eq 1 ]; then cat '\(root.path)/image'; exit; fi
+                if [ "$1" = https://cdn.example.com/0 ] && [ -f '\(root.path)/stall' ]; then
+                    echo $$ > '\(root.path)/pid'
+                    for index in 3 2 1; do
+                        printf "\\00$index"
+                        cat '\(root.path)/packet'
+                    done
+                    exec sleep 45
+                fi
+                index=0
+                for thumb; do
+                    printf "\\00$index"
+                    cat '\(root.path)/packet'
+                    index=$((index + 1))
+                done ;;
+            *) cat '\(root.path)/listing' ;;
+            esac
+            """
+        try Data(script.utf8).write(to: tools.python)
+        model.urls = "https://example.com/list"
+        model.analyze()
+        try await eventually { !model.isAnalyzing }
+        XCTAssertEqual(model.sources.count, 68)
+        guard model.sources.count == 68 else { throw CocoaError(.fileReadCorruptFile) }
+        let links = try model.sources.map { try XCTUnwrap($0.thumbnailURL) }
+        return (model, links, log)
+    }
+
+    func testThumbnailsFillFreeSlotsAndCancelOnlyRemainingHiddenWork() async throws {
+        let root = try fixtureFolder()
+        let (model, links, log) = try await thumbnailFixture(in: root)
+        try Data().write(to: root.appending(path: "stall"))
+        for source in model.sources.prefix(8) { model.showThumbnail(source) }
+        try await eventually { model.thumbnails.count == 7 }
+        XCTAssertEqual(Set(model.thumbnails.keys), Set(links[1...7]))
+        let requests = try String(contentsOf: log, encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(requests.first?.split(separator: " ").count, 4)
+        XCTAssertTrue(requests.dropFirst().allSatisfy { $0.split(separator: " ").count <= 3 })
+        let text = try String(contentsOf: root.appending(path: "pid"), encoding: .utf8)
+        let pid = try XCTUnwrap(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+        XCTAssertEqual(kill(pid, 0), 0)
+        model.hideThumbnail(model.sources[0].id)
+        try await eventually { kill(pid, 0) == -1 && errno == ESRCH }
+        XCTAssertEqual(model.thumbnails.count, 7)
+    }
+
+    func testOnlyVisibleThumbnailsLoadInBatchesAndCacheStaysBounded() async throws {
+        let (model, links, log) = try await thumbnailFixture(in: fixtureFolder())
+        model.showThumbnail(model.sources[0])
+        model.hideThumbnail(model.sources[0].id)
+        for source in model.sources.suffix(4) { model.showThumbnail(source) }
+        try await eventually { model.thumbnails.count == 4 }
+        XCTAssertEqual(Set(model.thumbnails.keys), Set(links.suffix(4)))
+        XCTAssertEqual(try XCTUnwrap(model.thumbnails[links[64]]).width, 2)
+        for source in model.sources.suffix(3) { model.hideThumbnail(source.id) }
+        for start in stride(from: 0, to: 64, by: 4) {
+            let visible = model.sources[start..<(start + 4)]
+            for source in visible { model.showThumbnail(source) }
+            try await eventually { links[start..<(start + 4)].allSatisfy { model.thumbnails[$0]?.width == 2 } }
+            _ = try XCTUnwrap(model.thumbnails[links[start]])
+            for source in visible { model.hideThumbnail(source.id) }
+        }
+        XCTAssertEqual(model.thumbnails.count, 64)
+        XCTAssertNotNil(model.thumbnails[links[64]])
+        XCTAssertNil(model.thumbnails[links[65]])
+        let requests = try String(contentsOf: log, encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(requests.count, 17)
+        XCTAssertTrue(requests.allSatisfy { $0.split(separator: " ").count == 4 })
+        model.clearResults()
+        XCTAssertTrue(model.thumbnails.isEmpty)
+    }
+
+    func testResolutionWidthsAndSubtitleChoicesTrackSelectionAndTrimChanges() async throws {
+        let root = try fixtureFolder()
+        let tools = try fakeTools(in: root)
+        let model = MediaDownloadModel(destination: root, tools: tools)
+        addTeardownBlock { await model.close() }
+        let script = """
+            #!/bin/sh
+            for page; do :; done
+            name=${page##*/}
+            if [ "$name" = first ]; then width=1280; lang=ja; else width=960; lang=en; fi
+            printf '{"id":"%s","title":"%s","webpage_url":"%s","duration":10,"formats":[{"height":720,"width":%s,"ext":"mp4"}],"subtitles":{"%s":[{"ext":"vtt"}]}}' "$name" "$name" "$page" "$width" "$lang"
+            """
+        try Data(script.utf8).write(to: tools.python)
+        model.editURLs("https://example.com/first https://example.com/second")
+        try await eventually { !model.isAnalyzing }
+        let first = try XCTUnwrap(model.sources.first)
+        XCTAssertEqual(model.resolutions, [720])
+        XCTAssertEqual(model.resolutionTitle(720), "720p")
+        XCTAssertTrue(model.subtitles.isEmpty)
+        model.setVideoRanges([1..<4], for: first)
+        XCTAssertEqual(model.trimmedCount, 1)
+        XCTAssertEqual(model.subtitles.map(\.language), ["en"])
+        model.kind = .audio
+        XCTAssertEqual(model.trimmedCount, 0)
+        XCTAssertTrue(model.subtitles.isEmpty)
+        model.kind = .video
+        model.setVideoRanges([], for: first)
+        XCTAssertEqual(model.trimmedCount, 0)
+        XCTAssertTrue(model.subtitles.isEmpty)
+        model.selectedIDs = [first.id]
+        XCTAssertEqual(model.resolutionTitle(720), "1280 × 720")
+        XCTAssertEqual(model.subtitles.map(\.language), ["ja"])
+        model.selectedIDs = []
+        XCTAssertEqual(model.resolutionTitle(720), "720p")
+        model.removeSources([first.id])
+        XCTAssertEqual(model.resolutionTitle(720), "960 × 720")
+        XCTAssertEqual(model.subtitles.map(\.language), ["en"])
     }
 
     func testMixedClipboardAndDropKeepValidLinksInOrderAcrossModes() async throws {
@@ -126,6 +416,10 @@ final class MediaDownloadModelTests: XCTestCase {
             try await eventually { !model.isAnalyzing }
             XCTAssertEqual(model.sources.map(\.webpageURL), pages)
             XCTAssertEqual(model.selectedIDs.count, kind == .images ? 0 : 5)
+            if kind == .images {
+                model.kind = .video
+                XCTAssertEqual(model.urls, pages.map(\.absoluteString).joined(separator: "\n"))
+            }
         }
     }
 
@@ -229,6 +523,54 @@ final class MediaDownloadModelTests: XCTestCase {
         }
         XCTAssertEqual(model.videoRanges[source.id], [0..<5])
         XCTAssertTrue(model.downloads.isEmpty)
+    }
+
+    func testHostedURLFieldAppendsWithReturnAndDownloadsOnlyWhenEmpty() async throws {
+        let root = try fixtureFolder()
+        let tools = try distinctTools(in: root)
+        let model = MediaDownloadModel(destination: root, tools: tools)
+        addTeardownBlock { await model.close() }
+        var requested: [String] = []
+        let host = NSHostingView(
+            rootView: MediaDownloadView(
+                model: model, close: {},
+                start: { request in
+                    requested += request.selections.map(\.source.title)
+                    return (UUID(), Task { nil })
+                }, progress: { _ in nil }))
+        let window = hostedWindow(host, frame: NSRect(x: 0, y: 0, width: 820, height: 640))
+        window.level = .belowDesktop
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        func send(_ key: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) throws {
+            let event = try XCTUnwrap(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                    windowNumber: window.windowNumber,
+                    context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+            window.sendEvent(event)
+        }
+        for (index, name) in ["first", "second"].enumerated() {
+            try await eventually { window.firstResponder is NSTextView }
+            let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+            XCTAssertEqual(editor.string, "")
+            editor.insertText("https://example.com/" + name, replacementRange: editor.selectedRange())
+            try await eventually { model.hasDraft }
+            try send("\r", 36)
+            try await eventually { !model.isAnalyzing && model.sources.count == index + 1 }
+            XCTAssertTrue(requested.isEmpty)
+        }
+        try send("\u{F701}", 125, [.function, .numericPad])
+        try await eventually { !(window.firstResponder is NSTextView) }
+        try send(" ", 49)
+        try await eventually { model.selectedSources.map(\.title) == ["second"] }
+        try send("\u{7f}", 51)
+        try await eventually { model.sources.map(\.title) == ["second"] }
+        try send("l", 37, .command)
+        try await eventually { window.firstResponder is NSTextView }
+        try send("\r", 36)
+        try await eventually { requested == ["second"] }
+        XCTAssertTrue(model.sources.isEmpty)
     }
 
     func testHostedNameEditorHandlesReturnEscapeAndDownload() async throws {
@@ -471,11 +813,14 @@ final class MediaDownloadModelTests: XCTestCase {
         try await eventually { !model.sources.isEmpty }
         XCTAssertTrue(requests.isEmpty)
 
-        model.urls += "\n"
-        XCTAssertTrue(model.sources.isEmpty)
+        XCTAssertTrue(model.urls.isEmpty)
+        model.urls = "https://example.com/other"
+        XCTAssertEqual(model.sources.map(\.title), ["Fixture"])
         model.submitURLs(start)
         XCTAssertTrue(model.isAnalyzing)
-        try await eventually { !model.sources.isEmpty }
+        try await eventually { !model.isAnalyzing }
+        XCTAssertEqual(model.sources.map(\.title), ["Fixture"])
+        XCTAssertTrue(model.urls.isEmpty)
         XCTAssertTrue(requests.isEmpty)
 
         let selected = try XCTUnwrap(model.sources.first)
@@ -513,6 +858,51 @@ final class MediaDownloadModelTests: XCTestCase {
         XCTAssertEqual(model.downloads.count, 1)
         try await eventually { model.downloads.first?.outcome != nil }
         XCTAssertEqual(model.status(of: try XCTUnwrap(model.downloads.first), progress: nil), .done([root]))
+    }
+
+    func testNewLinksKeepPendingEditsAndRemoveOnlyTheRequestedRow() async throws {
+        let root = try fixtureFolder()
+        let tools = try distinctTools(in: root)
+        let model = MediaDownloadModel(destination: root, tools: tools)
+        addTeardownBlock { await model.close() }
+        var requests: [MediaDownloadRequest] = []
+        let start: MediaDownloadModel.StartDownloads = {
+            requests.append($0); return (UUID(), Task { nil })
+        }
+        func add(_ name: String) async throws {
+            model.editURLs("https://example.com/" + name)
+            model.submitURLs(start)
+            XCTAssertEqual(model.urls, "")
+            try await eventually { !model.isAnalyzing }
+        }
+        try await add("first")
+        let first = try XCTUnwrap(model.sources.first)
+        model.setVideoRanges([1..<4], for: first)
+        model.editName(first)
+        model.nameDraft = "Keep"
+        model.commitName()
+        try await add("second")
+        try await add("first")
+        XCTAssertEqual(model.selectedSources.map(\.title), ["first", "second"])
+        let second = try XCTUnwrap(model.sources.last)
+        model.editName(second)
+        model.removeSources([second.id])
+        XCTAssertNil(model.editingID)
+        XCTAssertEqual(model.selectedSources, [first])
+        try await add("second")
+        XCTAssertEqual(model.sources.map(\.title), ["first", "second"])
+        model.selectedIDs.remove(second.id)
+        XCTAssertTrue(requests.isEmpty)
+        model.submitURLs(start)
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?.selections.map(\.source), [first])
+        XCTAssertEqual(requests.first?.selections.first?.customName, "Keep")
+        XCTAssertEqual(requests.first?.selections.first?.videoRanges, [1..<4])
+        XCTAssertEqual(model.sources, [second])
+        model.removeSources([second.id])
+        model.submitURLs(start)
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(model.downloads.count, 1)
     }
 
     func testFailedSubtitleSaveWithRetainedVideoCannotBeRetried() async throws {
@@ -1303,7 +1693,7 @@ final class MediaDownloadModelTests: XCTestCase {
             printf '{"id":"%s","title":"%s","webpage_url":"%s","formats":[{"height":360,"ext":"mp4"}]}' "$name" "$name" "$arg"
             """
         try Data(script.utf8).write(to: tools.python)
-        model.prepareForMoreLinks()
+        XCTAssertTrue(model.urls.isEmpty)
         model.urls = "https://example.com/slow\nhttps://example.com/missing"
         model.analyze()
         try await eventually { model.failures.count == 1 }
@@ -1440,6 +1830,18 @@ final class MediaDownloadModelTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         addTeardownBlock { try FileManager.default.removeItem(at: root) }
         return root
+    }
+
+    private func distinctTools(in root: URL) throws -> MediaDownloadTools {
+        let tools = try fakeTools(in: root)
+        let script = """
+            #!/bin/sh
+            for page; do :; done
+            name=${page##*/}
+            printf '{"id":"%s","title":"%s","webpage_url":"%s","duration":10}' "$name" "$name" "$page"
+            """
+        try Data(script.utf8).write(to: tools.python)
+        return tools
     }
 
     private func fakeTools(in root: URL, count: Int = 1) throws -> MediaDownloadTools {

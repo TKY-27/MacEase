@@ -20,6 +20,10 @@ final class SettingsStore {
         static let unreadableMenuArrangement = "menu.arrangement.unreadable"
         static let finderPreviewEnabled = "finderPreview.enabled"
         static let finderStorageBarEnabled = "finderStorageBar.enabled"
+        static let doubleRightClick = "finder.doubleRightClick"
+        static let holdRightClick = "finder.holdRightClick"
+        static let finderGestures = "finder.gestures"
+        static let workflows = "workflows"
         static let checksForUpdatesAutomatically = "updates.checksAutomatically"
         static let showsStatusItem = "menuBar.showsStatusItem"
         static let showsRecentOperations = "menuBar.showsRecentOperations"
@@ -29,7 +33,7 @@ final class SettingsStore {
         static let unreadableFinderPreviewSettings = "finderPreview.settings.unreadable"
     }
 
-    enum Language: String, CaseIterable, Identifiable {
+    enum Language: String, Codable, CaseIterable, Identifiable {
         case system
         case english = "en"
         case japanese = "ja"
@@ -40,11 +44,36 @@ final class SettingsStore {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let logger = Logger(category: "settings")
     @ObservationIgnored var onChange: (() -> Void)?
+    @ObservationIgnored var onGestureChange: (() -> Void)?
+    var currentMenuFile: MenuFile?
+    var menuPresets: [PlatformPreset]?
+
+    var menuSettings: Settings {
+        var resolved = settings
+        if let menuPresets { resolved.platformPresets = menuPresets }
+        return resolved
+    }
+
+    var finderGestures: FinderGestureSettings {
+        didSet {
+            guard finderGestures != oldValue else { return }
+            save(finderGestures, key: Key.finderGestures)
+            onGestureChange?()
+        }
+    }
+
+    var workflows: [SavedWorkflow] {
+        didSet {
+            guard workflows != oldValue else { return }
+            save(workflows, key: Key.workflows)
+            onChange?()
+        }
+    }
 
     var settings: Settings {
         didSet {
             guard settings != oldValue else { return }
-            save()
+            save(settings, key: Settings.defaultsKey)
             if settings.extraRotationEnabled != oldValue.extraRotationEnabled { hideEmptiedGroups() }
             onChange?()
         }
@@ -80,6 +109,20 @@ final class SettingsStore {
         didSet { defaults.set(finderStorageBarEnabled, forKey: Key.finderStorageBarEnabled) }
     }
 
+    var doubleRightClick: FinderMenuTrigger {
+        didSet {
+            defaults.set(doubleRightClick.rawValue, forKey: Key.doubleRightClick)
+            onGestureChange?()
+        }
+    }
+
+    var holdRightClick: FinderMenuTrigger {
+        didSet {
+            defaults.set(holdRightClick.rawValue, forKey: Key.holdRightClick)
+            onGestureChange?()
+        }
+    }
+
     var checksForUpdatesAutomatically: Bool {
         didSet { defaults.set(checksForUpdatesAutomatically, forKey: Key.checksForUpdatesAutomatically) }
     }
@@ -112,7 +155,7 @@ final class SettingsStore {
     var finderPreview: FinderPreviewSettings {
         didSet {
             guard finderPreview != oldValue else { return }
-            saveFinderPreview()
+            save(finderPreview, key: Key.finderPreviewSettings)
         }
     }
 
@@ -181,6 +224,10 @@ final class SettingsStore {
             } ?? Set(NewFileTemplate.BuiltIn.allCases)
         finderPreviewEnabled = defaults.bool(forKey: Key.finderPreviewEnabled)
         finderStorageBarEnabled = defaults.bool(forKey: Key.finderStorageBarEnabled)
+        doubleRightClick = FinderMenuTrigger(rawValue: defaults.string(forKey: Key.doubleRightClick) ?? "") ?? .off
+        holdRightClick = FinderMenuTrigger(rawValue: defaults.string(forKey: Key.holdRightClick) ?? "") ?? .off
+        finderGestures = Self.load(Key.finderGestures, from: defaults, fallback: FinderGestureSettings())
+        workflows = Self.load(Key.workflows, from: defaults, fallback: []) { SavedWorkflow.isValid($0) }
         checksForUpdatesAutomatically = defaults.bool(forKey: Key.checksForUpdatesAutomatically)
         showsStatusItem = defaults.bool(forKey: Key.showsStatusItem)
         showsRecentOperations = defaults.bool(forKey: Key.showsRecentOperations)
@@ -228,16 +275,22 @@ final class SettingsStore {
         hiddenEntries.subtract(keys)
     }
 
+    func replaceMenu(arrangement: MenuArrangement, hidden: Set<String>) {
+        menuArrangement = arrangement
+        hiddenEntries = hidden
+        hideEmptiedGroups()
+    }
+
     /// Resets order and leaves, not menu values.
     func restoreMenuDefaults(_ scope: MenuScope) {
         let keys = MenuGroupCatalog.current.groups(in: scope).flatMap(\.entryKeys)
         hiddenEntries = hiddenEntries.subtracting(keys).union(keys.filter(Self.newInstallHiddenEntries.contains))
-        menuArrangement.restoreDefaults(scope)
+        menuArrangement.set(Self.defaultMenu.resolved(scope))
     }
 
     func isMenuDefault(_ scope: MenuScope) -> Bool {
         let keys = MenuGroupCatalog.current.groups(in: scope).flatMap(\.entryKeys)
-        return !menuArrangement.isCustomized(scope)
+        return menuScope(scope) == Self.defaultMenu.resolved(scope)
             && keys.allSatisfy { hiddenEntries.contains($0) == Self.newInstallHiddenEntries.contains($0) }
     }
 
@@ -245,10 +298,13 @@ final class SettingsStore {
     func resetAll() {
         settings = Settings()
         hiddenEntries = Self.newInstallHiddenEntries
-        menuArrangement = MenuArrangement()
+        menuArrangement = Self.defaultMenu
         notificationsEnabled = true
         finderPreviewEnabled = false
         finderStorageBarEnabled = true
+        doubleRightClick = .off
+        holdRightClick = .off
+        finderGestures = FinderGestureSettings()
         checksForUpdatesAutomatically = true
         showsStatusItem = true
         showsRecentOperations = true
@@ -258,16 +314,17 @@ final class SettingsStore {
         defaults.removeObject(forKey: panelKey(.folderDownloadMedia))
     }
 
+    private static let optionalMenuEntries = Set(
+        [OperationID.imageAIRename, .pdfAIRename, .folderAIRename, .folderOrganize].flatMap(\.menuEntryKeys))
+
+    private static let defaultMenu = MenuArrangement.migrating(
+        placements: [:], hiddenEntries: optionalMenuEntries, newInstallHidden: [], extraAngleEnabled: false
+    ).arrangement
+
     /// SPEC 4.4 defaults for new installs.
     private static let newInstallHiddenEntries: Set<String> = [
         OperationID.imageResize.menuEntryKey("long-3840"), OperationID.imageResize.menuEntryKey("long-2560"),
-        OperationID.imageConvert.menuEntryKey("bmp"), OperationID.imageConvert.menuEntryKey("ico"),
-        OperationID.imageConvert.menuEntryKey("icns"),
         OperationID.videoResize.menuEntryKey("2160p"), OperationID.videoCompress.menuEntryKey("mb-100"),
-        OperationID.videoConvert.menuEntryKey("m4v"), OperationID.videoConvert.menuEntryKey("avi"),
-        OperationID.videoConvert.menuEntryKey("flv"), OperationID.videoToAPNG.menuEntryKey("settings"),
-        OperationID.videoExtractAudio.menuEntryKey("aiff"), OperationID.videoExtractAudio.menuEntryKey("ogg"),
-        OperationID.videoExtractAudio.menuEntryKey("opus"),
         OperationID.anyChecksum.menuEntryKey("sha1"), OperationID.anyChecksum.menuEntryKey("sha512"),
     ]
 
@@ -276,12 +333,15 @@ final class SettingsStore {
         if let stored = defaults.stringArray(forKey: Key.hiddenEntries) { return Set(stored) }
         let legacy = defaults.stringArray(forKey: Key.legacyHiddenOperations)
         let isExistingInstall =
-            legacy != nil || defaults.object(forKey: Settings.defaultsKey) != nil
+            defaults.object(forKey: Key.legacyMenuPlacements) != nil
+            || defaults.object(forKey: Key.menuArrangement) != nil
+            || legacy != nil || defaults.object(forKey: Settings.defaultsKey) != nil
             || defaults.bool(forKey: Key.onboardingCompleted)
             || FileManager.default.fileExists(atPath: HostConfiguration.current.menuFile.path)
         let entries =
             isExistingInstall
-            ? Set((legacy ?? []).compactMap(OperationID.init).flatMap(\.menuEntryKeys)) : newInstallHiddenEntries
+            ? Set((legacy ?? []).compactMap(OperationID.init).flatMap(\.menuEntryKeys))
+            : newInstallHiddenEntries.union(optionalMenuEntries)
         var migrated = entries
         if legacy?.contains("video.trim") == true { migrated.insert("video.trim/") }
         defaults.set(migrated.sorted(), forKey: Key.hiddenEntries)
@@ -363,24 +423,29 @@ final class SettingsStore {
         }
     }
 
-    private func save() {
+    private static func load<Value: Decodable>(
+        _ key: String, from defaults: UserDefaults, fallback: Value, validate: (Value) -> Bool = { _ in true }
+    ) -> Value {
+        guard let stored = defaults.data(forKey: key) else { return fallback }
         do {
-            defaults.set(try JSONEncoder().encode(settings), forKey: Settings.defaultsKey)
+            let value = try JSONDecoder().decode(Value.self, from: stored)
+            guard validate(value) else { throw CocoaError(.coderReadCorrupt) }
+            return value
         } catch {
-            let failure = error as NSError
-            logger.error(
-                "Settings encoding failed (\(failure.domain, privacy: .public) \(failure.code, privacy: .public)): \(failure.localizedDescription, privacy: .private)"
-            )
+            defaults.set(stored, forKey: key + ".unreadable")
+            Logger(category: "settings").error(
+                "Unreadable \(key, privacy: .public): \(error.localizedDescription, privacy: .private)")
+            return fallback
         }
     }
 
-    private func saveFinderPreview() {
+    private func save(_ value: some Encodable, key: String) {
         do {
-            defaults.set(try JSONEncoder().encode(finderPreview), forKey: Key.finderPreviewSettings)
+            defaults.set(try JSONEncoder().encode(value), forKey: key)
         } catch {
             let failure = error as NSError
             logger.error(
-                "Finder Preview settings encoding failed (\(failure.domain, privacy: .public) \(failure.code, privacy: .public)): \(failure.localizedDescription, privacy: .private)"
+                "Encoding \(key, privacy: .public) failed (\(failure.domain, privacy: .public) \(failure.code, privacy: .public)): \(failure.localizedDescription, privacy: .private)"
             )
         }
     }

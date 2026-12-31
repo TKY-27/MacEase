@@ -88,6 +88,7 @@ struct FinderPreviewView: View {
     let resize: (CGFloat) -> Void
     let tuck: (Bool) -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.layoutDirection) private var layoutDirection
     private static let resizeEdgeWidth: CGFloat = 5
@@ -100,7 +101,9 @@ struct FinderPreviewView: View {
         if state.docked {
             dockedContent
                 .modifier(
-                    FinderPreviewSurface(dock: state.dock, reduceTransparency: reduceTransparency, contrast: contrast))
+                    FinderPreviewSurface(
+                        dock: state.dock == .inset && !state.showsTab ? .right : state.dock,
+                        glass: state.showsTab && !reduceTransparency, contrast: contrast))
         } else {
             panel.background(Color(nsColor: .windowBackgroundColor))
         }
@@ -146,7 +149,7 @@ struct FinderPreviewView: View {
             state.revealLoadingIndicator(for: generation)
         }
         .task(id: state.shown?.url) {
-            if let url = state.shown?.url { await announce(url) }
+            if voiceOverEnabled, let url = state.shown?.url { await announce(url) }
         }
         .previewShortcut(.previousFile) { step(by: -1) }
         .previewShortcut(.nextFile) { step(by: 1) }
@@ -272,7 +275,7 @@ private extension LayoutDirection {
 
 struct FinderPreviewSurface: ViewModifier {
     let dock: FinderPreviewGeometry.Dock
-    let reduceTransparency: Bool
+    let glass: Bool
     let contrast: ColorSchemeContrast
     @Environment(\.layoutDirection) private var direction
     @Environment(\.displayScale) private var displayScale
@@ -288,18 +291,16 @@ struct FinderPreviewSurface: ViewModifier {
         let pixel = 1 / displayScale
         content
             .background {
-                if reduceTransparency {
-                    shape.fill(Color(nsColor: .windowBackgroundColor)).allowsHitTesting(false)
-                } else {
+                if glass {
                     Color.clear.glassEffect(.regular, in: shape).allowsHitTesting(false)
+                } else {
+                    shape.fill(Color(nsColor: .windowBackgroundColor)).allowsHitTesting(false)
                 }
             }
             .overlay {
-                shape.strokeBorder(
-                    contrast == .increased ? Color.primary.opacity(0.32) : .white.opacity(0.24),
-                    lineWidth: pixel
-                )
-                .allowsHitTesting(false)
+                if contrast == .increased {
+                    shape.strokeBorder(Color.primary.opacity(0.32), lineWidth: pixel).allowsHitTesting(false)
+                }
             }
             .overlay(alignment: direction.physicalEdge(left: !dock.resizesLeftEdge)) {
                 Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: pixel)

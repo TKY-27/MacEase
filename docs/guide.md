@@ -28,7 +28,29 @@ In Finder, select one or more files or folders, right-click the selection, and c
 
 ## How It Works
 
-Open or switch to Finder to bring visible MacEase windows to your current Space. Finder keeps keyboard focus. Clicking a Finder window directly from MacEase leaves it on top. Right-clicking or Control-clicking in Finder brings only Finder forward.
+Open or switch to Finder to bring visible MacEase windows to your current Space. Finder keeps keyboard focus. Clicking a Finder window directly from MacEase leaves it on top. Opening a context menu keeps Finder in front. Choosing an action such as **yt-dlp…** brings its window forward.
+
+### Right-click gestures
+
+Open **Settings > Finder Windows > Finder Right-Click Gestures**. Choose **Right-Click** or **⌥ Option + Right-Click** for either gesture. Both start off. If another app already uses a gesture, reserve a different modifier for MacEase or leave that gesture off. Control-click always opens the usual Finder menu.
+
+- **Double-click** a file with the right button to open its MacEase menu. A matching single click waits up to 0.25 seconds after release by default. Choose Fast (0.2 seconds) or Slow (0.4 seconds) to adjust it.
+- **Hold** the right button while the ring fills. The default is 0.4 seconds, with options for 0.3 or 0.6 seconds. Slide to a segment and release to choose it. Release at the center, in a gap or outside to cancel. If a screen edge shifts the wheel, move through its center first.
+- **Customize and Try…** lets you drag across a sample menu without running anything. Pin a preset, leave a slot empty, or show the full menu. Each file type and mixed selections have separate layouts. Unavailable actions stay blank. HatchZip requires another menu choice.
+
+Use these shortcuts in the front Finder window. Clicking a selected file uses the selected group. Clicking another identifiable file targets just that file. A changed selection cancels the pending operation. Check **Diagnostics & Logs…** if the gestures are enabled but do not respond.
+
+### Quick Search and workflows
+
+Select items in Finder and choose **Quick Search…** from the MacEase menu bar icon. Type a format, target size, operation or workflow name. Try `mp4` or `5mb`. Use ↑ and ↓ to change the choice, Return to continue and Escape to cancel. In the release build, use **System Settings > Keyboard > Keyboard Shortcuts > Services** to assign your preferred shortcut to **MacEase…**. This leaves your other keyboard shortcuts alone.
+
+In **Settings > Workflows**, save a named export with a file format, a size limit and a maximum resolution, or choose **Sort by kind and number files**. Media exports keep the originals. For sorting, select one folder or files from one folder. Review proposed moves and numbered names before choosing **Move and Rename**.
+
+To use a recent operation again, select the new files in Finder, open the corresponding **Recent** submenu and choose **Repeat on Finder Selection…**. This is available during the current app session for supported exports, transforms and saved workflows. Confirm the target before continuing.
+
+For a custom image or video compression target, choose **Preview…**. Drag the divider or use the slider to compare the original and the trial. For multiple files, switch between them in the sheet. When you confirm a still image with the same file and settings, MacEase can reuse the quality and scale found during preview. It checks the new output against the byte limit. Video estimates use up to the first three seconds, so later scenes can change the final size.
+
+### Finder menu and results
 
 - **Menu contents.** If you select several file types, MacEase groups actions by type and shows the number of files in each group. Use **Settings > Finder Menu** to choose which commands appear directly under **MacEase** and which appear under **More**.
 - **Formats and presets.** Choose **Convert > JPEG** to start converting the selected images immediately. An ellipsis (…) means the command opens a window for settings, a preview, or confirmation.
@@ -39,7 +61,7 @@ Open or switch to Finder to bring visible MacEase windows to your current Space.
 - **If the menu is missing.** In the release build, use **Finder > Services > MacEase…** when the extension is off or an iCloud folder hides extension menus. MacEase Dev omits this service to avoid duplicate entries.
 
 > [!IMPORTANT]
-> **Extract with HatchZip** normally reclaims archive space as it extracts files. Archives with CP932 filenames are extracted to a new folder and kept intact. There is no confirmation prompt or Undo. Make a copy first if you need to keep the archive.
+> **Extract with HatchZip** normally reclaims archive space as it extracts files. Archives with CP932 filenames are extracted to a new folder and kept intact. The regular Finder command has no confirmation prompt or Undo. Quick Search asks before proceeding. Make a copy first if you need to keep the archive.
 
 ---
 
@@ -49,7 +71,8 @@ Open or switch to Finder to bring visible MacEase windows to your current Space.
 
 Choose **MacEase > Show Finder Preview** in Finder, use the MacEase menu bar icon, or turn on the preview in **Settings > Finder Windows**. The read-only panel updates when you change the selection in the front Finder window.
 
-- **Resize or collapse the preview.** The Liquid Glass panel attaches to the right of Finder or uses the left when there is more room. Drag the outer edge to resize it. **Collapse Preview** leaves a small tab. If neither side fits, click the tab to expand over the window. Finder keeps its own size and built-in preview setting.
+- **Return to Finder.** Choose **Finder Preview** from the MacEase menu bar icon to bring Finder back and expand a hidden or collapsed preview. Choose it again with the preview in front to turn it off. Your open MacEase tools return with Finder. Activity and logs stay in the background.
+- **Resize or collapse the preview.** The panel attaches to the right of Finder or uses the left when there is more room. Drag the outer edge to resize it. **Collapse Preview** leaves a small tab. If neither side fits, click the tab to expand over the window. Finder keeps its own size and built-in preview setting.
 - **Preview controls**: Header controls let you step through multi-file selections (`⌥⌘←` / `⌥⌘→`), open with the default app, or click **Edit in MacEase** on photos and videos. Press `⌘F` to search inside text, code, tables, Markdown, HTML, and PDFs, or `⌘W` to turn the preview off.
 - **File previews**
   - **Code & text**: Line numbers, syntax highlighting for 47 languages, encoding switcher (UTF-8/16/32, Shift_JIS, EUC-JP, GB18030, Big5, EUC-KR, and more), full-row diff tinting, and inline markers + warnings for hidden or bidirectional control characters.
@@ -62,7 +85,11 @@ Choose **MacEase > Show Finder Preview** in Finder, use the MacEase menu bar ico
 
 ### Storage Bar
 
-When Finder's status bar is visible (**View > Show Status Bar**), MacEase displays a bar showing the volume name, an accent-colored capacity gauge, free space, and the selected item count (leaving Finder's icon-size slider uncovered in icon view). It never inspects selected files, avoiding unexpected permission prompts. Toggle it in **Settings > Finder Windows**.
+The storage bar is on by default in **Settings > Finder Windows**. In Finder, choose **View > Show Status Bar**. MacEase needs Accessibility to position the bar and Automation for Finder to read the selection. The bar itself never prompts for either permission.
+
+The gauge shows how much of the volume is in use. The text shows free space, total capacity, the selection count and the combined size of selected files. For example, three 4 MB files show **3 selected · 12 MB**. If a folder, package or file of unknown size is selected, only the count appears. MacEase asks Finder for sizes without opening files or scanning folders. Changes to a selected file can take about five seconds to appear.
+
+Narrow windows show fewer details and favor the selected size over the count. The bar leaves the icon-size slider accessible in icon view.
 
 ---
 
@@ -127,6 +154,20 @@ The photo and video editors share keyboard shortcuts and menu commands. If you c
 - **What remains in the file.** **Solid**, **Mosaic** and **Blur** also remove embedded previews, HDR gain maps, Finder tags and Finder comments. A masked HDR photo is saved as a separate SDR image with a system color profile. File dates remain. Masks leave audio untouched. **Replace original** moves the unedited file to the Trash.
 
 ### Audio
+
+Choose **Extract Audio > Extract Original Audio** on a video to keep the
+compressed audio packets. For example, AAC in MP4 normally becomes M4A.
+If the timing or format cannot be preserved, MacEase stops. Choose a
+specific output format to allow conversion.
+
+In **Settings > Audio**, leave **Extracted audio bitrate** on **Automatic**
+to allow compatible streams to pass through. A fixed rate forces encoding
+for lossy targets only. New installations use MP3 at 320 kbps (CBR),
+AAC and Ogg Vorbis at 256 kbps, and Opus at 192 kbps. MP3 VBR quality
+0 is the highest setting. Earlier saved values remain in effect.
+Higher rates use more space and cannot restore detail already lost.
+Choose WAV or FLAC for further editing. A decoded source without a known
+bit depth now uses 24 bits for those exports.
 
 | Operation | Summary |
 | --- | --- |
@@ -200,10 +241,13 @@ Right-click a folder or folder background and choose **yt-dlp…**.
 - Click a title to edit the saved name. Press Return to keep the edit or Escape to cancel. Clear the field to restore the source title. MacEase supplies the file extension and uses the same base name for subtitle files. In Images mode, the name applies to the gallery folder.
 - For a video with a known length, click **Trim…** before downloading. Drag the yellow handles or enter start and end times in seconds or as `h:mm:ss.sss`. To cut out the middle, click **Split**, then set the end of the first section and the start of the next. Keep up to eight sections. **Apply** selects the video. **Reset** followed by **Apply** removes the edit.
 - MacEase temporarily downloads the entire video, then re-encodes the selected sections as one MP4 without subtitles. Allow space for both files. Format and subtitle choices still apply to other videos in the same batch.
-- Up to two links are analyzed at once. Select the items you want and press **Download** or Return in the link field. Playlist entries need an explicit selection. Two downloads can run alongside analysis.
-- Choose **Add Links** to keep results while entering more URLs. **Stop Analysis** returns unfinished links to the field. **Clear Results** and closing the window leave downloads running. Open **Show Activity** from the menu bar to check progress.
+- Up to two links are analyzed at once. Select the items you want and press **Download**. Playlist entries need an explicit selection. Two transfers can run while up to two earlier downloads are being converted or verified. Thumbnails load for visible rows and appear as soon as each one is ready. A slow thumbnail leaves the others visible.
+- The field clears as each link enters the queue. Type another URL to keep adding items, or press Return in the empty field to download the checked rows. Click **×** to remove one pending item. From the empty field press **↓** to reach the list, then use **↑** and **↓** to move, **Space** to check or uncheck, **Delete** to remove and **⌘L** to return to the field.
+- When analysis fails or a playlist has no available items, use **Retry** on one numbered row or press **⌘R** with an empty field to retry all failed links. Use **×** or Delete on a focused failure to remove it from the queue. Your successful results, names and trims stay in place.
+- **Stop Analysis** returns unfinished links to the field. **Clear Results** and closing the window leave downloads running. Open **Show Activity** from the menu bar to check progress.
 - All modes start in **Original Format**. MacEase remembers the last tab, separate video and audio formats, audio quality and subtitle file format as soon as you choose them. Select **Original Format** to switch back. Each new window starts in the folder you clicked, without previous URLs, resolution or subtitle language.
 - **Video** prioritizes resolution and frame rate and prefers the original soundtrack when available. Choosing a lower resolution keeps the selected soundtrack language. In **Original Format** and **MKV**, the first audio track plays by default, matching **Audio Only**. For silent clips, choose **Video**. **Audio Only** reports when there is no playable audio.
+- The download window has its own quality setting. **Standard** uses VBR quality 0 for MP3 and 256 kbps for AAC when conversion is necessary. Selections from a shared playlist reuse the position lookup in that batch. If the playlist changes during a long download, retry the affected row to refresh it.
 - **Original Format** and **MKV** avoid re-encoding video and audio. MP4, WebM, M4A, MP3, WAV and FLAC convert when needed. MP4 uses HEVC Main10 when HDR video needs conversion. Activity asks before MP4 or WebM drops additional tracks or subtitles.
 - After transfers finish, click **Rename Downloaded Files…** on an APFS volume. The preview starts with **1, 2, 3** in **Download Order**. Check the new names and the number of matching subtitles, then click **Rename**. For example, `Trip.mp4` and `Trip.ja.vtt` become `1.mp4` and `1.ja.vtt`. Undo restores them together or skips both if either would be unsafe. The row and **Show in Finder** follow the names in both directions. Gallery folders are excluded.
 - **Images mode**: Uses isolated `gallery-dl` on a reviewed allowlist of single public posts, albums, and galleries (1–512 images, writing a `MacEase Source.json` origin record; profile/feed crawling is refused).
@@ -221,7 +265,7 @@ Right-click a folder or folder background and choose **yt-dlp…**.
 - **Retrying.** A download follows retries and decisions from Activity in its original row. Dismissing the question cancels that download. For editor errors, fix the cause and choose **Save** again in the same window.
 - **Undo.** If MacEase restores files but cannot save the updated history, it reports the restored count. Check free disk space and access to the history folder. Only failed items remain available for another attempt.
 - **Decimal targets**: Custom size targets use decimal megabytes (`10 MB` = `10,000,000` bytes).
-- **Menu bar.** Click the MacEase icon to view active jobs or choose **Undo** or **Show in Finder** for a recent result. You can also toggle **Finder Preview** or use **Pick Color from Screen** to copy `#RRGGBB`. **Last Color** lets you copy RGB or HSL values until you quit. If you hide the icon in **Settings > General**, open MacEase again to return to Settings.
+- **Menu bar.** Click the MacEase icon to view active jobs or choose **Undo** or **Show in Finder** for a recent result. You can also show or hide **Finder Preview** or use **Pick Color from Screen** to copy `#RRGGBB`. **Last Color** lets you copy RGB or HSL values until you quit. If you hide the icon in **Settings > General**, open MacEase again to return to Settings.
 
 ---
 
@@ -260,17 +304,22 @@ Choose **Report Issue…** from the menu bar, Advanced settings or a failure. Re
 
 ## Settings
 
-Open **Settings** (`⌘,`) from the menu bar icon. Language changes require a relaunch.
+Open **Settings** (`⌘,`) from the menu bar icon. Search the sidebar by page, topic or menu action. Language changes require a relaunch.
+
+Use **Advanced > Transfer Settings** to export portable preferences, menu layouts, presets and workflows as JSON. Import replaces those settings after confirmation. Credentials, history, folder access, automation policies, replacement and deletion choices stay local. Review imported gestures if another utility uses the same clicks.
+
+On a new installation or after restoring defaults, enable AI Rename and Organize in **Finder Menu** if needed. Find Base64, checksums and text encoding under **More > Developer**. Less common output formats are grouped under **More** inside the format menu.
 
 <img src="images/settings-finder-en.png" width="600" alt="MacEase Finder Menu Settings">
 
 - **General** — UI language (System, English, Japanese), Open at login, notifications, automatic update checks, **Save as new file** vs **Replace original**, unpreservable-content policy (**Ask** or **Save without it** for new files), menu bar visibility, permanent-deletion opt-in, and Welcome window.
 - **Finder Menu** — Drag groups between **MacEase Menu**, **More**, **Hidden**, and **Finder Menu** (for commands); toggle individual presets; and customize resize slots, compression targets, platform presets, extra rotation angle, frame rates, loudness targets, Terminal app, and New File templates via **Options…**.
-- **Finder Windows** — Finder Preview and Storage Bar toggles, Accessibility & Automation status, per-type preview switches, code font/wrapping, font sample text, and Trusted Folders.
+- **Finder Windows** — Finder Preview, Storage Bar, right-click gestures, Accessibility & Automation status, per-type preview switches, code font/wrapping, font sample text, and Trusted Folders.
 - **Folder Access** — Monitored standard and custom folders, read-access checks, and quick links to macOS Extension, Files & Folders, and Full Disk Access settings.
 - **Images, Video, Audio, Text & PDF, Folders, Text Recognition & AI** — Per-format quality/bitrates, background and SVG defaults, animation settings, duplicate matching & folder exclusion rules, JSON sorting options, Shift_JIS fallback policy, OCR/subtitle languages, and the Apple Intelligence switch.
 - **Organization** — Per-folder automatic organization policies, pause/resume controls, recent moves, search, category corrections, and batch Undo.
-- **Advanced & About** — Concurrency limit, URL-scheme token rotation, Clear History, Reset All Settings (keeps history and preset overrides), Console/diagnostics helpers, version info, and Third-Party Notices.
+- **Workflows** — Save image or video exports and rules for sorting and numbering files. Run them from Quick Search.
+- **Advanced & About** — Settings import and export, concurrency limit, URL-scheme token rotation, Clear History, Reset All Settings (keeps history, workflows and preset overrides), Console/diagnostics helpers, version info, and Third-Party Notices.
 
 ---
 
@@ -280,7 +329,7 @@ Open **Settings** (`⌘,`) from the menu bar icon. Language changes require a re
 | --- | --- |
 | **Hardware & OS** | Apple Silicon Mac, macOS 26.0 or later |
 | **Finder extension** | Enables the direct right-click menu (**Finder > Services > MacEase…** works even with it off) |
-| **Accessibility & Automation (Finder)** | Needed *only* if you use Finder Preview or the Storage Bar (requested when you turn Finder Preview on) |
+| **Accessibility & Automation (Finder)** | Used by Finder Preview, the Storage Bar and optional right-click gestures. Menu bar search and repeat use Finder Automation. |
 | **Apple Intelligence** | Needed *only* for AI Rename and Organize (Upscale Photo and Enhance Audio use bundled models and do not require it) |
 | **Speech & Translation assets** | Needed *only* for on-device subtitle transcription and translation |
 

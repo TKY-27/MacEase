@@ -62,6 +62,7 @@ final class FinderCompanionCoordinator: NSObject {
         let time: TimeInterval
         let mode: NSWindow.OrderingMode
         let anchor: CGWindowID?
+        var clickedAt: TimeInterval?
         let windows: Set<ObjectIdentifier>
     }
 
@@ -87,9 +88,10 @@ final class FinderCompanionCoordinator: NSObject {
     private var pendingActivation: UUID?
     private var directClick: (id: CGWindowID, timestamp: TimeInterval)?
     private var suppressUntil = -TimeInterval.infinity
-    private var knownActiveSpaceFinderWindowIDs = Set<CGWindowID>()
+    private var knownActiveSpaceFinderWindowIDs: [CGWindowID] = []
     private var focusedWindowID: CGWindowID?
     private var placement: Placement?
+    private var activationPlacement: Placement?
     private var migrations: [NSWindow: Bool] = [:]
 
     init(configuration: HostConfiguration = .current, environment: Environment = Environment()) {
@@ -104,7 +106,7 @@ final class FinderCompanionCoordinator: NSObject {
         activeApplication = Application(NSWorkspace.shared.frontmostApplication)
         if activeApplication == .finder {
             let ids = environment.finderWindowIDs()
-            knownActiveSpaceFinderWindowIDs = Set(ids)
+            knownActiveSpaceFinderWindowIDs = ids
             focusedWindowID = ids.first
         }
         for name in [
@@ -116,6 +118,14 @@ final class FinderCompanionCoordinator: NSObject {
         }
         NotificationCenter.default.addObserver(
             self, selector: #selector(trackerFocused(_:)), name: FinderWindowTracker.didFocusWindow, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowRequested(_:)), name: HostConfiguration.willPresentWindow, object: nil)
+    }
+
+    @objc func windowRequested(_ notification: Notification) {
+        pendingActivation = nil
+        directClick = nil
+        cancelPlacement()
     }
 
     func stop() {
@@ -146,13 +156,30 @@ final class FinderCompanionCoordinator: NSObject {
         guard isRecent(timestamp) else { return }
         if activeApplication == .finder, pendingActivation == nil {
             guard let activation = finderActivation, timestamp <= activation.time else {
-                return finderWindowFocused(windowID)
+                activationPlacement = nil
+                // A repair can outlive the click.
+                if focusedWindowID == windowID, let windows = recentlySurfaced(timestamp, orMigrating: true),
+                    environment.finderWindowIDs().first == windowID
+                {
+                    return surface(.below, relativeTo: windowID, restoring: windows, clickedAt: timestamp)
+                }
+                if focusedWindowID != windowID {
+                    let ids = environment.finderWindowIDs()
+                    guard ids.contains(windowID) else { return }
+                    knownActiveSpaceFinderWindowIDs = ids
+                    focusedWindowID = windowID
+                    return surface(.below, relativeTo: windowID, clickedAt: timestamp)
+                }
+                if placement?.anchor == windowID, placement?.mode == .below {
+                    placement?.clickedAt = timestamp
+                }
+                return
             }
             guard activation.fromMacEase, let windows = recentlySurfaced(timestamp),
                 environment.finderWindowIDs().contains(windowID)
             else { return }
             focusedWindowID = windowID
-            return surface(.below, relativeTo: windowID, restoring: windows)
+            return surface(.below, relativeTo: windowID, restoring: windows, clickedAt: timestamp)
         }
         directClick = (windowID, timestamp)
     }
@@ -161,9 +188,10 @@ final class FinderCompanionCoordinator: NSObject {
         (0...FinderContextClickMonitor.clickInterval).contains(environment.uptime() - timestamp)
     }
 
-    private func recentlySurfaced(_ timestamp: TimeInterval) -> Set<ObjectIdentifier>? {
+    private func recentlySurfaced(_ timestamp: TimeInterval, orMigrating: Bool = false) -> Set<ObjectIdentifier>? {
         guard let placement, placement.mode == .above,
-            abs(placement.time - timestamp) <= FinderContextClickMonitor.clickInterval
+            (orMigrating && !migrations.isEmpty)
+                || abs(placement.time - timestamp) <= FinderContextClickMonitor.clickInterval
         else { return nil }
         return placement.windows
     }
@@ -196,6 +224,9 @@ final class FinderCompanionCoordinator: NSObject {
     @objc private func trackerFocused(_ notification: Notification) {
         guard let tracker = notification.object as? FinderWindowTracker else { return }
         guard let id = tracker.target?.id else { return pollActiveFinderWindows() }
+        if activeApplication != .finder, environment.isFinderFrontmost() {
+            return applicationActivated(.finder)
+        }
         finderWindowFocused(id)
     }
 
@@ -221,25 +252,33 @@ final class FinderCompanionCoordinator: NSObject {
     func finderRevealed() {
         pendingActivation = nil
         let ids = environment.finderWindowIDs()
-        knownActiveSpaceFinderWindowIDs = Set(ids)
+        let previous = knownActiveSpaceFinderWindowIDs
+        knownActiveSpaceFinderWindowIDs = ids
+        // Space notifications can trail the click.
+        if let placement, let clickedAt = placement.clickedAt, isRecent(clickedAt), let anchor = placement.anchor,
+            ids.first == anchor || (ids == previous && ids.contains(anchor))
+        {
+            return
+        }
         let click = directClick
         directClick = nil
         if let activation = finderActivation, let click, isRecent(click.timestamp),
-            activation.fromMacEase || (click.timestamp > activation.time && click.id != ids.first),
+            activation.fromMacEase || click.timestamp > activation.time,
             knownActiveSpaceFinderWindowIDs.contains(click.id)
         {
             focusedWindowID = click.id
-            surface(.below, relativeTo: click.id)
+            surface(.below, relativeTo: click.id, clickedAt: click.timestamp)
         } else {
             focusedWindowID = ids.first
             surface(.above, relativeTo: ids.first)
+            activationPlacement = placement
         }
     }
 
     func finderWindowFocused(_ windowID: CGWindowID) {
         guard activeApplication == .finder, pendingActivation == nil, focusedWindowID != windowID else { return }
         let ids = environment.finderWindowIDs()
-        guard ids.contains(windowID) else { return }
+        guard ids.first == windowID else { return }
         updateFocus(windowID, in: ids)
     }
 
@@ -249,15 +288,43 @@ final class FinderCompanionCoordinator: NSObject {
         guard !environment.isHidden(), environment.windows().contains(where: { eligible($0) }) else { return }
         let ids = environment.finderWindowIDs()
         updateFocus(ids.first, in: ids)
+        guard let activationPlacement, let placement, environment.uptime() - activationPlacement.time >= 0.1 else {
+            return
+        }
+        self.activationPlacement = nil
+        guard migrations.isEmpty, environment.uptime() - activationPlacement.time < 0.5, let anchor = placement.anchor
+        else {
+            return
+        }
+        let stack = environment.onScreenWindowIDs()
+        guard let index = stack.firstIndex(of: anchor) else { return }
+        let behind = stack[(index + 1)...]
+        if environment.windows().contains(where: {
+            placement.windows.contains(ObjectIdentifier($0)) && eligible($0)
+                && behind.contains(CGWindowID(clamping: $0.windowNumber))
+        }) {
+            surface(.above, relativeTo: anchor, restoring: placement.windows)
+        }
     }
 
     private func updateFocus(_ windowID: CGWindowID?, in ids: [CGWindowID]) {
         let previous = knownActiveSpaceFinderWindowIDs
-        knownActiveSpaceFinderWindowIDs = Set(ids)
+        knownActiveSpaceFinderWindowIDs = ids
         guard focusedWindowID != windowID else { return }
+        // Window order can lag the click.
+        if ids == previous, let focusedWindowID, ids.contains(focusedWindowID),
+            let clickedAt = placement?.clickedAt, isRecent(clickedAt)
+        {
+            return
+        }
         focusedWindowID = windowID
         guard let windowID else { return cancelPlacement() }
-        surface(previous.contains(windowID) ? .below : .above, relativeTo: windowID)
+        let activation = activationPlacement
+        // Only the first change follows activation.
+        let returning = activation.map { $0.id == placement?.id && environment.uptime() - $0.time < 0.5 } == true
+        surface(returning || !previous.contains(windowID) ? .above : .below, relativeTo: windowID)
+        // Keep the original activation deadline.
+        if returning, placement != nil { activationPlacement = activation }
     }
 
     private func eligible(_ window: NSWindow) -> Bool {
@@ -268,13 +335,15 @@ final class FinderCompanionCoordinator: NSObject {
     }
 
     private func cancelPlacement() {
+        activationPlacement = nil
         placement = nil
         for (window, addedFlag) in migrations where addedFlag { window.collectionBehavior.remove(.moveToActiveSpace) }
         migrations.removeAll()
     }
 
     private func surface(
-        _ mode: NSWindow.OrderingMode, relativeTo anchor: CGWindowID?, restoring previous: Set<ObjectIdentifier>? = nil
+        _ mode: NSWindow.OrderingMode, relativeTo anchor: CGWindowID?, restoring previous: Set<ObjectIdentifier>? = nil,
+        clickedAt: TimeInterval? = nil
     ) {
         cancelPlacement()
         guard previous != nil || environment.uptime() > suppressUntil, !environment.isHidden() else { return }
@@ -289,7 +358,8 @@ final class FinderCompanionCoordinator: NSObject {
         }
         if mode == .below || anchor == nil { windows.reverse() }
         let order = Placement(
-            time: environment.uptime(), mode: mode, anchor: anchor, windows: Set(windows.map(ObjectIdentifier.init)))
+            time: environment.uptime(), mode: mode, anchor: anchor, clickedAt: clickedAt,
+            windows: Set(windows.map(ObjectIdentifier.init)))
         placement = order
         for window in windows {
             if !environment.isOnActiveSpace(window), !window.collectionBehavior.contains(.canJoinAllSpaces) {

@@ -24,7 +24,9 @@ struct HostConfiguration: Sendable {
 
     var menuFile: URL { supportDirectory.appending(path: "menu.json") }
 
+    static let willPresentWindow = Notification.Name("MacEaseWillPresentWindow")
     @MainActor private static let presentedWindows = NSHashTable<NSWindow>.weakObjects()
+    @MainActor private(set) static var lastInteractivePresentation = -TimeInterval.infinity
 
     @MainActor
     static func registeredCompanionWindows() -> [NSWindow] {
@@ -40,12 +42,42 @@ struct HostConfiguration: Sendable {
 
     /// Test hosts order windows behind the desktop.
     @MainActor
-    func present(_ window: NSWindow, activating: Bool = true) {
-        Self.presentedWindows.add(window)
+    func present(_ window: NSWindow, activating: Bool = true, followsFinder: Bool = true) {
+        if followsFinder { Self.presentedWindows.add(window) } else { Self.presentedWindows.remove(window) }
         if !interactive { window.level = .belowDesktop }
         guard interactive, activating else { return window.orderFrontRegardless() }
+        Self.lastInteractivePresentation = ProcessInfo.processInfo.systemUptime
+        NotificationCenter.default.post(name: Self.willPresentWindow, object: window)
+        let move =
+            !window.isOnActiveSpace && !window.styleMask.contains(.fullScreen)
+            && window.collectionBehavior.isDisjoint(with: [.moveToActiveSpace, .canJoinAllSpaces])
+        if move { window.collectionBehavior.insert(.moveToActiveSpace) }
+        if window.isMiniaturized { window.deminiaturize(nil) }
         activate()
         window.makeKeyAndOrderFront(nil)
+        if move { Self.finishMove(window, started: Self.lastInteractivePresentation) }
+        // Finder may still own activation.
+        if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" {
+            window.orderFrontRegardless()
+        }
+    }
+
+    @MainActor
+    private static func finishMove(_ window: NSWindow, started: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak window] in
+            guard let window, window.collectionBehavior.contains(.moveToActiveSpace) else { return }
+            let elapsed = ProcessInfo.processInfo.systemUptime - started
+            if window.isVisible, !window.isOnActiveSpace, elapsed < 2 {
+                return finishMove(window, started: started)
+            }
+            window.collectionBehavior.remove(.moveToActiveSpace)
+            guard window.isVisible, window.isOnActiveSpace, started == lastInteractivePresentation,
+                NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder",
+                CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) > elapsed,
+                CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .rightMouseDown) > elapsed
+            else { return }
+            window.orderFrontRegardless()
+        }
     }
 }
 

@@ -57,8 +57,8 @@ final class ToolkitPanelTests: XCTestCase {
         XCTAssertEqual(restored.menuScope(.video).section(of: edit), .menu)
         XCTAssertEqual(restored.menuScope(.image).section(of: convert), .more)
         restored.resetAll()
-        XCTAssertFalse(restored.menuArrangement.isCustomized(.image))
-        XCTAssertFalse(SettingsStore(defaults: defaults).menuArrangement.isCustomized(.image))
+        XCTAssertTrue(restored.isMenuDefault(.image))
+        XCTAssertTrue(SettingsStore(defaults: defaults).isMenuDefault(.image))
     }
 
     func testLegacyHiddenTrimMigratesToEditing() throws {

@@ -128,6 +128,98 @@ final class FinderStorageBarGeometryTests: XCTestCase {
 }
 
 final class FinderSelectionReaderParsingTests: XCTestCase {
+    func testOptionalFinderPropertiesPropagateTimeoutsAndSizeReadsSkipView() throws {
+        let folder = "set folderURL to URL of (target of front window)"
+        let view = "set viewMode to current view of front window"
+        let sizes = "repeat with selectedFile in chosenFiles"
+        for (measuring, fault) in [(false, folder), (true, folder), (false, view), (true, view), (true, sizes)] {
+            let source = FinderSelectionReader.ScriptWorker.source(includingSizes: measuring)
+            let start = try XCTUnwrap(source.range(of: "set folderURL to")).lowerBound
+            let end = try XCTUnwrap(source.range(of: "if windowID is not")).lowerBound
+            // Use Finder vocabulary without sending events.
+            let body = source[start..<end]
+                .replacingOccurrences(of: fault, with: "error number -1712\n" + fault)
+                .replacingOccurrences(of: folder, with: "set folderURL to \"\"")
+                .replacingOccurrences(of: view, with: "set viewMode to \"\"")
+            let script = try XCTUnwrap(
+                NSAppleScript(
+                    source: """
+                        using terms from application id "com.apple.finder"
+                            set chosenFiles to {}
+                            \(body)
+                            return 1
+                        end using terms from
+                        """))
+            var failure: NSDictionary?
+            let result = script.executeAndReturnError(&failure)
+            if measuring && fault == view {
+                XCTAssertNil(failure)
+                XCTAssertEqual(result.int32Value, 1)
+            } else {
+                XCTAssertEqual(failure?[NSAppleScript.errorNumber] as? Int, -1712, fault)
+            }
+        }
+    }
+
+    func testSizeSnapshotRequiresTheSameOrderedFinderReferencesAndWindow() throws {
+        let addresses = ["file:///Users/test/z", "file:///Users/test/a"].map(NSAppleEventDescriptor.init(string:))
+        func response(_ references: [String], window: Int32 = 9, measuring: Bool = true) -> NSAppleEventDescriptor {
+            let result = makeResponse(
+                windowID: window, selection: measuring ? [] : addresses,
+                folder: .init(string: "file:///Users/test/"), view: .init(string: "list view"))
+            let sizes = NSAppleEventDescriptor.list()
+            if measuring {
+                sizes.insert(.init(int32: 7), at: 1)
+                sizes.insert(.init(int32: 9), at: 2)
+            }
+            result.insert(sizes, at: 5)
+            let objects = NSAppleEventDescriptor.list()
+            for (index, name) in references.enumerated() { objects.insert(.init(string: name), at: index + 1) }
+            result.insert(objects, at: 6)
+            return result
+        }
+        let selection = try FinderSelectionReader.parse(response(["z", "a"], measuring: false)).get()
+        XCTAssertEqual(selection.urls.map(\.lastPathComponent), ["z", "a"])
+        XCTAssertNil(selection.totalBytes)
+        let measured = try FinderSelectionReader.parse(response(["z", "a"]), measuring: selection).get()
+        XCTAssertEqual(measured.totalBytes, 16)
+        for mismatch in [response(["a", "z"]), response(["z", "b"]), response(["z", "a"], window: 10)] {
+            XCTAssertThrowsError(try FinderSelectionReader.parse(mismatch, measuring: selection).get())
+        }
+        XCTAssertThrowsError(try FinderSelectionReader.parse(response(["z"], measuring: false)).get())
+    }
+
+    func testSelectionBytesRequireACompleteNonnegativeTotal() throws {
+        let addresses = ["file:///Users/test/a.mov", "file:///Users/test/b.txt"].map(
+            NSAppleEventDescriptor.init(string:))
+        let missing = NSAppleEventDescriptor(typeCode: 0x6D73_6E67)
+        let zero = NSAppleEventDescriptor(int32: 0)
+        let wide = try XCTUnwrap(
+            NSAppleEventDescriptor(
+                descriptorType: typeSInt64, data: withUnsafeBytes(of: Int64(5_000_000_000)) { Data($0) }))
+        func parse(_ sizes: [NSAppleEventDescriptor], urls: [NSAppleEventDescriptor] = addresses) throws
+            -> FinderSelectionReader.Selection
+        {
+            let response = makeResponse(windowID: 9, selection: urls, folder: missing, view: missing)
+            let list = NSAppleEventDescriptor.list()
+            for (index, size) in sizes.enumerated() { list.insert(size, at: index + 1) }
+            response.insert(list, at: 5)
+            return try FinderSelectionReader.parse(response).get()
+        }
+        XCTAssertEqual(try parse([wide, .init(double: 2_500_000_000)]).totalBytes, 7_500_000_000)
+        XCTAssertEqual(try parse([zero, zero]).totalBytes, 0)
+        XCTAssertNil(try parse([wide]).totalBytes)
+        XCTAssertNil(try parse([zero, zero], urls: [addresses[0], missing]).totalBytes)
+        XCTAssertNil(try parse([], urls: []).totalBytes)
+        for invalid in [missing, .init(int32: -1), .init(double: 0.5), .init(string: "12")] {
+            let selection = try parse([wide, invalid])
+            XCTAssertEqual(selection.count, 2)
+            XCTAssertNil(selection.totalBytes)
+        }
+        let huge = NSAppleEventDescriptor(double: 5e18)
+        XCTAssertNil(try parse([huge, huge]).totalBytes)
+    }
+
     func testParsesEncodedSpecialCharactersAndLocalhost() throws {
         let addresses = [
             "file:///Users/test/line%0Abreak.txt",
@@ -366,6 +458,9 @@ final class FinderStorageBarTextTests: XCTestCase {
         XCTAssertEqual(text.selection(1), "1 selected")
         XCTAssertEqual(text.selection(3), "3 selected")
         XCTAssertEqual(text.selection(120), "120 selected")
+        XCTAssertEqual(text.selection(3, bytes: 12_000_000), "3 selected · 12 MB")
+        XCTAssertEqual(text.selection(3, bytes: 12_000_000, compact: true), "12 MB")
+        XCTAssertEqual(text.selection(3, compact: true), "3 selected")
     }
 
     func testJapaneseMatchesFinderWording() throws {
@@ -377,9 +472,10 @@ final class FinderStorageBarTextTests: XCTestCase {
         XCTAssertEqual(text.selection(1), "1項目を選択")
         XCTAssertEqual(text.selection(3), "3項目を選択")
         XCTAssertEqual(text.selection(120), "120項目を選択")
+        XCTAssertEqual(text.selection(2, bytes: 5_000_000_000), "2項目を選択 · 5 GB")
     }
 
-    func testVoiceOverReadsOneSentence() throws {
+    func testStorageAccessibilityValueCombinesLocalizedVolumeCapacityAndSelection() throws {
         let english = try text("en", locale: "en_US")
         XCTAssertEqual(
             english.accessibilityValue(volume, startupDisk: false, selectionCount: 3),
@@ -391,6 +487,9 @@ final class FinderStorageBarTextTests: XCTestCase {
         XCTAssertEqual(
             japanese.accessibilityValue(volume, startupDisk: false, selectionCount: 2),
             "Macintosh HD、994 GB中212 GB空き、2項目を選択")
+        XCTAssertEqual(
+            japanese.accessibilityValue(volume, startupDisk: false, selectionCount: 2, selectionBytes: 12_000_000),
+            "Macintosh HD、994 GB中212 GB空き、2項目を選択 · 12 MB")
     }
 
     private func text(_ language: String, locale: String) throws -> FinderStorageBarText {
@@ -410,8 +509,11 @@ final class FinderStorageBarModelTests: XCTestCase {
         XCTAssertTrue(model.showsStartupDisk)
         XCTAssertNil(model.selectionCount)
 
-        model.update(selectionCount: 1, folder: directory)
+        model.update(selectionCount: 1, folder: directory, selectionBytes: 17)
         try await waitUntil { !model.showsStartupDisk && model.selectionCount == 1 }
+        XCTAssertEqual(model.selectionBytes, 17)
+        model.update(selectionCount: 1, folder: directory)
+        XCTAssertNil(model.selectionBytes)
 
         model.update(selectionCount: nil, folder: nil)
         XCTAssertNil(model.selectionCount)
@@ -692,11 +794,13 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
         XCTAssertNil(coordinator.state.notice)
 
         coordinator.applySelectionResult(
-            .success(.init(windowID: 42, urls: [note], folder: directory, view: .list)),
+            .success(.init(windowID: 42, urls: [note], folder: directory, view: .list, totalBytes: 5)),
             trackedWindowID: 42, forPreview: false)
         try await waitUntil { model.selectionCount == 1 && !model.showsStartupDisk }
+        XCTAssertEqual(model.selectionBytes, 5)
         coordinator.applySelectionResult(.failure(.automationDenied), trackedWindowID: 42, forPreview: false)
         XCTAssertNil(model.selectionCount)
+        XCTAssertNil(model.selectionBytes)
         XCTAssertNotNil(model.volume)
         XCTAssertNil(coordinator.state.notice)
         XCTAssertEqual(coordinator.storageBar.windowView, .unknown)
@@ -766,7 +870,9 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
 
         let reader = FinderSelectionReader(
             requestConsent: { _ in nil },
-            readSelection: { .success(.init(windowID: 42, urls: [locked], folder: directory, view: .list)) })
+            readSelection: {
+                .success(.init(windowID: 42, urls: [locked], folder: directory, view: .list, totalBytes: 99))
+            })
         let coordinator = FinderPreviewCoordinator(
             settings: store, staging: StagingArea(supportDirectory: directory),
             storageBar: FinderStorageBar(readsStatusBar: { true }),
@@ -779,6 +885,7 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
                 screen: CGRect(x: 0, y: 0, width: 1600, height: 1000), visible: true))
         let generationAfterTrack = coordinator.state.generation
         try await waitUntil { coordinator.storageBar.model.selectionCount == 1 && coordinator.storageBar.isVisible }
+        XCTAssertEqual(coordinator.storageBar.model.selectionBytes, 99)
 
         XCTAssertTrue(coordinator.state.urls.isEmpty)
         XCTAssertNil(coordinator.state.kind)
@@ -862,6 +969,37 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.storageBar.model.showsStartupDisk)
     }
 
+    func testCollapsedPreviewDropsContentAndStopsReadingUntilExpanded() async throws {
+        let (store, _) = try makeStore()
+        store.finderPreviewEnabled = true
+        store.finderStorageBarEnabled = false
+        let directory = try PreviewFixtures.directory(self)
+        let note = directory.appendingPathComponent("note.txt")
+        try Data("hello".utf8).write(to: note)
+        let reads = AtomicCounter()
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil },
+            readSelection: {
+                reads.increment()
+                return .success(.init(windowID: 42, urls: [note]))
+            })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: directory), reader: reader,
+            isTrusted: { true }, finderIsFrontmost: { true }, frontWindowMatches: { true })
+        defer { coordinator.stop() }
+        coordinator.followTrackedWindow(
+            .init(
+                id: 42, frame: CGRect(x: -5900, y: 100, width: 900, height: 600),
+                screen: CGRect(x: -6000, y: 0, width: 1600, height: 1000), visible: true))
+        try await waitUntil { coordinator.state.shown?.url == note }
+        coordinator.tuck(true)
+        XCTAssertNil(coordinator.state.shown)
+        for _ in 0..<4 { coordinator.pollSelectionForTesting() }
+        coordinator.tuck(false)
+        try await waitUntil { coordinator.state.shown?.url == note }
+        XCTAssertEqual(reads.value, 2)
+    }
+
     func testDraggingDefersFocusAndSelectionChecksUntilRelease() async throws {
         let (store, _) = try makeStore()
         store.finderPreviewEnabled = true
@@ -904,6 +1042,25 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
         XCTAssertGreaterThan(focusChecks.value, 0)
     }
 
+    func testSimultaneousRequestsReadOnlyOnceAndRetainConsent() async throws {
+        let reads = AtomicCounter()
+        let reader = FinderSelectionReader(
+            requestConsent: { asking in
+                XCTAssertTrue(asking)
+                return nil
+            },
+            readSelection: {
+                reads.increment()
+                return .success(.init(windowID: 42, urls: []))
+            })
+        let probe = ReadProbe()
+        reader.read(asking: true, isCurrent: { true }) { _ in XCTFail("Superseded request completed") }
+        reader.read(asking: false, isCurrent: { true }, completion: probe.record)
+        try await waitUntil { !reader.inFlight }
+        XCTAssertEqual(probe.applied, [42])
+        XCTAssertEqual(reads.value, 1)
+    }
+
     func testReadRequestedWhileBusyRunsAfterTheStaleOneIsRejected() async throws {
         let releaseFirst = DispatchSemaphore(value: 0)
         let reads = AtomicCounter()
@@ -922,6 +1079,194 @@ final class FinderStorageBarCoordinatorTests: XCTestCase {
         reader.read(asking: false, isCurrent: { probe.target == 2 }, completion: probe.record)
         releaseFirst.signal()
         try await waitUntil { probe.applied == [2] }
+    }
+
+    func testSelectionNotificationSupersedesBusyReadAndBypassesLargeSelectionInterval() async throws {
+        let (store, _) = try makeStore()
+        let directory = try PreviewFixtures.directory(self)
+        let files = (0..<128).map { directory.appendingPathComponent("\($0).txt") }
+        let reads = AtomicCounter()
+        let release = DispatchSemaphore(value: 0)
+        defer {
+            release.signal()
+            release.signal()
+        }
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil },
+            readSelection: {
+                reads.increment()
+                if reads.value > 1 { release.wait() }
+                let count = reads.value == 1 ? 128 : reads.value
+                return .success(.init(windowID: 42, urls: Array(files.prefix(count))))
+            })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: directory),
+            storageBar: FinderStorageBar(readsStatusBar: { true }),
+            reader: reader, isTrusted: { true }, finderIsFrontmost: { true }, frontWindowMatches: { true })
+        defer { coordinator.stop() }
+        coordinator.storageBar.start()
+        coordinator.followTrackedWindow(
+            .init(
+                id: 42, frame: CGRect(x: -5900, y: 100, width: 900, height: 600),
+                screen: CGRect(x: -6000, y: 0, width: 1600, height: 1000), visible: true))
+        let model = coordinator.storageBar.model
+        try await waitUntil { model.selectionCount == 128 }
+        coordinator.pollSelectionForTesting()
+        XCTAssertFalse(reader.inFlight)
+        coordinator.finderSelectionChanged()
+        try await waitUntil { reads.value == 2 }
+        coordinator.finderSelectionChanged()
+        release.signal()
+        try await waitUntil { reads.value == 3 }
+        XCTAssertEqual(model.selectionCount, 128)
+        release.signal()
+        try await waitUntil { model.selectionCount == 3 }
+        XCTAssertEqual(reads.value, 3)
+    }
+
+    func testSlowSizeReadNeverDelaysPreviewOrPublishesAnOlderSelection() async throws {
+        let (store, _) = try makeStore()
+        store.finderPreviewEnabled = true
+        let directory = try PreviewFixtures.directory(self)
+        let first = directory.appendingPathComponent("one.txt")
+        let second = directory.appendingPathComponent("two.txt")
+        try Data("hello".utf8).write(to: first)
+        try Data("next".utf8).write(to: second)
+        let selected = OSAllocatedUnfairLock(initialState: first)
+        let reads = AtomicCounter()
+        let sizes = AtomicCounter()
+        let release = DispatchSemaphore(value: 0)
+        defer {
+            release.signal()
+            release.signal()
+        }
+        let reader = FinderSelectionReader(
+            requestConsent: { asking in
+                XCTAssertFalse(asking)
+                return nil
+            },
+            readSelection: {
+                reads.increment()
+                return .success(.init(windowID: 42, urls: [selected.withLock { $0 }], folder: directory))
+            },
+            readSizes: { selection in
+                XCTAssertEqual(selection.urls, [first])
+                sizes.increment()
+                release.wait()
+                return .success(
+                    .init(windowID: 42, urls: [first], folder: directory, totalBytes: sizes.value == 1 ? 1 : 5))
+            })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: directory),
+            storageBar: FinderStorageBar(readsStatusBar: { true }),
+            reader: reader, isTrusted: { true }, finderIsFrontmost: { true }, frontWindowMatches: { true })
+        defer { coordinator.stop() }
+        coordinator.storageBar.start()
+        coordinator.followTrackedWindow(
+            .init(
+                id: 42, frame: CGRect(x: -5900, y: 100, width: 900, height: 600),
+                screen: CGRect(x: -6000, y: 0, width: 1600, height: 1000), visible: true))
+        let model = coordinator.storageBar.model
+        try await waitUntil { coordinator.state.shown?.url == first && sizes.value == 1 }
+        XCTAssertNil(model.selectionBytes)
+        for url in [second, first] {
+            selected.withLock { $0 = url }
+            coordinator.pollSelectionForTesting()
+            try await waitUntil { coordinator.state.shown?.url == url }
+        }
+        release.signal()
+        try await waitUntil { sizes.value == 2 }
+        XCTAssertNil(model.selectionBytes)
+        release.signal()
+        try await waitUntil { model.selectionBytes == 5 }
+        coordinator.pollSelectionForTesting()
+        try await waitUntil { reads.value == 4 }
+        XCTAssertEqual(model.selectionBytes, 5)
+        XCTAssertEqual(sizes.value, 2)
+    }
+
+    func testSizeReadDiscardedDuringDragRestartsOnRelease() async throws {
+        let (store, _) = try makeStore()
+        let directory = try PreviewFixtures.directory(self)
+        let file = directory.appending(path: "sample.txt")
+        let sizes = AtomicCounter()
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil },
+            readSelection: { .success(.init(windowID: 42, urls: [file], folder: directory)) },
+            readSizes: { selection in
+                sizes.increment()
+                if sizes.value == 1 { release.wait() }
+                var measured = selection
+                measured.totalBytes = Int64(sizes.value)
+                return .success(measured)
+            })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: directory),
+            storageBar: FinderStorageBar(readsStatusBar: { true }),
+            reader: reader, isTrusted: { true }, finderIsFrontmost: { true }, frontWindowMatches: { true })
+        defer { coordinator.stop() }
+        coordinator.storageBar.start()
+        var window = FinderWindowTracker.Target(
+            id: 42, frame: CGRect(x: -5900, y: 100, width: 900, height: 600),
+            screen: CGRect(x: -6000, y: 0, width: 1600, height: 1000), visible: true)
+        coordinator.followTrackedWindow(window)
+        try await waitUntil { sizes.value == 1 }
+        window.dragging = true
+        coordinator.followTrackedWindow(window)
+        release.signal()
+        try await waitUntil { reader.sizeReader?.inFlight == false }
+        XCTAssertNil(coordinator.storageBar.model.selectionBytes)
+        window.dragging = false
+        coordinator.followTrackedWindow(window)
+        try await waitUntil { coordinator.storageBar.model.selectionBytes == 2 }
+    }
+
+    func testReplacementAtSameURLInvalidatesCachedAndPendingSizesWithoutAXNotification() async throws {
+        let (store, _) = try makeStore()
+        let directory = try PreviewFixtures.directory(self)
+        let file = directory.appendingPathComponent("same.txt")
+        let sizes = AtomicCounter()
+        let release = DispatchSemaphore(value: 0)
+        defer {
+            release.signal()
+            release.signal()
+        }
+        let reader = FinderSelectionReader(
+            requestConsent: { _ in nil },
+            readSelection: {
+                .success(.init(windowID: 42, urls: [file], folder: directory, finderReferences: Data([1])))
+            },
+            readSizes: { selection in
+                sizes.increment()
+                if sizes.value > 1 { release.wait() }
+                var measured = selection
+                measured.totalBytes = selection.finderReferences?.first.map { Int64($0) * 10 }
+                return .success(measured)
+            })
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: directory),
+            storageBar: FinderStorageBar(readsStatusBar: { true }),
+            reader: reader, isTrusted: { true }, finderIsFrontmost: { true }, frontWindowMatches: { true })
+        defer { coordinator.stop() }
+        coordinator.storageBar.start()
+        coordinator.followTrackedWindow(
+            .init(
+                id: 42, frame: CGRect(x: -5900, y: 100, width: 900, height: 600),
+                screen: CGRect(x: -6000, y: 0, width: 1600, height: 1000), visible: true))
+        let model = coordinator.storageBar.model
+        try await waitUntil { model.selectionBytes == 10 }
+        for reference: UInt8 in [2, 3] {
+            let next = FinderSelectionReader.Selection(
+                windowID: 42, urls: [file], folder: directory, finderReferences: Data([reference]))
+            coordinator.applySelectionResult(.success(next), trackedWindowID: 42, forPreview: false)
+            if reference == 3 { release.signal() }
+            try await waitUntil { sizes.value == Int(reference) }
+            XCTAssertNil(model.selectionBytes)
+        }
+        release.signal()
+        try await waitUntil { model.selectionBytes == 30 }
     }
 
     func testRejectedReadNeverAsksFinderWhichWindowIsInFront() async throws {

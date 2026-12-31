@@ -71,8 +71,7 @@ struct PresetSettingsView: View {
 
     private func save() {
         guard let library, let draft, draft != presets.first(where: { $0.id == draft.id }),
-            PresetValidation.problems(in: draft).isEmpty,
-            draft.video?.hasSupportedVideoOutput ?? true
+            PresetValidation.isValid(draft)
         else { return }
         do {
             try library.save(draft)
@@ -127,10 +126,11 @@ private struct PresetEditor: View {
             } header: {
                 Text(slot.title)
             } footer: {
-                ForEach(PresetValidation.problems(in: preset[keyPath: slot.keyPath]), id: \.self) {
+                ForEach(PresetValidation.problems(in: preset[keyPath: slot.keyPath], for: slot), id: \.self) {
                     ProblemLabel(text: $0)
                 }
-                if slot == .video, let limits = preset.video, !limits.hasSupportedVideoOutput {
+                if slot == .video, let limits = preset.video, limits.hasDistinctFormats, !limits.hasSupportedVideoOutput
+                {
                     ProblemLabel(
                         text: UserMessages.describe(
                             .invalidInput(.unsupportedVideoPreset), file: PresetSettingsView.name(of: preset)))
@@ -315,22 +315,48 @@ private enum MediaSlot: CaseIterable {
     }
 }
 
-private enum PresetValidation {
+enum PresetValidation {
     private static let qualityRange = 0...100
+
+    static func isValid(_ preset: PlatformPreset) -> Bool {
+        problems(in: preset).isEmpty && (preset.video?.hasSupportedVideoOutput ?? true)
+    }
 
     static func problems(in preset: PlatformPreset) -> [String] {
         [nameProblem(in: preset)].compactMap { $0 }
-            + [preset.image, preset.gif, preset.video, preset.audio].flatMap(problems(in:))
+            + MediaSlot.allCases.flatMap { problems(in: preset[keyPath: $0.keyPath], for: $0) }
+    }
+
+    static func safeLabel(_ name: String) -> Bool {
+        name.rangeOfCharacter(from: .controlCharacters.union(CharacterSet(charactersIn: "/\\"))) == nil
+            && URLComponents(string: name)?.scheme == nil
     }
 
     static func nameProblem(in preset: PlatformPreset) -> String? {
-        let names = [preset.name.en, preset.name.ja].map { $0.trimmingCharacters(in: .whitespaces) }
-        return names.contains(where: \.isEmpty) ? String(localized: "Enter a name in both languages.") : nil
+        let names = [preset.name.en, preset.name.ja]
+        if names.contains(where: { $0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+            return String(localized: "Enter a name in both languages.")
+        }
+        guard names.allSatisfy(safeLabel) else {
+            return String(localized: "Preset names can’t contain slashes, control characters or URL schemes.")
+        }
+        return nil
     }
 
-    static func problems(in limits: MediaLimits?) -> [String] {
+    fileprivate static func problems(in limits: MediaLimits?, for slot: MediaSlot) -> [String] {
         guard let limits else { return [] }
         var problems: [String] = []
+        if (slot == .image || slot == .gif) && !limits.hasSupportedImageOutput {
+            problems.append(String(localized: "Enter supported image formats without duplicates."))
+        } else if !limits.hasDistinctFormats {
+            problems.append(String(localized: "Enter each format only once."))
+        }
+        let labels = (limits.formats ?? []) + [limits.videoCodec, limits.audioCodec].compactMap { $0 }
+        if !labels.allSatisfy(safeLabel) {
+            problems.append(String(localized: "Enter format and codec names without paths or URLs."))
+        }
+        guard !limits.hasValidBounds else { return problems }
+        let previousCount = problems.count
         let sizes: [Double?] = [
             limits.maxBytes.map(Double.init), limits.maxWidth.map(Double.init), limits.maxHeight.map(Double.init),
             limits.maxFrames.map(Double.init), limits.maxDurationSeconds,
@@ -343,6 +369,9 @@ private enum PresetValidation {
         }
         if let aspect = limits.aspect, aspect.min.value > aspect.max.value {
             problems.append(String(localized: "The narrowest ratio must not be wider than the widest."))
+        }
+        if problems.count == previousCount {
+            problems.append(String(localized: "Enter numbers within the supported range."))
         }
         return problems
     }

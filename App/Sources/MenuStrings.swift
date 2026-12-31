@@ -187,48 +187,82 @@ enum MenuStrings {
                 return operation(op)
             },
             preset: { op, presetID in
-                let slotID = "\(op.rawValue)/\(presetID)"
-                if let slot = MenuValues.slots.first(where: { $0.id == slotID }),
-                    let value = settings.menuValues.value(for: slotID)
-                {
-                    if slot.defaultValue == value { return preset(op, presetID) }
-                    switch slot.unit {
-                    case .percent: return String(format: String(localized: "%lld%%"), value)
-                    case .pixels:
-                        if op == .imageResize {
-                            return String(format: String(localized: "Long Edge %lld px"), value)
-                        }
-                        return String(format: String(localized: "%lldp"), value)
-                    case .megabytes: return String(format: String(localized: "%lld MB"), value)
-                    }
-                }
-                if presetID == "extra-angle" {
-                    return String(
-                        localized: "menu.preset.rotate.extra-angle",
-                        defaultValue: "\(settings.extraRotationDegrees.formatted(.number.grouping(.never)))°")
-                }
-                if op == .videoFPS, let rate = frameRates(settings)[presetID] {
-                    return String(
-                        format: String(localized: "menu.preset.video.fps.value", defaultValue: "%lld fps"), rate)
-                }
-                if op == .audioNormalize, let loudness = loudnessTargets(settings)[presetID] {
-                    return String(
-                        localized: "menu.preset.audio.normalize.value",
-                        defaultValue: "\(loudness.formatted(.number.grouping(.never))) LUFS")
-                }
-                if op == .imageCompress || op == .videoCompress,
-                    let platform = settings.platformPresets.first(where: { $0.id == presetID })
-                {
-                    let limits = op == .imageCompress ? platform.image : platform.video
-                    if let bytes = limits?.maxBytes {
-                        let megabytes = (Double(bytes) / bytesPerMegabyte).formatted(.number.grouping(.never))
-                        let name = platform.name.localized(languageCode: Bundle.main.preferredLocalizations.first)
-                        return String(
-                            localized: "menu.preset.platform-size", defaultValue: "\(name) (\(megabytes) MB)")
-                    }
-                }
-                return preset(op, presetID)
+                preset(op, presetID, settings: settings)
             }, kind: kind, speechAvailable: SpeechTranscriber.isAvailable, tgaAvailable: ImageFormat.supportsTGA)
+    }
+
+    private static let editableSlots = Set(MenuValues.slots.map(\.id))
+
+    static func hasEditableValue(_ op: OperationID, _ preset: String) -> Bool {
+        op == .videoFPS || op == .audioNormalize || preset == OperationID.extraAnglePreset
+            || editableSlots.contains(op.menuEntryKey(preset))
+    }
+
+    static func contains(_ term: String, in label: String) -> Bool {
+        let startsWithNumber = term.first?.isNumber == true
+        let endsWithNumber = term.last?.isNumber == true
+        guard startsWithNumber || endsWithNumber else { return label.localizedStandardContains(term) }
+        let endsWithUnit = startsWithNumber && term.last?.isLetter == true
+        func continuesNumber(_ adjacent: Character?, _ next: @autoclosure () -> Character?) -> Bool {
+            adjacent?.isNumber == true || ((adjacent == "." || adjacent == ",") && next()?.isNumber == true)
+        }
+        var remaining = label[...]
+        while let match = remaining.localizedStandardRange(of: term) {
+            let prefix = label[..<match.lowerBound]
+            let suffix = label[match.upperBound...]
+            if !(startsWithNumber && continuesNumber(prefix.last, prefix.dropLast().last))
+                && !(endsWithNumber && continuesNumber(suffix.first, suffix.dropFirst().first))
+                && !(endsWithUnit && suffix.first?.isLetter == true)
+            {
+                return true
+            }
+            remaining = suffix
+        }
+        return false
+    }
+
+    static func preset(_ op: OperationID, _ presetID: String, settings: Settings) -> String {
+        let slotID = op.menuEntryKey(presetID)
+        if let slot = MenuValues.slots.first(where: { $0.id == slotID }),
+            let value = settings.menuValues.value(for: slotID)
+        {
+            if slot.defaultValue == value { return preset(op, presetID) }
+            switch slot.unit {
+            case .percent: return String(format: String(localized: "%lld%%"), value)
+            case .pixels:
+                if op == .imageResize {
+                    return String(format: String(localized: "Long Edge %lld px"), value)
+                }
+                return String(format: String(localized: "%lldp"), value)
+            case .megabytes: return String(format: String(localized: "%lld MB"), value)
+            }
+        }
+        if presetID == "extra-angle" {
+            return String(
+                localized: "menu.preset.rotate.extra-angle",
+                defaultValue: "\(settings.extraRotationDegrees.formatted(.number.grouping(.never)))°")
+        }
+        if op == .videoFPS, let rate = frameRates(settings)[presetID] {
+            return String(
+                format: String(localized: "menu.preset.video.fps.value", defaultValue: "%lld fps"), rate)
+        }
+        if op == .audioNormalize, let loudness = loudnessTargets(settings)[presetID] {
+            return String(
+                localized: "menu.preset.audio.normalize.value",
+                defaultValue: "\(loudness.formatted(.number.grouping(.never))) LUFS")
+        }
+        if op == .imageCompress || op == .videoCompress,
+            let platform = settings.platformPresets.first(where: { $0.id == presetID })
+        {
+            let limits = op == .imageCompress ? platform.image : platform.video
+            if let bytes = limits?.maxBytes {
+                let megabytes = (Double(bytes) / bytesPerMegabyte).formatted(.number.grouping(.never))
+                let name = platform.name.localized(languageCode: Bundle.main.preferredLocalizations.first)
+                return String(
+                    localized: "menu.preset.platform-size", defaultValue: "\(name) (\(megabytes) MB)")
+            }
+        }
+        return preset(op, presetID)
     }
 
     private static let bytesPerMegabyte = 1_000_000.0

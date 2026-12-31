@@ -98,7 +98,7 @@ final class ActivityWindow: NSObject, NSWindowDelegate {
     private func present(activating: Bool) {
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        HostConfiguration.current.present(panel, activating: activating)
+        HostConfiguration.current.present(panel, activating: activating, followsFinder: false)
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {

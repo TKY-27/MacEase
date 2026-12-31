@@ -7,6 +7,92 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.3.0] - 2027-01-01
+
+### Added
+
+- Show the combined size of selected files alongside storage capacity at
+  the bottom of Finder windows. The bar defaults to on and respects a
+  saved off setting. Selections with unknown sizes show only the count.
+- Enable double right-click for the MacEase menu and hold for a radial menu in
+  **Finder Windows**. Set separate timings, assign six directions per file
+  type and try the wheel without changing a file. Each gesture can require
+  Option or stay off. Diagnostics reports whether monitoring is active.
+- Find operations and saved workflows in Quick Search through the menu bar
+  or the system MacEase service. Repeat supported recent operations on a
+  new Finder selection during the same session.
+- Save media exports with format, dimensions and size limits. Review a
+  list of proposed moves before organizing files by kind and numbering them.
+- Compare custom image or video compression before saving. Video estimates
+  use a sample of up to three seconds.
+- Search Settings and transfer portable settings, presets and workflows.
+
+### Changed
+
+- Reuse verified image quality and scale when reopening a preview or saving.
+  Skip remuxes that cannot fit the size limit and avoid repeated scans of
+  the same FLV clip or Ogg audio file.
+- Refresh large Finder selections on change and check them periodically.
+  Show each visible download thumbnail as soon as it arrives.
+- Retry one failed link or press ⌘R in an empty field to retry all failed
+  links. Load visible thumbnails together and start the next transfer
+  while an earlier download is being converted or verified.
+- Show the Finder preview while file sizes are still loading. Read video
+  comparison frames in order and skip unnecessary intermediate files.
+- Preserve compatible soundtracks when the video compression budget allows.
+  Use actual encoded sizes to narrow audio compression retries.
+- Use higher quality defaults for MP3, AAC, Vorbis and Opus. Existing audio
+  settings stay in place. Lossless exports of decoded audio without a
+  declared bit depth now use 24 bits.
+- Share playlist lookups in one download batch. Reuse packet counts for
+  unchanged files and skip redundant video and still-image compression work.
+- Save compatible fast-start MP4 and single-stream M4A, MP3, WAV or FLAC
+  downloads directly after verification.
+- Skip video encoding when preparing a soundtrack for extraction from
+  unsupported video formats with known, aligned timing.
+- Keep analyzed videos, names and trims while entering more links. Use ×
+  or Delete to remove a row. Press Return in the empty field to download
+  checked items.
+- Align preview corners with Finder and stop inspecting files while the
+  pane is collapsed. Restore the pane from the menu bar.
+- Group developer tools and secondary formats under More. New installations
+  start with AI Rename and Organize hidden. Existing choices are preserved.
+- Keep update prompts out of gesture menus and in-place extraction off the
+  wheel. If the selection changes, cancel the pending action.
+
+### Fixed
+
+- Restore pending links when switching between video and images. Remove
+  individual failed links without losing edits to successful rows.
+- Respect changes to resolution and frame rate limits when repeating
+  custom compression. Show saved values before running the action again.
+- Resume selection size checks after dragging a Finder window.
+- Keep links to empty playlists available for retry and retry a shared
+  playlist lookup once on a transient network failure.
+- Re-encode incompatible AAC timing during video compression. Keep a fitting
+  audio candidate when a higher bitrate runs out of temporary space.
+- Respect direct Finder clicks after focus changes and avoid replaying an
+  unmatched right-button press when another tool consumes the release.
+- Match the displayed dimensions, rotation angles, frame rates, loudness and
+  size limits in search. Keep repeat actions after unrelated settings edits.
+- Keep failed links in input order with their original numbers. Show the
+  last video frame in compression previews when audio continues past it.
+- Cancel gestures when Finder returns an incomplete selection or another
+  utility takes over. Keep companion windows visible during Finder startup.
+- Always create a new image for saved exports. Validate preset names,
+  duplicate formats and numeric limits before saving or importing.
+- Respect AAC gaps and padding, use the soundtrack length to estimate
+  temporary audio space and correct playback timing for sparse AVI files.
+- Honor all eight MP3 bitrate choices and prevent macOS from misreading
+  the length of some constant-bitrate MP3s after trimming or conversion.
+- Preserve eligible AAC-LC packets in raw AAC exports and respect MP4
+  trims when encoding is needed.
+- Correct surround and subwoofer weighting in loudness normalization
+  and include peaks between the last samples of a file.
+- Protect animated GIF frame order during parallel compression.
+- Keep input windows, including yt-dlp, visible when opening or returning to Finder.
+- Remove automatically generated EXIF from PNG exports without metadata.
+
 ## [5.2.0] - 2026-12-29
 
 ### Added

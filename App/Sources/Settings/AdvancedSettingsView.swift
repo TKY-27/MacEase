@@ -1,14 +1,17 @@
 import AppKit
 import Engine
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct AdvancedSettingsView: View {
     @Bindable var store: SettingsStore
     let jobs: JobCenter
+    let supportDirectory: URL
     let rotateToken: () throws -> Void
     var openDiagnostics: (() -> Void)? = nil
     var reportIssue: (() -> Void)? = nil
 
+    @State private var pendingImport: SettingsArchive?
     @State private var confirmsClearHistory = false
     @State private var confirmsReset = false
     @State private var status: String?
@@ -38,6 +41,18 @@ struct AdvancedSettingsView: View {
                     Text("Files processed at once")
                     Text("Lower numbers leave more of your Mac free for other work.")
                 }
+            }
+            Section {
+                HStack {
+                    Button("Export Settings…", action: exportSettings)
+                    Button("Import Settings…", action: importSettings)
+                }
+            } header: {
+                Text("Transfer Settings")
+            } footer: {
+                Text(
+                    "Includes Finder menus, gestures, workflows and edited presets. Folder access, history, tokens and deletion preferences stay on this Mac."
+                )
             }
             Section("Security") {
                 LabeledContent {
@@ -81,6 +96,27 @@ struct AdvancedSettingsView: View {
                     .foregroundStyle(.green)
             }
         }
+        .confirmationDialog(
+            "Replace settings, workflows and edited presets?", isPresented: isPresent($pendingImport),
+            titleVisibility: .visible, presenting: pendingImport
+        ) { archive in
+            Button("Import Settings", role: .destructive) {
+                do {
+                    let languageChanged = store.language != archive.language
+                    try archive.apply(to: store, supportDirectory: supportDirectory)
+                    status =
+                        languageChanged
+                        ? String(localized: "Settings imported. Reopen MacEase to change the language.")
+                        : String(localized: "Settings imported.")
+                } catch {
+                    failure = error.localizedDescription
+                }
+            }
+        } message: { _ in
+            Text(
+                "This replaces the portable settings on this Mac, including Finder menu shortcuts. Only import a file you trust."
+            )
+        }
         .confirmationDialog("Clear the undo history?", isPresented: $confirmsClearHistory) {
             Button("Clear History", role: .destructive, action: clearHistory)
         } message: {
@@ -107,6 +143,30 @@ struct AdvancedSettingsView: View {
             } catch {
                 // A newer status replaced this one.
             }
+        }
+    }
+
+    private func exportSettings() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "MacEase.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try SettingsArchive(store: store, supportDirectory: supportDirectory).write(to: url)
+            status = String(localized: "Settings exported.")
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    private func importSettings() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            pendingImport = try SettingsArchive.read(from: url)
+        } catch {
+            failure = String(localized: "Choose a valid settings file exported by this version of MacEase.")
         }
     }
 

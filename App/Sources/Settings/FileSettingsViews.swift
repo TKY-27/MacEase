@@ -8,9 +8,9 @@ struct FolderSettingsView: View {
     @State private var editsExclusionRules = false
     @State private var showsMatching = false
 
-    private static let renameStartRange = 0...999_999
-    private static let renameStepRange = 1...1000
-    private static let renameDigitRange = 1...10
+    static let renameStartRange = 0...999_999
+    static let renameStepRange = 1...1000
+    static let renameDigitRange = 1...10
     private static let minimumSizeRange = 0...Int.max
     private static let minimumSizeStep = 1000
 
@@ -286,7 +286,7 @@ struct TextSettingsView: View {
     @State private var pinnedKeys: String
     @State private var showsMoreSortOptions = false
 
-    private static let pdfDPIRange = 72...600
+    static let pdfDPIRange = 72...600
     private static let pinnedKeySeparator: Character = ","
 
     init(store: SettingsStore) {

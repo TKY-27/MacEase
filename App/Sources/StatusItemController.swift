@@ -12,6 +12,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let jobs: JobCenter
     private let settings: SettingsStore
     private let updates: UpdateChecker
+    private let finderService: FinderService?
+    private let finderPreview: FinderPreviewCoordinator
     private let showProgress: () -> Void
     private let openDiagnostics: (@MainActor () -> Void)?
     private let reportIssue: (@MainActor () -> Void)?
@@ -39,7 +41,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     init(
         configuration: HostConfiguration, jobs: JobCenter, settings: SettingsStore, updates: UpdateChecker,
-        showProgress: @escaping () -> Void, openUpdate: @escaping @MainActor () -> Void,
+        finderService: FinderService? = nil, finderPreview: FinderPreviewCoordinator,
+        showProgress: @escaping () -> Void,
+        openUpdate: @escaping @MainActor () -> Void,
         openDiagnostics: (@MainActor () -> Void)? = nil, reportIssue: (@MainActor () -> Void)? = nil,
         confirmCopy: @escaping (String, String) -> Void, openSettings: @escaping () -> Void
     ) {
@@ -50,6 +54,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.jobs = jobs
         self.settings = settings
         self.updates = updates
+        self.finderService = finderService
+        self.finderPreview = finderPreview
         self.showProgress = showProgress
         self.openDiagnostics = openDiagnostics
         self.reportIssue = reportIssue
@@ -164,6 +170,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                 })
             menu.addItem(.separator())
         }
+        if let finderService {
+            menu.addItem(
+                ClosureMenuItem(title: String(localized: "Quick Search…")) {
+                    finderService.searchFinder()
+                })
+        }
         if jobs.hasActivity {
             menu.addItem(
                 ClosureMenuItem(title: String(localized: "Show Activity", comment: "Menu bar item")) {
@@ -205,8 +217,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
         for colorItem in colorSampling.menuItems() { menu.addItem(colorItem) }
-        let preview = ClosureMenuItem(title: String(localized: "Finder Preview")) { [settings] in
-            settings.finderPreviewEnabled.toggle()
+        let preview = ClosureMenuItem(title: String(localized: "Finder Preview")) { [finderPreview] in
+            finderPreview.requestFromMenuBar()
         }
         preview.state = settings.finderPreviewEnabled ? .on : .off
         menu.addItem(preview)
@@ -247,6 +259,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             submenu.addItem(
                 ClosureMenuItem(title: String(localized: "Undo", comment: "Menu bar recent batch action")) { [jobs] in
                     jobs.undo(record.id)
+                })
+        }
+        if let finderService, jobs.repeatAction(for: record.id) != nil {
+            submenu.addItem(
+                ClosureMenuItem(title: String(localized: "Repeat on Finder Selection…")) {
+                    finderService.searchFinder(repeating: record.id)
                 })
         }
         submenu.addItem(

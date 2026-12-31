@@ -1473,22 +1473,6 @@
         }
       }
     },
-    "Places the preview beside Finder windows and the storage bar along the bottom.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Places the preview beside Finder windows and the storage bar along the bottom."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finderウインドウの横にプレビューを、下端にストレージバーを表示します。"
-          }
-        }
-      }
-    },
     "Paste links separated by spaces or new lines": {
       "localizations": {
         "en": {
@@ -2001,6 +1985,22 @@
         }
       }
     },
+    "Paste another link or press Return to download the selection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste another link or press Return to download the selection"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のリンクを貼り付けるか、空欄でEnterを押して選択分をダウンロード"
+          }
+        }
+      }
+    },
     "Add more links": {
       "localizations": {
         "en": {
@@ -2013,22 +2013,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "別のリンクを追加"
-          }
-        }
-      }
-    },
-    "Add Links": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add Links"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "リンクを追加"
           }
         }
       }
@@ -2722,16 +2706,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finderプレビューを表示"
-          }
-        }
-      }
-    },
-    "To dock inside Finder, choose View > Show Preview (⇧⌘P) in icon, list or gallery view.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finder内に表示するには、アイコン・リスト・ギャラリー表示で「表示」＞「プレビューを表示」（⇧⌘P）を選びます。"
           }
         }
       }
@@ -3868,36 +3842,6 @@
         }
       }
     },
-    "After cancellation": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "キャンセル時"
-          }
-        }
-      }
-    },
-    "After failure": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "失敗時"
-          }
-        }
-      }
-    },
-    "After success": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "成功時"
-          }
-        }
-      }
-    },
     "All folder scans": {
       "comment": "Exclusion scope",
       "localizations": {
@@ -4027,16 +3971,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "指定なし"
-          }
-        }
-      }
-    },
-    "Appears when a batch takes more than a moment. Finder keeps focus.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "処理に時間がかかるときに表示します。"
           }
         }
       }
@@ -4640,16 +4574,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "閉じる"
-          }
-        }
-      }
-    },
-    "Close automatically": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自動的に閉じる"
           }
         }
       }
@@ -7540,17 +7464,6 @@
         }
       }
     },
-    "Open the menu bar menu to see the release.": {
-      "comment": "Update notification",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "メニューバーのメニューからリリースを確認できます。"
-          }
-        }
-      }
-    },
     "Optimize PNG files when converting": {
       "localizations": {
         "ja": {
@@ -8685,17 +8598,6 @@
         }
       }
     },
-    "Show Progress": {
-      "comment": "Menu bar item",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アクティビティを表示"
-          }
-        }
-      }
-    },
     "Show Welcome Window…": {
       "localizations": {
         "ja": {
@@ -8734,16 +8636,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@の項目を表示"
-          }
-        }
-      }
-    },
-    "Show Activity automatically": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アクティビティを自動的に表示"
           }
         }
       }
@@ -10110,16 +10002,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "バージョン%@ (%@)"
-          }
-        }
-      }
-    },
-    "Copies version information and recent logs for a bug report.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不具合の報告用に、バージョン情報と最近のログをコピーします。"
           }
         }
       }
@@ -15824,40 +15706,6 @@
         }
       }
     },
-    "Process with MacEase": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Process with MacEase"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacEaseで操作"
-          }
-        }
-      }
-    },
-    "Process with MacEase…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Process with MacEase…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacEaseで操作…"
-          }
-        }
-      }
-    },
     "The menu changed. Close this window and choose the service again.": {
       "extractionState": "manual",
       "localizations": {
@@ -15888,6 +15736,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld件を選択"
+          }
+        }
+      }
+    },
+    "Applies to %lld of %lld selected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to %lld of %lld selected"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択した%2$lld件のうち%1$lld件が対象"
           }
         }
       }
@@ -18368,6 +18233,76 @@
         }
       }
     },
+    "Retry Failed Links": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解析に失敗したリンクを再試行"
+          }
+        }
+      }
+    },
+    "Retry Failed Links (⌘R)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解析に失敗したリンクを再試行（⌘R）"
+          }
+        }
+      }
+    },
+    "Preset names can’t contain slashes, control characters or URL schemes.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プリセット名にはスラッシュ、バックスラッシュ、制御文字、URLスキームを使用できません。"
+          }
+        }
+      }
+    },
+    "Enter each format only once.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じ形式を複数回入力しないでください。"
+          }
+        }
+      }
+    },
+    "Enter format and codec names without paths or URLs.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "形式やコーデックの名前にパスやURLを含めないでください。"
+          }
+        }
+      }
+    },
+    "Enter supported image formats without duplicates.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応している画像形式を重複せずに入力してください。"
+          }
+        }
+      }
+    },
+    "Check the “%@” preset before exporting settings.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を書き出す前に「%@」プリセットを確認してください。"
+          }
+        }
+      }
+    },
     "Retry Failed…": {
       "localizations": {
         "ja": {
@@ -19039,22 +18974,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$lld / %2$lld件完了"
-          }
-        }
-      }
-    },
-    "Opens when an operation takes longer than 2 seconds.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opens when an operation takes longer than 2 seconds."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "処理に2秒以上かかるときに表示します。"
           }
         }
       }
@@ -20653,6 +20572,1336 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finderプレビューには許可が必要です"
+          }
+        }
+      }
+    },
+    "Finder Right-Click Gestures": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder Right-Click Gestures"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finderの右クリック操作"
+          }
+        }
+      }
+    },
+    "Double-click for MacEase Menu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-click for MacEase Menu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2回クリックでMacEaseメニューを開く"
+          }
+        }
+      }
+    },
+    "Hold for Radial Menu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold for Radial Menu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "長押しで円形メニューを開く"
+          }
+        }
+      }
+    },
+    "Right-Click": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right-Click"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右クリック"
+          }
+        }
+      }
+    },
+    "⌥ Option + Right-Click": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌥ Option + Right-Click"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌥ Option＋右クリック"
+          }
+        }
+      }
+    },
+    "Choose Option if another app uses the same gesture. Requires Accessibility and Automation.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Option if another app uses the same gesture. Requires Accessibility and Automation."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかのアプリと操作が重なる場合は、Option付きの操作を選べます。アクセシビリティとオートメーションの許可が必要です。"
+          }
+        }
+      }
+    },
+
+
+    "Quick Search": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Search"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クイック検索"
+          }
+        }
+      }
+    },
+    "Quick Search…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Search…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クイック検索…"
+          }
+        }
+      }
+    },
+    "Repeat on Finder Selection…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeat on Finder Selection…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finderで選択した項目に同じ操作を実行…"
+          }
+        }
+      }
+    },
+    "Workflow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workflow"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワークフロー"
+          }
+        }
+      }
+    },
+    "This operation can’t be repeated on the selected files.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This operation can’t be repeated on the selected files."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択したファイルにはこの操作を繰り返せません。"
+          }
+        }
+      }
+    },
+    "The Finder selection changed or is unavailable. Open Quick Search again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Finder selection changed or is unavailable. Open Quick Search again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finderの選択項目が変わったか、読み取れません。クイック検索を開き直してください。"
+          }
+        }
+      }
+    },
+    "Allow MacEase to control Finder in Privacy & Security → Automation.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow MacEase to control Finder in Privacy & Security → Automation."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「プライバシーとセキュリティ」→「オートメーション」で、MacEaseによるFinderの操作を許可してください。"
+          }
+        }
+      }
+    },
+    "HatchZip may remove the original archive. This can’t be undone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HatchZip may remove the original archive. This can’t be undone."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HatchZipで元のアーカイブが削除される場合があります。この操作は取り消せません。"
+          }
+        }
+      }
+    },
+    "Extract with HatchZip": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extract with HatchZip"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HatchZipで展開"
+          }
+        }
+      }
+    },
+    "Right-click gestures": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right-click gestures"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右クリックジェスチャ"
+          }
+        }
+      }
+    },
+    "Monitoring": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitoring"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "監視中"
+          }
+        }
+      }
+    },
+    "Monitoring stopped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitoring stopped"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "監視停止中"
+          }
+        }
+      }
+    },
+    "Check Accessibility and Automation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Accessibility and Automation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクセシビリティとオートメーションの権限を確認"
+          }
+        }
+      }
+    },
+    "Double-click speed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-click speed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダブルクリックの速さ"
+          }
+        }
+      }
+    },
+    "Hold speed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold speed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "長押しの反応速度"
+          }
+        }
+      }
+    },
+    "Fast": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "速い"
+          }
+        }
+      }
+    },
+    "Slow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slow"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遅い"
+          }
+        }
+      }
+    },
+    "A single right-click waits up to %lld ms for a second click.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A single right-click waits up to %lld ms for a second click."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右クリックすると、次のクリックを最大%lldミリ秒待ちます。"
+          }
+        }
+      }
+    },
+    "Hold for %lld ms, then slide to an action. Release in the center to cancel.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold for %lld ms, then slide to an action. Release in the center to cancel."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lldミリ秒長押ししてから、実行する項目にポインタを移動します。中央で離すとキャンセルします。"
+          }
+        }
+      }
+    },
+    "Radial Menu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radial Menu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "円形メニュー"
+          }
+        }
+      }
+    },
+    "Menu size": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu size"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メニューの大きさ"
+          }
+        }
+      }
+    },
+    "Customize and Try…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Customize and Try…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置を変更して試す…"
+          }
+        }
+      }
+    },
+    "Positions Finder panels and identifies the file you right-click.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Positions Finder panels and identifies the file you right-click."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finderのパネルを配置し、右クリックしたファイルを特定します。"
+          }
+        }
+      }
+    },
+    "Reads your Finder selection for previews, the storage bar and gestures.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads your Finder selection for previews, the storage bar and gestures."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビュー、ストレージバー、ジェスチャーでFinderの選択項目を読み取ります。"
+          }
+        }
+      }
+    },
+    "File type": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File type"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルの種類"
+          }
+        }
+      }
+    },
+    "Other Files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other Files"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その他のファイル"
+          }
+        }
+      }
+    },
+    "Mixed Selection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mixed Selection"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複数の種類を選択したとき"
+          }
+        }
+      }
+    },
+    "Empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空欄"
+          }
+        }
+      }
+    },
+    "Reset This File Type": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset This File Type"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この種類の配置をリセット"
+          }
+        }
+      }
+    },
+    "Drag from the center to try the menu. No files will change. Unavailable actions stay blank.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag from the center to try the menu. No files will change. Unavailable actions stay blank."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中央からドラッグしてメニューを試せます。ファイルは変更されません。利用できない操作は空欄になります。"
+          }
+        }
+      }
+    },
+    "Start here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start here"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここから開始"
+          }
+        }
+      }
+    },
+    "Up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上"
+          }
+        }
+      }
+    },
+    "Upper Right": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upper Right"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右上"
+          }
+        }
+      }
+    },
+    "Lower Right": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lower Right"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右下"
+          }
+        }
+      }
+    },
+    "Down": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Down"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下"
+          }
+        }
+      }
+    },
+    "Lower Left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lower Left"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左下"
+          }
+        }
+      }
+    },
+    "Upper Left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upper Left"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左上"
+          }
+        }
+      }
+    },
+    "Sort by kind and number files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort by kind and number files"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "種類別に整理して連番に変更"
+          }
+        }
+      }
+    },
+    "Edit “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit “%@”"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を編集"
+          }
+        }
+      }
+    },
+    "Delete “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@”"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を削除"
+          }
+        }
+      }
+    },
+    "Delete “%@”?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@”?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を削除しますか？"
+          }
+        }
+      }
+    },
+    "New Workflow…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Workflow…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワークフローを作成…"
+          }
+        }
+      }
+    },
+    "Run a saved workflow on your Finder selection from the MacEase menu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run a saved workflow on your Finder selection from the MacEase menu."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder でファイルを選択し、MacEase メニューから保存したワークフローを実行できます。"
+          }
+        }
+      }
+    },
+    "Filename prefix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filename prefix"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイル名の接頭辞"
+          }
+        }
+      }
+    },
+    "Review moves before applying. Files are numbered from 001 in each kind, in name order.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review moves before applying. Files are numbered from 001 in each kind, in name order."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移動先と名前を確認してから実行します。種類ごとに名前順で 001 から連番を付けます。"
+          }
+        }
+      }
+    },
+    "Fit within": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fit within"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大解像度"
+          }
+        }
+      }
+    },
+    "Maximum long edge (px)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum long edge (px)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "長辺の上限（px）"
+          }
+        }
+      }
+    },
+    "Maximum size (MB)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum size (MB)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容量の上限（MB）"
+          }
+        }
+      }
+    },
+    "Each result is saved as a new file. Originals are kept.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each result is saved as a new file. Originals are kept."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元のファイルを残し、結果を新しいファイルとして保存します。"
+          }
+        }
+      }
+    },
+    "Use a unique name of up to 80 characters without slashes and a valid prefix.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a unique name of up to 80 characters without slashes and a valid prefix."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名前は「/」を含まない 80 文字以内で、ほかと重複しないものにしてください。接頭辞に使えない文字がないかも確認してください。"
+          }
+        }
+      }
+    },
+    "Move and Rename": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move and Rename"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移動して名前を変更"
+          }
+        }
+      }
+    },
+    "If a name is taken, MacEase adds a number.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If a name is taken, MacEase adds a number."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同名のファイルがある場合は末尾に番号を追加します。"
+          }
+        }
+      }
+    },
+    "Select files that match this workflow.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select files that match this workflow."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このワークフローに対応するファイルを選択してください。"
+          }
+        }
+      }
+    },
+    "Preview…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビュー…"
+          }
+        }
+      }
+    },
+    "Compression Preview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compression Preview"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圧縮プレビュー"
+          }
+        }
+      }
+    },
+    "Preparing comparison…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing comparison…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圧縮前後の比較を準備中…"
+          }
+        }
+      }
+    },
+    "This file already meets the target size.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file already meets the target size."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このファイルはすでに目標サイズ以下です。"
+          }
+        }
+      }
+    },
+    "Estimated Output": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated Output"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圧縮後の予測サイズ"
+          }
+        }
+      }
+    },
+    "Original image share": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original image share"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圧縮前の画像を表示する割合"
+          }
+        }
+      }
+    },
+    "Estimated from the first %@ of video.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated from the first %@ of video."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動画の冒頭%@から推定した値です。"
+          }
+        }
+      }
+    },
+    "Workflows": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workflows"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワークフロー"
+          }
+        }
+      }
+    },
+    "Search Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Settings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を検索"
+          }
+        }
+      }
+    },
+    "Developer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開発者向け"
+          }
+        }
+      }
+    },
+    "In the release build, assign a Quick Search shortcut to MacEase… in System Settings → Keyboard → Keyboard Shortcuts → Services.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the release build, assign a Quick Search shortcut to MacEase… in System Settings → Keyboard → Keyboard Shortcuts → Services."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配布版では「システム設定」→「キーボード」→「キーボードショートカット」→「サービス」の「MacEase…」でクイック検索のショートカットを設定できます。"
+          }
+        }
+      }
+    },
+    "Export Settings…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Settings…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を書き出す…"
+          }
+        }
+      }
+    },
+    "Import Settings…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Settings…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を読み込む…"
+          }
+        }
+      }
+    },
+    "Transfer Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transfer Settings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定の移行"
+          }
+        }
+      }
+    },
+    "Includes Finder menus, gestures, workflows and edited presets. Folder access, history, tokens and deletion preferences stay on this Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes Finder menus, gestures, workflows and edited presets. Folder access, history, tokens and deletion preferences stay on this Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finderメニュー、ジェスチャ、ワークフロー、編集したプリセットを移行できます。フォルダへのアクセス権、履歴、トークン、削除設定は移行されません。"
+          }
+        }
+      }
+    },
+    "Replace settings, workflows and edited presets?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace settings, workflows and edited presets?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定、ワークフロー、編集したプリセットを置き換えますか？"
+          }
+        }
+      }
+    },
+    "Import Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Settings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を読み込む"
+          }
+        }
+      }
+    },
+    "Settings imported. Reopen MacEase to change the language.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings imported. Reopen MacEase to change the language."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を読み込みました。MacEaseを再起動すると言語が切り替わります。"
+          }
+        }
+      }
+    },
+    "Settings imported.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings imported."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を読み込みました。"
+          }
+        }
+      }
+    },
+    "This replaces the portable settings on this Mac, including Finder menu shortcuts. Only import a file you trust.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This replaces the portable settings on this Mac, including Finder menu shortcuts. Only import a file you trust."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finderメニューのショートカットを含む移行対象の設定を置き換えます。信頼できるファイルだけを読み込んでください。"
+          }
+        }
+      }
+    },
+    "Settings exported.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings exported."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を書き出しました。"
+          }
+        }
+      }
+    },
+    "Choose a valid settings file exported by this version of MacEase.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a valid settings file exported by this version of MacEase."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このバージョンのMacEaseで書き出した有効な設定ファイルを選んでください。"
+          }
+        }
+      }
+    },
+    "Edit…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集…"
+          }
+        }
+      }
+    },
+    "Videos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動画"
           }
         }
       }
@@ -23343,12 +24592,12 @@
         }
       }
     },
-    "Shows available space and the number of selected items at the bottom of Finder windows.": {
+    "Shows available space, the selection count and the combined size of selected files when available.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finderウインドウの下端に、空き容量と選択した項目の数を表示します。"
+            "value": "空き容量と選択した項目の数を表示します。ファイルのサイズを取得できる場合は合計も表示します。"
           }
         }
       }
@@ -23369,26 +24618,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "アクセス許可"
-          }
-        }
-      }
-    },
-    "Places the preview and the storage bar on Finder windows.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレビューとストレージバーをFinderウインドウに表示します。"
-          }
-        }
-      }
-    },
-    "Lets the preview and the storage bar follow the selection in Finder.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finderで選択した項目をプレビューとストレージバーに反映します。"
           }
         }
       }

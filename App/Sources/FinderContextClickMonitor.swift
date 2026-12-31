@@ -12,8 +12,10 @@ final class FinderContextClickMonitor: NSObject {
         let windowNumber: Int64
         let targetPID: Int64
         let contextClick: Bool
+        let replayed: Bool
 
         init(_ event: CGEvent, appKitWindowNumber: Int = 0) {
+            replayed = event.getIntegerValueField(.eventSourceUserData) == FinderMenuGestures.replayTag
             contextClick =
                 event.type == .rightMouseDown || (event.type == .leftMouseDown && event.flags.contains(.maskControl))
             point = event.location
@@ -30,6 +32,7 @@ final class FinderContextClickMonitor: NSObject {
                 return
             }
             guard let primary = NSScreen.screens.first else { return nil }
+            replayed = false
             contextClick = FinderContextClickMonitor.shouldFocus(
                 event.type, control: event.modifierFlags.contains(.control), panelIsKey: false)
             let location = event.window?.convertPoint(toScreen: event.locationInWindow) ?? event.locationInWindow
@@ -62,6 +65,12 @@ final class FinderContextClickMonitor: NSObject {
     private var localMonitor: Any?
     private var tap: CFMachPort?
     private var lastClick: Click?
+    var gestures: FinderMenuGestures? {
+        didSet {
+            oldValue?.stop()
+            if let finder { gestures?.start(finder) }
+        }
+    }
     var onSuppressCompanionSurface: (@MainActor (TimeInterval) -> Void)?
     var onDirectLeftClickFinderWindow: (@MainActor (CGWindowID, TimeInterval) -> Void)?
 
@@ -77,7 +86,10 @@ final class FinderContextClickMonitor: NSObject {
             MainActor.assumeIsolated { self?.received(event) }
             return event
         }
-        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+        for name in [
+            NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
+            NSWorkspace.didDeactivateApplicationNotification, NSWorkspace.didActivateApplicationNotification,
+        ] {
             NSWorkspace.shared.notificationCenter.addObserver(
                 self, selector: #selector(finderChanged(_:)), name: name, object: nil)
         }
@@ -102,6 +114,10 @@ final class FinderContextClickMonitor: NSObject {
         guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
             app.bundleIdentifier == Self.bundleID
         else { return }
+        if notification.name == NSWorkspace.didDeactivateApplicationNotification {
+            gestures?.cancel()
+            return
+        }
         refresh()
     }
 
@@ -115,6 +131,7 @@ final class FinderContextClickMonitor: NSObject {
         }
         finder = current
         guard let current, AXIsProcessTrusted() else { return removeTap() }
+        gestures?.start(current)
         guard tap == nil else { return }
         let mask =
             (CGEventMask(1) << CGEventType.rightMouseDown.rawValue)
@@ -144,6 +161,7 @@ final class FinderContextClickMonitor: NSObject {
     }
 
     private func removeTap() {
+        gestures?.stop()
         if let tap { CFMachPortInvalidate(tap) }
         tap = nil
     }
@@ -169,13 +187,16 @@ final class FinderContextClickMonitor: NSObject {
     }
 
     func receivedTap(_ click: Click) {
+        guard !click.replayed, click.timestamp >= HostConfiguration.lastInteractivePresentation else { return }
         // Suppress before Finder's activation notification arrives.
         if click.contextClick { onSuppressCompanionSurface?(click.timestamp) }
         Task { @MainActor [weak self] in self?.focusFinder(click) }
     }
 
     private func received(_ event: NSEvent) {
-        guard let click = Click(event) else { return }
+        guard let click = Click(event), !click.replayed,
+            click.timestamp >= HostConfiguration.lastInteractivePresentation
+        else { return }
         if click.contextClick, let finder, click.targetPID == finder.processIdentifier {
             onSuppressCompanionSurface?(click.timestamp)
         }
@@ -187,7 +208,8 @@ final class FinderContextClickMonitor: NSObject {
     }
 
     private func focusFinder(_ click: Click, hitTest: ((CGPoint) -> Int)? = nil) {
-        guard let finder, !finder.isTerminated,
+        guard !click.replayed, click.timestamp >= HostConfiguration.lastInteractivePresentation, let finder,
+            !finder.isTerminated,
             lastClick?.timestamp != click.timestamp || lastClick?.point != click.point,
             let windowID = click.targetWindow(
                 finderPID: finder.processIdentifier, uptime: ProcessInfo.processInfo.systemUptime, hitTest: hitTest),

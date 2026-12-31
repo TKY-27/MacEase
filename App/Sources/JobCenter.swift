@@ -79,6 +79,7 @@ final class JobCenter {
     }
 
     private static let recentCount = 10
+    @ObservationIgnored private var repeatActions: [UUID: (action: QuickAction, defaults: RepeatDefaults?)] = [:]
     private static let terminationCleanupTimeout: TimeInterval = 5
 
     private(set) var active: [ActiveBatch] = []
@@ -183,10 +184,7 @@ final class JobCenter {
             }
             return
         }
-        let inputs = inputs.filter { input in
-            let kind = FileKind(fileURL: input)
-            return entry.kind == .any ? kind != .folder : kind == entry.kind
-        }
+        let inputs = entry.matchingInputs(inputs)
         let preset = entry.isCustom ? nil : entry.preset
         // Finder selection order is unreliable.
         let ordersPages = [OperationID.imageToPDF, .pdfMerge].contains(entry.op) && inputs.count > 1
@@ -226,21 +224,61 @@ final class JobCenter {
             }
             return
         }
-        run(OperationRequest(op: entry.op, options: options, inputs: inputs))
+        run(OperationRequest(op: entry.op, options: options, inputs: inputs), sourceEntry: entry)
+    }
+
+    func runWorkflow(_ workflow: SavedWorkflow, inputs: [URL]) {
+        guard !terminating, let first = inputs.first else { return }
+        if let plan = workflow.mediaPlan(inputs: inputs, settings: settings.planning) {
+            let defaults = RepeatDefaults(workflow, settings: plan.settings)
+            remember(workflow, defaults: defaults, after: run(plan.request, settings: plan.settings))
+            return
+        }
+        guard workflow.output == .organize, workflow.accepts(inputs) else {
+            presentFailure?(
+                workflow.output == .organize
+                    ? .folderOrganize : (workflow.output.isVideo ? .videoCompress : .imageCompress),
+                String(localized: "Select files that match this workflow."), nil)
+            return
+        }
+        Task {
+            do {
+                let plans = try await scan(.folderOrganize, folders: inputs) { progress in
+                    try workflow.organizationPlans(inputs: inputs, progress: progress)
+                }
+                guard !terminating else { return }
+                retryHost.show(title: workflow.name) { close in
+                    WorkflowMovePreview(plans: plans, cancel: close) {
+                        close()
+                        self.remember(workflow, after: self.run(batch: SavedWorkflow.organizationBatch(plans)))
+                    }
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                let failure = EngineError.wrapping(error, path: first.path)
+                presentFailure?(
+                    .folderOrganize, UserMessages.describe(failure, file: first.lastPathComponent),
+                    IssueFailureContext(error: failure, operation: .folderOrganize))
+            }
+        }
     }
 
     /// Await the task to chain batches.
     @discardableResult
     func run(
-        _ request: OperationRequest, settings suppliedSettings: Settings? = nil, retryOrigin: RetryOrigin? = nil
+        _ request: OperationRequest, settings suppliedSettings: Settings? = nil, retryOrigin: RetryOrigin? = nil,
+        imagePreviews: [URL: CompressionPreview.ImageHint] = [:], sourceEntry: MenuEntry? = nil
     ) -> Task<BatchOutcome?, Never> {
         let snapshot = suppliedSettings ?? settings.planning
         let request = OperationRequest(
             op: request.op, options: request.options, inputs: request.inputs,
             omittedStreams: request.omittedStreams, inputStamps: request.inputStamps,
             unpreservedStreams: snapshot.unpreservedStreams)
-        return run(settings: snapshot, request: request, retryOrigin: retryOrigin) {
-            await Task.detached { OperationPlanner.batch(for: request, settings: snapshot) }.value
+        return run(settings: snapshot, request: request, retryOrigin: retryOrigin, sourceEntry: sourceEntry) {
+            await Task.detached {
+                OperationPlanner.batch(for: request, settings: snapshot, imagePreviews: imagePreviews)
+            }.value
         }
     }
 
@@ -282,7 +320,7 @@ final class JobCenter {
     private func run(
         settings snapshot: Settings, request: OperationRequest?, downloadRequest: MediaDownloadRequest? = nil,
         tools: MediaDownloadTools? = nil, model: MediaDownloadModel? = nil, retryOrigin: RetryOrigin? = nil,
-        editorID: UUID? = nil, id: UUID = UUID(),
+        editorID: UUID? = nil, id: UUID = UUID(), sourceEntry: MenuEntry? = nil,
         decisions: @Sendable @escaping () -> [Int: WorkItem] = { [:] },
         preparing makeBatch: @escaping @Sendable () async -> Batch
     ) -> Task<BatchOutcome?, Never> {
@@ -291,6 +329,12 @@ final class JobCenter {
             retryingDownloads[retryOrigin.parentBatchID, default: []].formUnion(retryOrigin.itemIndices)
         }
         let engine = engine
+        let repeatable = request.flatMap { request -> QuickAction? in
+            guard let file = settings.currentMenuFile, retryOrigin == nil || snapshot == settings.planning else {
+                return nil
+            }
+            return QuickAction.repeatable(request, entries: file.entries, settings: snapshot, sourceEntry: sourceEntry)
+        }
         let task = Task { [weak model] () -> BatchOutcome? in
             let batch = await makeBatch()
             guard !self.terminating, !Task.isCancelled, !batch.items.isEmpty else {
@@ -315,6 +359,9 @@ final class JobCenter {
                     request: downloadRequest, tools: tools, model: model, outcome: outcome, pending: Set(held.keys))
             }
             if let retryOrigin { self.finishRetry(retryOrigin, jobID: id, outcome: outcome) }
+            if let record = outcome.record, let repeatable, case .configured(_, let options) = repeatable {
+                self.repeatActions[record.id] = (repeatable, RepeatDefaults(options, settings: snapshot))
+            }
             self.finish(outcome, request: request, settings: snapshot, activeID: id, editorID: editorID)
             return outcome
         }
@@ -753,8 +800,42 @@ final class JobCenter {
         presentReport?(batch.summary.details, batch.operation)
     }
 
+    private func remember(
+        _ workflow: SavedWorkflow, defaults: RepeatDefaults? = nil, after task: Task<BatchOutcome?, Never>
+    ) {
+        Task {
+            guard let record = await task.value?.record else { return }
+            repeatActions[record.id] = (.workflow(workflow), defaults)
+        }
+    }
+
+    func repeatAction(for id: UUID) -> QuickAction? {
+        guard recent.contains(where: { $0.id == id }), let saved = repeatActions[id],
+            let file = settings.currentMenuFile, file.hostAvailable
+        else { return nil }
+        switch saved.action {
+        case .operation: return nil
+        case .configured(let entry, let options):
+            let active = settings.menuSettings
+            guard let current = file.entries.first(where: entry.matchesRepeatSlot),
+                saved.defaults == RepeatDefaults(options, settings: active)
+            else { return nil }
+            guard
+                entry.isCustom
+                    || OperationPlanner.options(for: current.op, preset: current.preset, settings: active) == options
+            else { return nil }
+            return saved.action
+        case .workflow(let workflow):
+            guard settings.workflows.contains(workflow),
+                saved.defaults == RepeatDefaults(workflow, settings: settings.menuSettings)
+            else { return nil }
+            return saved.action
+        }
+    }
+
     func refreshRecent() async {
         recent = Array(await engine.history.records.suffix(Self.recentCount).reversed())
+        repeatActions = repeatActions.filter { id, _ in recent.contains { $0.id == id } }
         refreshExtractions()
     }
 

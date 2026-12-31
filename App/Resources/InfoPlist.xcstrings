@@ -6,13 +6,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MacEase follows your Finder selection to show files in Finder Preview."
+            "value" : "MacEase reads your Finder selection for preview, storage, right-click gestures, Quick Search and repeating operations."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Finderプレビューにファイルを表示するために、Finderで選択している項目を読み取ります。"
+            "value" : "プレビュー、ストレージバー、右クリック操作、クイック検索、操作の繰り返しのために、Finderで選択している項目を読み取ります。"
           }
         }
       }

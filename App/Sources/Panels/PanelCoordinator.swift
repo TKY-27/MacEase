@@ -57,7 +57,7 @@ final class PanelCoordinator {
         case .imageEdit: showMediaEditor(inputs, isVideo: false)
         case .archiveBrowse: showArchiveBrowser(inputs[0])
         case .imageResize, .videoResize: showSize(op, inputs)
-        case .imageCompress, .videoCompress, .audioCompress: showTargetSize(op, inputs)
+        case .imageCompress, .videoCompress, .audioCompress: showTargetSize(entry, inputs)
         case .videoEdit: showMediaEditor(inputs, isVideo: true)
         case .videoSpeed: showSpeed(inputs)
         case .audioTrim: presentAudioTrim(file: inputs[0])
@@ -369,13 +369,20 @@ final class PanelCoordinator {
         }
     }
 
-    private func showTargetSize(_ op: OperationID, _ inputs: [URL]) {
+    private func showTargetSize(_ entry: MenuEntry, _ inputs: [URL]) {
+        let op = entry.op
         let choice = store.panelValue(for: op, default: TargetSizeChoice())
-        let settings = store.settings
         host.show(title: MenuStrings.operationName(op)) { close in
-            TargetSizePanel(op: op, inputs: inputs, settings: settings, choice: choice, cancel: close) {
-                choice, options in
-                self.finish(op, choice, options, inputs, close: close)
+            TargetSizePanel(
+                op: op, inputs: inputs, readSettings: { self.store.settings }, staging: self.jobs.engine.staging,
+                choice: choice, cancel: close
+            ) {
+                choice, options, previews in
+                self.store.remember(choice, for: op)
+                close()
+                self.jobs.run(
+                    OperationRequest(op: op, options: options, inputs: inputs), imagePreviews: previews,
+                    sourceEntry: entry)
             }
         }
     }

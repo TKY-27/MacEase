@@ -32,7 +32,7 @@ final class DiagnosticsWindow {
         }
     }
 
-    func show() { presenter.show() }
+    func show() { presenter.show(followsFinder: false) }
     func close() { presenter.close() }
 
     func reportIssue(_ context: IssueFailureContext? = nil) {
@@ -160,6 +160,14 @@ private struct DiagnosticsStatus: View {
                     indicator(snapshot.environment.accessibilityTrusted, optional: true)
                 }
                 if let finder = snapshot.finder {
+                    LabeledContent("Right-click gestures") {
+                        switch finder.gestureStatus(trusted: snapshot.environment.accessibilityTrusted) {
+                        case .off: Text("Off")
+                        case .monitoring: Text("Monitoring")
+                        case .stopped: problem("Monitoring stopped")
+                        case .missingPermission: problem("Check Accessibility and Automation")
+                        }
+                    }
                     LabeledContent("Finder Preview") {
                         if finder.previewEnabled {
                             Text(finder.previewDocked ? String(localized: "Docked") : String(localized: "Not Docked"))

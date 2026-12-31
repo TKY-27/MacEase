@@ -5,6 +5,7 @@ import SwiftUI
 struct FinderMenuSettingsView: View {
     @Bindable var store: SettingsStore
     let supportDirectory: URL
+    var search = ""
 
     @State private var scope = MenuScope.image
     @State private var selection: Set<MenuGroupID> = []
@@ -61,6 +62,14 @@ struct FinderMenuSettingsView: View {
                 guard groups.count == 1, let group = groups.first else { return }
                 options = MenuGroupOptions(group)
             }
+            Text(
+                "In the release build, assign a Quick Search shortcut to MacEase… in System Settings → Keyboard → Keyboard Shortcuts → Services."
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal)
+            .padding(.top, Self.footerSpacing)
             if scope != .commands, scope != .any {
                 Text("Mixed selections show these items in a submenu for each kind.")
                     .font(.callout)
@@ -104,6 +113,9 @@ struct FinderMenuSettingsView: View {
             }
         } message: {
             Text("Item order, visibility and checked items return to their defaults. Options values are kept.")
+        }
+        .onChange(of: search, initial: true) {
+            if let match = SettingsPage.menuScope(matching: search, settings: store.menuSettings) { scope = match }
         }
         .onChange(of: scope) {
             selection = []
@@ -303,7 +315,7 @@ private struct MenuGroupContent {
 
     /// Includes hidden and unavailable leaves.
     @MainActor static func all(store: SettingsStore) -> [MenuGroupID: MenuGroupContent] {
-        let titles = MenuStrings.titles(settings: store.planning)
+        let titles = MenuStrings.titles(settings: store.menuSettings)
         let file = MenuFile(
             token: "", hostAvailable: true, visibleOperations: OperationID.menuOrder,
             titles: MenuTitles(operation: titles.operation, preset: titles.preset, kind: titles.kind),

@@ -2681,10 +2681,14 @@ final class MediaEditorModelTests: XCTestCase {
         pasteboard.setString("https://example.invalid/watch?v=1", forType: .string)
         await model.checkClipboard(name)
         XCTAssertTrue(model.clipboardHasURL)
+        XCTAssertTrue(model.urls.isEmpty)
+        XCTAssertTrue(model.pending.isEmpty)
         model.pasteClipboardURLs(name)
-        XCTAssertEqual(model.urls, "https://example.invalid/watch?v=1")
+        XCTAssertEqual(model.pending.map(\.absoluteString), ["https://example.invalid/watch?v=1"])
+        XCTAssertTrue(model.urls.isEmpty)
         XCTAssertFalse(model.clipboardHasURL)
         model.cancelAnalysis()
+        XCTAssertEqual(model.urls, "https://example.invalid/watch?v=1")
     }
 
     func timelineView(in view: NSView) -> TimelineScrollView? {

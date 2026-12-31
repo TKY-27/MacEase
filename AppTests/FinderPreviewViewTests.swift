@@ -274,7 +274,7 @@ final class FinderPreviewViewTests: XCTestCase {
             let (left, right) = (try brightness(0), try brightness(bitmap.pixelsWide - 1))
             // The separator darkens the edge facing Finder.
             XCTAssertNotEqual(left, right, accuracy: 0.01, "\(dock) \(direction)")
-            XCTAssertEqual(left > right, gripOnLeft, "\(dock) \(direction) divider is on the wrong edge")
+            XCTAssertEqual(left > right, dock == .left, "\(dock) \(direction) divider is on the wrong edge")
         }
     }
 
@@ -283,7 +283,7 @@ final class FinderPreviewViewTests: XCTestCase {
             for dock in [FinderPreviewGeometry.Dock.right, .left, .inset] {
                 func render(_ contrast: ColorSchemeContrast) throws -> NSBitmapImageRep {
                     let view = Color.clear.frame(width: 28, height: 72)
-                        .modifier(FinderPreviewSurface(dock: dock, reduceTransparency: true, contrast: contrast))
+                        .modifier(FinderPreviewSurface(dock: dock, glass: false, contrast: contrast))
                         .environment(\.layoutDirection, direction)
                         .environment(\.colorScheme, .light)
                         .environment(\.displayScale, 2)

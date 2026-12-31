@@ -11,6 +11,7 @@ final class FinderPreviewPanel: NSPanel {
     private static let frameEpsilon: CGFloat = 0.01
     private let defaults: UserDefaults
     private let container = NSView()
+    private var corners: NSPanel?
     private(set) var previewWidth: CGFloat
     private(set) var displayedWidth: CGFloat
     let isDocked: Bool
@@ -50,7 +51,7 @@ final class FinderPreviewPanel: NSPanel {
             collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .canJoinAllApplications, .ignoresCycle]
             isOpaque = false
             backgroundColor = .clear
-            hasShadow = true
+            hasShadow = false
         } else {
             backgroundColor = .windowBackgroundColor
             contentMinSize = Self.minimumSize
@@ -64,26 +65,29 @@ final class FinderPreviewPanel: NSPanel {
         defaults.set(previewWidth, forKey: Self.widthKey)
     }
 
-    func dock(_ placement: FinderPreviewGeometry.Placement, above windowID: CGWindowID) {
+    func dock(_ placement: FinderPreviewGeometry.Placement, above windowID: CGWindowID, joining finder: CGRect? = nil) {
         displayedWidth = placement.frame.width
-        let cornersChanged = appliedDock != placement.dock || container.layer?.masksToBounds != true
+        let side = placement.dock == .inset && finder != nil ? .right : placement.dock
+        let cornersChanged = appliedDock != side || container.layer?.masksToBounds != true
+        let joinsFinder = placement.dock != .inset && placement.frame.height == finder?.height
+        let jointChanged = joinsFinder != (corners != nil)
         let frameChanged = appliedFrame != placement.frame
         let needsOrder = !isVisible || orderedAbove != windowID
         let sameSize =
             abs(frame.width - placement.frame.width) < Self.frameEpsilon
             && abs(frame.height - placement.frame.height) < Self.frameEpsilon
 
-        if frameChanged && sameSize && !cornersChanged && !needsOrder {
+        if frameChanged && sameSize && !cornersChanged && !needsOrder && !jointChanged {
             // Origin-only move avoids resize and redraw.
             setFrameOrigin(placement.frame.origin)
             appliedFrame = placement.frame
             return
         }
 
-        if cornersChanged || frameChanged || needsOrder {
+        if cornersChanged || frameChanged || needsOrder || jointChanged {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            if cornersChanged { roundOuterCorners(placement.dock) }
+            if cornersChanged { roundOuterCorners(side) }
             if frameChanged {
                 if sameSize {
                     setFrameOrigin(placement.frame.origin)
@@ -92,6 +96,13 @@ final class FinderPreviewPanel: NSPanel {
                 }
                 appliedFrame = placement.frame
             }
+            if joinsFinder {
+                fitCorners(left: side == .left)
+            } else if let corners {
+                removeChildWindow(corners)
+                corners.close()
+                self.corners = nil
+            }
             if needsOrder { layoutIfNeeded() }
             CATransaction.commit()
         }
@@ -99,6 +110,31 @@ final class FinderPreviewPanel: NSPanel {
             order(.above, relativeTo: Int(windowID))
             orderedAbove = windowID
         }
+    }
+
+    // Fill only Finder's transparent corner cutouts.
+    private func fitCorners(left: Bool) {
+        let width = Self.finderCornerRadius * 2
+        let rect = CGRect(x: left ? frame.maxX : frame.minX - width, y: frame.minY, width: width, height: frame.height)
+        let joint =
+            corners
+            ?? NSPanel(
+                contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        if corners == nil {
+            joint.isReleasedWhenClosed = false
+            joint.hidesOnDeactivate = false
+            joint.ignoresMouseEvents = true
+            joint.hasShadow = false
+            joint.backgroundColor = .clear
+            joint.isOpaque = false
+            joint.animationBehavior = .none
+            joint.collectionBehavior = collectionBehavior
+            joint.contentView = FinderCornerFill()
+            corners = joint
+            addChildWindow(joint, ordered: .below)
+        }
+        if joint.frame != rect { joint.setFrame(rect, display: false) }
+        (joint.contentView as? FinderCornerFill)?.left = left
     }
 
     override func orderOut(_ sender: Any?) {
@@ -137,15 +173,25 @@ final class FinderPreviewPanel: NSPanel {
     }
 }
 
-extension NSWindow {
-    // Ordering above new Finder windows can fail.
-    func raiseAboveIfBehind(_ finderWindow: CGWindowID) {
-        guard isVisible, let stack = NSWindow.windowNumbers(options: .allApplications),
-            Self.isBehind(windowNumber, finderWindow, frontToBack: stack)
-        else { return }
-        order(.above, relativeTo: Int(finderWindow))
+private final class FinderCornerFill: NSView {
+    var left = false {
+        didSet { if left != oldValue { needsDisplay = true } }
     }
 
+    override func draw(_ dirtyRect: NSRect) {
+        let radius = FinderPreviewPanel.finderCornerRadius
+        let window = CGRect(x: left ? 0 : -bounds.width, y: 0, width: bounds.width * 2, height: bounds.height)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let cutout = NSBezierPath(rect: bounds)
+        cutout.append(NSBezierPath(cgPath: shape.path(in: window).cgPath))
+        cutout.windingRule = .evenOdd
+        NSColor.windowBackgroundColor.setFill()
+        cutout.fill()
+    }
+}
+
+extension NSWindow {
+    // Ordering above new Finder windows can fail.
     static func isBehind(_ window: Int, _ finderWindow: CGWindowID, frontToBack stack: [NSNumber]) -> Bool {
         guard let finderIndex = stack.firstIndex(of: NSNumber(value: finderWindow)),
             let index = stack.firstIndex(of: NSNumber(value: window))

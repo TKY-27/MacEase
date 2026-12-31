@@ -25,14 +25,20 @@ struct FinderStorageBarText {
             locale: locale)
     }
 
-    func selection(_ count: Int) -> String {
-        String(localized: "storageBar.selection", defaultValue: "\(count) selected", bundle: bundle, locale: locale)
+    func selection(_ count: Int, bytes: Int64? = nil, compact: Bool = false) -> String {
+        if compact, let bytes { return size(bytes) }
+        let label = String(
+            localized: "storageBar.selection", defaultValue: "\(count) selected", bundle: bundle, locale: locale)
+        guard let bytes else { return label }
+        return label + " · " + size(bytes)
     }
 
-    func accessibilityValue(_ volume: StorageVolume, startupDisk: Bool, selectionCount: Int?) -> String {
+    func accessibilityValue(
+        _ volume: StorageVolume, startupDisk: Bool, selectionCount: Int?, selectionBytes: Int64? = nil
+    ) -> String {
         let parts =
             [name(volume, startupDisk: startupDisk), capacity(volume)]
-            + [selectionCount.map(selection)].compactMap { $0 }
+            + [selectionCount.map { selection($0, bytes: selectionBytes) }].compactMap { $0 }
         return parts.formatted(.list(type: .and, width: .narrow).locale(locale))
     }
 
@@ -47,7 +53,8 @@ struct FinderStorageBarView: View {
 
     var body: some View {
         FinderStorageBarContent(
-            volume: model.volume, startupDisk: model.showsStartupDisk, selectionCount: model.selectionCount)
+            volume: model.volume, startupDisk: model.showsStartupDisk, selectionCount: model.selectionCount,
+            selectionBytes: model.selectionBytes)
     }
 }
 
@@ -55,6 +62,7 @@ struct FinderStorageBarContent: View {
     let volume: StorageVolume?
     let startupDisk: Bool
     let selectionCount: Int?
+    let selectionBytes: Int64?
     var text = FinderStorageBarText()
     @Environment(\.displayScale) private var displayScale
 
@@ -66,7 +74,7 @@ struct FinderStorageBarContent: View {
     private static let maximumNameWidth: CGFloat = 180
 
     private enum Detail: CaseIterable {
-        case full, withoutName, barAndCount, barOnly
+        case full, withoutName, barAndSelection, compact, barOnly
 
         var showsName: Bool { self == .full }
         var showsCapacityText: Bool { self == .full || self == .withoutName }
@@ -84,7 +92,9 @@ struct FinderStorageBarContent: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text("Storage"))
                 .accessibilityValue(
-                    text.accessibilityValue(volume, startupDisk: startupDisk, selectionCount: selectionCount))
+                    text.accessibilityValue(
+                        volume, startupDisk: startupDisk, selectionCount: selectionCount,
+                        selectionBytes: selectionBytes))
             }
         }
         .font(.system(size: Self.fontSize))
@@ -99,7 +109,7 @@ struct FinderStorageBarContent: View {
     }
 
     private func row(_ volume: StorageVolume, detail: Detail) -> some View {
-        HStack(spacing: Self.spacing) {
+        HStack(spacing: detail == .compact ? 4 : Self.spacing) {
             if detail.showsName {
                 Text(verbatim: text.name(volume, startupDisk: startupDisk))
                     .foregroundStyle(.primary)
@@ -113,9 +123,9 @@ struct FinderStorageBarContent: View {
             if detail.showsCapacityText || volume.capacity == nil {
                 Text(verbatim: text.capacity(volume)).foregroundStyle(.secondary)
             }
-            Spacer(minLength: Self.groupSpacing)
+            Spacer(minLength: detail == .compact ? 0 : Self.groupSpacing)
             if let selectionCount, detail.showsSelection {
-                Text(verbatim: text.selection(selectionCount))
+                Text(verbatim: text.selection(selectionCount, bytes: selectionBytes, compact: detail == .compact))
                     .foregroundStyle(.secondary)
             }
         }

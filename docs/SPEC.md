@@ -128,7 +128,7 @@ AppTests/                 App-hosted unit and UI-model tests (DebugTests configu
 FinderSync/               Finder Sync extension sources, assets, Info.plist, entitlements
 Native/HatchZip/          Rust helper crate (macease-hatchzip) wrapping pinned hatchzip-core
 Packages/MacEaseKit/      Swift package (MenuCatalog, CNative, NativeShims, TOMLBridge, Formats, Engine, Benchmarks) and tests
-Tests/                    Standalone harnesses (FeedbackFixture, FinderSync, JavaScriptIsolation, MediaIntegration)
+Tests/                    Standalone harnesses (FinderSync, JavaScriptIsolation, MediaIntegration)
 Vendor/*.lock             Pinned versions, URLs and SHA-256 manifests (deps, media-tools, ai-audio, upscaler)
 Vendor/AgeBridge/         Go passphrase-encryption helper (macease-age) and module licenses
 Vendor/JSONCompare/       Disk-backed ICU natural-order JSON comparison bridge
@@ -788,7 +788,7 @@ channel against the source.
 
 | Component | Scope | Algorithm | Done when |
 | --- | --- | --- | --- |
-| MP3 output | MPEG-1 Layer III, 44.1 and 48 kHz, mono and stereo, CBR 128/192/256/320 kbps and VBR quality 0–9 | Independent bundled FFmpeg/libmp3lame process; section 23 supersedes the former in-house encoder | AudioToolbox decodes every frame without error; on the music fixture at 192 kbps the segmental SNR is at least 20 dB and bandwidth is at least 16 kHz; encoding runs at least 20× real time on M1 |
+| MP3 output | MPEG-1 Layer III, 44.1 and 48 kHz, mono and stereo, CBR 64/96/128/160/192/224/256/320 kbps and VBR quality 0–9 | Independent bundled FFmpeg/libmp3lame process; section 23 supersedes the former in-house encoder | AudioToolbox decodes every frame without error; on the music fixture at 192 kbps the segmental SNR is at least 20 dB and bandwidth is at least 16 kHz; encoding runs at least 20× real time on M1 |
 | GIF encoder | Single and animated | Color quantization in Oklab (Wu initial palette refined by k-means), global or per-frame palettes, Floyd–Steinberg or ordered dithering (setting), transparent-pixel frame differencing, LZW | ImageIO decodes it; SSIM ≥ 0.93 on the gradient video fixture at 256 colors with dithering; output is smaller than ImageIO's GIF output for the same frames |
 | PNG lossy quantizer | RGBA to ≤ 256-color palette with alpha (tRNS) | k-means in premultiplied Oklab with alpha, optional dithering, libdeflate compression with per-row filter selection | SSIM ≥ 0.97 and size ≤ 45% of lossless libdeflate PNG on the photo fixture |
 | PNG lossless optimizer | Re-encode PNG without changing pixels | Bit depth and color type reduction, sampled filter selection and libdeflate; balanced effort for conversion and static RGB8 target compression, bounded stronger fallback on the remaining target paths | Decoded pixels identical; standalone optimization is never larger than the input (otherwise keep input bytes) |
@@ -820,6 +820,64 @@ pipeline. It reads file URLs only; it never authorizes an arbitrary command.
 Only Release builds declare the service, so development copies never add a
 second, app-name-qualified item.
 The setting explains this fallback and links to macOS permission settings.
+
+**Optional gestures (ADR 0120).** In Finder Windows, bind double right-click
+and right-button hold independently to Off (default), plain or Option.
+Only the interactive host may filter matching Finder right-button events.
+Resolve the file under the pointer with Accessibility and check the front
+window and selection through Finder Automation. Use the selected group when
+the target belongs to it. Otherwise use only the identified file. Return
+unmatched clicks and early drags to Finder. Keep Control-click available.
+If Finder omits a selected URL, give the click back to Finder. Never replay
+a lone press once the physical button is up. Check the event source and
+modifiers through release and cancel a wheel selection on a mismatch.
+Wait 200, 250 (default) or 400 ms after release for a second press. Show
+the progress ring while resolving the selection. Use a separate hold time of
+300, 400 (default) or 600 ms. Choose a small, standard or large wheel.
+Six clockwise positions starting at the top are configurable per file kind
+and for mixed selections. Slots can be automatic, empty, a full menu or
+a fixed command or preset. Keep unavailable pins empty. The settings
+preview never executes a command. Omit Update from gesture menus, hide
+Preview from the default wheel and keep HatchZip behind another choice.
+Release in the center, an empty slot, a gap or outside to cancel. When an
+edge moves the wheel away from the pointer, cross the center first.
+Revalidate the hit, window and selection before routing. Reset All disables
+both gestures. Diagnostics distinguishes off, missing permissions, stopped
+and active monitoring. No selection data enters a diagnostic report.
+
+**Quick Search and repeat (ADR 0121).** The menu bar reads the front Finder
+selection on demand and checks it again before dispatch. Services uses the
+pasteboard supplied by macOS. Assign a shortcut through Keyboard Shortcuts
+in System Settings. Search the applicable enabled catalog and saved workflows
+by title, format, size or keyword. For mixed selections, show how many items
+the highlighted operation will use. Up and Down change the current choice,
+Return continues and Escape cancels. Confirm HatchZip in search. Supported
+recent media and PDF operations and saved workflows can run on a new
+selection after review. Retain parameters only for recent committed batches
+in the current session. Require all inputs to match and the operation or
+workflow to remain available. Do not reuse passwords, input paths or consent.
+Search whole displayed numbers in both Quick Search and Settings, including
+frame rates, loudness, custom rotation angles and platform sizes. Keep format
+names separate from sizes. Capture the command at launch and suppress repeat
+when its slot, effective options or relevant output settings change. Unrelated
+changes such as an MP3 bitrate edit leave a JPEG conversion available.
+
+**Saved workflows.** A single media export produces a new JPEG, HEIC, WebP,
+MP4 or MOV within the requested dimensions and byte budget. Export a new
+image even when the source already meets the limits. The organization
+workflow reviews destination categories and numbered names for files in
+one directory before submitting moves through the normal commit path.
+Use normal progress reporting, cancellation and Undo. For custom size
+compression, **Preview…** compares an image trial or a video sample of up
+to three seconds with the original. Show size and savings and label video
+estimates. Sample the beginning sequentially without building a full
+video index. Hold the last picture for comparison if audio continues beyond
+the video. For FLV with a known duration, defer full stream inspection to
+the real operation. Always discard temporary results, including after cancellation.
+For still images, the open panel may reuse a quality and scale hint when
+reopening the comparison or submitting the batch. Check
+the file identity, options and settings and encode again. If the size differs
+from the preview or exceeds the target, repeat the regular search (ADR 0127).
 
 - `directoryURLs` includes `/`, home, standard user folders, iCloud Drive and
   its Desktop/Documents locations, every mounted volume root, and explicitly
@@ -971,11 +1029,16 @@ entries once and preserves original request indices. Removed operation
 visibility keys are discarded; a hidden `video.trim/` migrates once to
 `video.edit/`.
 
+New installations and Restore Defaults hide AI Rename and Organize. Preserve
+existing menu choices. Within More, group Base64, checksums and text encoding
+under Developer. Users can still promote or hide them individually. Secondary
+conversion formats appear in a nested More menu when other formats apply.
+
 | Submenu | Groups in display order |
 | --- | --- |
 | Image Resize | 75%, 50%, 25%; Long Edge 3840 px (hidden), 2560 px (hidden), 1920 px, 1080 px, 720 px, 480 px, 360 px; Custom Size… |
 | Image Compress | Discord (20 MB), X (5 MB), Instagram (8 MB), Email (18 MB), Web; High Quality, Medium Quality, Low Quality; Custom Size… |
-| Image Convert | PNG, JPEG, HEIC, WebP, AVIF, JPEG XL; GIF, TIFF, BMP (hidden), TGA; ICO (hidden), ICNS (hidden), SVG, PDF; SDR when applicable (section 8.12) |
+| Image Convert | PNG, JPEG, HEIC, WebP, AVIF, JPEG XL (More); GIF, TIFF (More), BMP (More), TGA (More); ICO (More), ICNS (More), SVG, PDF; SDR when applicable (section 8.12) |
 | Image and video Rotate | 90° Right, 90° Left, 180°, 45° (hidden, editable extra-angle slot); Flip Horizontal, Flip Vertical |
 | Background | Remove, Green Screen, Blue Screen, Custom Color, Blur; Color Key for images only |
 | Add Backdrop | Light, Dark, Blue Gray, Sand |
@@ -987,9 +1050,9 @@ visibility keys are discarded; a hidden `video.trim/` migrates once to
 | Video Extract Frames | Every Second, Every 5 Seconds, Every 10 Seconds |
 | Audio and video Subtitles | SRT, WebVTT, Plain Text; Translated SRT |
 | Video Compress | Discord (20 MB), X, Instagram Reels, LINE, Email (18 MB); 10 MB, 25 MB, 50 MB, 100 MB (hidden); High Quality, Medium Quality, Low Quality; Custom Size… |
-| Video Convert | MP4, MOV, M4V (hidden), MKV, WebM, AVI (hidden), FLV (hidden); GIF, GIF for X (15 MB), Animated WebP, APNG (hidden); SDR when applicable |
-| Extract Audio | Original (first), M4A (AAC), M4A (ALAC), MP3, AAC, WAV, AIFF (hidden), FLAC, OGG (Vorbis) (hidden), Opus (hidden) |
-| Audio Convert | MP3, M4A (AAC), M4A (ALAC), AAC, WAV, AIFF, FLAC, OGG (Vorbis), Opus, CAF (PCM), CAF (ALAC) |
+| Video Convert | MP4, MOV, M4V (More), MKV, WebM, AVI (More), FLV (More); GIF, GIF for X (15 MB), Animated WebP, APNG (More); SDR when applicable |
+| Extract Audio | Original (first), M4A (AAC), M4A (ALAC), MP3, AAC, WAV, AIFF (More), FLAC, OGG (Vorbis) (More), Opus (More) |
+| Audio Convert | MP3, M4A (AAC), M4A (ALAC), AAC, WAV, AIFF (More), FLAC, OGG (Vorbis) (More), Opus (More), CAF (PCM) (More), CAF (ALAC) (More) |
 | Audio Compress | 192 kbps, 128 kbps, 96 kbps, 64 kbps; Custom Size… |
 | Normalize Loudness / Frame Rate | −14 LUFS, −16 LUFS, −23 LUFS / 24 fps, 30 fps, 60 fps |
 | PDF Export as Images / Rotate / Page Numbers | PNG, JPEG, TIFF / 90° Right, 90° Left, 180° / Bottom Center, Bottom Right |
@@ -1043,22 +1106,26 @@ explicitly requested Finder Preview (section 25.1).
 They use native title bars, system controls, grouped forms, and system colors.
 Flect supplies interaction structure. Finder copy windows and macOS Settings
 supply layout conventions. Reserve glass for the floating markup palette
-(section 8.1.2) and the docked preview surface (section 25.1). Avoid
+(section 8.1.2) and the collapsed preview tab (section 25.1). Avoid
 decorative cards, gradients and repeated labels, consistent with the
 [Impeccable slop catalog](https://impeccable.style/slop/) and
 [Apple menu guidance](https://developer.apple.com/design/human-interface-guidelines/menus).
 
 Finder Sync opens run and command URLs without activating the host, except
-for explicit Open and Update actions. Windows that require input can still
-activate MacEase. Opening or switching to Finder brings visible, normal-level
-MacEase windows to the active Space without taking keyboard focus. Preserve
-their stacking order. A direct click from MacEase into Finder leaves the
+for explicit Open and Update actions. Bring a requested input window above
+Finder even while activation is pending. Ignore earlier click notifications.
+Opening or switching to Finder brings visible, normal-level MacEase windows
+to the active Space without taking keyboard focus. Exclude Activity and
+Diagnostics & Logs. Preserve stacking order if Finder finishes activation
+late or reports a new front window during activation. Keep the original
+settling deadline when following that change. Ignore stale focus
+notifications (ADR 0124). A direct click from MacEase into Finder leaves the
 clicked window above them. A right-click or Control-click suppresses this
 ordering and returns focus to Finder only when the
 window under the pointer belongs to Finder and is on the normal layer.
-An ordinary click there also releases a key nonactivating panel. Never
-consume or replay the click. Only an interactive host monitors clicks.
-Use a `.listenOnly` event tap so Finder never waits for MacEase to deliver a click.
+An ordinary click there also releases a key nonactivating panel. Only an
+interactive host monitors clicks. The focus monitor stays `.listenOnly`.
+Section 4.1 defines the only opt-in exception for filtering and replay.
 Check the window number captured with the click. Only a synchronous event
 that identifies Finder as its target can use a coordinate lookup instead.
 Count editors across all hosts through completion of close cleanup before
@@ -1185,8 +1252,10 @@ notifications are on (ADR 0106). Until quit, a
 (`rgb(r, g, b)`) and Copy as HSL (`hsl(h, s%, l%)`); wide-gamut picks clamp into
 sRGB and nothing is saved. With the status item hidden the command is
 unavailable; the editor's eyedropper, colour well and the system colour
-panel's eyedropper remain. Finder Preview shows a checkmark while the saved preview setting is on
-and toggles the same setting as the Finder command. **Show Activity** is
+panel's eyedropper remain. **Finder Preview** shows a checkmark while the
+saved setting is on. Choose it to bring Finder back and expand the preview.
+When Finder and the open pane are already in front, choosing it turns the
+setting off. The same applies to a focused permission window. **Show Activity** is
 available for running jobs, paused extractions and retained sessions. The
 status item uses the Context Page template glyph (ADR 0027). While busy, its
 highlighted row steps through three frames every 0.4 s; with Reduce Motion on,
@@ -1231,7 +1300,7 @@ Settings uses a resizable `NavigationSplitView` sidebar and grouped detail forms
 with a minimum size of 720 × 520 pt. The sidebar lists pages in four unlabeled
 groups separated by spacing: General, Finder Menu, Finder Windows, Folder
 Access; Images, Video, Audio, Text & PDF, Folders, Text Recognition & AI;
-Organization; Advanced, About. Changes apply immediately and persist in
+Organization, Workflows; Advanced, About. Search filters the sidebar by title, topic or menu entry. Changes apply immediately and persist in
 host `UserDefaults`, except preset overrides in section 9. There are no Apply
 or OK buttons. Language changes ask before relaunch because active jobs stop.
 
@@ -1239,16 +1308,17 @@ or OK buttons. Language changes ask before relaunch because active jobs stop.
 | --- | --- |
 | General | Language (System, English, Japanese), Open at login (on), notifications, Check for updates automatically (on). Saving Results: Save results — Save as new file (default) / Replace original (move original to Trash, Undo); If some content can’t be kept — Ask (default) / Save without it (applies only to results saved as new files; Replace always asks; section 8.2). Menu Bar: Show in menu bar (on), Show recent operations (on, disabled while the status item is hidden). Allow permanent deletion (off). Show Welcome Window… |
 | Finder Menu | One organizer per scope, chosen with **Menu for** (Commands, then each kind and All Files). One list shows MacEase Menu, More and Hidden, plus Finder Menu for Commands, with drag reordering within and across sections and multiple selection, Move Up / Move Down (Option-Command-Up/Down), Move To, a context menu, expandable leaf checkboxes with "n of m items", capability and fixed-item notes, VoiceOver position values, and per-scope Restore Defaults… with confirmation. The last checked leaf of a group cannot be unchecked ("Hide it instead to remove it from the menu."). Options… sheets hold Images/Videos Resolution slots, Videos Compress MB slots and platform presets, Images Compress platform presets, Images/Videos Rotate extra angle (45°), Videos Frame Rate values and Audio Normalize Loudness values, each with one Reset for the sheet. In Commands, Open Terminal Here ▸ Options… chooses the app (Terminal by default; iTerm, Ghostty, Warp, WezTerm and kitty when installed, found by bundle identifier without launching them; Other… opens an application panel); a saved app that no longer exists shows "“name” can’t be found. Choose another application." New File ▸ Options… has Text, Markdown, Rich Text and Word template checkboxes, all on; with none checked New File is left out of menu.json and its row reads "No templates selected". |
-| Finder Windows | Finder Preview: Show Finder Preview (off), with a hint about side placement and dragging the outer edge. Storage Bar: Show storage bar in Finder windows (on), with the hint "To see it, choose View > Show Status Bar in Finder." while Finder's status bar is hidden. Permissions: Accessibility and Automation status, read without prompting, with Open Settings… when not allowed. File Types: Source code and text, HTML, Markdown, SVG, PDF, Fonts, Images, Video, Audio, Archives (all on; off uses the macOS preview). Text: code font (System Monospaced or an installed monospaced family), code font size (12, 9–24), wrap long lines (on). Fonts: sample text (empty uses the built-in sample). Trusted Folders: Add Folder… and Remove. Section 25. |
+| Finder Windows | Optional right-click gestures, individual timing and a configurable radial menu with an interactive preview (section 4.1). Finder Preview: Show Finder Preview (off), with a hint about side placement and dragging the outer edge. Storage Bar: Show storage bar in Finder windows (on), including capacity, selection count and combined file size when available, with the hint "To see it, choose View > Show Status Bar in Finder." while Finder's status bar is hidden. Permissions: Accessibility and Automation status, read without prompting, with Open Settings… when not allowed. File Types: Source code and text, HTML, Markdown, SVG, PDF, Fonts, Images, Video, Audio, Archives (all on; off uses the macOS preview). Text: code font (System Monospaced or an installed monospaced family), code font size (12, 9–24), wrap long lines (on). Fonts: sample text (empty uses the built-in sample). Trusted Folders: Add Folder… and Remove. Section 25. |
 | Folder Access | Locations: standard and additional folders with access-check status, Add Folder…, Remove from List, Check Access, Show in Finder. Access and Availability: Extension Settings…, Files & Folders…, Full Disk Access…, Refresh. |
 | Images | Default Quality per format, Optimize PNG files when converting, Target-Size Compression (Allow lower resolution, Allow lower frame rate), GIF dithering, Remove Metadata fields (EXIF, GPS, maker notes, comments, XMP, IPTC), Background: Subject to keep (Subject default, or Person), Green Screen color (#00B140), Blue Screen color (#0047BB), Custom Color and blur radius, Color key and its tolerance, Corner color for rotation (transparent when possible or a chosen color), SVG Method (Trace shapes or Embed PNG) and Colors (1–8). |
 | Video | Codec for re-encoding (Auto, H.264, HEVC), Priority (speed or quality), Allow lower resolution and Allow lower frame rate, Corner color, editable frame-rate values, animated-image width/fps/colors/dithering/loop/range defaults for GIF/WebP/APNG, thumbnail format/quality/maximum width, Subject to keep (Person default), transparent-video format. Frame-rate menu values are in Finder Menu > Videos > Frame Rate > Options…. |
-| Audio | Default Bitrate per format, MP3 mode (CBR/VBR) and VBR quality, extracted-audio bitrate (Automatic (keep original when possible) copies the stream, explicit rates re-encode). Loudness menu values are in Finder Menu > Audio > Normalize Loudness > Options…. |
+| Audio | Default Bitrate per format, MP3 mode (CBR/VBR) and VBR quality, extracted-audio bitrate (Automatic (keep original when possible) copies the stream, explicit rates apply to lossy output only). Loudness menu values are in Finder Menu > Audio > Normalize Loudness > Options…. |
 | Text & PDF | Characters Shift_JIS cannot encode (fail default, ?, numeric references, or validated custom substitute), JSON indent (2, 4, tab), Sort keys comparison (ordinal default, case-insensitive, natural), ascending/descending (ascending), recursive/root-only (recursive), Keys to put first (empty), primitive-array sorting (off), CSV type inference (off). PDF section: page image resolution (144 dpi), layout (pages folder default, loose files optional). |
 | Folders | Verified duplicate matching, minimum bytes (0), ignore empty files (on), optional name/time match (off), Ignore hidden files, copy to keep (Ask every time default, Keep oldest, Keep newest), excluded folder names plus an Exclusion Rules sheet for folder, file, and extension patterns per scope (all folder scans, Remove Duplicates, Remove Empty Folders, Folder Tree, Analyze, Rename), folders-only Tree (off), empty-folder definition, rename defaults, archive defaults including exclusion of `.DS_Store`, `__MACOSX`, and AppleDouble files from new archives, Analyze default export format (CSV). |
 | Text Recognition & AI | OCR languages and output default (clipboard), OCR file encoding (UTF-8 default, UTF-8 BOM, UTF-16 LE BOM, Shift_JIS), spoken language, subtitle format and translation target, Use Apple Intelligence. Audio and video share subtitle settings. |
 | Organization | Approved folder policies, category and instruction editor, per-folder background watching and pause/resume controls, Recent Organization list with old-name search, category correction and batch Undo (section 20.1). |
-| Advanced | Concurrency, Security: Create New Token, History: Clear History…, Reset All Settings… with confirmation, Troubleshooting: Open Diagnostics & Logs, Report Issue…, Open Console, Copy Diagnostics. Full Disk Access stays on Folder Access. Reset preserves history and preset overrides unless explicitly selected. |
+| Workflows | Add, edit and delete named media exports or type-based numbering workflows. No default workflows. |
+| Advanced | Export and import portable settings, workflows and edited presets after validation. Apply the editor’s label and image-format checks before importing anything. Identify an invalid local preset on export. Exclude tokens, access permissions, monitored folders, history, output mode and deletion policy. Concurrency, Security: Create New Token, History: Clear History…, Reset All Settings… with confirmation, Troubleshooting: Open Diagnostics & Logs, Report Issue…, Open Console, Copy Diagnostics. Full Disk Access stays on Folder Access. Reset preserves history and preset overrides unless explicitly selected. |
 | About | Version, links, MIT license, third-party notices. |
 
 Open **Matching** to change duplicate matching filters. Open **More Sort
@@ -1620,7 +1690,7 @@ curves/per-color adjustment, saved custom styles and batch application. Required
 verification includes real-Mac rendering and interactions, output geometry and
 color, JPEG/PNG/HEIC/HDR, combined video timing and volume, cancellation, both
 save modes, source protection, temporary cleanup and large-media performance.
-Run build, lint and `make test-device`, followed by three fresh-context
+Run `make lint` and `make test-device` (includes the build), followed by three fresh-context
 GPT-6.1 Sol/high reviews: features/UI/spec, corrected output/safety/concurrency,
 and final release candidate with physical-machine evidence. Fix reproducible
 harmful findings without speculative complexity (ADR 0039).
@@ -2690,6 +2760,11 @@ a visible reason. Audio/video subtitle outputs use `stem.srt`, `.vtt`, or `.txt`
 
 ### 8.10 Target-size compression
 
+Reuse prepared pixels within a single WebP, AVIF or JPEG XL still-image
+quality search. Finish an AVIF search when no distinct integer quality
+remains between the fitting and oversize bounds.
+
+
 - Targets are in bytes. Preset limits are stored in decimal bytes and the target
   is `limit × 0.97`. Custom input is decimal megabytes.
 - **Images (quality formats).** Binary search on quality between the format's
@@ -2732,11 +2807,23 @@ a visible reason. Audio/video subtitle outputs use `stem.srt`, `.vtt`, or `.txt`
   views retain their complete owners until release.
 - **GIF.** Reduce fps, then width, then colors.
 - **Video.** A generic byte target already met by the source skips without
-  encoding. Platform presets still enforce their format and geometry limits.
+  fallback conversion after the external-reference check. Platform presets
+  still enforce their format and geometry limits.
   Otherwise plan in order and stop at the first output under target:
-  1. Remux (container change only).
-  2. Re-encode audio only (AAC 128 kbps, then 96, then 64).
+  1. Remux (container change only). For native AVC or HEVC, skip this and
+     step 2 if confirmed visible video samples alone fill the target.
+  2. Re-encode audio only (AAC 128 kbps, then 96, then 64). Skip the remaining
+     audio-only attempts if the measured video payload in a completed native
+     remux already fills the target. Keep the search when the size is unknown.
   3. Re-encode video at the bitrate `(target × 8 / duration) − audio bitrate − 2% container overhead`.
+     Reserve up to 20% of the remaining budget for sound, with a 64 kbps
+     floor. Cap that share to preserve the highest resolution step that
+     would fit with 64 kbps audio. Copy compatible native audio when its
+     measured payload fits.
+     Otherwise choose AAC up to 256 kbps or Opus up to 192 kbps. Without
+     a byte cap, preserve compatible audio or use those maximum rates.
+     If the destination cannot copy the audio timing, retry with encoded
+     audio. Extract Original Audio still requires a compatible copy.
   4. If the result misses, correct the bitrate by the ratio of target to actual
      size and encode once more.
      The correction aims at 96% of the target.
@@ -2745,7 +2832,12 @@ a visible reason. Audio/video subtitle outputs use `stem.srt`, `.vtt`, or `.txt`
      resolution down (2160p, 1440p, 1080p, 720p, 480p) and fps to at most 30,
      then plan again (ADR 0010).
 - **Audio.** Choose the bitrate from target and duration among the format's
-  supported bitrates.
+  supported bitrates. Skip an already fitting file after checking external
+  references. If the first encode overshoots, estimate the next rate from
+  the measured size and bisect the remaining candidates. Keep the highest
+  tested rate that fits. Keep it if a later attempt runs out of disk space.
+  Cancellation and other failures still propagate. Variable-rate output
+  need not be monotonic.
 - An item that cannot reach the target fails and keeps the original. Report
   the smallest measured candidate when available; exhausted bounded static-PNG
   searches instead explain that the current settings did not reach the target
@@ -3365,6 +3457,12 @@ that bound. Earlier whole-key results remain historical evidence in
   models) check the capability first and call `XCTSkip` (or Swift Testing
   `.enabled(if:)`) when it is missing. `make test-device` runs the full suite
   locally on a real Mac. Both the package and app reports must contain tests and have zero skips.
+- For daily development, `make test-quick` separates the two real-time
+  download watchdog tests. Run them alone with `make test-download-timing`.
+  They remain in `make test`, CI and `make test-device`. Device acceptance
+  prepares the Xcode project and bundled helpers once for both builds.
+  Notification and legacy preference checks run in the app suite and can
+  be selected with `make test-feedback` (ADR 0123).
 - App-hosted tests run in English (`test.language: en`, region US in
   `project.yml`), so message tests assert literal English; Japanese strings are
   asserted through the `ja.lproj` catalog.
@@ -3418,8 +3516,8 @@ the signed app and verify it before replacement. Keep all bundled tools and mode
     build cached native dependencies and bundled runtimes (`make bootstrap`,
     prefetching the pinned GitHub API asset with the workflow token), run
     `make test` (script regressions, QuickJS isolation, Go `age` bridge and
-    sequential Swift package tests with locked resolution), `make build` (Debug
-    build plus `scripts/verify-signing.py`) and `make test-app` (DebugTests).
+    sequential Swift package tests with locked resolution), `make -k build test-app`
+    for the Debug build, signature verification and DebugTests host.
   - `build-xcode-27` on the `xcode-27` image (generally available since
     2026-10-15) with Xcode 27: the same steps.
 - **Signing.** Releases are signed with a self-signed code-signing certificate
@@ -3441,7 +3539,11 @@ the signed app and verify it before replacement. Keep all bundled tools and mode
   enclosing bundles; packaging verifies runtime flags and strict signatures.
   The host remains unsandboxed; the Finder extension remains sandboxed.
   App-hosted tests use an isolated `DebugTests` configuration with its own bundle
-  ID and support folder. Only that test host disables library validation to
+  ID and support folder. Before app tests, Make checks only the idle
+  test host’s Metal archive usage cache and resets it at 512 KiB to leave
+  room for the suite ([measurements](spikes.md#metal-archive-usage-in-the-app-test-host-2026-12-31)).
+  Keep the default WebKit and temporary directory environment.
+  Only that test host disables library validation to
   load unteamed XCTest/package bundles; normal Debug and Release do not.
   The test host (`MacEaseInteractive` is `NO` only in `DebugTests`; a missing
   key or any other value means an interactive app) never
@@ -3724,12 +3826,23 @@ before the next HTTP(S) scheme. Normalize scheme and host, preserve other
 URL bytes and reject credentials and malformed escapes. Deduplicate links,
 report invalid entries by position and analyze valid ones. Pasting multiple
 links into an empty field or dropping links starts analysis. Return or
-**Analyze** (⌘R) analyzes a draft. With results and no draft, Return in the URL
-field downloads the selection. Editing a completed submission clears its
-results. **Add Links** opens an empty field and keeps previous results.
+**Analyze** (⌘R) analyzes a draft. Clear the field when links enter the queue.
+New input preserves existing rows, checkboxes, names and trims. Return in the
+empty URL field starts the checked downloads, or does nothing if none can
+start. The trailing × removes just that pending row. Down Arrow from the empty
+field focuses the list. Arrow keys navigate, Space toggles a checkbox, Delete
+removes the highlighted result and ⌘L returns to the field. Return in a name
+editor commits the name. Pending rows live only in this window (ADR 0124).
+Keep failed analysis links in input order, including playlists that returned
+no available items. Retain their original numbers when earlier results are
+removed or downloaded. Retry one row or press ⌘R with
+an empty field to retry all failures. Removing a failed link with × or
+Delete frees its slot and excludes it from retries. Preserve successful
+rows and edits. Switching between media and images restores the remaining
+links ahead of the draft.
 During analysis, editing or dropping links adds work without cancelling earlier
 requests. Analyze at most two URLs at once across windows, separately from the
-two download slots. Allow 100 distinct pending or listed input URLs per window.
+two transfer slots. Allow 100 distinct pending or listed input URLs per window.
 Show completed rows in input order as they arrive. **Stop Analysis** restores
 unfinished links ahead of any unsubmitted text. **Clear Results** never clears
 downloads.
@@ -3789,7 +3902,15 @@ within that analysis only. For a standalone page or a playlist entry with
 its own URL, check requested subtitles and resolution during transfer
 without a separate subtitle probe. Compare the page URL before fetching
 the media. Confirm the page URL and extractor ID again before saving.
-Retain the fresh position lookup on shared playlist pages (ADR 0117).
+Refresh positions on shared playlist pages at download time (ADR 0117).
+Selections from one page in a batch share the lookup and at most one
+retry for a network failure or timeout. If only some selected entries
+resolve, keep those entries and retry when a transient failure accompanied
+the missing ones. Do not retry for missing unselected entries. Each transfer
+still checks the selected ID and page. A new batch refreshes positions again.
+A staged original may reuse its packet count across a rename if device,
+inode, size and modification time still match. Decode the entire file and
+check its identity again. Count converted or modified files independently.
 
 Default to the best available source format. Use one yt-dlp selector per
 entry for analysis and transfer, including redirected posts. Exclude
@@ -3809,8 +3930,8 @@ original audio, M4A, MP3, WAV and FLAC.
 The Format menu groups No Re-encoding (Original Format, MKV, which keeps every
 video, audio and subtitle track, converting each MP4 timed-text track to SRT and
 refusing before conversion when a track has no Matroska form, such as TTML) and Converts If
-Needed (the rest). M4A and MP3 offer Quality: Standard (192 kbps AAC or VBR
-MP3), 128, 256 or 320 kbps, applied only when the audio is converted. When
+Needed (the rest). M4A and MP3 offer Quality: Standard (256 kbps AAC or VBR
+MP3 at quality 0), 128, 256 or 320 kbps, applied only when the audio is converted. When
 selected items share no resolution, a caption says each downloads at its best.
 Resolutions come from available source formats whose DRM status is clear;
 renditions marked protected or possibly protected are never offered or chosen.
@@ -3829,13 +3950,17 @@ clipboard probably holds a web URL without reading it; only then does it offer
 analysis, rows show the source's thumbnail: HTTPS-only URLs without credentials,
 fetched by the bundled Python through the same socket guard as the download
 helpers (no cookies, no proxies, HTTPS redirects only), at most 4 MB and 30
-seconds each, four at a time and 64 per result list, decoded to 320 pixels.
+seconds each. Fetch up to four visible thumbnails at a time. Display finished
+images immediately and keep them on timeout. Ignore oversized URLs individually.
+Decode to 320 pixels and keep at most 64 in memory per window. Prefer evicting
+offscreen images. Cancel a batch once none of its unfinished rows remain visible.
 Failed thumbnails keep the placeholder. The guard checks the address each
 connection actually uses, on the first request and every redirect (ADR 0096).
 
-Queue at most two downloads concurrently. Native HLS/DASH transfers may fetch up to
-four fragments concurrently per download. Cancel stops child processes and
-removes uncommitted staging. Retry only failed selections, never successful or
+Allow two transfers and two postprocessing jobs concurrently. Hand off each
+download only after a processing slot becomes available. Native HLS/DASH
+transfers may fetch up to four fragments concurrently per download. Cancel
+stops child processes and removes uncommitted staging. Retry only failed selections, never successful or
 explicitly cancelled ones; resolve fresh media URLs from the original page: the submitted URL for
 standalone and shared-page selections, the entry's own page for other playlist
 entries. A nested list with a distinct page resolves there. Shared nested
@@ -3915,6 +4040,10 @@ use the same base for subtitle sidecars. Keep source attribution separate.
 For MP4, copy H.264, HEVC or AV1 video when compatible. Normalize copied HEVC
 with `hevc_mp4toannexb` when needed for `hvc1`. Retry as `hev1` if the stream
 requires in-band parameter sets.
+An unedited, self-contained, fast-start MP4 with one H.264 video track and
+at most one AAC track may keep its bytes. Require the usual packet counts,
+full decode and identity checks. Use the normal conversion path for merges,
+extra streams, chapters or uncertain layouts.
 If conversion is required, encode 10/12-bit, PQ or HLG video as HEVC Main10
 with VideoToolbox and `p010le`. Use H.264 for other conversions. Preserve
 variable frame timing with `-fps_mode passthrough -enc_time_base:v demux`.
@@ -3933,6 +4062,10 @@ Images refuses Picarto channel galleries. MyPortfolio needs one project path and
 Audio Only’s Original Format saves lone Opus as Ogg Opus with the .opus extension, packet-copying from WebM or another container when necessary. Preserve the decoded sample count when copying Opus from WebM or Matroska. A lone AAC or ALAC track in an MP4-family container gets .m4a. Other lone audio files keep their downloaded container and extension. For mixed inputs, copy the first audio stream into a compatible container without re-encoding.
 
 All audio-only conversions map the first audio stream. Its codec determines copy, encoder and bitrate settings regardless of another track’s default flag.
+When one input has a single stream already matching the requested M4A
+(AAC or ALAC), MP3, FLAC or PCM WAV format, keep its bytes and normalize
+the extension. Verify the container and codec before taking this path.
+Require the same packet count, full decode and identity checks as Original Format.
 
 For Video, place the selected soundtrack first when merging. Original Format
 and MKV mark the first audio track as the only default when remuxing, keeping
@@ -3972,7 +4105,7 @@ sidecars remain independent.
 
 Analysis emits only the page fields, rendition fields and caption extensions used for selection. Project allowed keys directly from yt-dlp’s resolved records before serializing JSON. Each submitted root has one 512-slot budget shared across all nested lists, including unavailable entries. The 32 MiB subprocess limit remains in force.
 
-Strict download verification and repair run in the download lane before the shared history commit gate. Capture the destination directory identity before verification. Carry it and the verified staging file’s identity, size and modification stamp into coordinated publication and check them again immediately before its exclusive move. Section 3.5 otherwise applies unchanged.
+Strict download verification and repair run in the processing slot before the shared history commit gate. Capture the destination directory identity before verification. Carry it and the verified staging file’s identity, size and modification stamp into coordinated publication and check them again immediately before its exclusive move. Section 3.5 otherwise applies unchanged.
 
 ### 22.3 Measured progress and updates
 
@@ -4016,12 +4149,29 @@ encoding bitrate preferences, and never falls back to encoding. Unsupported
 codec/timing combinations fail explicitly. Source files are always retained.
 Existing explicit format choices and recorded operations remain readable.
 
+New audio settings use MP3 CBR 320 kbps (VBR quality 0 when selected),
+AAC and Vorbis 256 kbps, and Opus 192 kbps. Preserve stored values.
+Reject unavailable explicit extraction rates before creating the output.
+Check known channel and rate constraints before staging a fallback.
+Lossless extraction ignores the bitrate preference. When decoded audio
+has no declared depth, write 24-bit PCM or lossless samples. Keep the
+precision checks for declared bit depths. The MP3 compression threshold
+in section 8.3 still applies to fixed rates and size targets.
+
+Raw ADTS can carry AAC-LC packets with an explicit absent-SBR extension.
+Require continuous timestamps and representable boundaries for a raw
+copy. Preserve delays, gaps and trims by encoding the audible timeline
+when needed. This exception applies only to
+the AAC format choice. Extract Original Audio always retains the copy rule.
+
 All local MP3 encoding uses the existing pinned FFmpeg/libmp3lame executable
 through a bounded PCM pipe. The original application code stays MIT; no LGPL
 implementation is copied or linked into it. Keep separate notices, matching
 sources and build instructions. Do not add gain, normalization, pitch, channel
 mixing or repair to extraction. Explicit Normalize retains its requested gain.
 Keep CBR/VBR preferences, supported bitrates and encoder delay/padding.
+Write the Xing marker on the LAME seek header so AudioToolbox reads
+the frame count for CBR as well as VBR. Preserve the encoded packets.
 Omit source descriptions under section 3.5. Cancellation terminates the
 encoder and discards staging.
 Missing tools fail explicitly; there is no old-encoder fallback. Native app
@@ -4241,10 +4391,10 @@ minimized, hidden or on another Space, and when Finder quits, and it returns by
 itself for a new window, a Finder relaunch, a MacEase relaunch or a login.
 Closing a Finder window does not turn the setting off. The panel's close
 button, Command-W, closing the permission notice window, the Finder command
-(section 4.5), the menu-bar **Finder Preview** item (section 6) and the
-authenticated `macease://preview` route (section 3.3) all flip the setting;
-Escape does not close the panel. menu.json and the menu-bar checkmark follow
-the setting. Turning it off removes observers and timers, cancels file
+(section 4.5) and the authenticated `macease://preview` route (section 3.3)
+all flip the setting. The menu-bar item also restores an obscured or collapsed
+preview (section 6). Escape does not close the panel. Both menu.json and the
+menu-bar checkmark follow the setting. Turning it off removes observers and timers, cancels file
 inspection, and invalidates pending selection results. An already executing
 Apple event finishes or reaches its two-second timeout; its result cannot show
 the panel again.
@@ -4256,19 +4406,23 @@ control needs keyboard input, so
 clicking a button or the player leaves Finder's keyboard focus alone. Clicking
 or selecting in text or a rendered page makes the panel key, so a panel lying
 over Finder never takes Finder's keyboard focus when the selection changes.
-The pane and tab sit flush against Finder. Round the two outer corners to
-Finder's 16-point continuous radius and draw a one-pixel separator on the
-joined edge. The separator, directional chevrons and resize edge follow the
+The pane and tab sit flush against Finder without a separate drop shadow.
+Match Finder's 16-point continuous outer corners. Fill only the two corner
+cutouts at an unclipped exterior joint with a click-through background.
+Keep a one-pixel separator on the file-list side, including the left edge
+of an expanded inset pane. The separator, directional chevrons and resize edge follow the
 physical side in both layout directions.
 On attachment, Accessibility identifies the focused Finder window. Its PID,
 normal window layer and bounds identify the corresponding CGWindowID. MacEase
 keeps that ID until the target changes. Both panels take their frames from
-that window's WindowServer record. A mouse press on the window or an AX move
-or resize notification starts a display link on its screen. Sampling continues
-through the drag and for 200 ms after the last motion. AX focus, destruction
+that window's WindowServer record. A mouse press on the title bar or resize
+border, or an AX move or resize notification, starts a display link on its
+screen. Sampling continues through the drag and for 200 ms after the last
+motion. AX focus, destruction
 and minimization notifications, workspace events and a half-second visibility
-check cover the window lifecycle. Ordering happens on attachment, reappearance
-or when focus puts Finder in front of a panel. While Finder is frontmost, each
+check cover the window lifecycle. Retry focus discovery when Finder has
+returned but no visible target was available at activation. Order the panel
+on attachment, reappearance or when focus puts Finder in front of it. While Finder is frontmost, each
 selection poll also checks that a pane lying over Finder is above Finder's
 window and orders it directly above that window only when it is not, without
 making it key. Frame changes have no animation.
@@ -4310,18 +4464,23 @@ during the script. Items without a local file URL, including items whose URL
 Finder fails to return, are skipped but still counted; a non-empty selection
 with no usable item is unavailable. The script
 also returns the front window's folder and view mode inside `try` blocks for
-the storage bar (section 25.2). MacEase asks macOS for
-Finder Automation consent only after a user action: turning the preview on, or
-Try Again. At launch, an undetermined consent shows the Automation notice
+the storage bar. Return preview URLs without waiting for sizes. While the
+bar has space to appear, a separate reader asks Finder for sizes without
+prompting for access (section 25.2). Preview requests Finder
+Automation consent only when the user turns it on or chooses Try Again.
+At launch, an undetermined consent shows the Automation notice
 instead of a prompt (ADR 0068 describes the consent call). While one request is
 in flight, only the newest later request waits; it runs next, may ask for
 consent if any request it replaced could, and still checks that its window is
 current. Turning the preview off withdraws that permission from a waiting
 request, so a storage-bar read never asks. The two-second timeout applies only
-to selection reads. Polling runs every 250 ms only while the panel is docked and
-Finder is frontmost; turning on, window changes and focus changes request an
-immediate read. During a drag, defer selection reads and synchronous focus
-checks until mouse-up. Window IDs and a selection generation reject stale results.
+to selection reads. Refresh on available selection notifications. While the
+pane is expanded and Finder is frontmost, check every 250 ms or after one
+second for selections of 64 or more items. Avoid queuing redundant polls.
+Collapse releases the preview and stops preview reads.
+The storage bar can still request its own figures. Turning on, expanding,
+window changes and focus changes request an immediate read. During a drag,
+defer selection reads and synchronous focus checks until mouse-up. Window IDs and a selection generation reject stale results.
 Timeouts, an unavailable Finder and window-ID races are retried quietly on the
 next poll while the current preview stays visible; after three consecutive
 failures (0.75 seconds) the panel shows the problem and backs off for two
@@ -4346,9 +4505,10 @@ logged and shown explicitly. The host declares an English
 NSAppleEventsUsageDescription. The Finder extension remains sandboxed and never
 reads selected file contents.
 
-**Layout.** Use regular Liquid Glass on the docked pane and tab. Use an
-opaque window background under Reduce Transparency and a stronger outline
-under Increase Contrast. Give reading areas their own backgrounds. The
+**Layout.** Use the system window background for the pane. Limit regular
+Liquid Glass to the collapsed tab and use an opaque background there under
+Reduce Transparency. Draw a stronger outline under Increase Contrast.
+Give reading areas their own backgrounds. The
 undocked permission window stays opaque. A 36-point header separated by a
 hairline starts with Collapse Preview and shows the selected file's name
 (13-point semibold, middle-truncated, never narrower than 60 points, full
@@ -4756,12 +4916,13 @@ Full screen, Spaces, Finder tabs, live AX-driven docking, native Quick Look
 controls and Increase Contrast rendering require real-host validation with a
 trusted build. The CSV and TSV table, font face switching, hidden-character
 marks and the archive list were rendered offscreen only; their behaviour in a
-real Finder window and with VoiceOver is still to be checked.
+real Finder window still needs checking. VoiceOver speech checks are outside
+scope (section 21.3).
 
 ### 25.2 Finder storage bar
 
 A display-only strip covers the bottom edge of the front Finder window while
-Finder shows its status bar (ADR 0076). MacEase reads Finder's `ShowStatusBar`
+Finder shows its status bar (ADRs 0076 and 0122). MacEase reads Finder's `ShowStatusBar`
 preference from `com.apple.finder` with CFPreferences when the strip starts,
 when MacEase becomes active and every five seconds. It never writes Finder
 preferences and never relaunches Finder. Without the status bar the strip is
@@ -4773,9 +4934,9 @@ mouse events so clicks reach Finder's own bar, is excluded from the window cycle
 and Mission Control (`transient`), and has no shadow or hover state. It can
 join Finder across applications and in full-screen Spaces. It uses
 Finder Preview's CGWindowID and motion display link, including when the preview
-is off. It shares the selection poll, without a second
-Apple event, and it follows the same show and hide rules, cancelling pending
-volume work while hidden. Its frame is the window's bottom edge, using the
+is off. It shares the selection poll and follows the same show and hide
+rules, cancelling pending volume work while hidden. Its frame follows the
+window’s bottom edge, using the
 assumed metrics `statusBarHeight` 20 points, `bottomInset` 0, `iconSliderWidth`
 133 points and `iconSliderMargin` 16 points from Finder's StatusBar.nib, which
 still need calibration against a live Finder window. Its outer bottom corners use
@@ -4787,21 +4948,31 @@ overlay trims the strip to the uncovered side with a square cut corner.
 An exterior pane or collapsed tab leaves the strip whole. Hide the strip
 when it would be narrower than 160 points.
 
-From left to right it shows the volume name (middle-truncated at 180 points), a
-72 × 6-point capsule whose used part is the system accent colour over a
-quaternary track, "x available of y", and a right-aligned "n selected" (nothing
-for an empty selection). The background is the opaque window background with a
-hairline on top; text is 11 points with monospaced digits. As the width shrinks,
-the strip drops the volume name, then the capacity text, then the selection
-count. Increase Contrast adds a border to the track. A changed value animates the
-fill for 0.18 seconds with ease-out, without animation under Reduce Motion.
-VoiceOver reads one element labelled Storage whose value is the whole sentence,
-without announcements.
+From left to right the strip shows the volume name (middle-truncated at
+180 points), a 72 × 6-point capsule with the system accent colour over a
+quaternary track, available and total capacity, and a right-aligned selection
+count and combined file size. An empty selection leaves the right side blank.
+The strip uses an opaque window background, a top hairline and 11-point text
+with monospaced digits. As space runs out, hide the volume name, capacity
+text, then the count if a size is available. Keep the gauge when even the
+compact selection cannot fit. Increase Contrast adds a border to the track.
+The fill animates for 0.18 seconds with ease-out unless Reduce Motion is on.
+The native Storage accessibility value includes the full localized details.
 
-The strip never opens, stats, identifies, enumerates or evaluates trust for any
-selected item; it shows the selection count only. When Finder Preview is off,
-selection results update only the strip. Sizes use the current locale's decimal
-file byte-count style. For the startup disk, available space is
+Read logical sizes from Finder and accept them only for the current request,
+front window, folder and ordered Finder references. Prefer bulk URL reads
+when Finder supplies a complete list. Otherwise read the items individually.
+End the current read on a timeout so the latest selection can proceed.
+Discard cached sizes when Finder references change even at the same URLs.
+Refresh when the selection changes and about every five seconds otherwise.
+Show a total only for a complete set of nonnegative, whole byte counts that
+fits in Int64. Folders, packages, unavailable URLs or sizes, and interrupted
+reads leave just the count. Clear selection details on a window switch or
+loss of Automation permission. The strip never opens, stats or enumerates
+selected items. With Finder Preview off, selection results update only the
+strip. Format sizes using the current locale's decimal file units.
+
+For the startup disk, available space is
 `volumeAvailableCapacityForImportantUsage` when positive, which includes
 purgeable space as Finder does, otherwise `volumeAvailableCapacity`, clamped to
 the total. For every other volume, MacEase never asks for resource values or
@@ -4818,17 +4989,16 @@ and refresh every five seconds while the strip is active.
 
 The strip needs Accessibility and never prompts for it; without it the strip is
 absent and Settings shows the status. Without Automation it shows capacity
-without the selection count; with no known folder, that is the labelled startup
-disk. Strip-only polling never
-requests consent, stops retrying after a denial, logs the denial once, and
+without selection details. With no known folder it labels the startup disk.
+Strip-only polling never requests consent, stops retrying after a denial,
+logs the denial once, and
 never puts Finder Preview into its Automation notice or blocks a consent request
 made when the user turns the preview on. **Show storage bar in Finder windows**
-in Settings > Finder Windows is on by default and independent of Finder Preview;
-turning it on reads the selection at once, and turning it off removes the strip.
-Measuring the size of selected items is not offered: it would read inside
-privacy-protected folders and removable or network volumes on every selection
-change and cause file-access prompts. Finder's status bar metrics, colour match,
-Spaces, full screen, Mission Control and tabs still need checking on a real Mac.
+in Settings > Finder Windows defaults to on independently of Finder Preview.
+Respect a saved off preference. Turning it on reads the selection at once,
+and turning it off removes the strip.
+Finder's status bar metrics, colour match, Spaces, full screen, Mission
+Control and tabs still need checking on a real Mac.
 
 ### 25.3 Media decode fallback
 
@@ -4890,6 +5060,14 @@ than 24 bits, and PCM in CAF otherwise. Do not extract cover art for a fallback
 conversion or transfer descriptive tags to the result. Protect extra pictures,
 unidentified attachments and timecodes, including those stored as tags.
 
+When extracting audio in a chosen format, the fallback stages only the
+first soundtrack as PCM in MOV if both selected tracks start at zero and
+the audio duration is known. Use that track’s duration to estimate space
+and report staging progress. Verify the single track, its zero start,
+duration, channel count and layout, sample rate and precision. Keep the
+full video intermediate for other timings. Report omitted streams using
+the original selection. Extract Original Audio still requires a direct copy.
+
 **Playback and stream losses.** Read playback properties from the original
 when the intermediate cannot carry them. Report Dolby Vision loss, changes
 to field order and unsupported track settings under section 8.2.
@@ -4924,6 +5102,26 @@ shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
+
+- 2027-01-01: Reuse compression preview settings, avoid repeated Ogg
+  scans, allow dismissal of failed links, bound FLV preview and
+  download work, reconcile Finder selections and validate edited presets
+  consistently (ADR 0127).
+- 2026-12-31: Separate Finder size reads and download processing, support
+  retrying failed links, preserve compatible soundtracks during compression
+  and bound repeated encoding and preview work (ADR 0126).
+
+- 2026-12-31: Align MP3 rates, raise audio defaults, reuse download probes
+  and skip redundant compression work (ADR 0125).
+- 2026-12-31: Restore Finder companions on return, align the preview with
+  Finder and keep analyzed downloads across URL edits (ADR 0124).
+- 2026-12-31: Show the combined size of selected files in the default Finder
+  storage bar (ADR 0122). Separate daily checks from real-time download
+  tests and share project preparation across device checks (ADR 0123).
+- 2026-12-31: Add Quick Search, repeat, saved workflows, trial compression
+  comparisons, settings search and portable preferences (ADR 0121).
+- 2026-12-31: Add optional Finder menu gestures and bring requested windows
+  above Finder while app activation is pending (ADR 0120).
 
 - 2026-12-29: Select video sections before downloading and save one locally
   trimmed MP4 (ADR 0119).

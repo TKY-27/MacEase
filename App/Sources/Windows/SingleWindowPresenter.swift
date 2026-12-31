@@ -10,7 +10,7 @@ final class SingleWindowPresenter: NSObject, NSWindowDelegate {
         self.makeWindow = makeWindow
     }
 
-    func show() {
+    func show(followsFinder: Bool = true) {
         let isNew = self.window == nil
         let window = self.window ?? makeWindow()
         if isNew {
@@ -18,7 +18,7 @@ final class SingleWindowPresenter: NSObject, NSWindowDelegate {
             window.delegate = self
             self.window = window
         }
-        HostConfiguration.current.present(window)
+        HostConfiguration.current.present(window, followsFinder: followsFinder)
         // SwiftUI sizes content only once ordered in.
         if isNew { window.center() }
     }

@@ -41,6 +41,18 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     private let frontWindowMatchesCheck: (@MainActor () -> Bool)?
     let storageBar: FinderStorageBar
     private let reader: FinderSelectionReader
+    private struct SizeRequest {
+        let selection: FinderSelectionReader.Selection
+        let started = ContinuousClock.now
+        let id = UUID()
+
+        func matches(_ current: FinderSelectionReader.Selection) -> Bool {
+            selection.finderReferences == current.finderReferences && selection.matchesFiles(in: current)
+        }
+    }
+    private var sizeRequest: SizeRequest?
+    private var selectionRevision: UInt64 = 0
+    private var nextSelectionPoll: ContinuousClock.Instant?
     private let logger = Logger(category: "finder-preview")
     private var tracker: FinderWindowTracker?
     private var trackedWindow: FinderWindowTracker.Target?
@@ -54,11 +66,16 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     private var inspectedAt = ContinuousClock.now
     private var versionCheck: Task<Void, Never>?
     private var generation: UInt64 = 0 {
-        didSet { state.generation = generation }
+        didSet {
+            versionCheck?.cancel()
+            versionCheck = nil
+            state.generation = generation
+        }
     }
     private var targetID: CGWindowID?
     private var placement: FinderPreviewGeometry.Placement?
     private var lastDock: FinderPreviewGeometry.Dock?
+    private var expandOnReveal = false
     private var trusted = false
     private var appliedEnabled = false
     private var trackingFailed = false
@@ -125,6 +142,39 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         settings.finderPreviewEnabled.toggle()
     }
 
+    func requestFromMenuBar() {
+        if settings.finderPreviewEnabled, let panel, panel.isVisible, !state.showsTab,
+            panel.occlusionState.contains(.visible), panel.isDocked ? finderFrontmost : panel.isKeyWindow
+        {
+            return toggle()
+        }
+        expandOnReveal = true
+        if !settings.finderPreviewEnabled {
+            settings.finderPreviewEnabled = true
+        } else if trackingFailed {
+            retry()
+        } else {
+            if let tracker {
+                tracker.refreshFocus()
+            } else {
+                followWindow(forceSelectionRead: true)
+            }
+            if panel?.isDocked == false { panel?.makeKeyAndOrderFront(nil) }
+        }
+        guard HostConfiguration.current.interactive, isTrusted() else { return }
+        if trackedWindow?.visible == true,
+            let finder = NSRunningApplication.runningApplications(withBundleIdentifier: Self.finderIdentifier).first
+        {
+            if !finder.isActive {
+                if NSApp.isActive { NSApp.yieldActivation(to: finder) }
+                finder.activate()
+            }
+            raiseFinderPanels()
+        } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.finderIdentifier) {
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
     func windowWillClose(_ notification: Notification) {
         panel?.delegate = nil
         panel = nil
@@ -187,6 +237,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         guard settings.finderPreviewEnabled != appliedEnabled else { return }
         appliedEnabled = settings.finderPreviewEnabled
         guard settings.finderPreviewEnabled else {
+            expandOnReveal = false
             reader.cancelConsentRequests()
             guard tracksFinder else { return detach() }
             mayAskConsent = false
@@ -208,6 +259,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
 
     private func storageBarEnabledDidChange() {
         guard settings.finderStorageBarEnabled else {
+            sizeRequest = nil
             storageBarAutomationDenied = false
             storageBar.stop()
             if !tracksFinder { detach() }
@@ -243,14 +295,12 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         }
         tracker.focused = { [weak self] in
             guard let self else { return }
-            if self.finderFrontmost, let id = self.trackedWindow?.id {
-                for panel in [self.panel as NSPanel?, self.storageBar.panel].compactMap({ $0 }) {
-                    panel.raiseAboveIfBehind(id)
-                }
-            }
+            if self.expandOnReveal || self.panel?.isVisible == false { self.updatePresence() }
+            if self.finderFrontmost { self.raiseFinderPanels() }
             self.readSelection(immediate: true)
         }
         tracker.mouseDownOnFinder = { [weak self] in self?.finderClicked() }
+        tracker.selectionChanged = { [weak self] in self?.finderSelectionChanged() }
         tracker.ended = { [weak self] in self?.finderEnded() }
         tracker.failed = { [weak self] in self?.trackingStopped() }
         if settings.finderStorageBarEnabled { storageBar.start() }
@@ -288,6 +338,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func stopTracking() {
+        sizeRequest = nil
         pollTimer?.invalidate()
         pollTimer = nil
         tracker?.stop()
@@ -345,12 +396,19 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func finderClicked() {
-        guard placement?.dock.overFinder == true, let id = trackedWindow?.id else { return }
+        guard let id = trackedWindow?.id else { return }
         Task { @MainActor [weak self] in
-            guard let self, self.placement?.dock.overFinder == true, self.finderFrontmost,
-                self.trackedWindow?.id == id
-            else { return }
-            self.panel?.raiseAboveIfBehind(id)
+            guard let self, self.finderFrontmost, self.trackedWindow?.id == id else { return }
+            self.raiseFinderPanels()
+        }
+    }
+
+    private func raiseFinderPanels() {
+        guard let target = trackedWindow, target.visible, !target.dragging else { return }
+        let panels = [panel as NSPanel?, storageBar.panel].compactMap { $0 }.filter(\.isVisible)
+        guard !panels.isEmpty, let stack = NSWindow.windowNumbers(options: .allApplications) else { return }
+        for panel in panels where NSWindow.isBehind(panel.windowNumber, target.id, frontToBack: stack) {
+            panel.order(.above, relativeTo: Int(target.id))
         }
     }
 
@@ -388,6 +446,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
 
     private func updateStorageBar() {
         guard settings.finderStorageBarEnabled, let target = trackedWindow, target.visible else {
+            sizeRequest = nil
             return storageBar.follow(nil)
         }
         storageBar.follow(
@@ -395,6 +454,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func hide() {
+        guard panel != nil || !state.urls.isEmpty else { return }
         consecutiveSelectionFailures = 0
         clearSelection()
         placement = nil
@@ -435,6 +495,10 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             return panel.orderOut(nil)
         }
         lastDock = pane.dock
+        if expandOnReveal {
+            state.mode = .expanded
+            expandOnReveal = false
+        }
         if state.mode == .expanded, pane.dock != .inset { state.mode = .automatic }
         let tab = state.mode == .collapsed || (state.mode == .automatic && pane.dock == .inset)
         let shown =
@@ -444,8 +508,11 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             : pane
         placement = shown
         if state.dock != shown.dock { state.dock = shown.dock }
-        if state.showsTab != tab { state.showsTab = tab }
-        panel.dock(shown, above: target.id)
+        if state.showsTab != tab {
+            state.showsTab = tab
+            if tab { clearSelection() }
+        }
+        panel.dock(shown, above: target.id, joining: tab ? nil : target.frame)
     }
 
     private func preparedPanel(docked: Bool) -> FinderPreviewPanel {
@@ -478,8 +545,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
     func tuck(_ collapse: Bool) {
         guard isPreviewDocked else { return }
         state.mode = collapse ? .collapsed : .expanded
-        dock()
-        updateStorageBar()
+        followWindow()
     }
 
     private func resize(by pointerDelta: CGFloat) {
@@ -493,6 +559,7 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         let windowID = trackedWindow?.id
         let changedWindow = windowID != nil && windowID != targetID
         if changedWindow {
+            sizeRequest = nil
             consecutiveSelectionFailures = 0
             clearSelection()
             targetID = windowID
@@ -502,16 +569,18 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             if state.notice != .automation { state.notice = nil }
         }
         let wasVisible = panel?.isVisible == true || storageBar.wantsSelection
+        let wasTab = state.showsTab
         updatePresence()
+        let needsRead = changedWindow || !wasVisible || forceSelectionRead || (wasTab && !state.showsTab)
         let automationBlocked =
             (isPreviewDocked && state.notice == .automation) || (!isPreviewDocked && storageBarAutomationDenied)
-        if (changedWindow || !wasVisible || forceSelectionRead), automationBlocked,
+        if needsRead, automationBlocked,
             settings.finderStorageBarEnabled, storageBar.wantsSelection
         {
             storageBar.setView(.unknown)
             storageBar.model.update(selectionCount: nil, folder: nil)
         }
-        if changedWindow || !wasVisible || forceSelectionRead { readSelection(immediate: true) }
+        if needsRead { readSelection(immediate: true) }
     }
 
     func pollSelectionForTesting(immediate: Bool = false) {
@@ -520,20 +589,30 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
 
     private var finderFrontmost: Bool { finderIsFrontmostCheck?() ?? (tracker?.finderIsFrontmost == true) }
 
+    func finderSelectionChanged() {
+        guard finderFrontmost else { return }
+        selectionRevision &+= 1
+        sizeRequest = nil
+        readSelection(immediate: true)
+    }
+
     private func poll(immediate: Bool = false) {
-        // Behind Finder, its close button is unreachable.
-        if placement?.dock.overFinder == true, finderFrontmost, let id = trackedWindow?.id {
-            panel?.raiseAboveIfBehind(id)
+        if let panel, panel.isDocked, finderFrontmost, let target = trackedWindow, target.visible, !target.dragging {
+            if !panel.isVisible { updatePresence() }
+            if placement?.dock.overFinder == true || !panel.occlusionState.contains(.visible) {
+                raiseFinderPanels()
+            }
         }
         readSelection(immediate: immediate)
     }
 
     private func readSelection(immediate: Bool = false) {
         guard let target = trackedWindow, target.visible, !target.dragging else { return }
-        let previewActive = settings.finderPreviewEnabled && isPreviewDocked
+        let previewActive = settings.finderPreviewEnabled && isPreviewDocked && (!state.showsTab || mayAskConsent)
         let storageBarActive = settings.finderStorageBarEnabled && storageBar.wantsSelection
         guard previewActive || storageBarActive else { return }
-        guard immediate || finderFrontmost else { return }
+        guard immediate || (finderFrontmost && !reader.inFlight) else { return }
+        if !immediate, let nextSelectionPoll, ContinuousClock.now < nextSelectionPoll { return }
         if previewActive {
             guard state.notice != .automation, Date() >= retryAfter else { return }
         } else {
@@ -541,22 +620,26 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         }
         let asking = previewActive && mayAskConsent
         let requestedGeneration = generation
+        let revision = selectionRevision
         let requestedWindowID = targetID
         reader.read(
             asking: asking,
             isCurrent: { [weak self] in
                 // Stale requests never reach the tracker.
-                guard let self, generation == requestedGeneration, targetID == requestedWindowID,
+                guard let self, generation == requestedGeneration, selectionRevision == revision,
+                    targetID == requestedWindowID,
                     trackedWindow?.dragging == false,
                     self.frontWindowMatchesCheck?() ?? (self.tracker?.frontWindowMatchesTarget() == true)
                 else { return false }
                 if previewActive {
                     return settings.finderPreviewEnabled && isPreviewDocked
                 }
-                return !settings.finderPreviewEnabled && settings.finderStorageBarEnabled && storageBar.wantsSelection
+                return (!settings.finderPreviewEnabled || state.showsTab)
+                    && settings.finderStorageBarEnabled && storageBar.wantsSelection
             }
         ) { [weak self] result in
             guard let self else { return }
+            if asking { mayAskConsent = false }
             applySelectionResult(
                 result, trackedWindowID: requestedWindowID,
                 forPreview: previewActive && settings.finderPreviewEnabled)
@@ -577,12 +660,12 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
             }
             consecutiveSelectionFailures = 0
             storageBarAutomationDenied = false
+            nextSelectionPoll = selection.count >= 64 ? ContinuousClock.now.advanced(by: .seconds(1)) : nil
             if settings.finderStorageBarEnabled {
                 storageBar.setView(selection.view)
-                storageBar.model.update(
-                    selectionCount: selection.count, folder: selection.folder ?? selection.urls.first)
+                updateStorageSelection(selection)
             }
-            guard forPreview else { return }
+            guard forPreview, !state.showsTab else { return }
             state.notice = nil
             guard selection.urls != state.urls else { return recheckSelectedFile() }
             let previous = state.selectedURL
@@ -593,7 +676,53 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         }
     }
 
+    private func updateStorageSelection(_ selection: FinderSelectionReader.Selection) {
+        let folder = selection.folder ?? selection.urls.first
+        let unchanged = sizeRequest?.matches(selection) == true
+        let cached = unchanged ? storageBar.model.selectionBytes : nil
+        storageBar.model.update(
+            selectionCount: selection.count, folder: folder, selectionBytes: selection.totalBytes ?? cached)
+        guard let sizes = reader.sizeReader, selection.totalBytes == nil, selection.skipped == 0,
+            !selection.urls.isEmpty, storageBar.wantsSelection
+        else {
+            sizeRequest = nil
+            return
+        }
+        if unchanged, let sizeRequest, sizeRequest.started.duration(to: .now) < .seconds(5) { return }
+        let request = SizeRequest(selection: selection)
+        sizeRequest = request
+        sizes.read(
+            asking: false, measuring: selection,
+            isCurrent: { [weak self] in
+                guard let self, sizeRequest?.id == request.id else { return false }
+                guard settings.finderStorageBarEnabled,
+                    storageBar.wantsSelection, trackedWindow?.id == selection.windowID, trackedWindow?.visible == true,
+                    trackedWindow?.dragging == false,
+                    frontWindowMatchesCheck?() ?? (tracker?.frontWindowMatchesTarget() == true)
+                else {
+                    sizeRequest = nil
+                    return false
+                }
+                return true
+            }
+        ) { [weak self] result in
+            guard let self else { return }
+            if case .failure(.automationDenied) = result {
+                return selectionFailed(.automationDenied, forPreview: false)
+            }
+            guard case .success(let measured) = result, request.matches(measured) else {
+                sizeRequest = nil
+                storageBar.model.update(selectionCount: selection.count, folder: folder)
+                return
+            }
+            storageBar.model.update(
+                selectionCount: selection.count, folder: folder, selectionBytes: measured.totalBytes)
+        }
+    }
+
     private func selectionFailed(_ failure: FinderSelectionReader.Failure, forPreview: Bool) {
+        sizeRequest = nil
+        nextSelectionPoll = nil
         if failure == .automationDenied {
             consecutiveSelectionFailures = 0
             if forPreview {
@@ -649,14 +778,12 @@ final class FinderPreviewCoordinator: NSObject, NSWindowDelegate {
         versionCheck = Task { [weak self] in
             do {
                 try await Task.sleep(until: due)
-            } catch {
-                self?.versionCheck = nil
-                return
-            }
+            } catch { return }
             let version = await Task.detached { FileVersion(url) }.value
-            guard let self else { return }
+            guard let self, generation == requestedGeneration else { return }
             versionCheck = nil
-            guard generation == requestedGeneration, version != inspected else { return }
+            inspectedAt = .now
+            guard version != inspected else { return }
             select(state.selectedIndex)
         }
     }

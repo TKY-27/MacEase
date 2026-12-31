@@ -255,7 +255,17 @@ final class FinderPreviewToggleTests: XCTestCase {
             XCTAssertEqual(panel.frame.minY, frame.minY)
             XCTAssertEqual(panel.frame.height, frame.height)
             XCTAssertGreaterThanOrEqual(panel.frame.width, 280)
-            XCTAssertTrue(panel.hasShadow)
+            XCTAssertFalse(panel.hasShadow)
+            let joint = try XCTUnwrap(panel.childWindows?.first)
+            XCTAssertTrue(joint.ignoresMouseEvents)
+            XCTAssertFalse(joint.hasShadow)
+            XCTAssertTrue(joint.isVisible)
+            XCTAssertTrue(frame.contains(joint.frame))
+            XCTAssertEqual(joint.frame.height, frame.height)
+            XCTAssertEqual(joint.frame.width, FinderPreviewPanel.finderCornerRadius * 2)
+            XCTAssertEqual(
+                coordinator.state.dock == .right ? joint.frame.maxX : joint.frame.minX,
+                coordinator.state.dock == .right ? panel.frame.minX : panel.frame.maxX)
             XCTAssertFalse(panel.isKeyWindow)
             XCTAssertTrue(NSApp.keyWindow === key)
             let corners = try XCTUnwrap(panel.contentView?.layer?.maskedCorners)
@@ -267,6 +277,18 @@ final class FinderPreviewToggleTests: XCTestCase {
                 XCTAssertEqual(panel.frame.maxX, frame.minX)
                 XCTAssertEqual(corners, [.layerMinXMinYCorner, .layerMinXMaxYCorner])
             case .inset: XCTFail("There is always room beside Finder")
+            }
+            if dx == 0 || dx == 500 {
+                let view = try XCTUnwrap(joint.contentView)
+                let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: bitmap)
+                let edge = dx == 0 ? bitmap.pixelsWide - 1 : 0
+                let inside = bitmap.pixelsWide - 1 - edge
+                for y in [1, bitmap.pixelsHigh - 2] {
+                    XCTAssertEqual(bitmap.colorAt(x: edge, y: y)?.alphaComponent, 1)
+                    XCTAssertEqual(bitmap.colorAt(x: inside, y: y)?.alphaComponent, 0)
+                }
+                XCTAssertEqual(bitmap.colorAt(x: edge, y: bitmap.pixelsHigh / 2)?.alphaComponent, 0)
             }
             if dx == 0 { XCTAssertEqual(coordinator.state.dock, .right) }
             if dx == 500 { XCTAssertEqual(coordinator.state.dock, .left) }
@@ -393,6 +415,30 @@ final class FinderPreviewToggleTests: XCTestCase {
         let bothFit = CGRect(x: -5_600, y: 100, width: 800, height: 700)
         coordinator.followTrackedWindow(.init(id: 77, frame: bothFit, screen: screen, visible: true))
         XCTAssertEqual(coordinator.state.dock, .left)
+    }
+
+    func testMenuBarRestoresHiddenOrCollapsedPreviewFromAnotherApplication() throws {
+        let store = SettingsStore(defaults: try makeIsolatedDefaults())
+        store.finderPreviewEnabled = true
+        let coordinator = FinderPreviewCoordinator(
+            settings: store, staging: StagingArea(supportDirectory: try PreviewFixtures.directory(self)),
+            isTrusted: { true }, finderIsFrontmost: { false }, frontWindowMatches: { false })
+        defer { coordinator.stop() }
+        let screen = CGRect(x: -6000, y: 0, width: 1600, height: 1000)
+        coordinator.followTrackedWindow(.init(id: 0, frame: screen, screen: screen, visible: true))
+        XCTAssertTrue(coordinator.state.showsTab)
+        coordinator.requestFromMenuBar()
+        XCTAssertTrue(store.finderPreviewEnabled)
+        XCTAssertFalse(coordinator.state.showsTab)
+        let panel = try XCTUnwrap(
+            NSApp.windows.first { $0 is FinderPreviewPanel && $0.isVisible && screen.contains($0.frame) })
+        XCTAssertEqual(panel.contentView?.layer?.maskedCorners, [.layerMaxXMinYCorner, .layerMaxXMaxYCorner])
+        XCTAssertNil(panel.childWindows?.first)
+        panel.orderOut(nil)
+        coordinator.requestFromMenuBar()
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertTrue(store.finderPreviewEnabled)
+        XCTAssertFalse(panel.isKeyWindow)
     }
 
     func testOverlappingPaneLeftBehindFinderIsRaisedOnTheNextPoll() throws {

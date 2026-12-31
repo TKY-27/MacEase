@@ -141,6 +141,7 @@ final class FinderStorageBarModel {
     private(set) var volume: StorageVolume?
     private(set) var showsStartupDisk = false
     private(set) var selectionCount: Int?
+    private(set) var selectionBytes: Int64?
     private var location: URL?
     private var resolvedMountRoot: URL?
     private var locationVersion: UInt64 = 0
@@ -153,8 +154,9 @@ final class FinderStorageBarModel {
     }
 
     /// Nil count means the selection is unknown.
-    func update(selectionCount: Int?, folder: URL?) {
+    func update(selectionCount: Int?, folder: URL?, selectionBytes: Int64? = nil) {
         self.selectionCount = selectionCount.flatMap { $0 > 0 ? $0 : nil }
+        self.selectionBytes = self.selectionCount == nil ? nil : selectionBytes
         let known = folder ?? location
         if known != location || volume == nil || locationStale {
             if known != location {
@@ -172,6 +174,7 @@ final class FinderStorageBarModel {
         resolvedMountRoot = nil
         locationStale = true
         selectionCount = nil
+        selectionBytes = nil
         locationVersion &+= 1
     }
 
@@ -187,6 +190,7 @@ final class FinderStorageBarModel {
         resolvedMountRoot = nil
         locationStale = false
         selectionCount = nil
+        selectionBytes = nil
         volume = nil
         showsStartupDisk = false
         cancelPendingWork()

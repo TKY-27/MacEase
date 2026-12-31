@@ -34,9 +34,9 @@ struct RetryTargetPanel: View {
 
     var body: some View {
         TargetSizePanel(
-            op: request.op, inputs: request.inputs, settings: settings,
+            op: request.op, inputs: request.inputs, readSettings: { settings },
             choice: choice, cancel: cancel
-        ) { _, options in
+        ) { _, options, _ in
             submitted = true
             run(updatedOptions(options))
         }

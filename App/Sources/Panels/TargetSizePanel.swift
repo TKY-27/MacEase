@@ -11,12 +11,15 @@ struct TargetSizeChoice: Codable, Equatable {
 struct TargetSizePanel: View {
     let op: OperationID
     let inputs: [URL]
-    let settings: Engine.Settings
+    let readSettings: () -> Engine.Settings
+    var staging: StagingArea?
     @State var choice: TargetSizeChoice
     let cancel: () -> Void
-    let run: (TargetSizeChoice, OperationOptions) -> Void
+    let run: (TargetSizeChoice, OperationOptions, [URL: CompressionPreview.ImageHint]) -> Void
 
+    @State private var imagePreviews: [URL: CompressionPreview.ImageHint] = [:]
     @State private var largestFile: Int64?
+    @State private var showingPreview = false
     @FocusState private var sizeFocused: Bool
 
     private static let bytesPerMegabyte = 1_000_000.0
@@ -27,7 +30,19 @@ struct TargetSizePanel: View {
             actionTitle: String(localized: "Compress", comment: "Target size panel action"), canRun: options != nil,
             cancel: cancel
         ) {
-            if let options { run(choice, options) }
+            if let options { run(choice, options, imagePreviews) }
+        } accessory: {
+            if let staging, op == .imageCompress || op == .videoCompress {
+                Button("Preview…") { showingPreview = true }
+                    .disabled(options == nil || inputs.isEmpty)
+                    .sheet(isPresented: $showingPreview) {
+                        if let options {
+                            CompressionPreviewPanel(
+                                inputs: inputs, options: options, settings: readSettings(), staging: staging,
+                                imagePreviews: $imagePreviews)
+                        }
+                    }
+            }
         } content: {
             Section {
                 LabeledContent {
@@ -54,7 +69,7 @@ struct TargetSizePanel: View {
                     Toggle(
                         "Allow lower resolution",
                         isOn: Binding {
-                            choice.allowsDownscale ?? settings.image.allowDownscale
+                            choice.allowsDownscale ?? readSettings().image.allowDownscale
                         } set: {
                             choice.allowsDownscale = $0
                         })
@@ -83,6 +98,7 @@ struct TargetSizePanel: View {
 
     private var options: OperationOptions? {
         guard let bytes else { return nil }
+        let settings = readSettings()
         let video = settings.video
         switch op {
         case .imageCompress:

@@ -30,7 +30,9 @@ final class MenuBarSettingsTests: XCTestCase {
     {
         let controller = StatusItemController(
             configuration: .current, jobs: jobs, settings: settings,
-            updates: UpdateChecker(settings: settings, defaults: defaults), showProgress: {}, openUpdate: {},
+            updates: UpdateChecker(settings: settings, defaults: defaults),
+            finderPreview: FinderPreviewCoordinator(settings: settings, staging: jobs.engine.staging),
+            showProgress: {}, openUpdate: {},
             confirmCopy: { _, _ in }, openSettings: {})
         XCTAssertNil(controller.statusItem, "the test host never puts an item in the menu bar")
         return controller

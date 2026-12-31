@@ -6,17 +6,21 @@ import SwiftUI
 import os
 
 struct MediaLinkIntake {
-    private(set) var additions: [URL] = []
+    typealias Page = (url: URL, number: Int)
+    private(set) var additions: [Page] = []
     private(set) var invalid: [Int] = []
     private(set) var exceedsLimit = false
-    private(set) var multiple = false
+    let multiple: Bool
+    let nextNumber: Int
 
-    init(_ text: String, existing: Set<URL> = []) {
+    init(_ text: String, existing: Set<URL> = [], firstNumber: Int = 1) {
         var seen = existing
-        for (offset, candidate) in text.split(separator: #/\s+|,(?=(?i:https?)://)/#).enumerated() {
-            if offset > 0 { multiple = true }
+        let candidates = text.split(separator: #/\s+|,(?=(?i:https?)://)/#)
+        multiple = candidates.count > 1
+        nextNumber = firstNumber + candidates.count
+        for (offset, candidate) in candidates.enumerated() {
             guard let url = try? MediaDownloader.validateURL(String(candidate)) else {
-                invalid.append(offset + 1)
+                invalid.append(firstNumber + offset)
                 continue
             }
             guard seen.insert(url).inserted else { continue }
@@ -24,7 +28,7 @@ struct MediaLinkIntake {
                 exceedsLimit = true
                 break
             }
-            additions.append(url)
+            additions.append((url, firstNumber + offset))
         }
     }
 }
@@ -76,8 +80,6 @@ final class MediaDownloadModel {
     var urls = "" {
         didSet {
             guard urls != oldValue else { return }
-            if !isAnalyzing, submittedText == oldValue { clearResults() }
-            submittedText = nil
             error = nil
         }
     }
@@ -121,12 +123,11 @@ final class MediaDownloadModel {
         set {
             guard kind != newValue else { return }
             if images || newValue == .images {
-                cancelAnalysis()
+                cancelAnalysis(restoringAllPages: true)
                 clearResults()
-                resolution = nil
-                subtitle = nil
             }
             choose(\.kind, newValue)
+            updateOptions()
         }
     }
 
@@ -161,13 +162,18 @@ final class MediaDownloadModel {
 
     var resolution: Int?
     var subtitle: MediaSubtitle?
-    var selectedIDs: Set<String> = []
+    var selectedIDs: Set<String> = [] {
+        didSet { if oldValue != selectedIDs { updateOptions() } }
+    }
     private(set) var customNames: [String: String] = [:]
     private(set) var videoRanges: [String: [Range<Double>]] = [:]
     private(set) var editingID: String?
     var nameDraft = ""
-    private(set) var sources: [MediaSource] = []
-    private(set) var failures: [MediaAnalysisFailure] = []
+    private(set) var sources: [MediaSource] = [] {
+        didSet { if selectedIDs.isEmpty { updateOptions() } }
+    }
+    var failures: [MediaAnalysisFailure] { pages.compactMap { failedPages[$0.url] } }
+    private var failedPages: [URL: MediaAnalysisFailure] = [:]
     private(set) var pending: [URL] = []
     var isAnalyzing: Bool { !pending.isEmpty }
     var waitingCount: Int { max(0, pending.count - MediaDownloader.analysisConcurrency) }
@@ -177,16 +183,19 @@ final class MediaDownloadModel {
     private(set) var downloads: [Download] = []
     @ObservationIgnored private var pendingRenames: [UUID: [[String: URL]]] = [:]
     private let tools: MediaDownloadTools?
-    private var submittedText: String?
     private var workers: [UUID: Task<Void, Never>] = [:]
     private var running = Set<URL>()
-    private var pages: [URL] = []
+    private var pages: [MediaLinkIntake.Page] = []
+    private var nextPageNumber = 1
     private var resultCounts: [URL: Int] = [:]
     private var seen = Set<String>()
-    private var thumbnailWorkers: [UUID: Task<Void, Never>] = [:]
-    private var thumbnailQueue: [URL] = []
-    private var requestedThumbnails = Set<URL>()
-    private static let thumbnailConcurrency = 4
+    @ObservationIgnored private var thumbnailDelay: Task<Void, Never>?
+    @ObservationIgnored private var thumbnailBatches: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var visibleThumbnails: [String: URL] = [:]
+    @ObservationIgnored private var thumbnailQueue: [URL] = []
+    @ObservationIgnored private var loadingThumbnails: [URL: UUID] = [:]
+    @ObservationIgnored private var thumbnailRecency: [URL] = []
+    private static let thumbnailBatchSize = 4
     private static let maximumThumbnails = 64
     private var closed = false
 
@@ -197,10 +206,14 @@ final class MediaDownloadModel {
         self.tools = tools
     }
 
-    var selectedSources: [MediaSource] { sources.filter { selectedIDs.contains($0.id) } }
+    var selectedSources: [MediaSource] {
+        let ids = selectedIDs
+        return sources.filter { ids.contains($0.id) }
+    }
     var isAudioOnly: Bool { kind == .audio }
-    var hasDraft: Bool { submittedText != urls && !urls.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    var canAnalyze: Bool { !closed && (hasDraft || (!isAnalyzing && submittedText != nil)) }
+    var hasDraft: Bool { !urls.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var canAnalyze: Bool { !closed && hasDraft }
+    var canRetryAnalysis: Bool { !closed && !hasDraft && !failures.isEmpty }
     var exceedsSelectionLimit: Bool { selectedIDs.count > MediaDownloader.selectionLimit }
     var canDownload: Bool { !closed && !selectedIDs.isEmpty && !exceedsSelectionLimit }
     var hasSavedFiles: Bool { downloads.contains { $0.savedFile != nil } }
@@ -321,35 +334,54 @@ final class MediaDownloadModel {
         return current.hasSameIdentity(as: original) ? (current, status.st_nlink > 1) : nil
     }
 
-    var resolutions: [Int] {
-        let candidates = selectedIDs.isEmpty ? sources : selectedSources
-        guard let first = candidates.first else { return [] }
-        return candidates.dropFirst().reduce(Set(first.resolutions)) {
-            $0.intersection($1.resolutions)
-        }.sorted(by: >)
-    }
+    private(set) var resolutions: [Int] = []
+    private(set) var resolutionsDiffer = false
+    private(set) var trimmedCount = 0
+    private(set) var subtitles: [MediaSubtitle] = []
+    private var widths: [Int: Int] = [:]
 
-    var resolutionsDiffer: Bool {
+    private func updateOptions() {
         let candidates = selectedIDs.isEmpty ? sources : selectedSources
-        return candidates.count > 1 && resolutions.isEmpty && candidates.contains { !$0.resolutions.isEmpty }
-    }
-
-    var subtitles: [MediaSubtitle] {
-        let candidates = (selectedIDs.isEmpty ? sources : selectedSources).filter {
-            kind != .video || videoRanges[$0.id] == nil
+        var common = Set(candidates.first?.resolutions ?? [])
+        for source in candidates.dropFirst() {
+            if common.isEmpty { break }
+            common.formIntersection(source.resolutions)
         }
-        guard let first = candidates.first else { return [] }
-        return candidates.dropFirst().reduce(Set(first.subtitles)) {
-            $0.intersection($1.subtitles)
-        }.sorted {
+        resolutions = common.sorted(by: >)
+        resolutionsDiffer = common.isEmpty && candidates.contains { !$0.resolutions.isEmpty }
+        var dimensions: [Int: Int] = [:]
+        if !common.isEmpty {
+            for source in candidates {
+                for size in source.videoDimensions where common.contains(size.height) {
+                    // Zero marks conflicting widths.
+                    if let prior = dimensions[size.height], prior != size.width {
+                        dimensions[size.height] = 0
+                    } else {
+                        dimensions[size.height] = size.width
+                    }
+                }
+            }
+        }
+        widths = dimensions
+        var languages: Set<MediaSubtitle>?
+        let trimmed = kind == .video ? videoRanges : [:]
+        let ids = selectedIDs
+        trimmedCount = trimmed.keys.count { ids.contains($0) }
+        for source in candidates where trimmed[source.id] == nil {
+            if languages == nil {
+                languages = Set(source.subtitles)
+            } else {
+                languages?.formIntersection(source.subtitles)
+            }
+            if languages?.isEmpty == true { break }
+        }
+        subtitles = (languages ?? []).sorted {
             $0.language == $1.language ? !$0.automatic && $1.automatic : $0.language < $1.language
         }
     }
 
     func resolutionTitle(_ height: Int) -> String {
-        let candidates = selectedIDs.isEmpty ? sources : selectedSources
-        let widths = Set(candidates.flatMap(\.videoDimensions).filter { $0.height == height }.map(\.width))
-        if widths.count == 1, let width = widths.first { return "\(width) × \(height)" }
+        if let width = widths[height], width > 0 { return "\(width) × \(height)" }
         return "\(height)p"
     }
 
@@ -358,14 +390,13 @@ final class MediaDownloadModel {
         if let subtitle, !subtitles.contains(subtitle) { self.subtitle = nil }
     }
 
-    func prepareForMoreLinks() {
-        submittedText = nil
-        urls = ""
-    }
-
     func setVideoRanges(_ ranges: [Range<Double>], for source: MediaSource) {
         videoRanges[source.id] = ranges.isEmpty ? nil : ranges
-        if !ranges.isEmpty { selectedIDs.insert(source.id) }
+        if !ranges.isEmpty && !selectedIDs.contains(source.id) {
+            selectedIDs.insert(source.id)
+        } else {
+            updateOptions()
+        }
         normalizeOptions()
     }
 
@@ -389,11 +420,12 @@ final class MediaDownloadModel {
 
     func clearResults() {
         guard !isAnalyzing else { return }
-        submittedText = nil
         error = nil
-        for task in thumbnailWorkers.values { task.cancel() }
+        thumbnailDelay?.cancel()
+        for worker in thumbnailBatches.values { worker.cancel() }
         thumbnailQueue.removeAll()
-        requestedThumbnails.removeAll()
+        visibleThumbnails.removeAll()
+        thumbnailRecency.removeAll()
         thumbnails.removeAll()
         pages.removeAll()
         resultCounts.removeAll()
@@ -405,7 +437,8 @@ final class MediaDownloadModel {
         selectedIDs.removeAll()
         resolution = nil
         subtitle = nil
-        failures.removeAll()
+        failedPages.removeAll()
+        nextPageNumber = 1
     }
 
     func editURLs(_ text: String) {
@@ -417,12 +450,12 @@ final class MediaDownloadModel {
     func analyze(multipleOnly: Bool = false) {
         guard canAnalyze else { return }
         error = nil
-        let refresh = submittedText == urls
-        let existing = refresh ? [] : Set(pages)
-        let intake = MediaLinkIntake(urls, existing: existing)
+        let existing = Set(pages.map(\.url))
+        let intake = MediaLinkIntake(
+            urls, existing: existing.subtracting(failedPages.keys), firstNumber: nextPageNumber)
         if multipleOnly && !intake.multiple { return }
         guard !intake.exceedsLimit,
-            refresh || existing.union(failures.map(\.url)).union(intake.additions).count <= MediaDownloader.inputLimit
+            existing.union(intake.additions.map(\.url)).count <= MediaDownloader.inputLimit
         else {
             error = String(localized: "Analyze up to 100 links at a time.")
             return
@@ -435,10 +468,31 @@ final class MediaDownloadModel {
             : String(
                 localized: "Use public HTTP or HTTPS URLs without credentials for entries \(invalid).")
         guard !additions.isEmpty else {
-            if warning == nil { prepareForMoreLinks() }
+            if warning == nil { urls = "" }
             error = warning
             return
         }
+        enqueue(additions, nextNumber: intake.nextNumber, warning: warning)
+    }
+
+    func retryAnalysis(_ page: URL? = nil) {
+        guard !closed else { return }
+        let additions = pages.filter { failedPages[$0.url] != nil && (page == nil || page == $0.url) }
+        if !additions.isEmpty { enqueue(additions) }
+    }
+
+    func removeFailure(_ page: URL) {
+        guard failedPages.removeValue(forKey: page) != nil, resultCounts[page] == nil else { return }
+        pages.removeAll { $0.url == page }
+    }
+
+    func failureLabel(_ failure: MediaAnalysisFailure) -> String {
+        let host = failure.url.host() ?? ""
+        guard let page = pages.first(where: { $0.url == failure.url }) else { return host }
+        return "#\(page.number)  \(host)"
+    }
+
+    private func enqueue(_ additions: [MediaLinkIntake.Page], nextNumber: Int? = nil, warning: String? = nil) {
         let downloader: MediaDownloader
         do {
             downloader = try MediaDownloader(tools: tools)
@@ -446,15 +500,15 @@ final class MediaDownloadModel {
             self.error = UserMessages.describeActivity(error)
             return
         }
-        if refresh { clearResults() }
-        failures.removeAll { additions.contains($0.url) }
-        if pages.isEmpty && failures.isEmpty {
-            submittedText = urls
-        } else {
-            prepareForMoreLinks()
+        if let nextNumber {
+            urls = ""
+            nextPageNumber = nextNumber
         }
-        pages += additions
-        pending += additions
+        for page in additions {
+            if failedPages.removeValue(forKey: page.url) != nil { continue }
+            pages.append(page)
+        }
+        pending += additions.map(\.url)
         error = warning
         startNext(downloader)
     }
@@ -471,11 +525,11 @@ final class MediaDownloadModel {
                 do {
                     let result = try await downloader.analyze(urls: [page], images: mode)
                     guard !Task.isCancelled else { return }
-                    failures += result.failures
+                    failedPages[page] = result.failures.first
                     let added = result.sources.filter { seen.insert($0.id).inserted }
                     if !added.isEmpty {
                         resultCounts[page] = added.count
-                        let offset = pages.prefix { $0 != page }.reduce(0) { $0 + (resultCounts[$1] ?? 0) }
+                        let offset = pages.prefix { $0.url != page }.reduce(0) { $0 + (resultCounts[$1.url] ?? 0) }
                         sources.insert(contentsOf: added, at: offset)
                     }
                     selectedIDs.formUnion(
@@ -486,12 +540,13 @@ final class MediaDownloadModel {
                             return source.id
                         })
                     if selectedIDs.isEmpty { normalizeOptions() }
-                    loadThumbnails(added, downloader: downloader)
                 } catch {
                     guard !Task.isCancelled else { return }
                     self.error = UserMessages.describeActivity(error)
                 }
-                if resultCounts[page] == nil { pages.removeAll { $0 == page } }
+                if resultCounts[page] == nil && failedPages[page] == nil {
+                    pages.removeAll { $0.url == page }
+                }
                 running.remove(page)
                 pending.removeAll { $0 == page }
                 startNext(downloader)
@@ -499,29 +554,99 @@ final class MediaDownloadModel {
         }
     }
 
-    private func loadThumbnails(_ added: [MediaSource], downloader: MediaDownloader) {
-        for source in added {
-            guard requestedThumbnails.count < Self.maximumThumbnails else { break }
-            if let url = source.thumbnailURL, requestedThumbnails.insert(url).inserted { thumbnailQueue.append(url) }
+    func showThumbnail(_ source: MediaSource) {
+        guard !closed, seen.contains(source.id), let url = source.thumbnailURL else { return }
+        visibleThumbnails[source.id] = url
+        if thumbnails[url] != nil {
+            touchThumbnail(url)
+            return
         }
-        while thumbnailWorkers.count < Self.thumbnailConcurrency && !thumbnailQueue.isEmpty {
-            let id = UUID()
-            let url = thumbnailQueue.removeFirst()
-            thumbnailWorkers[id] = Task {
-                defer {
-                    thumbnailWorkers[id] = nil
-                    if !thumbnailQueue.isEmpty { loadThumbnails([], downloader: downloader) }
-                }
-                do {
-                    let image = try await downloader.thumbnail(at: url)
-                    if !Task.isCancelled { thumbnails[url] = image }
-                } catch {
-                    if Task.isCancelled { return }
-                    Logger(category: "downloads").info(
-                        "Thumbnail unavailable: \(error.localizedDescription, privacy: .private)")
-                }
+        guard !thumbnailQueue.contains(url) else { return }
+        if let id = loadingThumbnails[url], thumbnailBatches[id]?.isCancelled != true { return }
+        thumbnailQueue.append(url)
+        loadThumbnails()
+    }
+
+    func hideThumbnail(_ id: String) {
+        guard let url = visibleThumbnails.removeValue(forKey: id), !visibleThumbnails.values.contains(url) else {
+            return
+        }
+        thumbnailQueue.removeAll { $0 == url }
+        if let batch = loadingThumbnails[url] { cancelIfHidden(batch) }
+    }
+
+    private func cancelIfHidden(_ batch: UUID) {
+        let remaining = loadingThumbnails.filter { $0.value == batch }
+        if !remaining.isEmpty && !visibleThumbnails.values.contains(where: { remaining[$0] != nil }) {
+            thumbnailBatches[batch]?.cancel()
+        }
+    }
+
+    private func touchThumbnail(_ url: URL) {
+        thumbnailRecency.removeAll { $0 == url }
+        thumbnailRecency.append(url)
+        if thumbnailRecency.count > Self.maximumThumbnails {
+            let index = thumbnailRecency.firstIndex { !visibleThumbnails.values.contains($0) } ?? 0
+            thumbnails[thumbnailRecency.remove(at: index)] = nil
+        }
+    }
+
+    private func loadThumbnails() {
+        guard !thumbnailQueue.isEmpty, !closed, loadingThumbnails.count < Self.thumbnailBatchSize,
+            !thumbnailBatches.values.contains(where: { $0.isCancelled })
+        else { return }
+        if let thumbnailDelay {
+            if thumbnailQueue.count >= Self.thumbnailBatchSize - loadingThumbnails.count { thumbnailDelay.cancel() }
+            return
+        }
+        thumbnailDelay = Task {
+            defer {
+                thumbnailDelay = nil
+                loadThumbnails()
             }
+            // Coalesce newly visible rows and freed slots.
+            if thumbnailQueue.count < Self.thumbnailBatchSize - loadingThumbnails.count {
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            guard !Task.isCancelled, !thumbnailQueue.isEmpty,
+                !thumbnailBatches.values.contains(where: { $0.isCancelled })
+            else { return }
+            let batch = Array(thumbnailQueue.prefix(Self.thumbnailBatchSize - loadingThumbnails.count))
+            thumbnailQueue.removeFirst(batch.count)
+            let id = UUID()
+            for url in batch { loadingThumbnails[url] = id }
+            thumbnailBatches[id] = Task { await fetchThumbnails(batch, id: id) }
         }
+    }
+
+    private func fetchThumbnails(_ batch: [URL], id: UUID) async {
+        defer {
+            thumbnailBatches[id] = nil
+            loadingThumbnails = loadingThumbnails.filter { $0.value != id }
+            loadThumbnails()
+        }
+        do {
+            let downloader = try MediaDownloader(tools: tools)
+            let images = try await downloader.thumbnails(at: batch) { [self] url, image in
+                await receivedThumbnail(image, at: url, batch: id)
+            }
+            if images.count < batch.count { Logger(category: "downloads").info("Some thumbnails unavailable") }
+        } catch {
+            if Task.isCancelled { return }
+            Logger(category: "downloads").info(
+                "Thumbnail unavailable: \(error.localizedDescription, privacy: .private)")
+        }
+    }
+
+    private func receivedThumbnail(_ image: CGImage?, at url: URL, batch: UUID) {
+        guard !Task.isCancelled else { return }
+        loadingThumbnails[url] = nil
+        if let image, visibleThumbnails.values.contains(url) {
+            thumbnails[url] = image
+            touchThumbnail(url)
+        }
+        cancelIfHidden(batch)
+        loadThumbnails()
     }
 
     /// Detection reveals no clipboard contents.
@@ -553,20 +678,19 @@ final class MediaDownloadModel {
 
     func addDroppedLinks(_ dropped: [String]) {
         guard !closed, !dropped.isEmpty else { return }
-        if submittedText != nil { prepareForMoreLinks() }
         let existing = urls.trimmingCharacters(in: .whitespacesAndNewlines)
         urls = ([existing].filter { !$0.isEmpty } + dropped).joined(separator: "\n")
         analyze()
     }
 
-    func cancelAnalysis() {
+    func cancelAnalysis(restoringAllPages: Bool = false) {
         for task in workers.values { task.cancel() }
         running.removeAll()
-        pages.removeAll { resultCounts[$0] == nil }
+        let stopped = restoringAllPages ? pages.map(\.url.absoluteString) : pending.map(\.absoluteString)
+        let stoppedPages = Set(pending)
+        pages.removeAll { stoppedPages.contains($0.url) }
         let draft = hasDraft ? [urls] : []
-        let stopped = pending.map(\.absoluteString)
         pending.removeAll()
-        submittedText = nil
         if !closed && !stopped.isEmpty { urls = (stopped + draft).joined(separator: "\n") }
     }
 
@@ -575,7 +699,7 @@ final class MediaDownloadModel {
             commitName()
             return
         }
-        if hasDraft || sources.isEmpty { analyze() } else { download(start) }
+        if hasDraft { analyze() } else { download(start) }
     }
 
     func download(_ start: StartDownloads) {
@@ -599,24 +723,34 @@ final class MediaDownloadModel {
             let outcome = await started.task.value
             self?.finish(started.batchID, outcome: outcome)
         }
-        for id in selectedIDs {
+        removeSources(selectedIDs)
+    }
+
+    func removeSources(_ ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        if let editingID, ids.contains(editingID) { cancelName() }
+        for id in ids {
             customNames[id] = nil
             videoRanges[id] = nil
+            hideThumbnail(id)
         }
         var offset = 0
-        for page in pages {
+        for (page, _) in pages {
             guard let count = resultCounts[page] else { continue }
-            let remaining = sources[offset..<(offset + count)].count { !selectedIDs.contains($0.id) }
+            let remaining = sources[offset..<(offset + count)].count { !ids.contains($0.id) }
             resultCounts[page] = remaining == 0 ? nil : remaining
             offset += count
         }
-        pages.removeAll { resultCounts[$0] == nil && !pending.contains($0) }
-        sources.removeAll { selectedIDs.contains($0.id) }
-        seen.subtract(selectedIDs)
-        selectedIDs.removeAll()
+        let retainedPages = Set(pending).union(failedPages.keys)
+        pages.removeAll { resultCounts[$0.url] == nil && !retainedPages.contains($0.url) }
+        sources.removeAll { ids.contains($0.id) }
+        seen.subtract(ids)
+        selectedIDs.subtract(ids)
+        let retained = Set(sources.compactMap(\.thumbnailURL))
+        thumbnailRecency.removeAll { !retained.contains($0) }
+        thumbnails = thumbnails.filter { retained.contains($0.key) }
         normalizeOptions()
-        if !hasDraft { prepareForMoreLinks() }
-        if sources.isEmpty && !isAnalyzing && failures.isEmpty { clearResults() }
+        if !hasDraft { urls = "" }
     }
 
     func canRetry(_ download: Download, progress: JobCenter.ActiveBatch?) -> Bool {
@@ -768,7 +902,9 @@ final class MediaDownloadModel {
         closed = true
         cancelAnalysis()
         clearResults()
-        for task in Array(workers.values) + Array(thumbnailWorkers.values) { await task.value }
+        for task in Array(workers.values) { await task.value }
+        await thumbnailDelay?.value
+        for worker in Array(thumbnailBatches.values) { await worker.value }
     }
 }
 
@@ -786,10 +922,13 @@ struct MediaDownloadView: View {
     let start: MediaDownloadModel.StartDownloads
     let progress: (UUID) -> JobCenter.ActiveBatch?
     @FocusState private var urlsFocused: Bool
+    @FocusState private var resultsFocused: Bool
+    @State private var highlightedID: String?
     @FocusState private var focusedName: String?
     @State private var trimming: MediaSource?
 
     private var linkPrompt: LocalizedStringKey {
+        if model.canDownload { return "Paste another link or press Return to download the selection" }
         if model.isAnalyzing || !model.sources.isEmpty || !model.downloads.isEmpty { return "Add more links" }
         return "Paste links separated by spaces or new lines"
     }
@@ -818,6 +957,11 @@ struct MediaDownloadView: View {
             }
         }
         .onAppear { urlsFocused = true }
+        .onKeyPress(keys: ["l"], phases: .down) { key in
+            guard key.modifiers == .command else { return .ignored }
+            urlsFocused = true
+            return .handled
+        }
         .onChange(of: model.selectedIDs) { model.normalizeOptions() }
         .onChange(of: model.kind) { model.normalizeOptions() }
         .onChange(of: focusedName) { previous, current in
@@ -850,19 +994,22 @@ struct MediaDownloadView: View {
                     .controlSize(.large)
                     .focused($urlsFocused)
                     .onSubmit { model.submitURLs(start) }
-                    .accessibilityLabel(Text("Paste links separated by spaces or new lines"))
-                if !model.hasDraft && !model.urls.isEmpty && (model.isAnalyzing || !model.sources.isEmpty) {
-                    Button("Add Links") {
-                        model.prepareForMoreLinks()
-                        urlsFocused = true
+                    .onKeyPress(.downArrow) {
+                        guard !model.hasDraft, let first = model.sources.first else { return .ignored }
+                        highlightedID = first.id
+                        resultsFocused = true
+                        return .handled
                     }
-                    .controlSize(.large)
+                    .accessibilityLabel(Text("Paste links separated by spaces or new lines"))
+                let retry = model.canRetryAnalysis
+                Button(retry ? String(localized: "Retry Failed Links") : String(localized: "Analyze")) {
+                    if retry { model.retryAnalysis() } else { model.analyze() }
+                    urlsFocused = true
                 }
-                Button("Analyze") { model.analyze() }
-                    .controlSize(.large)
-                    .keyboardShortcut("r", modifiers: .command)
-                    .help(String(localized: "Analyze Links (⌘R)"))
-                    .disabled(!model.canAnalyze)
+                .controlSize(.large)
+                .keyboardShortcut("r", modifiers: .command)
+                .help(retry ? String(localized: "Retry Failed Links (⌘R)") : String(localized: "Analyze Links (⌘R)"))
+                .disabled(!model.canAnalyze && !retry)
             }
             if model.isAnalyzing {
                 HStack {
@@ -907,12 +1054,12 @@ struct MediaDownloadView: View {
                 }
             }
         } else {
-            List {
+            List(selection: $highlightedID) {
                 if let error = model.error { ProblemLabel(text: error) }
                 failureList
                 if !model.sources.isEmpty {
                     Section {
-                        ForEach(model.sources) { source in sourceRow(source) }
+                        ForEach(model.sources) { source in sourceRow(source).tag(source.id) }
                     } header: {
                         HStack {
                             Text("\(model.selectedIDs.count) of \(model.sources.count) selected")
@@ -949,6 +1096,29 @@ struct MediaDownloadView: View {
             }
             .listStyle(.inset)
             .alternatingRowBackgrounds(.disabled)
+            .focused($resultsFocused)
+            .onDeleteCommand {
+                guard model.editingID == nil, let highlightedID else { return }
+                removeSource(highlightedID)
+            }
+            .onKeyPress(keys: [.space], phases: .down) { key in
+                guard key.modifiers.isEmpty, model.editingID == nil, let highlightedID,
+                    model.sources.contains(where: { $0.id == highlightedID })
+                else { return .ignored }
+                model.selectedIDs.formSymmetricDifference([highlightedID])
+                return .handled
+            }
+        }
+    }
+
+    private func removeSource(_ id: String) {
+        guard let index = model.sources.firstIndex(where: { $0.id == id }) else { return }
+        model.removeSources([id])
+        if model.sources.isEmpty {
+            highlightedID = nil
+            urlsFocused = true
+        } else {
+            highlightedID = model.sources[min(index, model.sources.count - 1)].id
         }
     }
 
@@ -1085,8 +1255,11 @@ struct MediaDownloadView: View {
                 .help(
                     canTrim ? String(localized: "Trim") : String(localized: "Trimming requires a known video length."))
             }
+            removeButton(source.title) { removeSource(source.id) }
         }
         .padding(.vertical, 4)
+        .onAppear { model.showThumbnail(source) }
+        .onDisappear { model.hideThumbnail(source.id) }
         .contextMenu {
             Button("Rename") { model.editName(source) }
             Link("Open Source Page", destination: source.webpageURL)
@@ -1133,16 +1306,37 @@ struct MediaDownloadView: View {
         }
     }
 
+    private func removeButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "xmark.circle.fill")
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel(Text("Remove from List"))
+        .accessibilityValue(Text(verbatim: title))
+        .help("Remove from List")
+    }
+
     @ViewBuilder private var failureList: some View {
         if !model.failures.isEmpty {
             DisclosureGroup(String(localized: "URLs that could not be analyzed")) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(model.failures.enumerated()), id: \.offset) { _, failure in
-                            Text(
-                                "\(failure.url.host() ?? "") — \(UserMessages.downloadReason(failure.message))"
-                            )
-                            .textSelection(.enabled)
+                        ForEach(model.failures, id: \.url) { failure in
+                            let label = model.failureLabel(failure)
+                            HStack {
+                                Text(verbatim: "\(label) — \(UserMessages.downloadReason(failure.message))")
+                                    .textSelection(.enabled)
+                                Spacer()
+                                Button("Retry") { model.retryAnalysis(failure.url) }
+                                    .buttonStyle(.link)
+                                    .accessibilityValue(Text(verbatim: label))
+                                removeButton(label) { model.removeFailure(failure.url) }
+                            }
+                            .focusable()
+                            .onDeleteCommand { model.removeFailure(failure.url) }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1161,7 +1355,7 @@ struct MediaDownloadView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
         } else {
-            let trimmed = model.kind == .video ? model.selectedIDs.count { model.videoRanges[$0] != nil } : 0
+            let trimmed = model.trimmedCount
             let allTrimmed = trimmed > 0 && trimmed == model.selectedIDs.count
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .bottom, spacing: 16) {
@@ -1289,7 +1483,7 @@ struct MediaDownloadView: View {
                 urlsFocused = true
             }
             .buttonStyle(.borderedProminent)
-            .keyboardShortcut(model.editingID == nil ? .defaultAction : nil)
+            .keyboardShortcut(model.editingID == nil && !model.hasDraft ? .defaultAction : nil)
             .disabled(!model.canDownload)
         }
         .padding(16)

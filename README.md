@@ -18,7 +18,15 @@ Select files or folders in Finder, right-click, and choose an action from **MacE
 
 When you convert, compress or edit images, video or audio, MacEase leaves out embedded details such as location, title and cover art. This applies to **Replace original** too. Keep the original if you need those details.
 
-Opening or switching to Finder brings visible MacEase windows to the current Space. Finder keeps keyboard focus. Click a Finder window from MacEase to keep it on top. Right-clicking brings only Finder forward.
+Opening or switching to Finder brings visible MacEase windows to the current Space. Finder keeps keyboard focus. Click a Finder window from MacEase to keep it on top. A right-click leaves Finder in front until you choose an action that opens a window.
+
+The storage bar is on by default. In Finder, choose **View > Show Status Bar** to see available space, total capacity and the combined size of selected files. MacEase needs Accessibility to place the bar and Finder Automation to show selection details. If the selection includes a folder or an unknown size, only the count appears.
+
+In **Settings > Finder Windows**, you can enable a double right-click for the MacEase menu or hold the right button for a radial menu. Both are off by default. Assign Option to either gesture if another app uses it. Choose **Customize and Try…** to assign directions by file type.
+
+Select files in Finder and choose **Quick Search…** from the MacEase menu bar icon. Search for a format, size or saved workflow. In the release build, you can assign a keyboard shortcut to **MacEase…** under **System Settings > Keyboard > Keyboard Shortcuts > Services**. Set up exports and numbered sorting in **Settings > Workflows**. For a custom image or video size, use **Preview…** to compare the original and the trial result.
+
+To reuse a supported operation from this session, select new files and choose **Repeat on Finder Selection…** from the recent operation in the menu bar. Use **Settings > Advanced > Transfer Settings** to move menu layouts, presets and workflows to another Mac. Folder permissions and history stay on this Mac.
 
 Background jobs leave Finder in focus. To check progress, choose **Show Activity** from the MacEase menu bar icon. Activity opens automatically only for problems or questions. Successful jobs disappear immediately. To undo one, find it in the menu bar and click **Undo**.
 
@@ -45,8 +53,9 @@ Retry a failed download in either window. The download row follows the new attem
 - **Organize a folder.** Choose **Analyze…** to see what takes up space in a folder. **Remove Duplicates…** compares files byte for byte and keeps at least one copy of each. **Remove Empty Folders…** lets you review the folders before moving them to the Trash. With **Organize…**, you can review the folders Apple Intelligence suggests before moving any files.
 - **Change directories in Terminal.** Right-click a folder and choose **MacEase ▸ Copy Path**. In Terminal, type `cd` followed by a space, paste the path, and press Return. MacEase adds shell quotes when needed, including for paths with spaces.
 - **Rename files in order.** In Finder, right-click an empty area inside a folder and choose **MacEase ▸ Rename…**. Filter by type or extension, sort the files, then choose **1, 2, 3**, **a, b, c** or **A, B, C**. Check the preview before clicking **Rename**. To rename several folders themselves, select them together and right-click. Use an APFS volume for sequences. They’re unavailable on exFAT and FAT32.
-- **Inspect a CSV or ZIP file.** Turn on **Show Finder Preview** to sort CSV columns or browse a ZIP without extracting it. Drag the panel’s outer edge to resize it. If neither side of Finder has room, click the tab to expand it.
-- **Download several videos.** Right-click the destination folder, choose **yt-dlp…**, and paste public links separated by spaces or new lines. Click a title to change the saved name. Choose **Trim…** to keep up to eight parts of a video. MacEase downloads the full video temporarily and saves the selected parts as one MP4 without subtitles. Video and audio each remember your last format. All three modes start with the original format.
+- **Inspect a CSV or ZIP file.** Turn on **Show Finder Preview** to sort CSV columns or browse a ZIP without extracting it. Drag the panel’s outer edge to resize it. If neither side of Finder has room, click the tab to expand it. Choose **Finder Preview** from the MacEase menu bar icon to bring the pane back.
+- **Keep the original soundtrack.** Choose **Extract Audio > Extract Original Audio** to copy the audio without re-encoding. For conversions, choose the bitrate in **Settings > Audio**. New settings start at 320 kbps for MP3, 256 kbps for AAC and Vorbis, and 192 kbps for Opus. Existing preferences stay in place.
+- **Download several videos.** Right-click the destination folder, choose **yt-dlp…**, and paste public links separated by spaces or new lines. Press Return after each link to keep adding videos. Thumbnails appear as they arrive. If analysis fails or a playlist has no available items, click **Retry** on one row or press **⌘R** in the empty field to retry all failed links. Remove a row with **×** or press Return in the empty field to download checked items. Click a title to change the saved name. Choose **Trim…** to keep up to eight parts of a video. MacEase downloads the full video temporarily and saves the selected parts as one MP4 without subtitles. Video and audio each remember your last format. All three modes start with the original format.
 - **Number saved downloads.** Click **Rename Downloaded Files…** to preview **1, 2, 3** in **Download Order** and see how many subtitles will also change. Subtitles follow their video through Rename and Undo. The rows and **Show in Finder** update together.
 - **Troubleshoot locally.** Open **Diagnostics & Logs…** from the menu bar. **Report Issue…** previews a draft with predefined fields and optional environment details. MacEase sends nothing. Only opening the GitHub form in your browser shares those fields. Logs and file details stay out.
 
@@ -107,8 +116,10 @@ git clone https://github.com/TKY-27/MacEase.git
 cd MacEase
 make bootstrap     # install build tools, compile dependencies, generate project
 make install-dev   # build, locally sign, and launch MacEase Dev in /Applications
-make test          # run build-script, isolation, Go bridge, and Swift package tests
+make test-quick    # daily checks without the two real-time download tests
 ```
+
+Use `make test` for all package checks or `make test-device` for the full build, package and host checks on a Mac.
 
 ## Documentation
 

@@ -28,7 +28,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var router: RequestRouter?
     private var finderService: FinderService?
     private var statusItem: StatusItemController?
-    private var menuFile: MenuFile?
     private var launchFinished = false
     private var terminationPending = false
     private var pendingURLs: [URL] = []
@@ -74,14 +73,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         jobs.presentFailure = { [weak panels] in panels?.showFailure($0, message: $1, context: $2) }
         let activity = ActivityWindow(jobs: jobs, notifier: notifier)
         self.activity = activity
-        let diagnostics = DiagnosticsWindow(snapshot: { [settings, folders, weak jobs] in
+        let diagnostics = DiagnosticsWindow(snapshot: { [settings, folders, weak jobs, weak finderClicks] in
             await DiagnosticsSnapshot.capture(
                 history: engine.history, folders: folders.locations,
                 finder: {
                     .init(
                         previewEnabled: settings.finderPreviewEnabled, previewDocked: finderPreview.isPreviewDocked,
                         storageBarEnabled: settings.finderStorageBarEnabled,
-                        storageBarVisible: finderPreview.isStorageBarVisible)
+                        storageBarVisible: finderPreview.isStorageBarVisible,
+                        gesturesEnabled: settings.doubleRightClick != .off || settings.holdRightClick != .off,
+                        gesturesMonitoring: finderClicks?.gestures?.isMonitoring == true)
                 },
                 organization: { organization.diagnosticsCounts },
                 recentDownloadFailure: jobs?.recentDownloadFailure)
@@ -92,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.finderCommands = finderCommands
         router = RequestRouter(
             configuration: configuration, jobs: jobs, notifier: notifier,
-            menuFile: { [weak self] in self?.menuFile },
+            menuFile: { [weak self] in self?.settings.currentMenuFile },
             openApp: { [weak self] in self?.openApp() },
             openUpdate: { [weak self] in self?.showUpdate() },
             openPreview: { [weak self] in self?.finderPreview?.toggle() },
@@ -112,8 +113,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notifier.onDismissBatch = { [weak activity] in activity?.dismissBatch($0) }
         notifier.onOpenUpdate = { [weak self] in self?.showUpdate() }
         makeWindows(jobs: jobs)
+        let service = FinderService(settings: settings, jobs: jobs)
+        finderService = service
         statusItem = StatusItemController(
             configuration: configuration, jobs: jobs, settings: settings, updates: updates,
+            finderService: service, finderPreview: finderPreview,
             showProgress: { [weak activity] in activity?.show() },
             openUpdate: { [weak self] in self?.showUpdate() },
             openDiagnostics: { [weak self] in self?.diagnostics?.show() },
@@ -143,12 +147,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         refreshMenuFile()
         observeAvailableUpdate()
-        let service = FinderService(catalog: { [weak self] in self?.menuFile }, jobs: jobs)
-        finderService = service
         NSApp.servicesProvider = service
         NSUpdateDynamicServices()
         finderPreview.start()
         if configuration.interactive {
+            settings.onGestureChange = { [weak self] in self?.configureFinderGestures() }
+            configureFinderGestures()
             finderClicks.onSuppressCompanionSurface = finderCompanions.suppressCompanionSurface
             finderClicks.onDirectLeftClickFinderWindow = finderCompanions.directLeftClickFinderWindow
             finderCompanions.start()
@@ -309,6 +313,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         urls.forEach { router?.route($0) }
     }
 
+    private func configureFinderGestures() {
+        guard settings.doubleRightClick != .off || settings.holdRightClick != .off else {
+            finderClicks.gestures = nil
+            return
+        }
+        finderClicks.gestures = FinderMenuGestures(
+            doubleClick: settings.doubleRightClick, hold: settings.holdRightClick, settings: settings.finderGestures,
+            catalog: { [weak self] in self?.settings.currentMenuFile },
+            route: { [weak self] url in
+                guard let self, launchFinished, !terminationPending else { return }
+                router?.route(url)
+            })
+    }
+
     private func settingsChanged() {
         // Parent checkboxes change dozens of entries.
         if !menuWriteScheduled {
@@ -366,12 +384,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func writeMenuFile() throws {
         let inputs = currentMenuInputs
-        menuFile = try MenuFileWriter(configuration: configuration).write(
-            visibleOperations: inputs, hiddenEntries: settings.hiddenEntries, settings: settings.planning,
+        let snapshot = settings.planning
+        settings.currentMenuFile = try MenuFileWriter(configuration: configuration).write(
+            visibleOperations: inputs, hiddenEntries: settings.hiddenEntries, settings: snapshot,
             monitoredPaths: folders.monitoredPaths, arrangement: settings.menuArrangement,
             availableVersion: updates.availableVersion, previewOpen: settings.finderPreviewEnabled,
             newFileTemplates: settings.enabledNewFileTemplates
         )
+        settings.menuPresets = snapshot.platformPresets
         menuInputs = inputs
     }
 

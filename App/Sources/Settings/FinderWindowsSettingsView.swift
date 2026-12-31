@@ -27,21 +27,59 @@ struct FinderWindowsSettingsView: View {
                 Text("Storage Bar")
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Shows available space and the number of selected items at the bottom of Finder windows.")
+                    Text(
+                        "Shows available space, the selection count and the combined size of selected files when available."
+                    )
                     if store.finderStorageBarEnabled && !finderShowsStatusBar {
                         Text("To see it, choose View > Show Status Bar in Finder.")
+                    }
+                }
+            }
+            Section {
+                gesturePicker("Double-click for MacEase Menu", selection: $store.doubleRightClick)
+                if store.doubleRightClick != .off {
+                    speedPicker("Double-click speed", selection: $store.finderGestures.doubleSpeed)
+                }
+                gesturePicker("Hold for Radial Menu", selection: $store.holdRightClick)
+                if store.holdRightClick != .off {
+                    speedPicker("Hold speed", selection: $store.finderGestures.holdSpeed)
+                }
+            } header: {
+                Text("Finder Right-Click Gestures")
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Choose Option if another app uses the same gesture. Requires Accessibility and Automation.")
+                    if store.doubleRightClick != .off {
+                        let delay = Int(store.finderGestures.doubleSpeed.doubleInterval * 1000)
+                        Text("A single right-click waits up to \(delay) ms for a second click.")
+                    }
+                    if store.holdRightClick != .off {
+                        let delay = Int(store.finderGestures.holdSpeed.holdInterval * 1000)
+                        Text("Hold for \(delay) ms, then slide to an action. Release in the center to cancel.")
+                    }
+                }
+            }
+            if let file = store.currentMenuFile {
+                Section("Radial Menu") {
+                    Picker("Menu size", selection: $store.finderGestures.size) {
+                        Text("Small").tag(FinderGestureSettings.Size.small)
+                        Text("Standard").tag(FinderGestureSettings.Size.standard)
+                        Text("Large").tag(FinderGestureSettings.Size.large)
+                    }
+                    DisclosureGroup("Customize and Try…") {
+                        FinderGestureEditor(file: file, settings: $store.finderGestures)
                     }
                 }
             }
             Section("Permissions") {
                 permissionRow(
                     title: Text("Accessibility"),
-                    detail: Text("Places the preview beside Finder windows and the storage bar along the bottom."),
+                    detail: Text("Positions Finder panels and identifies the file you right-click."),
                     status: accessibilityAllowed ? .allowed : .denied,
                     open: SystemSettingsPane.accessibility, openLabel: Text("Open Accessibility Settings"))
                 permissionRow(
                     title: Text("Automation"),
-                    detail: Text("Lets the preview and the storage bar follow the selection in Finder."),
+                    detail: Text("Reads your Finder selection for previews, the storage bar and gestures."),
                     status: automation,
                     open: SystemSettingsPane.automation, openLabel: Text("Open Automation Settings"))
             }
@@ -108,6 +146,28 @@ struct FinderWindowsSettingsView: View {
         }
     }
 
+    private func speedPicker(_ title: LocalizedStringKey, selection: Binding<FinderGestureSettings.Speed>) -> some View
+    {
+        Picker(title, selection: selection) {
+            Text("Fast").tag(FinderGestureSettings.Speed.fast)
+            Text("Standard").tag(FinderGestureSettings.Speed.standard)
+            Text("Slow").tag(FinderGestureSettings.Speed.slow)
+        }
+    }
+
+    private func gesturePicker(_ title: LocalizedStringKey, selection: Binding<FinderMenuTrigger>) -> some View {
+        Picker(title, selection: selection) {
+            Text("Off").tag(FinderMenuTrigger.off)
+            Text("Right-Click").tag(FinderMenuTrigger.plain)
+            Text("⌥ Option + Right-Click").tag(FinderMenuTrigger.option)
+        }
+        .onChange(of: selection.wrappedValue) { _, trigger in
+            guard trigger != .off else { return }
+            accessibilityAllowed = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+            Task { await refreshPermissions(asking: true) }
+        }
+    }
+
     private func permissionRow(
         title: Text, detail: Text, status: FinderPermissionStatus?, open: URL?, openLabel: Text
     ) -> some View {
@@ -151,11 +211,11 @@ struct FinderWindowsSettingsView: View {
         for url in panel.urls { store.finderPreview.addTrustedFolder(url) }
     }
 
-    private func refreshPermissions() async {
+    private func refreshPermissions(asking: Bool = false) async {
         accessibilityAllowed = AXIsProcessTrusted()
         finderShowsStatusBar = FinderStorageBarGeometry.finderShowsStatusBar()
         let status = await Task.detached(priority: .utility) {
-            FinderSelectionReader.automationPermission(asking: false)
+            FinderSelectionReader.automationPermission(asking: asking)
         }.value
         automation = FinderPermissionStatus(automation: status)
     }

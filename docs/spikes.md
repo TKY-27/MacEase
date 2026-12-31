@@ -8,10 +8,310 @@ This log records measured macOS framework behavior, memory and latency experimen
 - **Finder & Preview**: [Finder Sync spike](#finder-sync-spike-2026-10-20) · [Finder Services](#finder-services-and-playback-speed-timing-2026-10-28) · [Docked host panel](#finder-docked-host-panel-2026-11-17) · [Motion sampling](#finder-pane-motion-sampling-2026-12-03) · [Real Finder docking](#docking-against-real-finder-2026-12-03) · [Live Text latency](#finder-preview-live-text-latency-2026-12-07)
 - **File safety & archives**: [Exclusive publication on exFAT/FAT32](#2026-11-24-exclusive-publication-on-exfat-and-fat32) · [Low-space HatchZip extraction](#segment-editing-and-low-space-extraction-2026-10-30) · [Selective ZIP reads & SVG](#svg-preparation-and-selective-zip-reads-2026-10-26) · [Base64 padding](#foundation-base64-padding-2026-12-03)
 - **Images & editor**: [HDR auxiliary images](#hdr-auxiliary-images-2026-10-21) · [PNG buffer reclamation](#png-work-buffer-reclamation-2026-11-02) · [Join Images memory](#join-images-encoding-memory-2026-12-07) · [PencilKit ink & screen color sampler](#pencilkit-ink-rasterization-and-the-screen-colour-sampler-2026-12-07) · [Redaction stage & chroma](#redaction-stage-decoded-chroma-and-drag-cost-2026-12-07) · [Metal shader cache repeatability](#photo-export-and-the-metal-shader-cache-2026-12-07)
-- **Video, audio & downloads**: [Native timecode](#native-timecode-output-support-2026-11-24) · [Editor reverse & GOP timing](#editor-reverse-and-overlay-frame-timing-2026-11-24) · [Audio packet copy & HE-AAC / Matroska priming](#audio-copy-and-mp3-gapless-output-2026-11-05) · [Download latency](#media-analysis-and-download-latency-2026-12-03) · [MP4 faststart in-place writes](#2026-12-07--mp4-faststart-writes-in-place)
+- **Video, audio & downloads**: [Compression and format checks](#compression-and-format-checks-2026-12-31) · [Audio quality and media work](#audio-quality-and-media-work-2026-12-31) · [Native timecode](#native-timecode-output-support-2026-11-24) · [Editor reverse & GOP timing](#editor-reverse-and-overlay-frame-timing-2026-11-24) · [Audio packet copy & HE-AAC / Matroska priming](#audio-copy-and-mp3-gapless-output-2026-11-05) · [Download latency](#media-analysis-and-download-latency-2026-12-03) · [MP4 faststart in-place writes](#2026-12-07--mp4-faststart-writes-in-place)
 - **Documents, text & AI runtimes**: [Photo-sized DOCX to PDF](#photo-sized-docx-to-pdf-2026-12-07) · [Word picture import](#word-picture-import-2026-12-07) · [Streaming text & JSON memory](#v100-candidate-verification-2026-10-23) · [TOML ownership](#toml-ownership-2026-10-21) · [ONNX Runtime document provenance](#onnx-runtime-document-availability-2026-11-24)
 
 ---
+
+## Reusing preview work (2027-01-01)
+
+Apple M5, macOS 27.2.1, SwiftPM debug engine. An optimized Swift driver
+used synthetic local files and a continuous clock. Each timing is the
+median of four runs per path in the same build, alternating paths.
+The measurements cover individual steps with no UI or file commit.
+
+- **JPEG confirmation.** Preview a 4,000 × 3,000 JPEG (699,277 bytes)
+  with a 400,000-byte limit. Run the planner's compression item again
+  with and without the preview hint. A fresh search took 193.5 ms and
+  eight encodes. Reusing quality and scale took 24.8 ms and one encode.
+  All eight outputs were byte-identical at 394,875 bytes. Both paths
+  exclude preview generation. A separate 512 × 384 check with a limit
+  of two thirds of each input size also produced identical bytes with
+  one final encode for JPEG, WebP, HEIC, AVIF and JPEG XL.
+- **MP4 size check.** On a 48.17-second 720p HEVC/AAC file, checking
+  visible samples against a 12,000,000-byte cap took 0.115 ms. Writing
+  and verifying the copy that this check avoids took 149.5 ms. The
+  copied video alone occupied 36,939,448 bytes. The required video
+  re-encode falls outside both measurements.
+- **FLV opening.** Opening a 301.65-second 720p H.264/AAC file
+  (103,883,876 bytes) and creating a packet reader took 13.49 ms
+  with full inspection and 0.296 ms in preview mode. Both reported
+  two tracks and the same duration. This file declared its duration.
+  Missing duration still requires a scan. Saving keeps full inspection.
+
+### Reopening previews, FLV readers and MP4 downloads
+
+On the same Mac, a Swift driver linked the debug engine and alternated
+paths for five measured pairs after one warm-up pair. The app and package
+tests were also running. These medians cover local processing only.
+
+- **Reopening a JPEG comparison.** A 1,800 × 1,200 synthetic JPEG
+  (1,172,180 bytes) targeted 234,436 bytes. Preparing the comparison
+  took 131.6 ms with a new search and 30.9 ms with the matching hint.
+  Both paths encoded the file again. All trials produced the same
+  measured output size and decoded comparison pixels.
+- **Saving an explicit MP4.** A local transfer fixture supplied a
+  20-second 720p H.264/AAC file. The bundled tools took 271.5 ms
+  with the movie header at the end and 141.7 ms with it at the
+  beginning. The latter kept the file byte for byte. Both outputs
+  matched on all 1,539 packet payloads, timestamps, durations and
+  flags. The timer included local staging and verification and excluded
+  site access and final publication.
+- **Reopening an FLV reader.** A 60.14-second H.264/AAC file
+  (18,915,443 bytes) took 1.67 ms to open and read the first packet
+  with a full scan. Reusing the initial inspection took 0.059 ms.
+  This saving applies to subsequent readers of the same input.
+  Both readers returned identical tracks and all 4,617 packets.
+  Replacing the file at the same path with an identical copy caused
+  the reader to reject the old inspection.
+- **Audio refinement under disk pressure.** A 32 MiB HFS+ test image
+  ran out of room even for a new empty file. Creating an Ogg writer
+  returned `ENOSPC`. Passing the real creation failure from each of
+  the Vorbis and Opus encoders through the target-size search retained
+  the earlier 900-byte candidate and left the original intact.
+
+### Reopening Ogg audio for size searches
+
+On the same Mac, a 180-second stereo Opus file at 48 kHz occupied
+4,374,895 bytes. Across eight alternating pairs of runs, the median
+time to open the reader and decode the first chunk fell from 2.19 ms
+to 0.219 ms when reusing the first inspection. Both readers decoded
+all 8,640,000 frames identically. This measures only reader startup.
+Each bitrate trial still encodes the audio.
+
+## Audio quality and media work (2026-12-31)
+
+Apple M5, macOS 27.2.1. The review inventoried the Swift sources under
+App, FinderSync, MenuCatalog, Engine and Formats and followed the media,
+file publication, archive, preview and text-conversion paths. Measurements
+below apply to the indicated paths only.
+
+### Audio extraction
+
+Two eight-second 48 kHz stereo MP4s carried the same test signal as
+24-bit ALAC and as 256 kbps AAC. Each channel combined different tones
+from 421 Hz through 19.2 kHz with low-level seeded noise. Run each
+through all eleven `AudioFormat` choices in `VideoAudio.extract`.
+Decode the source and result independently with FFmpeg 9.1. Align
+priming by cross-correlation, exclude 5,000 frames at each end for the
+signal comparison, and check length separately. No gain matching.
+The following SNR values use the worse channel of the ALAC input.
+This is a stress signal, not a listening test or a codec ranking.
+
+| Output | Previous / new kbps | Previous / new SNR in dB |
+| --- | --- | --- |
+| MP3 CBR | 192 / 320 | 16.5 / 28.0 |
+| AAC in M4A | 192 / 256 | 25.0 / 27.8 |
+| Raw AAC | 192 / 256 | 25.2 / 27.9 |
+| Ogg Vorbis | 192 / 256 | 25.2 / 26.9 |
+| Opus | 128 / 192 | 10.6 / 22.7 |
+
+MP3 energy from 16 to 20 kHz was 3.3 dB below the reference at 192 kbps
+and within 0.1 dB at 320. AAC in MP4 copied to M4A unchanged. MP3 from
+that AAC grew from 193,580 to 322,604 bytes. Decoded AAC exported to WAV
+grew from 1,540,096 to 2,308,096 bytes. Its measured SNR relative to the
+decoded source rose from 86.6 to 132.3 dB with 24-bit samples. Raw ADTS
+has no equivalent of the MP4 edit list. On this encode it had 2,112
+priming frames and 3,072 extra frames in total.
+
+For the 24-bit ALAC source, WAV, AIFF, FLAC, PCM CAF and both ALAC outputs
+matched all 384,000 stereo frames. For ALAC, use Apple's `afconvert` to
+decode to Float32 WAV. FFmpeg 9.0.3 and 9.1 with default trimming returned
+1,024 fewer frames on these M4A and CAF outputs. The last compressed packet
+already contained 3,072 of a nominal 4,096 samples. With
+`-flags2 +skip_manual` the full count was present. Keep the Apple timing
+information and track this as a player compatibility issue.
+
+### MP3 duration on macOS
+
+At 44.1 kHz and 320 kbps, a 0.75-second trim contains 33,075 frames.
+With the Info marker, AVAudioFile reported 34,227 frames, returned
+33,984 and then raised OSStatus −39. Changing the read size did not
+help. With the Xing marker and a recomputed LAME tag CRC, the same
+audio packets decoded to 33,075 frames. The encoded bitrate stayed
+constant. Some tools may infer a variable rate from the marker alone.
+
+The comparison covered mono and stereo at 44.1 and 48 kHz, all eight
+CBR rates and seven input lengths (1,152, 1,153, 33,075, 36,000,
+88,200, 96,000 and 957,440 frames). With Info, 38 of 224 AVAudioFile
+reads gave a wrong length, including 14 read failures. With Xing,
+AVAudioFile and the bundled FFmpeg both returned the expected frame
+counts in all 224 cases. This supersedes the earlier observation
+about the extra tail frame for local MP3 encoding.
+
+### Loudness and channel layout
+
+For each layout from mono through 7.1, drive one channel at a time with
+a 1 kHz sine at −20 dBFS for two seconds at 48 kHz. Compare the local
+integrated loudness against the bundled FFmpeg `ebur128` filter, with
+the layout specified explicitly. The previous meter disagreed on 11
+of 36 channels. It underweighted the rear channels in quad, 6.1 and 7.1
+by 1.5 LU and included the LFE channel in 6.1 and 7.1. All 36 now
+agree within 0.1 LU or fall below the absolute gate. LFE still counts
+for peak protection.
+
+The four final samples −0.5, −0.5, 0.5, 0.5 measured −6.02 dBTP
+when the file ended immediately and −3.55 dBTP with trailing silence.
+Flush the interpolation filter into silence when reading the peak.
+The independent double-precision test now includes the entire tail.
+Only Normalize Loudness uses this meter.
+
+### Repeated work
+
+- One controlled shared playlist with three selected entries used five
+  yt-dlp launches including initial analysis, down from seven. One
+  counted ffprobe call per unchanged file replaces a header read followed
+  by a second process to count packets. The fixture checks all IDs after
+  reordering. These are process counts. Live provider and network latency
+  were outside the experiment.
+- For a 13-second 1280 × 720 30 fps HEVC/AAC MP4 and a 4,000,000-byte
+  target, `VideoCompressor.run` in a SwiftPM debug build took 3.57, 3.67,
+  3.14 and 3.02 seconds before the changes. A run with only the copy
+  search change took 3.97, 3.27, 3.79 and 4.26 seconds. After the packet
+  queue and scheduling changes, times were 2.28, 2.02, 1.90 and 1.92
+  seconds. The last run group used one remux and two video encodes with
+  no audio-only attempts. All results were between 3.82 and 3.83 MB.
+  These sequential observations under changing load exclude final file
+  publication. The timings cannot isolate individual changes.
+- A directly supported Vorbis rate now requires one encoder capability
+  query instead of trying all 57 rates. The complete range is still
+  checked for custom sizes and unsupported rates.
+
+- For one minute of 48 kHz stereo AAC in M4A, the local packet count,
+  remux and two decode checks took a median of 91.5 ms. Keeping the
+  downloaded file and running its packet count and full decode took
+  44.6 ms. Six runs per path alternated order with the bundled tools.
+  The decoded PCM matched. These timings exclude network, UI and
+  publication. An independent loopback test checks byte identity for
+  M4A with AAC or ALAC, MP3, PCM WAV and FLAC.
+- For a 13-second 1280 × 720 WMV2 and 24-bit PCM Matroska file with
+  aligned starts, four alternating pairs of bundled FFmpeg conversions
+  took 0.998–1.012 seconds to create a 15,681,679-byte HEVC/PCM MOV
+  versus 0.013–0.017 seconds for a 3,742,459-byte audio-only PCM MOV.
+  Both staged tracks start at zero, last 12.992 seconds, and decode to
+  the same 3,741,696 bytes of PCM as the source. These times cover
+  intermediate creation only. The export still probes the files, checks
+  the stream properties and encodes and verifies the requested output.
+
+### GIF encoding and concurrent writes
+
+ThreadSanitizer reported concurrent modifying accesses to the Swift
+array holding encoded frames. A mutex now protects each completed
+frame assignment. Palette mapping and compression stay parallel.
+With the same 96 one-pixel frames and per-frame palettes, ten encodes
+and ImageIO reads preserved every color in sequence without a report.
+
+In a separate Swift 6 optimized build, five runs each on the in-memory
+320 × 180 test gradient (30 frames at 15 fps) took a median 17.4 ms
+for MacEase and 21.4 ms for ImageIO. The files contained 30 frames
+and measured 166,114 and 182,696 bytes respectively. Both started
+with RGBA buffers. The ImageIO time includes creating CGImages.
+These figures cover this pattern only. The package tests separately
+check structural similarity, transparency and timing.
+
+### Implementation review
+
+| Area | Finding and follow-up |
+| --- | --- |
+| Video containers and conversion | AVFoundation and VideoToolbox handle native formats. Swift reads AVI, FLV and Matroska/WebM. Fallback extraction now avoids video encoding for aligned tracks. For other cases compare timing, selected tracks, layout and cancellation before changing the demuxers. Matroska HE-AAC limitations remain in SPEC §8.3. |
+| GIF, PNG and SVG | Keep local GIF palette selection and LZW given the comparison above. See the icon comparison below for edge fidelity and file size. PNG already uses libdeflate plus local palette and fidelity checks. Preserve the color and memory limits from ADR 0049. |
+| Audio | AAC and ALAC use Apple codecs. MP3 uses FFmpeg/LAME. FLAC, Opus and Vorbis use upstream libraries. Keep the Accelerate meter with the verified channel weights and end-of-file peak check above. |
+| Download | The selector and receipt checks enforce page, language and format choices. The Downloads signposts distinguish analysis, transfer, remux, merge, conversion and verification. One FFmpeg invocation that both merges and converts has a single interval. Keep media URLs and cookies out of persistent caches. |
+| File and archive handling | FileCommitter and Undo enforce replacement and recovery rules. The archive paths already use libarchive and HatchZip. Keep path checks, filename decoding and durable progress. Related Files hashes the source twice to detect mid-scan changes. |
+| Finder and structured text | Preview and storage share selection URLs. A separate reader measures file sizes. JSON keeps number tokens verbatim. Markdown, YAML and TOML already use external parsers. Preserve exact numeric round trips when comparing alternatives. |
+
+## Compression and format checks (2026-12-31)
+
+Local synthetic files, SwiftPM debug libraries, successive runs under
+varying machine load. The baseline used the existing development build.
+The comparisons exclude Finder, network, UI and final publication.
+
+- Loop the video of a 10-second 320 × 180 H.264 file to make a 10-minute
+  MKV. Sample six 320-pixel frames at 0.25, 0.75, …, 2.75 seconds.
+  With a full index, the three runs took 366, 259 and 264 ms. Sequential
+  sampling on the open input took 172, 59 and 60 ms. A follow-up run
+  after the bitrate adjustment took 139, 60 and 60 ms. The regression
+  fixture compares all six frames pixel by pixel with the indexed path.
+  A container lacking duration metadata may still need a duration scan
+  when opened.
+- A 13-second WMV2 MKV already fit a 10 MB target. All three baseline
+  checks created an intermediate file (295–343 ms). All three updated
+  checks skipped conversion (0.4–10.4 ms).
+- Compress a 10-second H.264/AAC MP4 to at most 1,100,000 bytes. Both
+  new outputs were 1,039,263 bytes. FFmpeg stream-copy hashes of the AAC
+  payload matched the source. The previous output re-encoded the audio.
+- For 0.3 seconds of stereo Opus at 48 kHz, a 10,000-byte limit on a
+  13,861-byte input took nine encoding passes, down from 33 in the
+  initial investigation. The result was 9,977
+  bytes and decoded to all 14,400 frames. The rate search can miss a
+  higher fitting rate when encoded sizes vary non-monotonically.
+- Remux the 250 video packets into MKV, FLV and AVI. The bundled ffprobe
+  and Swift readers now agree on packet count and ten-second duration.
+  AVI declared 6,000 slots of 78 µs in the main header and a stream clock
+  of 1/600 second. Only every 24th slot carried a frame. The old reader
+  reported 0.468 seconds. The corrected timestamps end at 9.96 seconds.
+  Median time to open and count the video packets in five runs was
+  0.41 ms for MKV, 0.88 ms for FLV and 1.77 ms for AVI in the Swift
+  process. Running the bundled ffprobe with `-count_packets` took
+  12.47, 10.12 and 9.89 ms respectively, including startup and JSON
+  output. This measures the cost of the two integration paths on short
+  files. It cannot isolate parser speed. Retain the existing readers
+  and test sparse timing independently.
+
+Compare the single-color SVG tracer with VTracer 1.1.0 in black-and-white
+mode with speckle filtering disabled. Render four 256 × 256 masks on white
+with resvg-py 0.6.0, threshold at 128 and count pixels differing from the
+input. Times are median milliseconds for tracing and SVG generation over
+five warm runs, including the Python binding for VTracer.
+
+| Mask | MacEase errors | VTracer errors | MacEase ms | VTracer ms |
+| --- | ---: | ---: | ---: | ---: |
+| Ring | 152 | 401 | 0.451 | 2.109 |
+| Stairs | 7 | 0 | 0.305 | 1.982 |
+| Bars | 7 | 0 | 0.421 | 1.704 |
+| Ellipse with two holes | 160 | 234 | 0.378 | 1.981 |
+
+VTracer wrote smaller files in every case and reproduced straight edges
+more accurately. The local tracer was faster and changed fewer pixels on
+both curved shapes. Keep it for now. The experiment covers only these
+four monochrome masks. The comparison tools are outside the product.
+
+## Metal archive usage in the app test host (2026-12-31)
+
+The unified log attributed `MDB_MAP_FULL` in `MacEase Tests` to Apple's
+Metal framework. The process had the following LMDB environment open
+under the current user's Darwin cache directory (`getconf DARWIN_USER_CACHE_DIR`).
+
+```text
+io.github.tky27.MacEase.tests/com.apple.metal/archiveUsage.db/
+```
+
+Four image compression, video and editor tests reproduced 258 warnings
+with a 1,032,192-byte `data.mdb`. After closing the test host and moving
+only that environment aside, the same four tests passed on the same
+build with zero warnings. Metal regenerated a 245,760-byte data file.
+The limit concerns the database map. The volume had free space.
+
+Two full runs increased the file to 507,904 and then 786,432 bytes.
+Regeneration alone leaves little headroom. A unique
+`TEST_RUNNER_DIRHELPER_USER_DIR_SUFFIX` isolated the cache but also
+changed the temporary directory. On macOS 27.2.1 the static WebKit
+preview test then loaded an image above its permitted directory.
+The failure repeated in isolation and cleared with the normal environment.
+Keep the original fixture and its zero-width assertion.
+
+Before host tests, `scripts/prepare-test-metal-cache.py` checks this one
+environment at 512 KiB or above. It skips a running test host, open files,
+links, unexpected contents and inconclusive process checks. Both usage
+files move out together for disposal. The original test environment stays
+in use. No shader libraries, app settings or production caches change.
+The full run with this preflight passed all 810 app tests, including the
+WebKit check. The final data file was 475,136 bytes with zero map warnings.
+
+For a recurrence outside Make, verify the sender in the unified log and
+the database with `lsof`. After closing the test host run
+`python3 scripts/prepare-test-metal-cache.py` and repeat the tests.
+MacEase never performs this cleanup at launch.
 
 ## Matroska AAC-LC preroll (2026-12-14)
 

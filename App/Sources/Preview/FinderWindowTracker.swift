@@ -40,6 +40,7 @@ final class FinderWindowTracker: NSObject {
     private(set) var target: Target?
     var changed: (() -> Void)?
     var focused: (() -> Void)?
+    var selectionChanged: (() -> Void)?
     var mouseDownOnFinder: (() -> Void)?
     private var focusPending = false
     var ended: (() -> Void)?
@@ -49,6 +50,9 @@ final class FinderWindowTracker: NSObject {
     private var isDragging: Bool { displayLink != nil && NSEvent.pressedMouseButtons & 1 != 0 }
 
     private static let appNotifications = [kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification]
+    private static let selectionNotifications = [
+        kAXSelectedChildrenChangedNotification, kAXSelectedRowsChangedNotification, kAXSelectedCellsChangedNotification,
+    ]
     private static let windowNotifications = [
         kAXMovedNotification, kAXResizedNotification, kAXUIElementDestroyedNotification,
         kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification,
@@ -74,13 +78,18 @@ final class FinderWindowTracker: NSObject {
         observer = created
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .commonModes)
         for notification in Self.appNotifications { try observe(application, notification) }
+        for notification in Self.selectionNotifications {
+            do { try observe(application, notification) } catch {
+                logger.debug("Selection notification unavailable: \(notification)")
+            }
+        }
         let center = NSWorkspace.shared.notificationCenter
         for name in [
             NSWorkspace.didActivateApplicationNotification, NSWorkspace.didDeactivateApplicationNotification,
             NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification,
             NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didTerminateApplicationNotification,
         ] {
-            center.addObserver(self, selector: #selector(workspaceChanged), name: name, object: nil)
+            center.addObserver(self, selector: #selector(workspaceChanged(_:)), name: name, object: nil)
         }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -91,7 +100,11 @@ final class FinderWindowTracker: NSObject {
             Task { @MainActor in
                 // Skip AX IPC while dragging Finder.
                 guard let self, !self.isDragging else { return }
-                self.refresh()
+                if self.finderIsFrontmost && self.target?.visible != true {
+                    self.refreshFocus()
+                } else {
+                    self.refresh()
+                }
             }
         }
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
@@ -99,7 +112,12 @@ final class FinderWindowTracker: NSObject {
                 guard let self, let target = self.target, target.visible,
                     target.frame.insetBy(dx: -Self.resizeBorder, dy: -Self.resizeBorder).contains(NSEvent.mouseLocation)
                 else { return }
-                self.wakeMotion()
+                let point = NSEvent.mouseLocation
+                if point.y >= target.frame.maxY - 52
+                    || !target.frame.insetBy(dx: Self.resizeBorder, dy: Self.resizeBorder).contains(point)
+                {
+                    self.wakeMotion()
+                }
                 self.mouseDownOnFinder?()
             }
         }
@@ -120,7 +138,7 @@ final class FinderWindowTracker: NSObject {
         if let observer {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
             if let application {
-                for notification in Self.appNotifications {
+                for notification in Self.appNotifications + Self.selectionNotifications {
                     AXObserverRemoveNotification(observer, application, notification as CFString)
                 }
             }
@@ -140,7 +158,11 @@ final class FinderWindowTracker: NSObject {
         guard let application, let window else { return false }
         do {
             let focused = try Self.element(application, attribute: kAXFocusedWindowAttribute)
-            return CFEqual(focused, window)
+            guard CFEqual(focused, window) else {
+                Task { @MainActor [weak self] in self?.refreshFocus() }
+                return false
+            }
+            return true
         } catch TrackingError.accessibility(.noValue) {
             return false
         } catch {
@@ -150,13 +172,16 @@ final class FinderWindowTracker: NSObject {
     }
 
     private func received(_ element: AXUIElement, notification: String) {
+        if Self.selectionNotifications.contains(notification) {
+            if finderIsFrontmost, !isDragging { selectionChanged?() }
+            return
+        }
         if notification == kAXUIElementDestroyedNotification, let window, CFEqual(element, window) {
             windowClosed()
             return
         }
         if Self.appNotifications.contains(notification) {
-            focusPending = true
-            do { try retarget() } catch { report(error) }
+            return refreshFocus()
         }
         if notification == kAXMovedNotification || notification == kAXResizedNotification,
             let current = target, current.visible
@@ -174,20 +199,26 @@ final class FinderWindowTracker: NSObject {
         window = nil
         target = nil
         offscreenGlitchCount = 0
+        refreshFocus()
+    }
+
+    func refreshFocus() {
         focusPending = true
         do { try retarget() } catch { report(error) }
         refresh()
     }
 
-    @objc private func workspaceChanged() {
+    @objc private func workspaceChanged(_ notification: Notification) {
         guard finder?.isTerminated == false else {
             ended?()
             return
         }
-        if finderIsFrontmost {
-            focusPending = true
-            do { try retarget() } catch { report(error) }
+        if let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+            app != finder
+        {
+            return
         }
+        if finderIsFrontmost { return refreshFocus() }
         refresh()
     }
 
@@ -342,8 +373,6 @@ final class FinderWindowTracker: NSObject {
         let previous = target
         if previous?.frame != frame {
             wakeMotion()
-        } else if NSEvent.pressedMouseButtons & 1 != 0, previous?.visible == true {
-            wakeMotion()
         }
         let visible = Self.resolveVisible(
             recordPresent: record != nil,
@@ -422,6 +451,46 @@ final class FinderWindowTracker: NSObject {
         case .cannotComplete, .noValue, .attributeUnsupported, .failure: true
         default: false
         }
+    }
+
+    enum FileHit: Sendable, Equatable {
+        case file(URL)
+        case selected
+    }
+
+    nonisolated static func fileHit(at point: CGPoint, pid: pid_t) -> FileHit? {
+        let finder = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(finder, 0.1)
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(finder, Float(point.x), Float(point.y), &hit) == .success,
+            var current = hit,
+            let window = try? element(current, attribute: kAXWindowAttribute),
+            let focused = try? element(finder, attribute: kAXFocusedWindowAttribute), CFEqual(window, focused)
+        else { return nil }
+        var target: FileHit?
+        for _ in 0..<10 {
+            guard let role = try? attribute(current, kAXRoleAttribute) as? String else { return nil }
+            switch role {
+            case kAXToolbarRole, kAXWindowRole, kAXButtonRole, kAXMenuRole: return nil
+            case kAXScrollAreaRole: return target
+            case kAXOutlineRole, kAXListRole, kAXTableRole, kAXBrowserRole:
+                if (try? attribute(current, kAXSubroleAttribute) as? String) == "AXSourceList" { return nil }
+            default:
+                if case .file = target { break }
+                if let url = try? attribute(current, kAXURLAttribute) as? URL, url.isFileURL,
+                    url.host == nil || url.host == "" || url.host == "localhost"
+                {
+                    target = .file(url)
+                } else if let path = try? attribute(current, kAXFilenameAttribute) as? String, path.hasPrefix("/") {
+                    target = .file(URL(fileURLWithPath: path))
+                } else if target == nil, (try? attribute(current, kAXSelectedAttribute) as? Bool) == true {
+                    target = .selected
+                }
+            }
+            guard let parent = try? element(current, attribute: kAXParentAttribute) else { return nil }
+            current = parent
+        }
+        return nil
     }
 
     nonisolated private static func attribute(_ element: AXUIElement, _ name: String) throws -> CFTypeRef {
