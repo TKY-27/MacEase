@@ -2809,7 +2809,7 @@ remains between the fitting and oversize bounds.
 - **Video.** A generic byte target already met by the source skips without
   fallback conversion after the external-reference check. Platform presets
   still enforce their format and geometry limits.
-  Otherwise plan in order and stop at the first output under target:
+  Otherwise plan in order. Accept the first remux or audio-only encode that fits.
   1. Remux (container change only). For native AVC or HEVC, skip this and
      step 2 if confirmed visible video samples alone fill the target.
   2. Re-encode audio only (AAC 128 kbps, then 96, then 64). Skip the remaining
@@ -2824,9 +2824,12 @@ remains between the fitting and oversize bounds.
      a byte cap, preserve compatible audio or use those maximum rates.
      If the destination cannot copy the audio timing, retry with encoded
      audio. Extract Original Audio still requires a compatible copy.
-  4. If the result misses, correct the bitrate by the ratio of target to actual
-     size and encode once more.
-     The correction aims at 96% of the target.
+  4. Stop when the result uses 92–100% of the target. Otherwise correct the
+     bitrate proportionally toward 96%. If neither attempt hits that band
+     but one fits, use the two measurements for at most one more encode.
+     Skip it if size did not increase with bitrate or the estimate lies
+     more than one measured step beyond the tested rates. Keep the largest
+     verified result within the limit, including on a disk-full retry.
   5. If the required video bitrate falls below 0.04 bits per pixel per frame, or
      the corrected encode still misses, and downscale is allowed, step
      resolution down (2160p, 1440p, 1080p, 720p, 480p) and fps to at most 30,

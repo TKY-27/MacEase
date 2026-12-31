@@ -219,6 +219,45 @@ import VideoToolbox
         #expect(try await !VideoCompressor.copiedVideoFillsTarget(track, target: 1))
     }
 
+    @Test func sizeCorrectionKeepsTheClosestVerifiedFit() async throws {
+        func search(_ sizes: [Int], failure: (any Error)? = nil) async throws -> [Int] {
+            let folder = try TestVolume.makeFolder()
+            var rates: [Int] = []
+            let result = try await VideoCompressor.bestFit(target: 200_000, bitrate: 392_000, audioBitrate: 0) { rate in
+                if rates.count == sizes.count, let failure { throw failure }
+                let size = try #require(sizes.dropFirst(rates.count).first)
+                rates.append(rate)
+                let url = folder.appending(path: "\(rates.count).mp4")
+                try Data(repeating: 1, count: size).write(to: url)
+                return (url, Int64(size))
+            }
+            let expected = sizes.filter { $0 <= 200_000 }.max()
+            let retained = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            #expect(retained == [result.url?.lastPathComponent].compactMap { $0 })
+            #expect(try result.url.map { try Data(contentsOf: $0).count } == expected)
+            #expect(Int(result.smallest) == sizes.min())
+            return rates
+        }
+        let undershoot = try await search([142_000, 183_000, 193_000])
+        try #require(undershoot.count == 3)
+        #expect(undershoot[2] > undershoot[1])
+        let overshoot = try await search([142_000, 203_000, 191_000])
+        try #require(overshoot.count == 3)
+        #expect(overshoot[0] < overshoot[2] && overshoot[2] < overshoot[1])
+        _ = try await search([184_000])
+        _ = try await search([142_000, 192_000])
+        _ = try await search([142_000, 183_000, 201_000])
+        _ = try await search([142_000, 137_000])
+        _ = try await search([232_000, 213_000])
+        _ = try await search([142_000, 183_000], failure: AssetWriterSink.failure(AVError(.diskFull)))
+        await #expect(throws: EngineError.encodeFailed("asset writer failed")) {
+            try await search([142_000, 183_000], failure: AssetWriterSink.failure(nil))
+        }
+        await #expect(throws: CancellationError.self) {
+            try await search([142_000, 183_000], failure: CancellationError())
+        }
+    }
+
     @Test func bitrateCompressionMeetsByteBoundsAndDecodes() async throws {
         let url = try await texturedClip(in: TestVolume.makeFolder())
         let before = try #require(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize)

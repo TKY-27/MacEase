@@ -65,7 +65,7 @@ final class NativeTimecode {
 
     func appendReady(writer: AVAssetWriter) throws {
         if writer.status == .failed || writer.status == .cancelled {
-            throw EngineError.encodeFailed(writer.error.map { "\($0)" } ?? "asset writer failed")
+            throw AssetWriterSink.failure(writer.error)
         }
         for index in tracks.indices {
             let input = tracks[index].input
@@ -73,7 +73,7 @@ final class NativeTimecode {
                 try Task.checkCancellation()
                 guard input.append(sample) else {
                     if writer.error != nil || writer.status == .failed || writer.status == .cancelled {
-                        throw EngineError.encodeFailed(writer.error.map { "\($0)" } ?? "asset writer failed")
+                        throw AssetWriterSink.failure(writer.error)
                     }
                     throw EngineError.invalidInput(.unpreservedStreams([.timecode]))
                 }

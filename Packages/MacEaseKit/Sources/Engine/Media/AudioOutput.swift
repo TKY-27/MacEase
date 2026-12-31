@@ -176,19 +176,6 @@ extension OggAudioWriter: AudioSink {}
 
 /// Resamples as needed, then writes a file.
 public final class AudioFileEncoder {
-    static func isOutOfSpace(_ error: any Error) -> Bool {
-        if case EngineError.insufficientDiskSpace = error { return true }
-        let failure = error as NSError
-        return [failure, failure.userInfo[NSUnderlyingErrorKey] as? NSError].compactMap { $0 }.contains {
-            switch $0.domain {
-            case NSCocoaErrorDomain: $0.code == NSFileWriteOutOfSpaceError
-            case NSPOSIXErrorDomain: $0.code == Int(ENOSPC) || $0.code == Int(EDQUOT)
-            case AVFoundationErrorDomain: $0.code == AVError.Code.diskFull.rawValue
-            default: false
-            }
-        }
-    }
-
     private static let defaultDepth = 16
     private static let highDepth = 24
     private static let alacMiddleDepth = 20
@@ -401,7 +388,7 @@ private final class MPEG4Sink: AudioSink {
     }
 
     private var writerFailure: any Error {
-        if let error = writer.error, AudioFileEncoder.isOutOfSpace(error) { return error }
+        if let error = writer.error, EngineError.isOutOfSpace(error) { return error }
         return EngineError.encodeFailed(
             writer.error.map { "AVAssetWriter \(($0 as NSError).code)" } ?? "AVAssetWriter failed")
     }

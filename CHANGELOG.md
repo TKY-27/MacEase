@@ -62,6 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep the closest video compression result within the size limit when
+  the encoder undershoots or a later attempt overshoots.
 - Restore pending links when switching between video and images. Remove
   individual failed links without losing edits to successful rows.
 - Respect changes to resolution and frame rate limits when repeating

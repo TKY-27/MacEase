@@ -217,26 +217,18 @@ enum VideoCompressor {
         private mutating func encodeAndCorrect(_ encoding: VideoEncoding, edit: FrameEdit)
             async throws -> URL?
         {
-            let audio = destination.audio
-            let plan = TranscodePlan(container: destination.container, video: .encode(encoding, edit), audio: audio)
-            let first = try await attempt(
-                input, originalURL: originalURL, plan: plan, carryPlan: carryPlan, name: name, context: context)
-            smallest = min(smallest, first.bytes)
-            if first.bytes <= target, Double(first.bytes) >= Double(target) * minimumTargetShare { return first.url }
-            let underTarget = first.bytes <= target
-            if !underTarget { try FileManager.default.removeItem(at: first.url) }
-            let ratio = Double(target) * correctionAim / Double(first.bytes)
-            let fixedBitrate = destination.audioBitrate
-            let correctedRate = (Double(encoding.bitrate ?? 0) + fixedBitrate) * ratio - fixedBitrate
-            var corrected = encoding
-            corrected.bitrate = max(1, Int(min(Double(Int.max / 2), max(0, correctedRate))))
-            let correction = TranscodePlan(
-                container: destination.container, video: .encode(corrected, edit), audio: audio)
-            if let output = try await accepted(correction) {
-                if underTarget { try FileManager.default.removeItem(at: first.url) }
-                return output
+            let result = try await bestFit(
+                target: target, bitrate: encoding.bitrate ?? 1, audioBitrate: destination.audioBitrate
+            ) { rate in
+                var candidate = encoding
+                candidate.bitrate = rate
+                let plan = TranscodePlan(
+                    container: destination.container, video: .encode(candidate, edit), audio: destination.audio)
+                return try await attempt(
+                    input, originalURL: originalURL, plan: plan, carryPlan: carryPlan, name: name, context: context)
             }
-            return underTarget ? first.url : nil
+            smallest = min(smallest, result.smallest)
+            return result.url
         }
 
         private mutating func accepted(_ plan: TranscodePlan) async throws -> URL? {
@@ -254,6 +246,52 @@ enum VideoCompressor {
             try FileManager.default.removeItem(at: output.url)
             return nil
         }
+    }
+
+    static func bestFit(
+        target: Int64, bitrate: Int, audioBitrate: Double, encode: (Int) async throws -> (url: URL, bytes: Int64)
+    ) async throws -> (url: URL?, smallest: Int64) {
+        let aim = Double(target) * correctionAim
+        var rate = bitrate
+        var firstBytes: Int64 = 0
+        var smallest = Int64.max
+        var best: (url: URL, bytes: Int64)?
+        for pass in 0..<3 {
+            try Task.checkCancellation()
+            let output: (url: URL, bytes: Int64)
+            do {
+                output = try await encode(rate)
+            } catch  where best != nil && EngineError.isOutOfSpace(error) {
+                break
+            }
+            smallest = min(smallest, output.bytes)
+            if output.bytes <= target, output.bytes > (best?.bytes ?? 0) {
+                if let best { try FileManager.default.removeItem(at: best.url) }
+                best = output
+                if Double(output.bytes) >= Double(target) * minimumTargetShare { break }
+            } else {
+                try FileManager.default.removeItem(at: output.url)
+            }
+            if pass == 0 {
+                firstBytes = output.bytes
+                let corrected = (Double(rate) + audioBitrate) * (aim / Double(firstBytes)) - audioBitrate
+                rate = max(1, Int(min(Double(Int.max / 2), max(0, corrected))))
+                if rate == bitrate { break }
+            } else {
+                // Extrapolate at most one measured step.
+                guard pass == 1, best != nil, (rate > bitrate) == (output.bytes > firstBytes),
+                    output.bytes != firstBytes
+                else { break }
+                let fraction = (aim - Double(firstBytes)) / Double(output.bytes - firstBytes)
+                guard (0...2).contains(fraction),
+                    let next = Int(exactly: (Double(bitrate) + fraction * Double(rate - bitrate)).rounded()),
+                    next > 0, next != rate, next != bitrate
+                else { break }
+                rate = next
+            }
+        }
+        try Task.checkCancellation()
+        return (best?.url, smallest)
     }
 
     static func copiedVideoFillsTarget(_ track: AVAssetTrack, target: Int64) async throws -> Bool {
@@ -469,15 +507,20 @@ enum VideoCompressor {
         var plan = try await VideoProperties.prepare(plan, input: input, context: context, allowsCodecChange: false)
         plan.carriesTimecode = carryPlan.carriesTimecode
         let output = try context.stagingURL(for: originalURL, name: name)
-        context.phase(.encoding)
-        try await carryPlan.write(input, plan: plan, to: output) { context.progress($0) }
-        context.phase(.verifying)
-        try await VideoProperties.verify(plan, output: output, context: context)
-        let attributes = try output.resourceValues(forKeys: [.fileSizeKey])
-        guard let bytes = attributes.fileSize, bytes > 0 else {
-            throw EngineError.encodeFailed("empty compression output")
+        do {
+            context.phase(.encoding)
+            try await carryPlan.write(input, plan: plan, to: output) { context.progress($0) }
+            context.phase(.verifying)
+            try await VideoProperties.verify(plan, output: output, context: context)
+            let attributes = try output.resourceValues(forKeys: [.fileSizeKey])
+            guard let bytes = attributes.fileSize, bytes > 0 else {
+                throw EngineError.encodeFailed("empty compression output")
+            }
+            return (output, Int64(bytes))
+        } catch {
+            context.staging.remove(output.deletingLastPathComponent())
+            throw error
         }
-        return (output, Int64(bytes))
     }
 
     static func preservesTiming(_ compression: VideoCompression) -> Bool {

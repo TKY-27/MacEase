@@ -359,7 +359,7 @@ enum AudioJob {
                 staged = try context.stagingURL(for: url, name: outputName(for: url, format: format))
                 attempt = staged
                 try await encode(kilobits, staged)
-            } catch  where best != nil && AudioFileEncoder.isOutOfSpace(error) {
+            } catch  where best != nil && EngineError.isOutOfSpace(error) {
                 if let attempt { context.staging.remove(attempt.deletingLastPathComponent()) }
                 break
             }

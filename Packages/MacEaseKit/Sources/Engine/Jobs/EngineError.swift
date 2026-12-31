@@ -1,3 +1,4 @@
+import AVFoundation
 import Formats
 import Foundation
 import MenuCatalog
@@ -152,6 +153,19 @@ public enum SkipReason: Equatable, Sendable {
 }
 
 extension EngineError {
+    static func isOutOfSpace(_ error: any Error) -> Bool {
+        if case EngineError.insufficientDiskSpace = error { return true }
+        let failure = error as NSError
+        return [failure, failure.userInfo[NSUnderlyingErrorKey] as? NSError].compactMap { $0 }.contains {
+            switch $0.domain {
+            case NSCocoaErrorDomain: $0.code == NSFileWriteOutOfSpaceError
+            case NSPOSIXErrorDomain: $0.code == Int(ENOSPC) || $0.code == Int(EDQUOT)
+            case AVFoundationErrorDomain: $0.code == AVError.Code.diskFull.rawValue
+            default: false
+            }
+        }
+    }
+
     init(_ format: FormatError) {
         switch format {
         case .nonFiniteAudioSample: self = .nonFiniteAudioSample

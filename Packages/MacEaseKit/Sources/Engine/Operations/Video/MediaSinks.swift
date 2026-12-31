@@ -179,12 +179,13 @@ final class AssetWriterSink: PacketSink {
             writer.add(inputGroup)
         }
         try timecode?.attach(to: writer, video: inputs.values.first { $0.input.mediaType == .video }?.input)
-        guard writer.startWriting() else { throw EngineError.encodeFailed(Self.describe(writer.error)) }
+        guard writer.startWriting() else { throw Self.failure(writer.error) }
         writer.startSession(atSourceTime: .zero)
     }
 
-    private static func describe(_ error: (any Error)?) -> String {
-        error.map { "\($0)" } ?? "asset writer failed"
+    static func failure(_ error: (any Error)?) -> any Error {
+        if let error, EngineError.isOutOfSpace(error) { return error }
+        return EngineError.encodeFailed(error.map { "\($0)" } ?? "asset writer failed")
     }
 
     func accepts(track: Int) -> Bool {
@@ -193,7 +194,7 @@ final class AssetWriterSink: PacketSink {
 
     func checkHealth() async throws {
         if writer.status == .failed || writer.status == .cancelled {
-            throw EngineError.encodeFailed(Self.describe(writer.error))
+            throw Self.failure(writer.error)
         }
         try timecode?.appendReady(writer: writer)
     }
@@ -220,7 +221,7 @@ final class AssetWriterSink: PacketSink {
             try await Task.sleep(for: Self.readinessPoll)
         }
         let sample = try SampleBuffers.make(packet.payload, packet: packet, format: format)
-        guard input.append(sample) else { throw EngineError.encodeFailed(Self.describe(writer.error)) }
+        guard input.append(sample) else { throw Self.failure(writer.error) }
     }
 
     func finish() async throws {
@@ -232,6 +233,6 @@ final class AssetWriterSink: PacketSink {
             if !timecode.isFinished { try await Task.sleep(for: Self.readinessPoll) }
         }
         await writer.finishWriting()
-        guard writer.status == .completed else { throw EngineError.encodeFailed(Self.describe(writer.error)) }
+        guard writer.status == .completed else { throw Self.failure(writer.error) }
     }
 }

@@ -32,6 +32,11 @@ and verification. Target-size audio could require dozens of encodes.
   Use measured payload size where available. For audio target sizes,
   correct the first miss using its actual size and bisect the remaining
   supported rates.
+- VideoToolbox can miss the 92–100% band after proportional correction.
+  If a smaller file fits and the two results show a positive slope, use
+  that slope to aim at 96% once more, extrapolating at most one step.
+  Keep the closest verified size under the cap. Two overshoots still
+  follow the existing resolution and frame rate settings.
 - Check packet timing and padding before raw AAC copy. When the user
   requested AAC and the timing cannot be represented, encode the audible
   timeline. Extract Original Audio still requires a compatible copy.
