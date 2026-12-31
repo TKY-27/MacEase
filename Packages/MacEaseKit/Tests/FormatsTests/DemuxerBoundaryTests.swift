@@ -19,6 +19,46 @@ import Testing
         return chunk("strh", header) + chunk("strf", format)
     }
 
+    enum IndexPattern: CaseIterable { case regular, irregular, incomplete }
+
+    @Test(arguments: IndexPattern.allCases)
+    func aviPaddedStreamUsesItsClockAndOnlyRegularCompleteIndexesForCadence(pattern: IndexPattern) throws {
+        var mainHeader = Data(count: AVI.mainHeaderSize)
+        mainHeader[0] = 78
+        mainHeader[16] = 96
+        var fields = aviStreamFields
+        fields[8 + 20] = 1
+        fields.replaceSubrange(32..<36, with: [0x58, 0x02, 0, 0])
+        fields[8 + 32] = 96
+        let stream = chunk("LIST", Data("strl".utf8) + fields)
+        let headers = chunk("LIST", Data("hdrl".utf8) + chunk("avih", mainHeader) + stream)
+        var media = Data("movi".utf8)
+        var index = Data()
+        let frames = [0, 24, pattern == .irregular ? 49 : 48, 72]
+        for tick in 0..<96 {
+            let payload = frames.contains(tick) ? Data([UInt8(tick)]) : Data()
+            if pattern != .incomplete || tick != 95 {
+                index += Data("00dc".utf8)
+                index.appendLittleEndian(UInt32(tick == 0 || tick == 72 ? 16 : 0))
+                index.appendLittleEndian(UInt32(media.count))
+                index.appendLittleEndian(UInt32(payload.count))
+            }
+            media += chunk("00dc", payload)
+        }
+        let url = ContainerFixtures.temporaryURL("padded.avi")
+        let body = Data("AVI ".utf8) + headers + chunk("LIST", media) + chunk("idx1", index)
+        try chunk("RIFF", body).write(to: url)
+        defer { #expect(throws: Never.self) { try FileManager.default.removeItem(at: url) } }
+        var reader = try AVIDemuxer(url: url)
+        #expect(reader.duration == 160_000_000)
+        let interval: Int64 = pattern == .regular ? 40_000_000 : 1_666_666
+        #expect(reader.tracks.first?.defaultDuration == interval)
+        let packets = try ContainerFixtures.packets(&reader)
+        let third: Int64 = pattern == .irregular ? 81_666_666 : 80_000_000
+        #expect(packets.map(\.timestamp) == [0, 40_000_000, third, 120_000_000])
+        #expect(packets.map(\.isKeyframe) == [true, false, false, true])
+    }
+
     @Test func aviIgnoresEmptyOpenDMLFrameCountBeforeSibling() throws {
         var mainHeader = Data(count: AVI.mainHeaderSize)
         mainHeader[0] = 1

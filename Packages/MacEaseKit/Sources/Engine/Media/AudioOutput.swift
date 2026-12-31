@@ -17,6 +17,7 @@ public enum AudioFormat: String, Codable, CaseIterable, Sendable {
     case cafPCM = "caf-pcm"
     case cafALAC = "caf-alac"
 
+    public static let mp3Kilobits = [64, 96, 128, 160, 192, 224, 256, 320]
     private static let opusKilobits = Array(6...510)
     private static let vorbisCandidates = Array(stride(from: 32, through: 480, by: 8))
     private static let aacRates: Set<Double> = [8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000]
@@ -60,7 +61,7 @@ public enum AudioFormat: String, Codable, CaseIterable, Sendable {
         try AudioMetadata.validate(sampleRate: sampleRate, channels: channels)
         let rate = Int(outputSampleRate(sampleRate))
         switch self {
-        case .mp3: return [128, 192, 256, 320]
+        case .mp3: return Self.mp3Kilobits
         case .m4aAAC, .aac:
             do {
                 let bitrates = try AACEncoder.applicableKilobits(sampleRate: rate, channels: channels)
@@ -80,6 +81,14 @@ public enum AudioFormat: String, Codable, CaseIterable, Sendable {
 
     /// Encoders reject bitrates outside their lists.
     func nearestKilobits(_ requested: Int, sampleRate: Double, channels: Int) throws -> Int {
+        if self == .ogg, Self.vorbisCandidates.contains(requested) {
+            try AudioMetadata.validate(sampleRate: sampleRate, channels: channels)
+            if VorbisAudioEncoder.accepts(
+                sampleRate: Int(outputSampleRate(sampleRate)), channels: channels, bitrate: requested * 1_000)
+            {
+                return requested
+            }
+        }
         let supported = try supportedKilobits(sampleRate: sampleRate, channels: channels)
         guard let lowest = supported.first else { throw EngineError.unsupportedCodec("\(fileExtension) bitrates") }
         return supported.last { $0 <= requested } ?? lowest
@@ -107,6 +116,18 @@ public enum AudioFormat: String, Codable, CaseIterable, Sendable {
         {
             throw EngineError.audioChannelLayoutUnsupported
         }
+    }
+
+    func validateExtraction(kilobits: Int?, sampleRate: Double?, channels: Int) throws {
+        try validateChannels(channels)
+        guard let kilobits, isLossy, let sampleRate,
+            try nearestKilobits(kilobits, sampleRate: sampleRate, channels: channels) != kilobits
+        else { return }
+        throw EngineError.invalidInput(
+            .malformed(
+                String(
+                    localized: "The selected audio bitrate is unavailable for this format and source.",
+                    comment: "Prevents silent bitrate changes")))
     }
 
     func validateLayout(_ input: AudioInput) throws {
@@ -155,6 +176,19 @@ extension OggAudioWriter: AudioSink {}
 
 /// Resamples as needed, then writes a file.
 public final class AudioFileEncoder {
+    static func isOutOfSpace(_ error: any Error) -> Bool {
+        if case EngineError.insufficientDiskSpace = error { return true }
+        let failure = error as NSError
+        return [failure, failure.userInfo[NSUnderlyingErrorKey] as? NSError].compactMap { $0 }.contains {
+            switch $0.domain {
+            case NSCocoaErrorDomain: $0.code == NSFileWriteOutOfSpaceError
+            case NSPOSIXErrorDomain: $0.code == Int(ENOSPC) || $0.code == Int(EDQUOT)
+            case AVFoundationErrorDomain: $0.code == AVError.Code.diskFull.rawValue
+            default: false
+            }
+        }
+    }
+
     private static let defaultDepth = 16
     private static let highDepth = 24
     private static let alacMiddleDepth = 20
@@ -174,10 +208,10 @@ public final class AudioFileEncoder {
             try AudioMetadata.validate(sampleRate: sampleRate, channels: channels, bitDepth: bitDepth)
             let rate = format.outputSampleRate(sampleRate)
             try format.validateChannels(channels)
+            let variableMP3 = format == .mp3 && target.variableQuality != nil
             let kilobits =
-                format.isLossy && target.variableQuality == nil
-                ? try format.nearestKilobits(target.kilobits, sampleRate: sampleRate, channels: channels)
-                : target.kilobits
+                format.isLossy && !variableMP3
+                ? try format.nearestKilobits(target.kilobits, sampleRate: sampleRate, channels: channels) : 0
             let bits = kilobits * 1_000
             converter =
                 rate == sampleRate && count == channels
@@ -316,7 +350,7 @@ private final class MPEG4Sink: AudioSink {
         guard writer.canAdd(input) else { throw EngineError.encodeFailed("M4A writer rejected the audio settings") }
         writer.add(input)
         writer.metadata = Self.metadata(tags)
-        guard writer.startWriting() else { throw EngineError.encodeFailed("M4A writer did not start") }
+        guard writer.startWriting() else { throw writerFailure }
         writer.startSession(atSourceTime: .zero)
     }
 
@@ -366,8 +400,10 @@ private final class MPEG4Sink: AudioSink {
         guard writer.status == .completed else { throw writerFailure }
     }
 
-    private var writerFailure: EngineError {
-        EngineError.encodeFailed(writer.error.map { "AVAssetWriter \(($0 as NSError).code)" } ?? "AVAssetWriter failed")
+    private var writerFailure: any Error {
+        if let error = writer.error, AudioFileEncoder.isOutOfSpace(error) { return error }
+        return EngineError.encodeFailed(
+            writer.error.map { "AVAssetWriter \(($0 as NSError).code)" } ?? "AVAssetWriter failed")
     }
 
     private func sampleBuffer(_ interleaved: [Float], frames: Int) throws -> CMSampleBuffer {

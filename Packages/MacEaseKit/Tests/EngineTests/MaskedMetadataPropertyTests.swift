@@ -121,7 +121,9 @@ import UniformTypeIdentifiers
         let metadata = try #require(CGImageSourceCopyMetadataAtIndex(try ImageFixtures.source(url), 0, nil))
         let nested = values.enumerated().map { ("probe:Nested.probe:\(key)[\($0.offset)]", $0.element) }
         for (path, expected) in fields + nested + [("dc:title[x-default]", "MacEasePhotoProbe \(index)")] {
-            let tag = CGImageMetadataCopyTagWithPath(metadata, nil, path as CFString)
+            // ImageIO aliases the original capture date.
+            let paths = path == "exif:DateTimeOriginal" ? [path, "photoshop:DateCreated"] : [path]
+            let tag = paths.lazy.compactMap { CGImageMetadataCopyTagWithPath(metadata, nil, $0 as CFString) }.first
             let read = tag.flatMap(CGImageMetadataTagCopyValue) as? String
             try #require(read == expected, "seed \(seed) case \(index) missing \(path)")
         }

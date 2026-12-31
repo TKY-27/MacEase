@@ -39,16 +39,31 @@ public enum MenuLayout {
         }
         var primary: [FileKind: [(Int, MenuEntry)]] = [:]
         var more: [FileKind: [(Int, MenuEntry)]] = [:]
+        var developer: [(Int, MenuEntry)] = []
         for (index, entry) in indexed where !commandGroups.contains(entry.resolvedGroupID) {
+            if file.developerTitle != nil, entry.placement == .more,
+                [.anyBase64, .anyChecksum, .textEncoding].contains(entry.op)
+            {
+                developer.append((index, entry))
+                continue
+            }
             switch entry.placement {
             case .primary: primary[entry.kind, default: []].append((index, entry))
             case .more: more[entry.kind, default: []].append((index, entry))
             case .finder: break
             }
         }
+        var trailing: [MenuNode] = []
+        let tools = operationNodes(developer, summary: summary)
+        if let title = file.developerTitle, !tools.isEmpty {
+            trailing.append(.submenu(title: title, children: tools))
+        }
+        let moreCommands = commands(.more)
+        if !trailing.isEmpty, !moreCommands.isEmpty { trailing.append(.separator) }
+        trailing += moreCommands
         var macEase = commands(.primary)
         let nodes = kindNodes(
-            primary: primary, more: more, trailingMore: commands(.more), moreTitle: file.moreTitle ?? "More",
+            primary: primary, more: more, trailingMore: trailing, moreTitle: file.moreTitle ?? "More",
             kindTitle: file.kindTitle, summary: summary)
         if !macEase.isEmpty, !nodes.isEmpty { macEase.append(.separator) }
         return MenuTree(finder: commands(.finder), macEase: macEase + nodes)
@@ -113,11 +128,22 @@ public enum MenuLayout {
         var openTitle: String?
         var openGroup: String?
         var openChildren: [MenuNode] = []
+        var moreFormats: [MenuNode] = []
+        var formatsTitle: String?
         var pendingBoundaries: Set<String> = []
         let rootLevel = ""
         var operationBoundary = false
 
         func closeSubmenu() {
+            if let title = formatsTitle, !moreFormats.isEmpty {
+                if openChildren.isEmpty {
+                    openChildren = moreFormats
+                } else {
+                    openChildren.append(.submenu(title: title, children: moreFormats))
+                }
+                moreFormats = []
+                formatsTitle = nil
+            }
             if let title = openTitle, !openChildren.isEmpty {
                 nodes.append(.submenu(title: title, children: openChildren))
             }
@@ -147,6 +173,11 @@ public enum MenuLayout {
                     closeSubmenu()
                     openTitle = title
                     openGroup = entry.resolvedGroupID
+                }
+                if entry.path.count == 3 {
+                    formatsTitle = entry.path[1]
+                    moreFormats.append(.action(title: leafTitle, entryIndex: index))
+                    continue
                 }
                 if pendingBoundaries.remove(parent) != nil, !openChildren.isEmpty {
                     openChildren.append(.separator)

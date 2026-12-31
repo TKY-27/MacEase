@@ -191,6 +191,56 @@ import Testing
         }
     }
 
+    @Test(arguments: ["progressive", "late", "damaged"])
+    func explicitMP4KeepsOnlyVerifiedProgressiveFiles(layout: String) async throws {
+        let tools = try MediaDownloadPolicyTests.pinnedTools()
+        let folder = try TestVolume.makeFolder()
+        let fixture = try #require(
+            Bundle.module.url(forResource: "ffmpeg-h264-aac", withExtension: "mp4", subdirectory: "Resources"))
+        let source = folder.appending(path: "movie.mp4")
+        if layout == "late" {
+            _ = try await MediaToolProcess().run(
+                executable: tools.ffmpeg, arguments: ["-v", "error", "-i", fixture.path, "-c", "copy", source.path],
+                directory: folder, tools: tools)
+        } else {
+            var data = try Data(contentsOf: fixture)
+            if layout == "damaged" {
+                let listing = try await MediaToolProcess().run(
+                    executable: tools.ffprobe,
+                    arguments: [
+                        "-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#1", "-show_entries",
+                        "packet=pos", "-of", "csv=p=0", fixture.path,
+                    ], directory: folder, tools: tools)
+                let offset = try #require(
+                    Int(String(decoding: listing.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+                )
+                data.replaceSubrange(offset..<(offset + 4), with: [255, 255, 255, 255])
+            }
+            try data.write(to: source)
+        }
+        let (result, destination, receipt) = try await download(source, as: .mp4, tools: tools)
+        if layout == "damaged" {
+            guard case .failed(.decodeFailed) = result.outcomes.first else {
+                Issue.record("Corrupt video escaped verification: \(result.outcomes)")
+                return
+            }
+            #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty)
+            return
+        }
+        guard case .succeeded(let outputs, []) = result.outcomes.first, let saved = outputs.first else {
+            Issue.record("Explicit MP4 failed: \(result.outcomes)")
+            return
+        }
+        let original = try Data(contentsOf: source)
+        let output = try Data(contentsOf: saved)
+        #expect((output == original) == (layout == "progressive"))
+        let movie = try #require(output.range(of: Data("moov".utf8)))
+        let media = try #require(output.range(of: Data("mdat".utf8)))
+        #expect(movie.upperBound < media.lowerBound)
+        #expect(receipt?.videoCodec == "h264")
+        #expect(receipt?.audioCodec == "aac")
+    }
+
     @Test(arguments: ["mkv", "mp4"])
     func largeTagsDoNotOverflowVerification(suffix: String) async throws {
         let tools = try MediaDownloadPolicyTests.pinnedTools()
@@ -1045,6 +1095,28 @@ import Testing
         }
         let expected = try await audioHash(source, tools: tools)
         #expect(try await audioHash(output, tools: tools) == expected)
+    }
+
+    @Test(arguments: [
+        (MediaDownloadFormat.m4a, "aac"), (.m4a, "alac"), (.mp3, "libmp3lame"), (.wav, "pcm_s24le"), (.flac, "flac"),
+    ])
+    func matchingAudioDownloadKeepsTheWholeFile(format: MediaDownloadFormat, codec: String) async throws {
+        let tools = try MediaDownloadPolicyTests.pinnedTools()
+        let folder = try TestVolume.makeFolder()
+        let source = folder.appending(path: "source." + format.rawValue)
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-v", "error", "-f", "lavfi", "-i", "sine=d=0.5:r=48000", "-c:a", codec,
+                "-metadata", "title=Original", source.path,
+            ], directory: folder, tools: tools)
+        let (outcome, _, _) = try await download(source, as: format, tools: tools)
+        guard case .succeeded(let outputs, _) = outcome.outcomes.first, let output = outputs.first else {
+            Issue.record("Matching audio failed: \(outcome.outcomes)")
+            return
+        }
+        #expect(output.pathExtension == format.rawValue)
+        #expect(try Data(contentsOf: output) == Data(contentsOf: source))
     }
 
     @Test(arguments: [false, true])

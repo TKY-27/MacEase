@@ -93,6 +93,17 @@ public enum PNGFile {
         }
     }
 
+    package static func removeMetadata(from encoded: NSMutableData) throws {
+        let ranges = try chunks(in: encoded as Data).compactMap { chunk -> NSRange? in
+            guard ["eXIf", "iTXt", "tEXt", "zTXt"].contains(chunk.type) else { return nil }
+            // Include length, type and CRC.
+            return NSRange(location: chunk.payload.startIndex - 8, length: chunk.payload.count + 12)
+        }
+        for range in ranges.reversed() {
+            encoded.replaceBytes(in: range, withBytes: nil, length: 0)
+        }
+    }
+
     static func chunks(in file: Data) throws -> [PNGChunk] {
         let chunkOverhead = 12
         let lengthWidth = 4

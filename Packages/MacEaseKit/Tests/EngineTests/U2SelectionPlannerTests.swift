@@ -55,7 +55,7 @@ import Testing
         try FileManager.default.copyItem(at: fixture, to: source)
         let original = try Data(contentsOf: source)
         var settings = Settings()
-        settings.audio.extractedAudioBitrate = 64
+        settings.audio.extractedAudioBitrate = 123
         let options = try #require(OperationPlanner.options(for: .videoExtractAudio, preset: "mp3", settings: settings))
         let request = OperationRequest(op: .videoExtractAudio, options: options, inputs: [source])
         let batch = OperationPlanner.batch(for: request, settings: settings)

@@ -60,8 +60,13 @@ public final class OggAudioReader: PCMSource {
         try self.init(url: url, allowsMultiplexedStreams: allowsMultiplexedStreams, readingTags: true)
     }
 
-    package init(url: URL, allowsMultiplexedStreams: Bool, readingTags: Bool) throws {
-        reader = try OggPacketReader(url: url, allowsMultiplexedStreams: allowsMultiplexedStreams)
+    package var inspection: OggInspection { reader.inspection }
+
+    package init(
+        url: URL, allowsMultiplexedStreams: Bool, readingTags: Bool, inspection: OggInspection? = nil
+    ) throws {
+        reader = try OggPacketReader(
+            url: url, allowsMultiplexedStreams: allowsMultiplexedStreams, inspection: inspection)
         multiplexedStreams = reader.multiplexedStreams
         guard let first = try reader.next() else { throw FormatError.corrupt("empty Ogg stream") }
         if first.data.starts(with: OpusHead.magic) {

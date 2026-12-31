@@ -54,17 +54,18 @@ struct VideoMetadata {
             if let enabled = origin.audioEnabled { audio?.isEnabled = enabled }
             if let volume = origin.videoVolume { video?.preferredVolume = volume }
             if let volume = origin.audioVolume { audio?.preferredVolume = volume }
-            if origin.isInterlacedFieldOrderChanged || origin.trackAttributesUnknown {
+            if (video != nil && origin.isInterlacedFieldOrderChanged) || origin.trackAttributesUnknown {
                 fallbackLosses.insert(.trackMetadata)
             }
             if origin.hasAlternateGroups, groups.isEmpty {
                 fallbackLosses.insert(.alternateGroups)
             }
             for (tags, track) in [(origin.videoTags, video), (origin.audioTags, audio)] {
+                guard let track else { continue }
                 for value in tags.values {
                     let language = value.lowercased()
-                    if language != "und", track?.languageCode?.lowercased() != language,
-                        track?.extendedLanguageTag?.lowercased() != language
+                    if language != "und", track.languageCode?.lowercased() != language,
+                        track.extendedLanguageTag?.lowercased() != language
                     {
                         fallbackLosses.insert(.language)
                     }

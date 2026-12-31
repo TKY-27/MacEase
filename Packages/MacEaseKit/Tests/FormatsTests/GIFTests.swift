@@ -133,6 +133,15 @@ extension Fixtures {
         #expect(abs(delays.reduce(0, +) - 0.4) < 0.011)
     }
 
+    @Test func parallelFramesKeepEveryColorInOrder() throws {
+        let frames = (0..<96).map { index in
+            let rgba: [UInt8] = [UInt8((index * 79) % 256), UInt8(255 - index), UInt8(index), 255]
+            return GIFFrame(pixels: PixelBuffer(width: 1, height: 1, rgba: rgba), duration: 0.1)
+        }
+        let gif = try GIFEncoder.encode(frames, options: GIFOptions(dithering: .none, paletteScope: .perFrame))
+        #expect(try decodedFrames(gif).map(\.rgba) == frames.map(\.pixels.rgba))
+    }
+
     @Test func singleFrameKeepsTransparencyWithLocalPalette() throws {
         var pixels = Fixtures.photo(width: 48, height: 32)
         for index in stride(from: 3, to: pixels.rgba.count, by: 4) where index / 4 % 48 < 10 { pixels.rgba[index] = 0 }

@@ -10,13 +10,24 @@ import Testing
         for requested in [Int.min] + Array(0...321) + [Int.max] {
             let expected =
                 switch requested {
-                case ..<192: 128
-                case 192..<256: 192
+                case ..<96: 64
+                case 96..<128: 96
+                case 128..<160: 128
+                case 160..<192: 160
+                case 192..<224: 192
+                case 224..<256: 224
                 case 256..<320: 256
                 default: 320
                 }
             #expect(try AudioFormat.mp3.nearestKilobits(requested, sampleRate: 48_000, channels: 2) == expected)
         }
+    }
+
+    @Test func losslessAudioIgnoresUnboundedBitrate() async throws {
+        let output = try AudioSignals.temporaryFolder().appending(path: "tone.wav")
+        let samples: [Float] = [0, 0.25, -0.5, 0.75]
+        try await AudioSignals.write(samples, to: output, format: .wav, kilobits: .max)
+        #expect(try AudioSignals.decode(output).samples == samples)
     }
 
     @Test func packetPaddingRespectsDecodedFrameBounds() throws {

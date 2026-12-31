@@ -146,6 +146,7 @@ public struct MenuFile: Codable, Equatable, Sendable {
     public let entries: [MenuEntry]
     public let kinds: [String: KindTitle]
     public let moreTitle: String?
+    public let developerTitle: String?
     public let commands: [MenuCommandItem]
     public var commandActions: [MenuCommandAction] {
         commands.flatMap { row -> [MenuCommandAction] in
@@ -159,12 +160,14 @@ public struct MenuFile: Codable, Equatable, Sendable {
 
     public init(
         token: String, hostAvailable: Bool, entries: [MenuEntry], kinds: [FileKind: String], moreTitle: String? = nil,
-        commands: [MenuCommandItem] = []
+        developerTitle: String? = nil, commands: [MenuCommandItem] = []
     ) {
         self.schema = Self.currentSchema
         self.moreTitle = moreTitle
+        self.developerTitle = developerTitle
         self.commands = commands
-        self.catalogVersion = Self.version(of: entries, moreTitle: moreTitle, commands: commands)
+        self.catalogVersion = Self.version(
+            of: entries, moreTitle: moreTitle, developerTitle: developerTitle, commands: commands)
         self.token = token
         self.hostAvailable = hostAvailable
         self.entries = entries
@@ -172,7 +175,8 @@ public struct MenuFile: Codable, Equatable, Sendable {
     }
 
     public static func version(
-        of entries: [MenuEntry], moreTitle: String? = nil, commands: [MenuCommandItem] = []
+        of entries: [MenuEntry], moreTitle: String? = nil, developerTitle: String? = nil,
+        commands: [MenuCommandItem] = []
     ) -> String {
         var hash = CanonicalHash()
         hash.add(count: entries.count)
@@ -190,6 +194,7 @@ public struct MenuFile: Codable, Equatable, Sendable {
             hash.add(entry.groupID, entry.placement.rawValue)
         }
         hash.add(moreTitle)
+        if let developerTitle { hash.add("developer", developerTitle) }
         hash.add(count: commands.count)
         for item in commands {
             hash.add(item.group.rawValue, item.title, item.placement.rawValue)
@@ -220,7 +225,11 @@ public struct MenuFile: Codable, Equatable, Sendable {
         guard schema == Self.currentSchema else { throw MenuFileError.unsupportedSchema(schema) }
         let file = try decoder.decode(MenuFile.self, from: json)
         // Mismatched indices would run another operation.
-        guard file.catalogVersion == Self.version(of: file.entries, moreTitle: file.moreTitle, commands: file.commands)
+        guard
+            file.catalogVersion
+                == Self.version(
+                    of: file.entries, moreTitle: file.moreTitle, developerTitle: file.developerTitle,
+                    commands: file.commands)
         else { throw MenuFileError.catalogMismatch }
         self = file
     }
@@ -299,7 +308,8 @@ extension MenuFile {
         frameRates: [String: Int] = [:], loudnessTargets: [String: Double] = [:],
         sizeTargets: [String: Int64] = [:], resizeTargets: [String: Int] = [:], parameterVersion: String? = nil,
         arrangement: MenuArrangement = MenuArrangement(), moreTitle: String? = nil,
-        commandTitles: [HostCommand: String] = [:], commandLeaves: [HostCommand: [MenuCommandLeaf]] = [:]
+        developerTitle: String? = nil, moreFormatsTitle: String? = nil, commandTitles: [HostCommand: String] = [:],
+        commandLeaves: [HostCommand: [MenuCommandLeaf]] = [:]
     ) {
         let catalog = MenuGroupCatalog.current
         let scopes = Dictionary(
@@ -342,7 +352,15 @@ extension MenuFile {
                 for (presetIndex, preset) in presets.enumerated() {
                     let groupID = op.menuGroupID(preset: preset)
                     guard let group = placed[groupID] else { continue }
-                    let flat = op == .textJSON
+                    let leaf = titles.preset(op, preset)
+                    let path: [String]
+                    if op == .textJSON {
+                        path = [leaf]
+                    } else if let moreFormatsTitle, Self.secondaryFormats[op]?.contains(preset) == true {
+                        path = [opTitle, moreFormatsTitle, leaf]
+                    } else {
+                        path = [opTitle, leaf]
+                    }
                     let separated =
                         groupIndex > 0 || op == .imageFlip || op == .videoFlip
                         || (animations.contains(op) && !hasAnimations)
@@ -350,7 +368,7 @@ extension MenuFile {
                     groups[groupID, default: []].append(
                         MenuEntry(
                             op: op, preset: preset,
-                            path: flat ? [titles.preset(op, preset)] : [opTitle, titles.preset(op, preset)],
+                            path: path,
                             separatorBefore: presetIndex == 0 && separated,
                             operationSeparatorBefore: boundary && group.keepsClusters,
                             targetBytes: sizeTargets["\(op.rawValue)/\(preset)"],
@@ -370,10 +388,19 @@ extension MenuFile {
         let kinds = Dictionary(uniqueKeysWithValues: FileKind.allCases.map { ($0, titles.kind($0)) })
         self.init(
             token: token, hostAvailable: hostAvailable, entries: entries, kinds: kinds, moreTitle: moreTitle,
+            developerTitle: developerTitle,
             commands: scopes[.commands].map {
                 Self.commands($0, titles: commandTitles, leaves: commandLeaves, groups: groups)
             } ?? [])
     }
+
+    private static let secondaryFormats: [OperationID: Set<String>] = [
+        .imageConvert: ["jxl", "tiff", "bmp", "tga", "ico", "icns"],
+        .videoConvert: ["m4v", "avi", "flv"],
+        .videoToAPNG: ["settings"],
+        .videoExtractAudio: ["aiff", "ogg", "opus"],
+        .audioConvert: ["aiff", "ogg", "opus", "caf-pcm", "caf-alac"],
+    ]
 
     private struct PlacedGroup {
         let placement: MenuPlacement

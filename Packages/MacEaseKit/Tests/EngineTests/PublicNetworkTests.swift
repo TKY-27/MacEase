@@ -126,7 +126,13 @@ import Testing
         // An endless body stalls any reader.
         let methods = """
             def do_GET(self):
-                    import time
+                    import os, time
+                    if self.path == '/held.png':
+                        for _ in range(500):
+                            if os.path.exists(os.path.join(self.directory, 'received')):
+                                self.path = '/image.png'
+                                break
+                            time.sleep(0.01)
                     if not self.path.startswith('/to/'): return super().do_GET()
                     self.send_response(302)
                     self.send_header('Location', 'https://images.example.com:%d/%s' % (self.server.server_port, self.path[4:]))
@@ -160,6 +166,23 @@ import Testing
             await #expect(throws: EngineError.decodeFailed("Thumbnail is too large")) {
                 _ = try await downloader.thumbnail(
                     at: try #require(URL(string: "https://images.example.com:\(port)/to/large.png")))
+            }
+            let base = try #require(URL(string: "https://images.example.com:\(port)/"))
+            let urls = ["image.png", "missing.png", "large.png", "to/image.png"].map { base.appending(path: $0) }
+            let batch = try await downloader.thumbnails(at: urls)
+            #expect(Set(batch.keys) == [urls[0], urls[3]])
+            #expect(batch[urls[3]]?.height == 48)
+            let held = base.appending(path: "held.png")
+            let long = base.appending(path: String(repeating: "a", count: 2_048))
+            let released = try await downloader.thumbnails(at: [held, long, urls[0], urls[3]]) { url, image in
+                if url == urls[0], image?.width == 64 {
+                    #expect(throws: Never.self) { try Data().write(to: folder.appending(path: "received")) }
+                }
+            }
+            #expect(Set(released.keys) == [held, urls[0], urls[3]])
+            #expect(released[held]?.height == 48)
+            await #expect(throws: EngineError.self) {
+                _ = try await downloader.thumbnails(at: [urls[0], try #require(URL(string: "https://localhost/x"))])
             }
         }
     }

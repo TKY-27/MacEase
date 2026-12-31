@@ -303,6 +303,139 @@ private enum FallbackFixtures {
         try await MaskedOutputCanaryTests.expectNoMovieTags(AVURLAsset(url: output), playbackIntent: 1)
     }
 
+    @Test func fittingVideoSkipsFallbackConversion() async throws {
+        let folder = try TestVolume.makeFolder()
+        let source = try await FallbackFixtures.makeWMV(in: folder)
+        let before = try Data(contentsOf: source)
+        let context = FallbackFixtures.context(in: try TestVolume.makeFolder())
+        defer { context.removeStaging() }
+        let result = try await VideoCompressor.run(
+            VideoCompression(goal: .bytes(Int64(before.count))), url: source, context: context)
+        guard case .skipped(.alreadyDone) = result else { Issue.record("Expected an unchanged input"); return }
+        #expect(!context.usedFallbackInput)
+        #expect(try Data(contentsOf: source) == before)
+    }
+
+    @Test func fittingAudioSkipsFallbackConversion() async throws {
+        let folder = try TestVolume.makeFolder()
+        let source = try await FallbackFixtures.makeWMA(in: folder)
+        let before = try Data(contentsOf: source)
+        let context = FallbackFixtures.context(in: try TestVolume.makeFolder())
+        defer { context.removeStaging() }
+        let result = try await AudioJob.run(.compress(.targetBytes(Int64(before.count))), on: source, context: context)
+        guard case .skipped(.alreadyDone) = result else { Issue.record("Expected an unchanged input"); return }
+        #expect(!context.usedFallbackInput)
+        #expect(try Data(contentsOf: source) == before)
+    }
+
+    @Test func soundtrackDoesNotRequireVP8AlphaDecoding() async throws {
+        let folder = try TestVolume.makeFolder()
+        let video = folder.appending(path: "transparent.webm")
+        var track = MediaTrack(number: 1, kind: .video(width: 32, height: 32), codec: .vp8)
+        track.hasAlpha = true
+        track.defaultDuration = Nanoseconds.perSecond
+        var muxer = try MatroskaMuxer(url: video, tracks: [track], webm: true)
+        func plane(_ level: UInt8) throws -> Data {
+            let encoder = try VPXEncoder(
+                settings: .init(codec: .vp8, width: 32, height: 32, framesPerSecond: 1, kilobitsPerSecond: 64))
+            let frame = YUVFrame(gray: [UInt8](repeating: level, count: 1024), width: 32, height: 32)
+            let packets = try encoder.encode(frame, index: 0) + encoder.finish()
+            return try #require(packets.first).payload
+        }
+        try muxer.write(
+            MediaPacket(
+                track: 1, timestamp: 0, duration: Nanoseconds.perSecond, isKeyframe: true,
+                payload: plane(180), additional: plane(128)))
+        try muxer.finish()
+
+        let source = folder.appending(path: "sound.mkv")
+        try await FallbackFixtures.runFFmpeg(
+            [
+                "-i", video.path, "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1",
+                "-c:v", "copy", "-c:a", "wavpack", source.path,
+            ], in: folder, tools: mediaFixtureTools())
+        let context = FallbackFixtures.context(in: try TestVolume.makeFolder())
+        defer { context.removeStaging() }
+        let staged = try await MediaInput.openWithFallback(source, context: context, extractingAudio: (.wav, nil))
+        #expect(staged.isFallback)
+        #expect(staged.audio != nil)
+        #expect(staged.video == nil)
+        #expect(staged.duration == Nanoseconds.perSecond)
+        await #expect(throws: EngineError.fallbackConversionUnfaithful("video alpha: vp8 alpha cannot be decoded")) {
+            try await StagedMediaFallback.prepareVideo(source, context: context)
+        }
+    }
+
+    @Test func unsupportedMP3ChannelsFailBeforeStagingTheMovie() async throws {
+        let folder = try TestVolume.makeFolder()
+        let source = folder.appending(path: "surround.mkv")
+        try await FallbackFixtures.runFFmpeg(
+            [
+                "-f", "lavfi", "-i", "color=size=128x128:rate=1:duration=1",
+                "-f", "lavfi", "-i", "anullsrc=r=48000:cl=5.1:d=1",
+                "-c:v", "ffv1", "-c:a", "pcm_s24le", source.path,
+            ], in: folder, tools: mediaFixtureTools())
+        let context = FallbackFixtures.context(in: try TestVolume.makeFolder())
+        defer { context.removeStaging() }
+        await #expect(throws: EngineError.audioChannelLayoutUnsupported) {
+            _ = try await MediaInput.openWithFallback(
+                source, context: context, enforceStreamConsent: false, extractingAudio: (.mp3, 320),
+                availableBytes: { _ in 0 })
+        }
+    }
+
+    @Test func stagingSoundtrackBudgetsOnlySelectedAudioDuration() async throws {
+        let folder = try TestVolume.makeFolder()
+        let source = folder.appending(path: "brief-soundtrack.mkv")
+        try await FallbackFixtures.runFFmpeg(
+            [
+                "-f", "lavfi", "-i", "color=size=128x128:rate=1:duration=60",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1",
+                "-c:v", "ffv1", "-c:a", "pcm_s24le", "-ac", "2", source.path,
+            ], in: folder, tools: mediaFixtureTools())
+        let context = FallbackFixtures.context(in: try TestVolume.makeFolder())
+        defer { context.removeStaging() }
+        let staged = try await MediaInput.openWithFallback(
+            source, context: context, enforceStreamConsent: false, extractingAudio: (.wav, nil),
+            availableBytes: { _ in StagedMediaFallback.diskHeadroomBytes + 65_000_000 })
+        #expect(staged.isFallback)
+        #expect(staged.video == nil)
+        #expect(staged.duration == Nanoseconds.perSecond)
+    }
+
+    @Test(arguments: [0.0, 0.25])
+    func soundtrackStagingKeepsTimingAndSamples(offset: Double) async throws {
+        let folder = try TestVolume.makeFolder()
+        let soundtrack = folder.appending(path: "tone.wav")
+        let samples = AudioSignals.music(seconds: 0.5, sampleRate: 48_000).map { ($0 * 32_768).rounded() / 32_768 }
+        try await AudioSignals.write(samples, to: soundtrack, format: .wav, sampleRate: 48_000)
+        let source = folder.appending(path: "movie.mkv")
+        try await FallbackFixtures.runFFmpeg(
+            [
+                "-f", "lavfi", "-i", "testsrc2=size=128x128:rate=24:duration=0.75",
+                "-itsoffset", String(offset), "-i", soundtrack.path,
+                "-c:v", "ffv1", "-c:a", "copy", "-metadata:s:v:0", "language=jpn", source.path,
+            ], in: folder, tools: mediaFixtureTools())
+        let context = FallbackFixtures.context(in: try TestVolume.makeFolder())
+        defer { context.removeStaging() }
+        let staged = try await MediaInput.openWithFallback(
+            source, context: context, enforceStreamConsent: false, extractingAudio: (.wav, nil))
+        #expect(staged.isFallback)
+        #expect((staged.video == nil) == (offset == 0))
+        let result = try await VideoAudio.extract(.wav, url: source, context: context)
+        guard case .derived(_, let files) = result, let file = files.first else {
+            Issue.record("Expected a separate soundtrack")
+            return
+        }
+        let decoded = try AudioSignals.decode(file.url)
+        #expect(!context.warnings.contains(.videoMetadataDropped([.language])))
+        #expect(decoded.input.channels == 2)
+        #expect(decoded.input.sampleRate == 48_000)
+        let silence = Int(48_000 * offset) * 2
+        #expect(decoded.samples.prefix(silence).allSatisfy { $0 == 0 })
+        #expect(decoded.samples.dropFirst(silence).elementsEqual(samples))
+    }
+
     @Test func stagesLegacyVideoAndAudioFormatsIntoNativeIntermediates() async throws {
         let folder = try TestVolume.makeFolder()
         let support = try TestVolume.makeFolder()

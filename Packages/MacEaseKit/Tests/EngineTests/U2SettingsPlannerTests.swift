@@ -88,6 +88,11 @@ import Testing
         #expect(settings.image.svgColors == 8)
         #expect(settings.text.pdfImageDPI == 144)
         #expect(settings.audio.extractedAudioBitrate == nil)
+        #expect(settings.audio.mp3Bitrate == 320)
+        #expect(settings.audio.mp3VBRQuality == 0)
+        #expect(settings.audio.aacBitrate == 256)
+        #expect(settings.audio.opusBitrate == 192)
+        #expect(settings.audio.vorbisBitrate == 256)
         #expect(settings.video.frameRateFilm == 24)
         #expect(settings.video.frameRateStandard == 30)
         #expect(settings.video.frameRateSmooth == 60)
@@ -184,6 +189,9 @@ import Testing
         #expect(
             VideoPlanner.options(for: .videoExtractAudio, preset: "m4a", settings: settings)
                 == .extractAudio(.m4aAAC, kilobits: 192))
+        #expect(
+            VideoPlanner.options(for: .videoExtractAudio, preset: "flac", settings: settings)
+                == .extractAudio(.flac))
 
         settings.video.gifEndSeconds = 2.125
         #expect(VideoPlanner.options(for: .videoToGIF, preset: "settings", settings: settings) == nil)

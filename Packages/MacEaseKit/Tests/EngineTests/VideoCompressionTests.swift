@@ -101,6 +101,124 @@ import VideoToolbox
         #expect(compression.goal == .bytes(9_700_000))
     }
 
+    @Test func audioBudgetPreservesTheBestFittingResolution() {
+        let compression = VideoCompression(goal: .bytes(10_000_000))
+        let fullHD = VideoEncoding(
+            codec: .hevc, width: 1920, height: 1080, frameDuration: 40_000_000, bitrate: nil)
+        func budget(_ total: Double) -> Double {
+            VideoCompressor.audioBudget(total, encoding: fullHD, compression: compression)
+        }
+        #expect(budget(2_200_000) == 126_400)
+        #expect(budget(1_020_000) == 98_400)
+        #expect(budget(100_000) == 64_000)
+        #expect(budget(3_000_000) == 600_000)
+    }
+
+    @Test func leadingMatroskaSamplesMatchIndexedFrames() async throws {
+        let folder = try TestVolume.makeFolder()
+        let source = try await texturedClip(in: folder)
+        let movie = folder.appending(path: "preview.mkv")
+        try await Transcoder.run(
+            MediaInput.open(source), plan: TranscodePlan(container: .mkv, video: .copy, audio: nil), to: movie
+        ) { _ in }
+        let times = [0.25, 0.75, 1.25, 1.75, 2.25, 2.75]
+        let indexed = try await MediaPreview(videoAt: movie).frames(at: times, width: 160, exactFrame: true)
+        let frames = try await CompressionPreview.leadingFrames(MediaInput.open(movie), times: times, width: 160)
+        #expect(frames.count == times.count)
+        for (frame, reference) in zip(frames, indexed) {
+            #expect(try PixelBuffer(cgImage: frame).rgba == PixelBuffer(cgImage: reference).rgba)
+        }
+    }
+
+    @Test(.enabled(if: Self.canEncodeHEVC), arguments: ["mp4", "mov"])
+    func previewComparesLastPictureWhileAudioContinues(_ container: String) async throws {
+        let folder = try TestVolume.makeFolder()
+        let movie = folder.appending(path: "sample.\(container)")
+        let tools = try mediaFixtureTools()
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=1",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=3",
+                "-c:v", "h264_videotoolbox", "-b:v", "4M", "-c:a", container == "mp4" ? "aac" : "pcm_s16le",
+                "-b:a", "64k", movie.path,
+            ], directory: folder, tools: tools, captureOutput: false)
+        let preview = try await CompressionPreview.render(
+            movie, options: .video(.compress(VideoCompression(goal: .bytes(150_000)))), settings: Settings(),
+            staging: StagingArea(supportDirectory: folder))
+        let frames = try #require(preview?.frames)
+        try #require(frames.count == 6)
+        #expect(frames[5].second > 2.5)
+        for pair in [frames.map(\.original), frames.map(\.output)] {
+            let last = try PixelBuffer(cgImage: pair[5]).rgba
+            #expect(try PixelBuffer(cgImage: pair[0]).rgba != last)
+            #expect(try PixelBuffer(cgImage: pair[4]).rgba == last)
+        }
+    }
+
+    @Test(.enabled(if: Self.canEncodeHEVC)) func flvPreviewLeavesTheTailForFullInspection() async throws {
+        let folder = try TestVolume.makeFolder()
+        let source = try await texturedClip(in: folder)
+        let movie = folder.appending(path: "preview.flv")
+        try await Transcoder.run(
+            MediaInput.open(source), plan: TranscodePlan(container: .flv, video: .copy, audio: nil), to: movie
+        ) { _ in }
+        var bytes = try Data(contentsOf: movie)
+        bytes.append(contentsOf: [18, 0, 0, 2, 0, 16, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 13])
+        try bytes.write(to: movie)
+        let inspected = try await MediaInput.open(movie)
+        #expect(inspected.skippedStreams.contains(.metadata))
+        var first = try #require(try inspected.demuxer)
+        var second = try #require(try inspected.demuxer)
+        #expect(first.skippedStreams.contains(.metadata))
+        let initial = try #require(try first.nextPacket())
+        #expect(try first.nextPacket() != initial)
+        #expect(try second.nextPacket() == initial)
+        try bytes.write(to: movie, options: .atomic)
+        #expect(throws: FormatError.io("FLV source changed")) { try inspected.demuxer }
+        bytes.removeLast()
+        try bytes.write(to: movie)
+        await #expect(throws: FormatError.corrupt("truncated FLV tag")) { try await MediaInput.open(movie) }
+        let preview = try await CompressionPreview.render(
+            movie, options: .video(.compress(VideoCompression(goal: .bytes(Self.targetBytes)))), settings: Settings(),
+            staging: StagingArea(supportDirectory: folder))
+        #expect(preview?.sampleDuration == 3)
+        #expect(preview?.frames.count == 6)
+    }
+
+    @Test func flvPreviewMeasuresMissingDuration() async throws {
+        let source = try fixture()
+        let movie = source.deletingLastPathComponent().appending(path: "duration.flv")
+        try await Transcoder.run(
+            MediaInput.open(source), plan: TranscodePlan(container: .flv, video: .copy, audio: nil), to: movie
+        ) { _ in }
+        var bytes = try Data(contentsOf: movie)
+        let field = try #require(bytes.range(of: Data("duration".utf8)))
+        bytes.resetBytes(in: (field.upperBound + 1)..<(field.upperBound + 9))
+        try bytes.write(to: movie)
+        let preview = try await MediaInput.open(movie, forPreview: true)
+        #expect(preview.duration == 1_958 * Nanoseconds.perMillisecond)
+        #expect(try preview.demuxer?.duration == preview.duration)
+        #expect(preview.video?.codec == .h264)
+    }
+
+    @Test func videoCopyBudgetCountsOnlyVisiblePackets() async throws {
+        let ordinary = try fixture()
+        let hiddenTail = try #require(
+            Bundle.module.url(forResource: "h264-empty-nal-tail", withExtension: "mp4", subdirectory: "Resources"))
+        for url in [ordinary, hiddenTail] {
+            let track = try #require(try await AVURLAsset(url: url).loadTracks(withMediaType: .video).first)
+            let bytes = try await videoPayloads(url).reduce(Int64(0)) { $0 + Int64($1.count) }
+            if url == hiddenTail { #expect(try await track.load(.totalSampleDataLength) > bytes) }
+            #expect(try await VideoCompressor.copiedVideoFillsTarget(track, target: bytes))
+            #expect(try await !VideoCompressor.copiedVideoFillsTarget(track, target: bytes + 1))
+        }
+        let edited = try #require(
+            Bundle.module.url(forResource: "x265-pq", withExtension: "mp4", subdirectory: "Resources"))
+        let track = try #require(try await AVURLAsset(url: edited).loadTracks(withMediaType: .video).first)
+        #expect(try await !VideoCompressor.copiedVideoFillsTarget(track, target: 1))
+    }
+
     @Test func bitrateCompressionMeetsByteBoundsAndDecodes() async throws {
         let url = try await texturedClip(in: TestVolume.makeFolder())
         let before = try #require(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
@@ -225,6 +343,63 @@ import VideoToolbox
             ])
     }
 
+    @Test func scaledAACFallsBackWhenEncodingVideoToSize() async throws {
+        let original = try fixture()
+        let url = original.deletingLastPathComponent().appending(path: "scaled.mov")
+        let movie = AVMutableMovie(url: original)
+        let audio = try #require(try await movie.loadTracks(withMediaType: .audio).first)
+        let range = try await audio.load(.timeRange)
+        audio.scaleTimeRange(range, toDuration: CMTimeMultiply(range.duration, multiplier: 2))
+        try movie.writeHeader(to: url, fileType: .mov, options: .addMovieHeaderToDestination)
+        let input = try await MediaInput.open(url)
+        let track = try #require(input.audio)
+        let stage = try await PacketCopyStage(input: input, track: track, number: 2, start: 0, end: .max)
+        await #expect(throws: EngineError.audioCopyTimingUnsupported) {
+            while stage.nextTime != nil { _ = try await stage.pull() }
+        }
+
+        let library = PresetLibrary(supportDirectory: url.deletingLastPathComponent())
+        var preset = try #require(library.bundled.first { $0.id == "discord" })
+        preset.video?.maxWidth = 128
+        preset.video?.maxBytes = 260_000
+        let result = try output(try await run(VideoCompression(goal: .platform(preset)), on: url))
+        let bytes = try #require(try result.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        #expect(bytes <= 252_200)
+        let opened = try await MediaInput.open(result)
+        #expect(opened.displaySize.width == 128)
+        #expect(opened.audio?.codec == .aac)
+        let packets = try await payloads(result, video: false)
+        #expect(!packets.isEmpty)
+        #expect(packets.reduce(0) { $0 + $1.count } < 64_000)
+    }
+
+    @Test func nativeAACWithChangingFormatsRefusesSingleFormatCopy() async throws {
+        let original = try fixture()
+        let url = original.deletingLastPathComponent().appending(path: "joined.mov")
+        let surround = try #require(
+            Bundle.module.url(forResource: "ffmpeg-aac-40-center", withExtension: "m4a", subdirectory: "Resources"))
+        let asset = AVURLAsset(url: surround, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let source = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+        let movie = AVMutableMovie(url: original)
+        let audio = try #require(try await movie.loadTracks(withMediaType: .audio).first)
+        try audio.insertTimeRange(
+            try await source.load(.timeRange), of: source, at: try await audio.load(.timeRange).end,
+            copySampleData: false)
+        try movie.writeHeader(to: url, fileType: .mov, options: .addMovieHeaderToDestination)
+        let input = try await MediaInput.open(url)
+        let track = try #require(input.audio)
+        try #require(track.codec == .aac)
+        guard case .asset(_, _, let native?) = input.backend else {
+            Issue.record("expected native audio")
+            return
+        }
+        let formats = try await native.load(.formatDescriptions)
+        try #require(formats.count == 2)
+        await #expect(throws: EngineError.unsupportedCodec(MediaCodec.aac.displayName)) {
+            _ = try await PacketCopyStage(input: input, track: track, number: 2, start: 0, end: .max)
+        }
+    }
+
     @Test func smallPlatformClipRemuxesWithoutReencodingVideo() async throws {
         let url = try fixture()
         let before = try await videoPayloads(url)
@@ -239,6 +414,8 @@ import VideoToolbox
 
     @Test(.enabled(if: Self.canEncodeHEVC)) func editedPresetProducesMOVWithHEVC() async throws {
         let url = try fixture()
+        let soundtrack = try await payloads(url, video: false)
+        try #require(!soundtrack.isEmpty)
         let library = PresetLibrary(supportDirectory: FileManager.default.temporaryDirectory)
         var preset = try #require(library.bundled.first { $0.id == "discord" })
         preset.video?.formats = ["mov"]
@@ -246,6 +423,7 @@ import VideoToolbox
         let result = try output(try await run(VideoCompression(goal: .platform(preset)), on: url))
         let opened = try await MediaInput.open(result)
         #expect(result.pathExtension == "mov")
+        #expect(try await payloads(result, video: false) == soundtrack)
         #expect(opened.container == .mov)
         #expect(opened.video?.codec == .hevc)
         #expect(opened.audio?.codec == .aac)
@@ -386,8 +564,12 @@ import VideoToolbox
     }
 
     private func videoPayloads(_ url: URL) async throws -> [Data] {
+        try await payloads(url, video: true)
+    }
+
+    private func payloads(_ url: URL, video: Bool) async throws -> [Data] {
         let input = try await MediaInput.open(url)
-        let track = try #require(input.video)
+        let track = try #require(video ? input.video : input.audio)
         let stage = try await PacketCopyStage(input: input, track: track, number: 1, start: 0, end: input.duration)
         var payloads: [Data] = []
         while stage.nextTime != nil { payloads += try await stage.pull().map(\.payload) }

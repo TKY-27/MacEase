@@ -163,12 +163,12 @@ enum Transcoder {
         var sink = try Sinks.make(
             plan.container, url: url, tracks: tracks, transform: transform,
             fullFrameRatePlaybackIntent: properties.fullFrameRatePlaybackIntent, timecode: timecode)
-        var queues = primed
+        var queues = primed.map { $0[...] }
         do {
             while let index = try await earliest(stages, queues, sink: sink) {
                 try Task.checkCancellation()
                 guard !queues[index].isEmpty else {
-                    queues[index] = try await stages[index].pull()
+                    queues[index] = try await stages[index].pull()[...]
                     continue
                 }
                 // A blocked input must not starve others.
@@ -187,24 +187,27 @@ enum Transcoder {
 
     /// Earliest stream the sink accepts now.
     private static func earliest(
-        _ stages: [any StreamStage], _ queues: [[MediaPacket]], sink: any PacketSink
+        _ stages: [any StreamStage], _ queues: [ArraySlice<MediaPacket>], sink: any PacketSink
     ) async throws -> Int? {
         while true {
             try await sink.checkHealth()
             try Task.checkCancellation()
-            var candidates: [(index: Int, time: Int64)] = []
+            var ready: Int?
+            var earliestTime = Int64.max
+            var pending = false
             for index in stages.indices {
                 guard let time = queues[index].first?.timestamp ?? stages[index].nextTime else {
                     stages[index].output.map { sink.endTrack($0.track.number) }
                     continue
                 }
-                candidates.append((index, time))
+                pending = true
+                if (ready == nil || time < earliestTime), sink.accepts(track: stages[index].output?.track.number ?? 0) {
+                    ready = index
+                    earliestTime = time
+                }
             }
-            guard !candidates.isEmpty else { return nil }
-            let ordered = candidates.sorted { $0.time < $1.time }
-            if let ready = ordered.first(where: { sink.accepts(track: stages[$0.index].output?.track.number ?? 0) }) {
-                return ready.index
-            }
+            if let ready { return ready }
+            if !pending { return nil }
             try await Task.sleep(for: readinessPoll)
         }
     }
@@ -359,10 +362,14 @@ final class PacketCopyStage: StreamStage {
             guard let assetTrack = track.isVideo ? video : audio else {
                 throw EngineError.decodeFailed("missing track")
             }
+            let formats = try await assetTrack.load(.formatDescriptions)
+            if !track.isVideo, track.codec == .aac, formats.count != 1 {
+                throw EngineError.unsupportedCodec(track.codec.displayName)
+            }
             let range = Transcoder.readerRange(start: start, end: end, track: track)
             source = .asset(
                 try AssetTrackReader(asset: asset, track: assetTrack, number: number, mode: .packets, range: range))
-            output = OutputTrack(track: described, format: try await assetTrack.load(.formatDescriptions).first)
+            output = OutputTrack(track: described, format: formats.first)
             synthesizesDecodeTimes = false
         default:
             guard let demuxer = try input.demuxer else { throw EngineError.decodeFailed("no demuxer") }
@@ -459,9 +466,13 @@ final class PacketCopyStage: StreamStage {
     private func nextRaw() async throws -> MediaPacket? {
         switch source {
         case .asset(let reader):
-            while pendingAsset.isEmpty,
-                let packets = try await reader.nextPackets(preservingVideoPresentation: preservesVideoPresentation)
-            { pendingAsset = packets }
+            do {
+                while pendingAsset.isEmpty,
+                    let packets = try await reader.nextPackets(preservingVideoPresentation: preservesVideoPresentation)
+                { pendingAsset = packets }
+            } catch let error as FormatError where !isVideo && error == SampleBuffers.scaledAudioTiming {
+                throw EngineError.audioCopyTimingUnsupported
+            }
             return pendingAsset.isEmpty ? nil : pendingAsset.removeFirst()
         case .container(var demuxer, let sourceTrack):
             defer { source = .container(demuxer, sourceTrack: sourceTrack) }

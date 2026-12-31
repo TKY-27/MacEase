@@ -67,10 +67,16 @@ final class LameAudioSink: AudioSink {
         let runner = runner
         let command = arguments
         encoding = Task.detached(priority: .utility) {
-            try await runner.run(
-                executable: tools.ffmpeg, arguments: command, directory: url.deletingLastPathComponent(),
-                tools: tools, captureOutput: false, input: pipe.fileHandleForReading,
-                noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout)
+            do {
+                return try await runner.runTyped(
+                    executable: tools.ffmpeg, arguments: command, directory: url.deletingLastPathComponent(),
+                    tools: tools, captureOutput: false, input: pipe.fileHandleForReading,
+                    noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout)
+            } catch MediaToolProcess.Failure.diskFull {
+                throw CocoaError(.fileWriteOutOfSpace)
+            } catch let failure as MediaToolProcess.Failure {
+                throw failure.legacyEngineError
+            }
         }
     }
 
@@ -159,6 +165,8 @@ private enum MP3GaplessHeader {
         guard (0...maximumPadding).contains(padding) else {
             throw EngineError.encodeFailed("MP3 gapless frame count is inconsistent")
         }
+        // AudioToolbox estimates frame counts for Info.
+        frame.replaceSubrange(xing..<(xing + 4), with: "Xing".utf8)
         // FFmpeg can omit multi-packet padding.
         frame[delayStart + 1] = frame[delayStart + 1] & 0xF0 | UInt8(padding >> 8)
         frame[delayStart + 2] = UInt8(padding & 0xFF)

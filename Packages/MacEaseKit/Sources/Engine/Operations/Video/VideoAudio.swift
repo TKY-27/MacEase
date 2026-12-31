@@ -511,41 +511,58 @@ enum VideoAudio {
     static func extract(
         _ format: AudioFormat, kilobits: Int? = nil, url: URL, context: ItemContext
     ) async throws -> ItemResult {
-        let input = try await MediaInput.openWithFallback(url, context: context, enforceStreamConsent: false)
-        guard let track = input.audio, case .audio(let sampleRate, _) = track.kind else {
+        let input = try await MediaInput.openWithFallback(
+            url, context: context, enforceStreamConsent: false, extractingAudio: (format, kilobits))
+        guard let track = input.audio, case .audio(let sampleRate, let channels) = track.kind else {
             throw EngineError.invalidInput(.malformed("no audio track"))
+        }
+        if kilobits != nil {
+            try format.validateExtraction(kilobits: kilobits, sampleRate: sampleRate, channels: channels)
         }
         let metadata = try await VideoMetadata.load(from: input)
         let losses = metadata.losses(for: nil, includingVideo: false, includingAudio: true)
         if !losses.isEmpty { context.warn(.videoMetadataDropped(losses)) }
-        let copiesPackets = !input.isFallback && kilobits == nil && canCopy(track, to: format)
-        if !copiesPackets { _ = try await encodingPrecision(input, track: track, format: format) }
         let name = url.deletingPathExtension().lastPathComponent + "." + format.fileExtension
-        let output = try context.stagingURL(for: url, name: name)
-        if copiesPackets {
-            try await copy(input, track: track, format: format, to: output, progress: context.progress)
-        } else {
-            var target = AudioTarget.defaults(for: format, settings: context.settings.audio)
-            if let kilobits {
-                target.kilobits = kilobits
-                target.variableQuality = nil
-            }
-            try await encode(input, track: track, sampleRate: sampleRate, target: target, to: output) {
-                context.progress($0)
+        func result(_ output: URL) -> ItemResult {
+            .derived(nextTo: url, outputs: [StagedFile(url: output, name: name, check: .audio)])
+        }
+        if !input.isFallback, kilobits == nil, canCopy(track, to: format) {
+            let copyURL = try context.stagingURL(for: url, name: name)
+            do {
+                try await copy(input, track: track, format: format, to: copyURL, progress: context.progress)
+                return result(copyURL)
+            } catch EngineError.audioCopyTimingUnsupported where format == .aac {
+                // ADTS cannot represent edits or gaps.
+                try FileManager.default.removeItem(at: copyURL)
             }
         }
-        return .derived(nextTo: url, outputs: [StagedFile(url: output, name: name, check: .audio)])
+        let precision = try await encodingPrecision(input, track: track, format: format)
+        var target = AudioTarget.defaults(for: format, settings: context.settings.audio)
+        if let kilobits {
+            target.kilobits = kilobits
+            target.variableQuality = nil
+        }
+        let output = try context.stagingURL(for: url, name: name)
+        try await encode(
+            input, track: track, sampleRate: sampleRate, target: target, to: output, precision: precision,
+            progress: context.progress)
+        return result(output)
     }
 
     static func encode(
         _ input: MediaInput, track: MediaTrack, sampleRate: Double, target: AudioTarget, to output: URL,
-        progress: (Double) -> Void
+        precision: (bits: Int?, float: Bool)? = nil, progress: (Double) -> Void
     ) async throws {
-        let precision = try await encodingPrecision(input, track: track, format: target.format)
+        let depth: (bits: Int?, float: Bool)
+        if let precision {
+            depth = precision
+        } else {
+            depth = try await encodingPrecision(input, track: track, format: target.format)
+        }
         let source = try VideoPCMSource(input: input, track: track, start: 0, end: .max)
         let encoder = try AudioFileEncoder(
             url: output, target: target, sampleRate: source.sampleRate, channels: source.channels,
-            bitDepth: precision.bits, isFloat: precision.float)
+            bitDepth: depth.bits ?? 24, isFloat: depth.float)
         var frames: Int64 = 0
         var synthesizedSilenceFrames: Int64 = 0
         let continuity = PCMFrameContinuity(sampleRate: source.sampleRate, timestampQuantum: track.timestampQuantum)
@@ -644,7 +661,7 @@ enum VideoAudio {
     private static func canCopy(_ track: MediaTrack, to format: AudioFormat) -> Bool {
         switch format {
         case .m4aAAC: return track.codec == .aac
-        case .aac: return track.codec == .aac && aacConfiguration(track.codecPrivate) != nil
+        case .aac: return track.codec == .aac && track.codecDelay == 0 && aacConfiguration(track.codecPrivate) != nil
         case .m4aALAC: return track.codec == .alac
         case .mp3: return track.codec == .mp3
         case .ogg: return track.codec == .vorbis
@@ -665,12 +682,17 @@ enum VideoAudio {
     }
 
     private static func aacConfiguration(_ codecPrivate: Data?) -> (frequency: Int, channels: Int)? {
-        guard let codecPrivate, codecPrivate.count == 2 else { return nil }
+        // FFmpeg also signals absent SBR explicitly.
+        guard let codecPrivate,
+            codecPrivate.count == 2
+                || (codecPrivate.count == 5 && codecPrivate.suffix(3).elementsEqual([0x56, 0xE5, 0]))
+        else { return nil }
         let bytes = [UInt8](codecPrivate)
         let profile = Int(bytes[0] >> 3)
         let frequency = Int(bytes[0] & 7) << 1 | Int(bytes[1] >> 7)
         let channels = Int(bytes[1] >> 3 & 15)
-        guard profile == aacLowComplexity, frequency < 13, channels > 0 else { return nil }
+        guard profile == aacLowComplexity, frequency < 13, (1...7).contains(channels), bytes[1] & 7 == 0
+        else { return nil }
         return (frequency, channels)
     }
 
@@ -720,6 +742,9 @@ enum VideoAudio {
             }
         case .aac, .mp3, .flac:
             if unchangedTiming, track.codecDelay != 0 { throw EngineError.audioCopyTimingUnsupported }
+            guard case .audio(let rate, _) = track.kind else { throw EngineError.decodeFailed("missing audio track") }
+            let continuity = PCMFrameContinuity(sampleRate: rate, timestampQuantum: track.timestampQuantum)
+            var aacFrames: Int64 = 0
             var nextTimestamp: Int64 = 0
             try Data().write(to: output, options: .withoutOverwriting)
             let file = try FileHandle(forWritingTo: output)
@@ -741,11 +766,23 @@ enum VideoAudio {
                         guard !overflow else { throw EngineError.decodeFailed("media timestamp out of range") }
                         nextTimestamp = end
                     }
-                    guard packet.discardPadding ?? 0 == 0 else {
-                        throw EngineError.unsupportedCodec(track.codec.displayName)
-                    }
                     if format == .aac {
+                        // Channel headers require multiple bytes.
+                        guard packet.payload.count > 1 else {
+                            throw EngineError.unsupportedCodec(track.codec.displayName)
+                        }
+                        guard packet.trimDurationAtStart ?? 0 == 0, packet.discardPadding ?? 0 == 0,
+                            packet.outputTimestamp == nil || packet.outputTimestamp == packet.timestamp,
+                            try continuity.gap(
+                                at: packet.timestamp, after: aacFrames, continuesPrevious: packet.continuesPrevious)
+                                == 0
+                        else { throw EngineError.audioCopyTimingUnsupported }
+                        let (next, overflow) = aacFrames.addingReportingOverflow(Int64(AACEncoder.framesPerPacket))
+                        guard !overflow else { throw EngineError.decodeFailed("audio frame count out of range") }
+                        aacFrames = next
                         try file.write(contentsOf: adtsHeader(track: track, payloadLength: packet.payload.count))
+                    } else if packet.discardPadding ?? 0 != 0 {
+                        throw EngineError.unsupportedCodec(track.codec.displayName)
                     }
                     try file.write(contentsOf: packet.payload)
                     progress(Double(packet.timestamp) / Double(max(input.duration, 1)))

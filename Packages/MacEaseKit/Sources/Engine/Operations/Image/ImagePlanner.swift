@@ -18,7 +18,8 @@ public enum ImagePlanner {
         case .imageCompress: return compression(preset, settings: settings).map(ImageOperation.compress)
         case .imageConvert:
             return ImageFormat(rawValue: preset).map {
-                .convert(ImageConversion(format: $0, svgColors: settings.image.svgColors))
+                .convert(
+                    ImageConversion(format: $0, svgColors: $0 == .svg ? settings.image.svgColors : SVGColors.default))
             }
         case .imageRotate:
             let degrees = preset == "extra-angle" ? settings.extraRotationDegrees : rotationDegrees[preset]
@@ -47,7 +48,10 @@ public enum ImagePlanner {
             allowsFrameRateReduction: settings.image.allowFrameRateReduction, stripsGPS: true)
     }
 
-    static func batch(for operation: ImageOperation, request: OperationRequest, inputs: [URL]) -> Batch {
+    static func batch(
+        for operation: ImageOperation, request: OperationRequest, inputs: [URL],
+        previews: [URL: CompressionPreview.ImageHint]
+    ) -> Batch {
         if operation == .toPDF {
             let item = WorkItem(inputs: inputs) { context in try await ImageExports.pdf(from: inputs, context: context)
             }
@@ -59,21 +63,23 @@ public enum ImagePlanner {
         default: selections = inputs.map { [$0] }
         }
         let items = selections.map { selection in
-            OperationPlanner.validated(selection, kind: .image) { context in
-                try await run(operation, on: selection, context: context)
+            let preview = selection.first.flatMap { previews[$0] }
+            return OperationPlanner.validated(selection, kind: .image) { context in
+                try await run(operation, on: selection, context: context, preview: preview)
             }
         }
         return Batch(operation: request.op, items: items)
     }
 
-    private static func run(_ operation: ImageOperation, on inputs: [URL], context: ItemContext) async throws
-        -> ItemResult
-    {
+    private static func run(
+        _ operation: ImageOperation, on inputs: [URL], context: ItemContext, preview: CompressionPreview.ImageHint?
+    ) async throws -> ItemResult {
         let url = inputs[0]
         return switch operation {
         case .edit(let edit): try await PhotoEditing.run(edit, url: url, context: context)
         case .resize(let resize): try await ImageEdits.resize(url, resize, context: context)
-        case .compress(let compression): try await ImageCompressor.compress(url, compression, context: context)
+        case .compress(let compression):
+            try await ImageCompressor.compress(url, compression, context: context, preview: preview)
         case .convert(let conversion): try await ImageEdits.convert(url, conversion, context: context)
         case .hdrToSDR: try ImageSDR.convert(url, context: context)
         case .rotate(let degrees, let fill):

@@ -3,6 +3,7 @@ import Formats
 import Foundation
 import ImageIO
 import MenuCatalog
+import Synchronization
 import Testing
 import UniformTypeIdentifiers
 
@@ -36,6 +37,79 @@ private func expectTargetHit(for format: ImageFormat, minimumShare: Double = acc
 }
 
 @Suite(TestTemporaryFolders(), .serialized) struct ImageCompressionTests {
+    @Test(arguments: [false, true])
+    func jpegPreviewReusesOnlyTheMatchingSearch(downscale: Bool) async throws {
+        let folder = try TestVolume.makeFolder()
+        let input = try Fixture.write(
+            [try Fixture.photo(width: 1024, height: 768)], as: .jpeg, to: folder.appending(path: "photo.jpg"),
+            frameProperties: [
+                kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 35.0, kCGImagePropertyGPSLatitudeRef: "N"]
+            ], quality: 0.95)
+        let original = try Data(contentsOf: input)
+        let target = downscale ? 3_200 : Int64(original.count / 2)
+        let options = ImageCompression(
+            goal: .bytes(target), allowsDownscale: downscale, allowsFrameRateReduction: false, stripsGPS: true)
+        let settings = Settings()
+        let staging = StagingArea(supportDirectory: folder)
+        let preview = try await CompressionPreview.render(
+            input, options: .image(.compress(options)), settings: settings, staging: staging)
+        let hint = try #require(preview?.imageHint)
+        let displayed = try #require(preview?.frames.first?.output)
+        #expect((displayed.width < 1024) == downscale)
+        #expect(try Fixture.properties(input)[kCGImagePropertyGPSDictionary] != nil)
+        let reopened = try await CompressionPreview.render(
+            input, options: .image(.compress(options)), settings: settings, staging: staging, imageHint: hint)
+        let refreshed = try #require(reopened?.imageHint)
+        #expect(reopened?.outputBytes == preview?.outputBytes)
+        #expect(reopened?.frames.first?.output.width == displayed.width)
+
+        func encode(_ hint: CompressionPreview.ImageHint?, with settings: Settings) async throws -> (Data, Int) {
+            let request = OperationRequest(op: .imageCompress, options: .image(.compress(options)), inputs: [input])
+            let batch = OperationPlanner.batch(
+                for: request, settings: settings, imagePreviews: hint.map { [input: $0] } ?? [:])
+            let work = try #require(batch.items.first)
+            let encodes = Mutex(0)
+            let context = ItemContext(
+                settings: settings, staging: staging,
+                phase: { phase in if phase == .encoding { encodes.withLock { $0 += 1 } } },
+                progress: { _ in })
+            defer { context.removeStaging() }
+            guard case .replace(_, let output) = try await work.body(context) else {
+                throw EngineError.encodeFailed("missing JPEG")
+            }
+            let encoded = try Data(contentsOf: output.url)
+            #expect(encoded.count <= target)
+            #expect(try Fixture.properties(output.url)[kCGImagePropertyGPSDictionary] == nil)
+            #expect(context.warnings.contains(.imageDimensionsReduced) == downscale)
+            #expect(context.details.image?.outputWidth == displayed.width)
+            #expect(context.details.image?.outputHeight == displayed.height)
+            return (encoded, encodes.withLock { $0 })
+        }
+
+        let (expected, probes) = try await encode(nil, with: settings)
+        let (replayed, count) = try await encode(refreshed, with: settings)
+        #expect(probes > 1)
+        #expect(count == 1)
+        #expect(replayed == expected)
+        #expect(preview?.outputBytes == Int64(replayed.count))
+        #expect(try Data(contentsOf: input) == original)
+        if downscale { return }
+
+        var changed = settings
+        changed.image.customBackground = .black
+        let (_, changedCount) = try await encode(hint, with: changed)
+        #expect(changedCount == probes)
+        let mismatched = CompressionPreview.ImageHint(
+            url: input, stamp: hint.stamp, compression: options, settings: settings.image,
+            outputMode: settings.outputMode, quality: hint.quality, bytes: hint.bytes - 1)
+        let (recovered, retried) = try await encode(mismatched, with: settings)
+        #expect(recovered == expected)
+        #expect(retried == probes + 1)
+        try original.write(to: input, options: .atomic)
+        let (_, replacedCount) = try await encode(hint, with: settings)
+        #expect(replacedCount == probes)
+    }
+
     @Test func generatedJPEGTargetsBoundTheWrittenFileOrReportTheMinimum() async throws {
         let seed: UInt64 = 7004
         var random = SeededRandom(seed: seed)
@@ -69,6 +143,30 @@ private func expectTargetHit(for format: ImageFormat, minimumShare: Double = acc
     /// libaom exposes only 64 quantizer steps.
     @Test func avifStaysUnderTheTarget() async throws {
         try await expectTargetHit(for: .avif, minimumShare: 0)
+    }
+
+    @Test func avifNearMinimumSkipsRepeatedIntegerProbes() async throws {
+        let folder = try TestVolume.makeFolder()
+        let url = folder.appending(path: "photo.avif")
+        let original = try PixelBuffer(cgImage: Fixture.photo(width: 320, height: 240))
+        try AVIFEncoder.encode(original, quality: 95).write(to: url)
+        let document = try await ImageDocument.load(url)
+        let pixels = try PixelBuffer(cgImage: document.first)
+        let minimum = try AVIFEncoder.encode(pixels, quality: 1)
+        let target = Int64(minimum.count)
+        let options = ImageCompression(
+            goal: .bytes(target), allowsDownscale: false, allowsFrameRateReduction: false, stripsGPS: false)
+        let encodes = Mutex(0)
+        let context = ItemContext(
+            settings: Settings(), staging: StagingArea(supportDirectory: folder),
+            phase: { if $0 == .encoding { encodes.withLock { $0 += 1 } } }, progress: { _ in })
+        defer { context.removeStaging() }
+        guard case .replace(_, let output) = try await ImageCompressor.compress(document, options, context: context)
+        else { Issue.record("Expected an AVIF within the byte budget"); return }
+        #expect(try Fixture.fileSize(output.url) <= target)
+        // Adjacent levels may share a quantizer.
+        let secondFits = try AVIFEncoder.encode(pixels, quality: 2).count <= target
+        #expect(encodes.withLock { $0 } <= (secondFits ? 5 : 4))
     }
 
     /// ImageIO quantizes HEIC quality into coarse steps.

@@ -73,12 +73,14 @@ public struct StagedFile: Sendable {
     private(set) var verifiedDownload: (file: FileStamp, destination: stat)?
 
     @discardableResult mutating func verifyDownload(
-        in directory: URL, preserveQuickTimeTags: Bool = false, progress: @escaping @Sendable (Double) -> Void
+        in directory: URL, preserveQuickTimeTags: Bool = false, counted: MediaDownloader.CountedInput? = nil,
+        progress: @escaping @Sendable (Double) -> Void
     ) async throws -> MediaDownloader.Probe? {
         guard case .downloadedMedia(let tools, let duration) = check, verifiedDownload == nil else { return nil }
         let destination = try FileCommitter.directoryMetadata(of: directory)
         let verified = try await MediaDownloader.verifyAndProbe(
-            url, tools: tools, duration: duration, preserveQuickTimeTags: preserveQuickTimeTags, progress: progress)
+            url, tools: tools, duration: duration, preserveQuickTimeTags: preserveQuickTimeTags, counted: counted,
+            progress: progress)
         verifiedDownload = (verified.stamp, destination)
         return verified.probe
     }
@@ -232,6 +234,7 @@ public final class ItemContext: Sendable {
     private let state = Mutex(State())
     private let phaseHandler: @Sendable (ItemPhase) -> Void
     private let progressHandler: @Sendable (Double) -> Void
+    private let downloadSlots: (transfer: LaneGate, processing: LaneGate)?
 
     private struct State {
         var omittedStreams: Set<UnpreservedStream> = []
@@ -241,11 +244,13 @@ public final class ItemContext: Sendable {
         var warnings: [ItemWarning] = []
         var details = ItemDetails()
         var usedFallbackInput = false
+        var processingDownload = false
     }
 
     init(
         settings: Settings, staging: StagingArea, hatchExtractions: HatchExtractionStore? = nil,
         omittedStreams: Set<UnpreservedStream> = [],
+        downloadSlots: (transfer: LaneGate, processing: LaneGate)? = nil,
         phase: @escaping @Sendable (ItemPhase) -> Void = { _ in },
         progress: @escaping @Sendable (Double) -> Void
     ) {
@@ -255,6 +260,18 @@ public final class ItemContext: Sendable {
         self.hatchExtractions = hatchExtractions ?? HatchExtractionStore(supportDirectory: staging.supportDirectory)
         self.progressHandler = progress
         self.phaseHandler = phase
+        self.downloadSlots = downloadSlots
+    }
+
+    var processingDownload: Bool { state.withLock { $0.processingDownload } }
+
+    func beginDownloadProcessing() async throws {
+        guard let downloadSlots, !processingDownload else { return }
+        // Bound the backlog of staged downloads.
+        try await downloadSlots.processing.acquire()
+        state.withLock { $0.processingDownload = true }
+        await downloadSlots.transfer.release()
+        try Task.checkCancellation()
     }
 
     public func progress(_ fraction: Double) {

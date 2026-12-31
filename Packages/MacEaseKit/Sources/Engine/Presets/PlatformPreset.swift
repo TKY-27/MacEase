@@ -77,9 +77,27 @@ public struct MediaLimits: Codable, Hashable, Sendable {
         maxBytes.map { Int64((Double($0) * Self.targetShare).rounded(.down)) }
     }
 
+    public var hasValidBounds: Bool {
+        (1...1_000_000_000_000).contains(maxBytes ?? 1)
+            && (1...65_536).contains(maxWidth ?? 1) && (1...65_536).contains(maxHeight ?? 1)
+            && (1...Int(Int32.max)).contains(maxFrames ?? 1)
+            && (maxDurationSeconds ?? 1) > 0 && (maxDurationSeconds ?? 1) <= Double(Int32.max)
+            && (0...100).contains(quality ?? 0) && (aspect?.isValid ?? true)
+    }
+
+    public var hasDistinctFormats: Bool {
+        guard let formats else { return true }
+        return !formats.isEmpty && Set(formats.map { $0.lowercased() }).count == formats.count
+    }
+
+    public var hasSupportedImageOutput: Bool {
+        guard let formats else { return true }
+        return hasDistinctFormats && formats.allSatisfy { ImageFormat(rawValue: $0) != nil }
+    }
+
     public var hasSupportedVideoOutput: Bool {
         let names = formats ?? [OutputContainer.mp4.rawValue]
-        guard !names.isEmpty,
+        guard hasDistinctFormats,
             let video = Self.videoCodec(videoCodec), let audio = Self.audioCodec(audioCodec)
         else { return false }
         return names.allSatisfy { name in
@@ -175,8 +193,15 @@ public struct PresetLibrary: Sendable {
     }
 
     public func save(_ preset: PlatformPreset) throws {
+        guard preset.image?.hasSupportedImageOutput ?? true, preset.gif?.hasSupportedImageOutput ?? true else {
+            throw EngineError.invalidInput(.unsupportedFileType)
+        }
         guard preset.video?.hasSupportedVideoOutput ?? true else {
             throw EngineError.invalidInput(.unsupportedVideoPreset)
+        }
+        for limits in [preset.image, preset.gif, preset.video, preset.audio].compactMap({ $0 }) {
+            guard limits.hasValidBounds else { throw EngineError.invalidInput(.invalidNumericParameter) }
+            guard limits.hasDistinctFormats else { throw EngineError.invalidInput(.unsupportedFileType) }
         }
         var edited = try overrides().filter { $0.id != preset.id }
         if bundled.first(where: { $0.id == preset.id }) != preset { edited.append(preset) }

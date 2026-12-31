@@ -64,6 +64,10 @@ enum AudioJob {
 
     static func run(_ operation: AudioOperation, on url: URL, context: ItemContext) async throws -> ItemResult {
         try Task.checkCancellation()
+        if case .compress(.targetBytes(let bytes)) = operation, bytes > 0, try fileSize(url) <= bytes {
+            try await UntrustedMediaAsset.rejectExternalReferences(in: url)
+            return .skipped(.alreadyDone)
+        }
         context.phase(.decoding)
         let input = try await AudioInput.openWithFallback(url, context: context, allowsMultiplexedOgg: true)
         switch operation {
@@ -77,7 +81,7 @@ enum AudioJob {
             let target = AudioTarget.defaults(for: format, settings: context.settings.audio)
             return try await replace(url, with: input, target: target, context: context)
         case .compress(.kilobits(let kilobits)):
-            let target = AudioTarget(format: try compressedFormat(input, kilobits: kilobits), kilobits: kilobits)
+            let target = AudioTarget(format: compressedFormat(input, kilobits: kilobits), kilobits: kilobits)
             let result = try await replace(url, with: input, target: target, context: context)
             return try isSmaller(result, than: url) ? result : .skipped(.outputNotSmaller)
         case .compress(.targetBytes(let bytes)):
@@ -303,24 +307,23 @@ enum AudioJob {
         return WaveSizeExtensions(audioBytes: audioBytes, chunkLengths: chunkLengths)
     }
 
-    /// Lossless sources become AAC in M4A.
-    private static func compressedFormat(_ input: AudioInput, kilobits: Int?) throws -> AudioFormat {
-        let format = input.sourceIsLossy && input.sameFormat.isLossy ? input.sameFormat : .m4aAAC
-        let supported = try format.supportedKilobits(sampleRate: input.sampleRate, channels: input.channels)
-        guard format == .mp3, let kilobits, let lowest = supported.first, kilobits < lowest else { return format }
-        // The in-house encoder stops at 128 kbps.
-        return .m4aAAC
+    private static let minimumMP3CompressionRate = 128
+
+    private static func compressedFormat(_ input: AudioInput, kilobits: Int?) -> AudioFormat {
+        guard input.sourceIsLossy, input.sameFormat.isLossy else { return .m4aAAC }
+        if input.sameFormat == .mp3, let kilobits, kilobits < minimumMP3CompressionRate { return .m4aAAC }
+        return input.sameFormat
     }
 
     private static func compress(_ url: URL, input: AudioInput, toBytes bytes: Int64, context: ItemContext)
         async throws -> ItemResult
     {
-        guard try fileSize(url) > bytes else { return .skipped(.alreadyDone) }
         try await requirePreservableContent(input, context: context)
         guard let seconds = input.duration, seconds > 0 else { throw EngineError.decodeFailed("unknown duration") }
-        var format = try compressedFormat(input, kilobits: nil)
+        var format = compressedFormat(input, kilobits: nil)
         try format.validateLayout(input)
         var supported = try format.supportedKilobits(sampleRate: input.sampleRate, channels: input.channels)
+        if format == .mp3 { supported.removeAll { $0 < minimumMP3CompressionRate } }
         var planned = AudioTargetSize.kilobits(forBytes: bytes, seconds: seconds, supported: supported)
         if planned == nil, format == .mp3 {
             format = .m4aAAC
@@ -328,24 +331,59 @@ enum AudioJob {
             supported = try format.supportedKilobits(sampleRate: input.sampleRate, channels: input.channels)
             planned = AudioTargetSize.kilobits(forBytes: bytes, seconds: seconds, supported: supported)
         }
+        let best = try await bestFit(
+            for: url, format: format, context: context, bytes: bytes, supported: supported, planned: planned
+        ) { kilobits, staged in
+            try await encode(
+                input, to: AudioTarget(format: format, kilobits: kilobits), at: staged, context: context)
+        }
+        return .replace(original: url, output: StagedFile(url: best, name: best.lastPathComponent, check: .audio))
+    }
+
+    static func bestFit(
+        for url: URL, format: AudioFormat, context: ItemContext, bytes: Int64, supported: [Int], planned: Int?,
+        encode: (Int, URL) async throws -> Void
+    ) async throws -> URL {
         guard let minimum = supported.first else {
             throw EngineError.unsupportedCodec("\(format.fileExtension) bitrates")
         }
-        let candidates = supported.filter { $0 <= (planned ?? minimum) }.reversed()
+        var candidates = supported.prefix { $0 <= max(planned ?? minimum, minimum) }
+        var index = candidates.index(before: candidates.endIndex)
+        var best: URL?
         var smallest = Int64.max
-        for kilobits in candidates {
-            let staged = try context.stagingURL(for: url, name: outputName(for: url, format: format))
-            try await encode(
-                input, to: AudioTarget(format: format, kilobits: kilobits), at: staged, context: context)
+        while !candidates.isEmpty {
+            let kilobits = candidates[index]
+            var attempt: URL?
+            let staged: URL
+            do {
+                staged = try context.stagingURL(for: url, name: outputName(for: url, format: format))
+                attempt = staged
+                try await encode(kilobits, staged)
+            } catch  where best != nil && AudioFileEncoder.isOutOfSpace(error) {
+                if let attempt { context.staging.remove(attempt.deletingLastPathComponent()) }
+                break
+            }
             let size = try fileSize(staged)
             if size <= bytes {
-                return .replace(
-                    original: url, output: StagedFile(url: staged, name: staged.lastPathComponent, check: .audio))
+                if let best { try FileManager.default.removeItem(at: best) }
+                best = staged
+                candidates = candidates.suffix(from: index + 1)
+            } else {
+                smallest = min(smallest, size)
+                try FileManager.default.removeItem(at: staged)
+                candidates = candidates.prefix(upTo: index)
+                if kilobits == planned, !candidates.isEmpty {
+                    // Correct once, then refine the boundary.
+                    let estimate = Double(kilobits) * Double(bytes) / Double(size)
+                    index = candidates.lastIndex { Double($0) <= estimate } ?? candidates.startIndex
+                    continue
+                }
             }
-            smallest = min(smallest, size)
-            try FileManager.default.removeItem(at: staged)
+            index = candidates.startIndex + candidates.count / 2
         }
-        throw EngineError.targetUnreachable(smallestBytes: smallest)
+        try Task.checkCancellation()
+        guard let best else { throw EngineError.targetUnreachable(smallestBytes: smallest) }
+        return best
     }
 
     private static func normalize(_ url: URL, input: AudioInput, to target: Double, context: ItemContext)
@@ -432,7 +470,7 @@ enum AudioJob {
         let source = try input.open()
         let encoder = try AudioFileEncoder(
             url: staged, target: target, sampleRate: input.sampleRate, channels: input.channels,
-            bitDepth: input.bitDepth, isFloat: input.isFloat)
+            bitDepth: input.bitDepth ?? 24, isFloat: input.isFloat)
         let channels = input.channels
         let total = frames.map { Int64($0.count) } ?? input.frameCount
         var position: Int64 = 0
@@ -448,7 +486,8 @@ enum AudioJob {
                 if position >= range.upperBound { break }
                 continue
             }
-            var samples = Array(chunk[Int(lower) * channels..<Int(upper) * channels])
+            var samples =
+                lower == 0 && upper == count ? chunk : Array(chunk[Int(lower) * channels..<Int(upper) * channels])
             if gain != 1 { vDSP.multiply(gain, samples, result: &samples) }
             fade?.apply(to: &samples, channels: channels, firstFrame: written, sampleRate: input.sampleRate)
             try await encoder.write(samples)
@@ -471,7 +510,10 @@ enum AudioJob {
     }
 
     private static func fileSize(_ url: URL) throws -> Int64 {
-        Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+        guard let bytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, bytes > 0 else {
+            throw EngineError.decodeFailed("audio size unavailable")
+        }
+        return Int64(bytes)
     }
 
     private static func isSmaller(_ result: ItemResult, than original: URL) throws -> Bool {

@@ -53,7 +53,8 @@ enum DownloadedMediaRepair {
     }
 
     static func removeEmptyH264Tail(
-        _ output: URL, videoIndex: Int, tools: MediaDownloadTools, verify: (URL) async throws -> Void
+        _ output: URL, videoIndex: Int, tools: MediaDownloadTools, fastStart: Bool = false,
+        verify: (URL) async throws -> Void
     ) async throws -> Bool {
         guard output.pathExtension.lowercased() == "mp4" else { return false }
         let original = try await packets(in: output, tools: tools)
@@ -91,8 +92,9 @@ enum DownloadedMediaRepair {
                 "-nostdin", "-v", "error", "-n",
             ] + MediaInputPolicy.input(output) + [
                 "-map", "0", "-map_metadata", "0", "-map_chapters", "0",
-                "-c", "copy", "-bsf:v:0", "filter_units=remove_types=0", "-progress", "pipe:1", repaired.path,
-            ], directory: output.deletingLastPathComponent(), tools: tools, captureOutput: false,
+                "-c", "copy", "-bsf:v:0", "filter_units=remove_types=0", "-progress", "pipe:1",
+            ] + (fastStart ? ["-movflags", "+faststart+use_metadata_tags"] : []) + [repaired.path],
+            directory: output.deletingLastPathComponent(), tools: tools, captureOutput: false,
             noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout,
             watchdogReset: .mediaTime(in: output.deletingLastPathComponent()))
         let replacement = try await packets(in: repaired, tools: tools)

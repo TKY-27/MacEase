@@ -179,6 +179,7 @@ struct GalleryDownloader: Sendable {
                 "--child-filter", "False",
                 "--", source.webpageURL.absoluteString,
             ], directory: staging, captureOutput: false, watchdogReset: .transfer(staging))
+        try await context.beginDownloadProcessing()
         context.phase(.verifying)
         let images = try await Self.verifyImages(in: output, expectedCount: fresh.galleryCount ?? 0)
         let record = GalleryProvenance(

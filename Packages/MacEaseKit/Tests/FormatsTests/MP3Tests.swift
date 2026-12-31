@@ -157,10 +157,10 @@ import Testing
         #expect(decoded.left.allSatisfy { abs($0) < 1e-4 })
     }
 
-    @Test(arguments: [100, 1_153, 6_060, 44_117], [nil as Int?, 4])
-    func gaplessDurationMatchesInput(length: Int, quality: Int?) async throws {
+    @Test(arguments: [100, 1_153, 6_060, 33_075, 44_117], [(192, nil as Int?), (320, nil), (192, 4)])
+    func gaplessDurationMatchesInput(length: Int, mode: (kilobits: Int, quality: Int?)) async throws {
         let samples = (0..<length).map { Float(sin(Double($0) * 0.071) * 0.4) }
-        let url = try await encode(samples, channels: 1, quality: quality)
+        let url = try await encode(samples, channels: 1, kilobits: mode.kilobits, quality: mode.quality)
         let decoded = try AudioFixtures.decode(url)
         #expect(decoded.left.count == length)
         #expect(decoded.right.count == length)

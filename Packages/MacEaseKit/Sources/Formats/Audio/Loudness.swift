@@ -11,8 +11,6 @@ public final class LoudnessMeter {
     private static let loudnessOffset = -0.691
     private static let surroundWeight = 1.41
     private static let lowFrequencyChannel = 3
-    private static let fiveOneChannels = 6
-    private static let fiveChannels = 5
     private static let biquadSections = 2
 
     private final class ChannelWork: @unchecked Sendable {
@@ -52,10 +50,11 @@ public final class LoudnessMeter {
         self.setup = setup
         self.channels = channels
         stepFrames = max(1, Int((sampleRate * Self.stepSeconds).rounded()))
+        // The decoder supplies canonical PCM order.
         weights = (0..<channels).map { channel in
             switch (channels, channel) {
-            case (Self.fiveOneChannels, Self.lowFrequencyChannel): 0
-            case (Self.fiveOneChannels, 4...), (Self.fiveChannels, 3...): Self.surroundWeight
+            case (6..., Self.lowFrequencyChannel): 0
+            case (4, 2...), (5, 3...), (6..., 4...): Self.surroundWeight
             default: 1
             }
         }
@@ -132,8 +131,8 @@ public final class LoudnessMeter {
                             s += strideCount
                         }
                     }
-                    work.peak = ctx.peak.maximum(
-                        signal: fPtr, count: count, history: &work.history, scratch: &work.convScratch)
+                    work.peak = ctx.peak.maximum(signal: fPtr, count: count, scratch: &work.convScratch)
+                    for i in 0..<historyCount { work.history[i] = fPtr[count + i] }
                     work.doubleScratch.withUnsafeMutableBufferPointer { dBuf in
                         work.filtered.withUnsafeMutableBufferPointer { outBuf in
                             guard let dPtr = dBuf.baseAddress, let outPtr = outBuf.baseAddress else { return }
@@ -188,7 +187,19 @@ public final class LoudnessMeter {
     }
 
     /// dBTP.
-    public var truePeak: Double { 20 * log10(truePeakLinear) }
+    public var truePeak: Double {
+        // Flush interpolation without advancing the meter.
+        let count = TruePeakDetector.tapsPerPhase - 1
+        let silence = [Float](repeating: 0, count: count)
+        var scratch = silence
+        var maximum = truePeakLinear
+        for work in channelWork {
+            let signal = work.history + silence
+            let tail = peak.maximum(signal: signal, count: count, scratch: &scratch)
+            maximum = max(maximum, Double(tail))
+        }
+        return 20 * log10(maximum)
+    }
 
     private static func loudness(_ power: Double) -> Double {
         loudnessOffset + 10 * log10(power)
@@ -225,8 +236,7 @@ struct TruePeakDetector: Sendable {
         }
     }
 
-    func maximum(signal sig: UnsafePointer<Float>, count: Int, history: inout [Float], scratch: inout [Float]) -> Float
-    {
+    func maximum(signal sig: UnsafePointer<Float>, count: Int, scratch: inout [Float]) -> Float {
         let historyCount = Self.tapsPerPhase - 1
         var best: Float = 0
         scratch.withUnsafeMutableBufferPointer { resBuf in
@@ -240,7 +250,6 @@ struct TruePeakDetector: Sendable {
             var samplePeak: Float = 0
             vDSP_maxmgv(sig + historyCount, 1, &samplePeak, vDSP_Length(count))
             best = max(best, samplePeak)
-            for i in 0..<historyCount { history[i] = sig[count + i] }
         }
         return best
     }

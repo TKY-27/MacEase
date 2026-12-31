@@ -49,6 +49,7 @@ public struct AudioInput: Sendable {
     /// `nil` when the container does not say.
     public let frameCount: Int64?
     let multiplexedOggStreams: Set<SkippedMediaStream>
+    private let oggInspection: OggInspection?
     let oggCommentStreams: Set<SkippedMediaStream>
     let fallbackOrigin: FallbackSourceDescription?
     var isFallback: Bool { fallbackOrigin != nil }
@@ -77,6 +78,7 @@ public struct AudioInput: Sendable {
                 isFloat = false
                 frameCount = reader.frameCount
                 multiplexedOggStreams = reader.multiplexedStreams
+                oggInspection = reader.inspection
                 oggCommentStreams = reader.commentStreams
             } else {
                 try Self.validateAudioToolbox(url)
@@ -102,6 +104,7 @@ public struct AudioInput: Sendable {
                 }
                 frameCount = file.length
                 multiplexedOggStreams = []
+                oggInspection = nil
                 oggCommentStreams = []
             }
         } catch {
@@ -139,7 +142,8 @@ public struct AudioInput: Sendable {
         do {
             return container == .ogg
                 ? try OggAudioReader(
-                    url: url, allowsMultiplexedStreams: !multiplexedOggStreams.isEmpty, readingTags: false)
+                    url: url, allowsMultiplexedStreams: !multiplexedOggStreams.isEmpty, readingTags: false,
+                    inspection: oggInspection)
                 : try AudioFileReader(url: url)
         } catch {
             throw EngineError.fromAudio(error)
@@ -150,7 +154,10 @@ public struct AudioInput: Sendable {
         do {
             switch container {
             case .ogg:
-                return try OggAudioReader(url: url, allowsMultiplexedStreams: !multiplexedOggStreams.isEmpty).tags
+                return try OggAudioReader(
+                    url: url, allowsMultiplexedStreams: !multiplexedOggStreams.isEmpty, readingTags: true,
+                    inspection: oggInspection
+                ).tags
             case .flac:
                 return try FLACMetadata.tags(in: url)
             default:

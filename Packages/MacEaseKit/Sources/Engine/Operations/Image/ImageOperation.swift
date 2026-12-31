@@ -111,6 +111,7 @@ public enum CompressionGoal: Codable, Hashable, Sendable {
     /// The final target, without headroom.
     case bytes(Int64)
     case platform(PlatformPreset)
+    case export(MediaLimits)
 }
 
 public struct ImageCompression: Codable, Hashable, Sendable {

@@ -25,6 +25,11 @@ enum ImageCompressor {
     static let letterboxFill = RGBColor.black
     static let shapeTolerance = 0.01
 
+    struct Quality: Sendable {
+        let value: Double
+        let scale: Double
+    }
+
     struct Plan {
         var format: ImageFormat
         var frames: [ImageFrame]
@@ -34,32 +39,46 @@ enum ImageCompressor {
         var originalHeight = 0
         var originalFrameCount = 1
         var isMultiPage = false
+        var recordQuality: ((Quality) -> Void)?
     }
 
-    static func compress(_ url: URL, _ compression: ImageCompression, context: ItemContext) async throws
-        -> ItemResult
-    {
+    static func compress(
+        _ url: URL, _ compression: ImageCompression, context: ItemContext,
+        preview: CompressionPreview.ImageHint? = nil
+    ) async throws -> ItemResult {
         context.phase(.decoding)
-        var document = try await ImageDocument.load(url)
-        let limits = try limits(for: compression.goal, document: document)
-        let format = outputFormat(for: document, limits: limits)
-        document = try ImageOutput.prepared(
-            document, as: format, context: context,
+        let hint = preview?.matches(url, compression, context.settings) == true ? preview : nil
+        let result = try await compress(ImageDocument.load(url), compression, context: context, preview: hint)
+        try hint?.stamp.validate(url)
+        return result
+    }
+
+    static func compress(
+        _ source: ImageDocument, _ compression: ImageCompression, context: ItemContext,
+        preview: CompressionPreview.ImageHint? = nil, recordQuality: ((Quality) -> Void)? = nil
+    ) async throws -> ItemResult {
+        let limits = try limits(for: compression.goal, document: source)
+        let format = outputFormat(for: source, limits: limits)
+        let document = try ImageOutput.prepared(
+            source, as: format, context: context,
             preservesGainMaps: limits?.aspect?.fit != .letterbox,
             preservesHDRPixels: format == .tiff && limits == nil)
         do {
             return try await compressPrepared(
-                document, as: format, limits: limits, compression: compression, context: context)
+                document, as: format, limits: limits, compression: compression, context: context,
+                preview: preview, recordQuality: recordQuality)
         } catch EngineError.imageGainMapUnsupported {
             let converted = try ImageOutput.toneMappedAfterGainMapFailure(document, context: context)
             return try await compressPrepared(
-                converted, as: format, limits: limits, compression: compression, context: context)
+                converted, as: format, limits: limits, compression: compression, context: context,
+                preview: nil, recordQuality: nil)
         }
     }
 
     private static func compressPrepared(
         _ document: ImageDocument, as format: ImageFormat, limits: MediaLimits?,
-        compression: ImageCompression, context: ItemContext
+        compression: ImageCompression, context: ItemContext, preview: CompressionPreview.ImageHint?,
+        recordQuality: ((Quality) -> Void)?
     ) async throws -> ItemResult {
         if document.isAnimated, format.holdsAnimation {
             return try await compressAnimated(
@@ -116,10 +135,11 @@ enum ImageCompressor {
             context.phase(.verifying)
             return try ImageOutput.stage(data, for: document, as: format, context: context)
         }
-        if unchanged, originalBytes <= target {
+        if unchanged, originalBytes <= target,
+            let output = try await withinTarget(document.url, compression, target, context)
+        {
             try report(plan, context: context)
-            return try await keptSize(
-                document.url, stripsGPS: compression.stripsGPS, maximum: target, reason: .alreadyDone, context)
+            return output
         }
         context.phase(.searching)
         let balancedPNG =
@@ -130,13 +150,35 @@ enum ImageCompressor {
                     && $0.duration == 0 && !ImageSDR.hasHDRPixels($0.image)
             }
         let data: Data
-        if balancedPNG {
+        if format.usesQuality, let preview,
+            let encoded = try replay(preview, for: plan, under: target, context: context)
+        {
+            recordQuality?(preview.quality)
+            data = encoded
+        } else if balancedPNG {
             data = try await fitBalancedPNG(plan, under: target, compression: compression, context: context)
         } else {
+            plan.recordQuality = recordQuality
             data = try await fit(plan, under: target, compression: compression, context: context)
         }
         context.phase(.verifying)
         return try ImageOutput.stage(data, for: document, as: format, context: context)
+    }
+
+    private static func replay(
+        _ preview: CompressionPreview.ImageHint, for plan: Plan, under target: Int64, context: ItemContext
+    ) throws -> Data? {
+        try Task.checkCancellation()
+        var candidate = try scaled(plan, by: preview.quality.scale)
+        candidate.options.quality = preview.quality.value
+        context.phase(.encoding)
+        let encoded = try autoreleasepool {
+            try ImageEncoder.encode(
+                candidate.frames, as: candidate.format, options: candidate.options, retaining: candidate.retained)
+        }
+        guard encoded.count == preview.bytes, encoded.count <= target else { return nil }
+        try report(candidate, context: context)
+        return encoded
     }
 
     private static func fitBalancedPNG(
@@ -152,7 +194,7 @@ enum ImageCompressor {
             pixels = try ImageEncoder.preparePNGTargetPixels(plan.frames, options: options, retaining: plan.retained)
             let encoded = try autoreleasepool {
                 try ImageEncoder.encode(
-                    plan.frames, as: .png, options: options, retaining: plan.retained, preparedPNGPixels: pixels)
+                    plan.frames, as: .png, options: options, retaining: plan.retained, preparedPixels: pixels)
             }
             if Int64(encoded.count) <= target {
                 try report(plan, context: context)
@@ -256,13 +298,27 @@ enum ImageCompressor {
         if quantized, let paletteColors { context.warn(.imagePaletteReduced(colors: paletteColors)) }
     }
 
+    private static func withinTarget(
+        _ url: URL, _ compression: ImageCompression, _ target: Int64, _ context: ItemContext
+    ) async throws -> ItemResult? {
+        let exporting: Bool
+        if case .export = compression.goal { exporting = true } else { exporting = false }
+        let result = try await keptSize(
+            url, stripsGPS: compression.stripsGPS, maximum: target, reason: .alreadyDone, context,
+            copyIfClean: exporting)
+        // Re-encode when stripping alone cannot export.
+        if exporting, case .skipped = result { return nil }
+        return result
+    }
+
     private static func keptSize(
-        _ url: URL, stripsGPS: Bool, maximum: Int64, reason: SkipReason, _ context: ItemContext
+        _ url: URL, stripsGPS: Bool, maximum: Int64, reason: SkipReason, _ context: ItemContext,
+        copyIfClean: Bool = false
     ) async throws -> ItemResult {
         guard stripsGPS else { return .skipped(reason) }
         let stripped: ItemResult
         do {
-            stripped = try await ImageMetadata.strip(url, fields: nil, context: context)
+            stripped = try await ImageMetadata.strip(url, fields: nil, context: context, copyIfClean: copyIfClean)
         } catch EngineError.imageGainMapUnsupported {
             // Metadata alone never warrants tone mapping.
             return .skipped(reason)
@@ -274,16 +330,24 @@ enum ImageCompressor {
     }
 
     private static func limits(for goal: CompressionGoal, document: ImageDocument) throws -> MediaLimits? {
-        guard case .platform(let preset) = goal else { return nil }
-        let limits = document.format == .gif ? preset.gif ?? preset.image : preset.image
-        guard let limits else { throw EngineError.invalidInput(.malformed(preset.id)) }
+        let limits: MediaLimits
+        switch goal {
+        case .export(let output): limits = output
+        case .platform(let preset):
+            guard let selected = document.format == .gif ? preset.gif ?? preset.image : preset.image else {
+                throw EngineError.invalidInput(.malformed(preset.id))
+            }
+            limits = selected
+        default: return nil
+        }
+        guard limits.hasSupportedImageOutput else { throw EngineError.invalidInput(.unsupportedFileType) }
         return limits
     }
 
     private static func targetBytes(for goal: CompressionGoal, limits: MediaLimits?) -> Int64? {
         switch goal {
         case .bytes(let bytes): bytes
-        case .platform: limits?.targetBytes
+        case .platform, .export: limits?.targetBytes
         case .level, .quality: nil
         }
     }
@@ -307,7 +371,7 @@ enum ImageCompressor {
         switch goal {
         case .level(let chosen): level = chosen
         case .quality(let quality): level = self.level(for: quality)
-        case .platform, .bytes: level = limits?.quality.map(self.level(for:)) ?? .high
+        case .platform, .export, .bytes: level = limits?.quality.map(self.level(for:)) ?? .high
         }
         let table = format == .avif ? levelQualityAVIF : levelQuality
         switch goal {
@@ -336,8 +400,11 @@ enum ImageCompressor {
         for step in 0...steps {
             try Task.checkCancellation()
             context.phase(.searching)
-            let scaled = try scaled(plan, by: pow(downscaleStep, Double(step)))
-            if let candidate = try await fitting(scaled, under: target, smallest: &smallest, context: context) {
+            let scale = pow(downscaleStep, Double(step))
+            let scaled = try scaled(plan, by: scale)
+            if let candidate = try await fitting(
+                scaled, scale: scale, under: target, smallest: &smallest, context: context)
+            {
                 return candidate
             }
         }
@@ -347,25 +414,32 @@ enum ImageCompressor {
 
     /// `nil` when nothing fits at this scale.
     private static func fitting(
-        _ plan: Plan, under target: Int64, smallest: inout Int64, context: ItemContext
+        _ plan: Plan, scale: Double, under target: Int64, smallest: inout Int64, context: ItemContext
     ) async throws -> Data? {
-        var pngPixels: PixelBuffer?
+        var pixels: PixelBuffer?
         func encode(_ options: EncodeOptions) throws -> Data {
             try Task.checkCancellation()
             context.phase(options.optimizesPNG && options.pngColors == nil ? .optimizing : .encoding)
             let data = try autoreleasepool {
                 try ImageEncoder.encode(
                     plan.frames, as: plan.format, options: options, retaining: plan.retained,
-                    preparedPNGPixels: pngPixels)
+                    preparedPixels: pixels)
             }
             smallest = min(smallest, Int64(data.count))
             return data
         }
         let underTarget = { (data: Data) in Int64(data.count) <= target ? data : nil }
         if plan.format.usesQuality {
-            let candidate = try searchQuality(plan.options, under: target, encode: encode)
-            if candidate != nil { try report(plan, context: context) }
-            return candidate
+            if [.webp, .avif, .jxl].contains(plan.format), plan.frames.count == 1, let first = plan.frames.first {
+                try Task.checkCancellation()
+                try ImageEncoder.validateWorkspace(
+                    plan.frames, format: plan.format, options: plan.options, retaining: plan.retained)
+                pixels = try PixelBuffer(cgImage: first.image)
+            }
+            guard let candidate = try searchQuality(plan, under: target, encode: encode) else { return nil }
+            try report(plan, context: context)
+            plan.recordQuality?(Quality(value: candidate.quality, scale: scale))
+            return candidate.encoded
         }
         var options = plan.options
         guard plan.format == .png else {
@@ -376,7 +450,7 @@ enum ImageCompressor {
         options.optimizesPNG = true
         options.maximumPNGBytes = target
         do {
-            pngPixels = try ImageEncoder.preparePNGTargetPixels(
+            pixels = try ImageEncoder.preparePNGTargetPixels(
                 plan.frames, options: options, retaining: plan.retained)
             if let lossless = underTarget(try encode(options)) {
                 try report(plan, context: context)
@@ -390,7 +464,7 @@ enum ImageCompressor {
         context.phase(.encoding)
         if let candidate = try await ImageEncoder.quantizedCandidates(
             plan.frames, colors: pngTargetColors, under: target, options: options, retaining: plan.retained,
-            preparedPixels: pngPixels)
+            preparedPixels: pixels)
         {
             try report(plan, colors: candidate.colors, pngQuantized: candidate.reducedColors, context: context)
             return candidate.encoded
@@ -399,11 +473,11 @@ enum ImageCompressor {
         return nil
     }
 
-    /// Highest quality under `target`, eight encodes.
+    /// At most eight quality probes.
     private static func searchQuality(
-        _ initial: EncodeOptions, under target: Int64, encode: (EncodeOptions) throws -> Data
-    ) throws -> Data? {
-        var options = initial
+        _ plan: Plan, under target: Int64, encode: (EncodeOptions) throws -> Data
+    ) throws -> (encoded: Data, quality: Double)? {
+        var options = plan.options
         options.quality = lowestQuality
         var best = try encode(options)
         guard Int64(best.count) <= target else { return nil }
@@ -411,10 +485,22 @@ enum ImageCompressor {
         var high: (quality: Double, logSize: Double)?
         let goal = log(Double(target))
         for _ in 1..<maximumSearchEncodes {
+            if plan.format == .avif, let high, high.quality.rounded() - low.quality.rounded() <= 1 { break }
             // Size grows roughly exponentially with quality.
             let fraction = high.map { (goal - low.logSize) / ($0.logSize - low.logSize) } ?? midpoint
             let upper = high?.quality ?? highestQuality
             options.quality = low.quality + (upper - low.quality) * min(max(fraction, minimumStep), 1 - minimumStep)
+            // AVIF rounds quality to integers.
+            if plan.format == .avif {
+                if options.quality.rounded() == low.quality.rounded() {
+                    low.quality = options.quality
+                    continue
+                }
+                if options.quality.rounded() == high?.quality.rounded() {
+                    high?.quality = options.quality
+                    continue
+                }
+            }
             let data = try encode(options)
             if Int64(data.count) <= target {
                 best = data
@@ -423,7 +509,7 @@ enum ImageCompressor {
                 high = (options.quality, log(Double(data.count)))
             }
         }
-        return best
+        return (best, low.quality)
     }
 
     /// Frame rate, then width, then colors.
@@ -630,9 +716,10 @@ enum ImageCompressor {
             baseStride: stride, frameStride: stride, options: options)
         let target = targetBytes(for: compression.goal, limits: limits)
         let originalBytes = Int64(try document.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
-        if let target, unchanged, originalBytes <= target {
-            return try await keptSize(
-                document.url, stripsGPS: compression.stripsGPS, maximum: target, reason: .alreadyDone, context)
+        if let target, unchanged, originalBytes <= target,
+            let output = try await withinTarget(document.url, compression, target, context)
+        {
+            return output
         }
         let name = ImageOutput.outputName(for: document, format: format)
         let directory = try context.stagingDirectory(for: document.url)

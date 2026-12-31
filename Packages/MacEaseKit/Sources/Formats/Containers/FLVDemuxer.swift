@@ -12,8 +12,20 @@ public struct FLVDemuxer: MediaDemuxer {
     public private(set) var duration: Int64?
 
     private let file: RandomAccessFile
+    private let status: InspectedFile
     private let firstTag: Int64
     private var position: Int64
+
+    package struct Inspection {
+        fileprivate let status: InspectedFile
+        fileprivate let firstTag: Int64
+        fileprivate let tracks: [MediaTrack]
+        fileprivate let skippedStreams: Set<SkippedMediaStream>
+    }
+
+    package var inspection: Inspection {
+        Inspection(status: status, firstTag: firstTag, tracks: tracks, skippedStreams: skippedStreams)
+    }
 
     private struct Tag {
         let type: UInt8
@@ -22,8 +34,26 @@ public struct FLVDemuxer: MediaDemuxer {
     }
 
     public init(url: URL) throws {
+        try self.init(url: url, forPreview: false)
+    }
+
+    // Each cursor needs its own file window.
+    package init(url: URL, inspection: Inspection, duration: Int64) throws {
+        try Task.checkCancellation()
         file = try RandomAccessFile(url: url)
-        guard file.size >= Int64(FLV.fileHeaderSize + Self.previousTagSizeLength) else {
+        status = try file.status()
+        guard status == inspection.status, file.size == status.size else { throw FormatError.io("FLV source changed") }
+        tracks = inspection.tracks
+        skippedStreams = inspection.skippedStreams
+        self.duration = duration
+        firstTag = inspection.firstTag
+        position = firstTag
+    }
+
+    package init(url: URL, forPreview: Bool) throws {
+        file = try RandomAccessFile(url: url)
+        status = try file.status()
+        guard file.size == status.size, file.size >= Int64(FLV.fileHeaderSize + Self.previousTagSizeLength) else {
             throw FormatError.corrupt("not an FLV file")
         }
         let header = try file.bytes(at: 0, count: FLV.fileHeaderSize)
@@ -32,9 +62,10 @@ public struct FLVDemuxer: MediaDemuxer {
         }
         firstTag = Int64(UInt32(bigEndian: header, at: 5)) + Int64(Self.previousTagSizeLength)
         position = firstTag
-        try probe()
+        try probe(previewFlags: forPreview ? header[4] : nil)
         position = firstTag
-        while let tag = try nextTag() {
+        guard !forPreview else { return }
+        while let tag = try nextTag(scriptsOnly: true) {
             try Task.checkCancellation()
             switch tag.type {
             case FLV.scriptTag where try !FLV.canDiscardMetadata(tag.body, timestamp: tag.timestamp):
@@ -46,18 +77,26 @@ public struct FLVDemuxer: MediaDemuxer {
         position = firstTag
     }
 
-    private mutating func probe() throws {
+    private mutating func probe(previewFlags: UInt8?) throws {
         var metadata: [String: Double] = [:]
         var video: MediaTrack?
         var audio: MediaTrack?
         for _ in 0..<Self.probeTags {
-            guard let tag = try nextTag() else { break }
+            try Task.checkCancellation()
+            let videoReady = video != nil && (video?.codec != .h264 || video?.codecPrivate != nil)
+            let audioReady = audio != nil && (audio?.codec != .aac || audio?.codecPrivate != nil)
+            if let previewFlags, videoReady, audioReady || (previewFlags & 4 == 0 && audio == nil),
+                (metadata["duration"] ?? 0) > 0
+            {
+                break
+            }
+            guard let tag = try nextTag(scriptsOnly: videoReady && audioReady) else { break }
             switch tag.type {
             case FLV.scriptTag:
                 metadata.merge(try FLV.metadata(tag.body)) { first, _ in first }
-            case FLV.videoTag where video == nil || video?.codec == .h264 && video?.codecPrivate == nil:
+            case FLV.videoTag where !videoReady:
                 video = try videoTrack(tag.body)
-            case FLV.audioTag where audio == nil || audio?.codec == .aac && audio?.codecPrivate == nil:
+            case FLV.audioTag where !audioReady:
                 audio = try audioTrack(tag.body)
             default:
                 break
@@ -115,7 +154,7 @@ public struct FLVDemuxer: MediaDemuxer {
         return track
     }
 
-    private mutating func nextTag() throws -> Tag? {
+    private mutating func nextTag(scriptsOnly: Bool = false) throws -> Tag? {
         guard position < file.size else { return nil }
         guard position + Int64(FLV.tagHeaderSize) <= file.size else { throw FormatError.corrupt("truncated FLV tag") }
         let header = try file.bytes(at: position, count: FLV.tagHeaderSize)
@@ -126,7 +165,9 @@ public struct FLVDemuxer: MediaDemuxer {
         let tagEnd = bodyStart + Int64(size) + Int64(Self.previousTagSizeLength)
         guard tagEnd <= file.size else { throw FormatError.corrupt("truncated FLV tag") }
         position = tagEnd
-        return Tag(type: header[0] & 0x1F, timestamp: timestamp, body: try file.bytes(at: bodyStart, count: size))
+        let type = header[0] & 0x1F
+        let body = try scriptsOnly && type != FLV.scriptTag ? [] : file.bytes(at: bodyStart, count: size)
+        return Tag(type: type, timestamp: timestamp, body: body)
     }
 
     public mutating func nextPacket() throws -> MediaPacket? {

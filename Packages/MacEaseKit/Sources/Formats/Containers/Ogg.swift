@@ -10,12 +10,13 @@ struct OggPacket {
 }
 
 package final class OggPacketWriter {
-    private let stream = UnsafeMutablePointer<ogg_stream_state>.allocate(capacity: 1)
+    private let stream: UnsafeMutablePointer<ogg_stream_state>
     private let file: PatchableFile
     private var packetNumber: Int64 = 0
 
     package init(url: URL) throws {
         file = try PatchableFile(url: url)
+        stream = .allocate(capacity: 1)
         // `deinit` still frees the stream on failure.
         guard ogg_stream_init(stream, Int32.random(in: 1...Int32.max)) == 0 else {
             throw FormatError.encoderFailure("ogg_stream_init")
@@ -69,23 +70,47 @@ package enum OggReadError: Error, Equatable, Sendable {
     case multiplexedStream(Set<SkippedMediaStream>)
 }
 
+package struct OggInspection: Sendable {
+    fileprivate let file: InspectedFile
+    fileprivate let lastGranule: Int64?
+    fileprivate let multiplexedStreams: Set<SkippedMediaStream>
+}
+
 final class OggPacketReader {
     private static let readSize = 1 << 16
 
     private let fileReader: FileHandle
-    private let sync = UnsafeMutablePointer<ogg_sync_state>.allocate(capacity: 1)
-    private let stream = UnsafeMutablePointer<ogg_stream_state>.allocate(capacity: 1)
+    private let file: InspectedFile
+    private let sync: UnsafeMutablePointer<ogg_sync_state>
+    private let stream: UnsafeMutablePointer<ogg_stream_state>
     private(set) var serial: Int32?
     private(set) var lastGranule: Int64?
     private(set) var multiplexedStreams: Set<SkippedMediaStream> = []
     private var ended = false
 
-    init(url: URL, allowsMultiplexedStreams: Bool = false) throws {
+    var inspection: OggInspection {
+        OggInspection(file: file, lastGranule: lastGranule, multiplexedStreams: multiplexedStreams)
+    }
+
+    init(url: URL, allowsMultiplexedStreams: Bool = false, inspection: OggInspection? = nil) throws {
+        try Task.checkCancellation()
         fileReader = try FileHandle(forReadingFrom: url)
+        file = try InspectedFile(fileReader)
+        sync = .allocate(capacity: 1)
+        stream = .allocate(capacity: 1)
         ogg_sync_init(sync)
-        try validateSingleStream(allowsMultiplexedStreams: allowsMultiplexedStreams)
-        try fileReader.seek(toOffset: 0)
-        ogg_sync_reset(sync)
+        if let inspection {
+            guard file == inspection.file else { throw FormatError.io("Ogg source changed") }
+            lastGranule = inspection.lastGranule
+            multiplexedStreams = inspection.multiplexedStreams
+        } else {
+            try inspectPages()
+            try fileReader.seek(toOffset: 0)
+            ogg_sync_reset(sync)
+        }
+        if !allowsMultiplexedStreams, !multiplexedStreams.isEmpty {
+            throw OggReadError.multiplexedStream(multiplexedStreams)
+        }
     }
 
     deinit {
@@ -96,7 +121,7 @@ final class OggPacketReader {
         try? fileReader.close()
     }
 
-    private func validateSingleStream(allowsMultiplexedStreams: Bool) throws {
+    private func inspectPages() throws {
         var firstSerial: Int32?
         var reachedEOS = false
         var extraSerials: Set<Int32> = []
@@ -119,9 +144,6 @@ final class OggPacketReader {
             }
             if granule >= 0 { lastGranule = granule }
             if ogg_page_eos(&page) != 0 { reachedEOS = true }
-        }
-        if !allowsMultiplexedStreams, !multiplexedStreams.isEmpty {
-            throw OggReadError.multiplexedStream(multiplexedStreams)
         }
     }
 

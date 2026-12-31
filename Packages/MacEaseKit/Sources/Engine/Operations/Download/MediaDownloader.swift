@@ -4,8 +4,10 @@ import Foundation
 import ImageIO
 import MenuCatalog
 import Synchronization
+import os
 
 public struct MediaDownloader: Sendable {
+    private static let timing = OSSignposter(subsystem: "io.github.tky27.MacEase", category: "Downloads")
     enum Limits {
         static let urlBytes = 8_192
         static let selections = MediaDownloader.selectionLimit
@@ -22,10 +24,64 @@ public struct MediaDownloader: Sendable {
     private enum ConversionQuality {
         static let videoToolbox = "82"
         static let vp9 = "24"
-        static let audioBitrate = "192k"
-        static let mp3 = "2"
+        static let audioBitrate = "256k"
+        static let mp3 = "0"
         static let microsecondsPerSecond = 1_000_000.0
     }
+    private actor PlaylistRefresh {
+        typealias Snapshot = (entries: [String: MediaSource], missing: any Error)
+        private var pages: [URL: Task<Snapshot, Error>] = [:]
+        private let selected: [URL: Set<String>]
+
+        init(_ selections: [MediaDownloadSelection]) {
+            selected = selections.reduce(into: [:]) { pages, selection in
+                let source = selection.source
+                if source.playlistIndex != nil {
+                    pages[source.resolverPage, default: []].insert(source.id)
+                }
+            }
+        }
+
+        static func transient(_ error: any Error) -> Bool {
+            guard case EngineError.decodeFailed(let reason) = error else { return false }
+            return reason == MediaToolProcess.networkMessage || reason == MediaToolProcess.timedOutMessage
+        }
+
+        func entries(for page: URL, downloader: MediaDownloader) async throws -> Snapshot {
+            try Task.checkCancellation()
+            if let active = pages[page] { return try await active.value }
+            let ids = selected[page, default: []]
+            let task = Task<Snapshot, Error> {
+                var entries: [String: MediaSource] = [:]
+                for attempt in 0...1 {
+                    try Task.checkCancellation()
+                    do {
+                        let result = try await downloader.metadata(page, refreshing: true)
+                        // Keep the first position per refresh.
+                        for source in result.sources.reversed() where ids.contains(source.id) {
+                            entries[source.id] = source
+                        }
+                        guard entries.count < ids.count, let failure = result.failure, Self.transient(failure) else {
+                            break
+                        }
+                        throw failure
+                    } catch {
+                        if attempt == 0 && Self.transient(error) { continue }
+                        if error is CancellationError || entries.isEmpty { throw error }
+                        return (entries, error)
+                    }
+                }
+                return (entries, EngineError.decodeFailed(MediaDownloader.missingMediaMessage))
+            }
+            pages[page] = task
+            return try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
+        }
+    }
+
     private final class RetainedDownload: Sendable {
         let directory: URL
         let staging: StagingArea
@@ -109,7 +165,8 @@ public struct MediaDownloader: Sendable {
         let result: MediaAnalysis
         do {
             try Task.checkCancellation()
-            let sources = try await images ? [GalleryDownloader(tools: tools).analyze(url)] : metadata(url)
+            let sources = try await images ? [GalleryDownloader(tools: tools).analyze(url)] : metadata(url).sources
+            guard !sources.isEmpty else { throw EngineError.decodeFailed(MediaToolProcess.missingMediaMessage) }
             var seen = Set<String>()
             result = MediaAnalysis(sources: sources.filter { seen.insert($0.id).inserted }, failures: [])
         } catch is CancellationError {
@@ -137,6 +194,7 @@ public struct MediaDownloader: Sendable {
         guard values.isDirectory == true, values.isSymbolicLink != true else {
             throw EngineError.invalidInput(.unsupportedFileType)
         }
+        let playlists = PlaylistRefresh(request.selections)
         let selections = try request.selections.enumerated().map { index, selection in
             _ = try Self.validateURL(selection.source.webpageURL.absoluteString)
             _ = try Self.validateURL(selection.source.requestedPage.absoluteString)
@@ -165,7 +223,9 @@ public struct MediaDownloader: Sendable {
                 }
             }
             return WorkItem(inputs: [], lane: .download) { context in
-                try await download(request, context: context, index: index, pendingDecision: pendingDecision)
+                try await download(
+                    request, context: context, index: index, playlists: playlists,
+                    pendingDecision: pendingDecision)
             }
         }
         return Batch(operation: .folderDownloadMedia, items: selections)
@@ -180,7 +240,9 @@ public struct MediaDownloader: Sendable {
         "--parse-metadata", "%(has_drm)j:(?P<macease_page_drm>.+)",
     ]
 
-    private func metadata(_ input: URL) async throws -> [MediaSource] {
+    private func metadata(_ input: URL, refreshing: Bool = false) async throws -> (
+        sources: [MediaSource], failure: EngineError?
+    ) {
         let page = try Self.validateURL(input.absoluteString)
         let directory = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString, directoryHint: .isDirectory)
@@ -195,15 +257,16 @@ public struct MediaDownloader: Sendable {
             throw result.failure?.legacyEngineError ?? error
         }
         if decoded.exceededLimit == true { throw EngineError.decodeFailed("Playlist exceeds 512 entries") }
+        let failure = result.failure?.legacyEngineError
         // An unavailable child leaves a null entry.
-        if let failure = result.failure {
+        if let failure {
             guard ["playlist", "multi_video", "compat_list"].contains(decoded.type), let entries = decoded.entries,
                 (decoded.playlistCount ?? entries.count) == entries.count
-            else { throw failure.legacyEngineError }
+            else { throw failure }
         }
-        let sources = try decoded.sources(fallback: page)
-        if sources.isEmpty, let failure = result.failure { throw failure.legacyEngineError }
-        return sources
+        let sources = try decoded.sources(fallback: page, refreshFailure: refreshing ? failure : nil)
+        if sources.isEmpty, let failure { throw failure }
+        return (sources, failure)
     }
 
     private static let thumbnailBytes = 4_000_000
@@ -223,22 +286,95 @@ public struct MediaDownloader: Sendable {
                 if parsed.scheme.lower() != 'https' or not parsed.hostname or parsed.username is not None or parsed.password is not None:
                     raise urllib.error.HTTPError(address, code, 'Insecure redirect', headers, response)
                 return super().redirect_request(request, response, code, message, headers, address)
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _HTTPSOnly)
-        with opener.open(sys.argv[1], timeout=\(thumbnailStallSeconds)) as response:
-            if response.status != 200:
-                sys.exit('Thumbnail is unavailable')
-            sys.stdout.buffer.write(response.read(\(thumbnailBytes + 1)))
+        def fetch(url):
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _HTTPSOnly)
+            with opener.open(url, timeout=\(thumbnailStallSeconds)) as response:
+                if response.status != 200:
+                    raise ValueError('Thumbnail is unavailable')
+                return response.read(\(thumbnailBytes + 1))
+        def optional(url):
+            try:
+                image = fetch(url)
+                return image if len(image) <= \(thumbnailBytes) else b''
+            except (OSError, ValueError, http.client.HTTPException):
+                return b''
+        if len(sys.argv) == 2:
+            sys.stdout.buffer.write(fetch(sys.argv[1]))
+        else:
+            import http.client
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                tasks = {pool.submit(optional, url): i for i, url in enumerate(sys.argv[1:])}
+                for task in as_completed(tasks):
+                    image = task.result()
+                    sys.stdout.buffer.write(bytes([tasks[task]]) + len(image).to_bytes(4, 'big'))
+                    sys.stdout.buffer.write(image)
+                    sys.stdout.buffer.flush()
         """
 
     static func isThumbnailURL(_ url: URL) -> Bool {
-        guard url.scheme?.lowercased() == "https", let host = url.host(), url.user == nil, url.password == nil
+        guard url.absoluteString.utf8.count <= Limits.thumbnailURLBytes,
+            url.scheme?.lowercased() == "https", let host = url.host(), url.user == nil, url.password == nil
         else { return false }
         return !PublicNetwork.isLiteralNonPublic(host)
     }
 
     /// Fetched only after an explicit analysis.
     public func thumbnail(at url: URL) async throws -> CGImage {
-        guard Self.isThumbnailURL(url) else {
+        let bytes = try await thumbnailData([url])
+        guard bytes.count <= Self.thumbnailBytes else {
+            throw EngineError.decodeFailed("Thumbnail is too large")
+        }
+        return try Self.thumbnailImage(from: bytes)
+    }
+
+    public func thumbnails(
+        at urls: [URL], onResult: @Sendable (URL, CGImage?) async -> Void = { _, _ in }
+    ) async throws -> [URL: CGImage] {
+        guard urls.count <= 4 else { throw EngineError.invalidInput(.invalidNumericParameter) }
+        let urls = urls.filter { $0.absoluteString.utf8.count <= Limits.thumbnailURLBytes }
+        guard !urls.isEmpty else { return [:] }
+        if let url = urls.first, urls.count == 1 {
+            let image = try await thumbnail(at: url)
+            try Task.checkCancellation()
+            await onResult(url, image)
+            return [url: image]
+        }
+        let (stream, output) = AsyncStream.makeStream(of: Data.self)
+        async let completed = thumbnailData(urls, output: output)
+        let invalid = EngineError.decodeFailed("Invalid thumbnail batch")
+        var bytes = Data()
+        var pending = Set(urls.indices)
+        var images: [URL: CGImage] = [:]
+        for await chunk in stream {
+            bytes.append(chunk)
+            while bytes.count >= 5, let first = bytes.first {
+                try Task.checkCancellation()
+                let index = Int(first)
+                let count = bytes.dropFirst().prefix(4).reduce(0) { $0 << 8 | Int($1) }
+                guard pending.contains(index), count <= Self.thumbnailBytes else { throw invalid }
+                guard bytes.count >= count + 5 else { break }
+                pending.remove(index)
+                bytes.removeFirst(5)
+                let image = count > 0 ? try? Self.thumbnailImage(from: bytes.prefix(count)) : nil
+                bytes.removeFirst(count)
+                if let image { images[urls[index]] = image }
+                await onResult(urls[index], image)
+            }
+        }
+        try Task.checkCancellation()
+        do {
+            _ = try await completed
+        } catch EngineError.decodeFailed(MediaToolProcess.timedOutMessage) where !images.isEmpty {
+            return images
+        }
+        guard pending.isEmpty, bytes.isEmpty else { throw invalid }
+        return images
+    }
+
+    private func thumbnailData(_ urls: [URL], output: AsyncStream<Data>.Continuation? = nil) async throws -> Data {
+        defer { output?.finish() }
+        guard urls.allSatisfy(Self.isThumbnailURL) else {
             throw EngineError.invalidInput(.malformed("Thumbnail URL must be public HTTPS"))
         }
         let directory = FileManager.default.temporaryDirectory.appending(
@@ -246,14 +382,11 @@ public struct MediaDownloader: Sendable {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
         // No watchdog reset: a total limit.
-        let result = try await MediaToolProcess().run(
+        let result = try await MediaToolProcess(output: output).run(
             executable: tools.python,
-            arguments: ["-I", "-B", "-c", PublicNetwork.pythonGuard + Self.thumbnailFetch, url.absoluteString],
+            arguments: ["-I", "-B", "-c", PublicNetwork.pythonGuard + Self.thumbnailFetch] + urls.map(\.absoluteString),
             directory: directory, tools: tools, noProgressTimeout: Self.thumbnailTotal)
-        guard result.stdout.count <= Self.thumbnailBytes else {
-            throw EngineError.decodeFailed("Thumbnail is too large")
-        }
-        return try Self.thumbnailImage(from: result.stdout)
+        return result.stdout
     }
 
     static func thumbnailImage(from encoded: Data) throws -> CGImage {
@@ -271,7 +404,7 @@ public struct MediaDownloader: Sendable {
 
     private func download(
         _ request: MediaDownloadRequest, context: ItemContext, index: Int,
-        pendingDecision: (@Sendable (Int, WorkItem) -> Void)?
+        playlists: PlaylistRefresh, pendingDecision: (@Sendable (Int, WorkItem) -> Void)?
     ) async throws
         -> ItemResult
     {
@@ -284,10 +417,9 @@ public struct MediaDownloader: Sendable {
         var source = selection.source
         // Shared pages need a fresh entry index.
         if source.playlistIndex != nil {
-            let fresh = try await metadata(source.resolverPage)
-            guard let matched = fresh.first(where: { $0.id == source.id }) else {
-                throw EngineError.decodeFailed(Self.missingMediaMessage)
-            }
+            let fresh = try await playlists.entries(for: source.resolverPage, downloader: self)
+            try Task.checkCancellation()
+            guard let matched = fresh.entries[source.id] else { throw fresh.missing }
             source = matched
             if let height = selection.resolution, !source.resolutions.contains(height) {
                 throw EngineError.decodeFailed(Self.missingResolutionMessage)
@@ -413,10 +545,15 @@ public struct MediaDownloader: Sendable {
         _ input: URL, donor: URL?, mergeExtension: String?, subtitles: [URL], request: MediaDownloadRequest, index: Int,
         verified: MediaSource, isPage: Bool, directory: URL, context: ItemContext
     ) async throws -> ItemResult {
+        try await context.beginDownloadProcessing()
         let selection = request.selections[index]
         let destination = request.destination
         let base = Self.safeName(selection.customName ?? verified.title)
-        func verifyOutput(_ output: URL, preserveQuickTimeTags: Bool) async throws -> (StagedFile, Probe) {
+        func verifyOutput(_ output: URL, preserveQuickTimeTags: Bool, counted: CountedInput?) async throws
+            -> (StagedFile, Probe)
+        {
+            let interval = Self.timing.beginInterval("Verify", id: Self.timing.makeSignpostID())
+            defer { Self.timing.endInterval("Verify", interval) }
             context.phase(.verifying)
             let duration =
                 selection.videoRanges.isEmpty
@@ -427,7 +564,8 @@ public struct MediaDownloader: Sendable {
             try FileOrigin.record(verified.webpageURL, isPage: isPage, onStagedFile: output)
             guard
                 let header = try await file.verifyDownload(
-                    in: destination, preserveQuickTimeTags: preserveQuickTimeTags, progress: context.progress)
+                    in: destination, preserveQuickTimeTags: preserveQuickTimeTags, counted: counted,
+                    progress: context.progress)
             else { throw EngineError.decodeFailed("Media metadata is incomplete") }
             return (file, header)
         }
@@ -498,26 +636,38 @@ public struct MediaDownloader: Sendable {
         "m3u8_native", "soopvod",
     ]
 
-    // Remuxing loses cover art or QuickTime tags.
-    private static func normalizeQuickTimeAudio(_ staged: URL, stamp: FileStamp, audioCount: Int) throws {
-        let descriptor = open(staged.path, O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        var status = stat()
-        guard fstat(descriptor, &status) == 0, status.st_mode & S_IFMT == S_IFREG, status.st_nlink == 1,
-            FileStamp(fileStatus: status, includingIdentity: true) == stamp
-        else { throw FileCommitter.Failure.changedSinceScan }
-
+    private struct MovieFile {
+        let file: FileHandle
+        let bounds: Range<UInt64>
+        let siblingLimit: Int
         let invalid = EngineError.decodeFailed("The audio track headers are incomplete")
+
+        init(_ staged: URL, stamp: FileStamp, writable: Bool = false) throws {
+            let mode = writable ? O_RDWR : O_RDONLY
+            let descriptor = open(staged.path, mode | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+            var status = stat()
+            guard fstat(descriptor, &status) == 0, status.st_mode & S_IFMT == S_IFREG, status.st_nlink == 1,
+                FileStamp(fileStatus: status, includingIdentity: true) == stamp
+            else { throw FileCommitter.Failure.changedSinceScan }
+            bounds = 0..<UInt64(status.st_size)
+            // Bound speculative reads only.
+            siblingLimit = writable ? .max : 64
+        }
+
         func read(at offset: UInt64, count: Int) throws -> Data {
             try file.seek(toOffset: offset)
             guard let bytes = try file.readChunk(upToCount: count), bytes.count == count else { throw invalid }
             return bytes
         }
-        func box(_ name: String, in parent: Range<UInt64>) throws -> Range<UInt64>? {
+        func box(_ name: String, in parent: Range<UInt64>, firstOnly: Bool = false) throws -> Range<UInt64>? {
             var offset = parent.lowerBound
+            var budget = siblingLimit
             while offset < parent.upperBound {
                 try Task.checkCancellation()
+                guard budget > 0 else { throw invalid }
+                budget -= 1
                 let remaining = parent.upperBound - offset
                 guard remaining >= 8 else { throw invalid }
                 let header = try read(at: offset, count: 8)
@@ -531,42 +681,87 @@ public struct MediaDownloader: Sendable {
                 }
                 guard length >= prefix, length <= remaining else { throw invalid }
                 if header.suffix(4).elementsEqual(name.utf8) { return (offset + prefix)..<(offset + length) }
+                if firstOnly { return nil }
                 offset += length
             }
             return nil
         }
 
-        guard let movie = try box("moov", in: 0..<UInt64(status.st_size)) else { throw invalid }
+        func isProgressiveMP4(tracks: Int) throws -> Bool {
+            guard let type = try box("ftyp", in: bounds, firstOnly: true), type.count >= 8,
+                ["isom", "mp41", "mp42"].contains(
+                    String(decoding: try read(at: type.lowerBound, count: 4), as: UTF8.self)),
+                let movie = try box("moov", in: type.upperBound..<bounds.upperBound, firstOnly: true)
+            else { return false }
+            let free = try box("free", in: movie.upperBound..<bounds.upperBound, firstOnly: true)
+            let start = free?.upperBound ?? movie.upperBound
+            guard let media = try box("mdat", in: start..<bounds.upperBound, firstOnly: true),
+                !media.isEmpty, media.upperBound == bounds.upperBound,
+                try box("mvex", in: movie) == nil, try box("rmra", in: movie) == nil
+            else { return false }
+
+            // Exactly one self-contained url entry per track.
+            let local = Data([0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 12]) + Data("url ".utf8) + Data([0, 0, 0, 1])
+            func unique(_ name: String, in parent: Range<UInt64>) throws -> Range<UInt64>? {
+                guard let child = try box(name, in: parent),
+                    try box(name, in: child.upperBound..<parent.upperBound) == nil
+                else { return nil }
+                return child
+            }
+            var offset = movie.lowerBound
+            for _ in 0..<tracks {
+                guard let track = try box("trak", in: offset..<movie.upperBound),
+                    let info = try unique("mdia", in: track), let mediaInfo = try unique("minf", in: info),
+                    let dataInfo = try unique("dinf", in: mediaInfo), let refs = try unique("dref", in: dataInfo),
+                    refs.count == local.count, try read(at: refs.lowerBound, count: local.count) == local
+                else { return false }
+                offset = track.upperBound
+            }
+            return try box("trak", in: offset..<movie.upperBound) == nil
+        }
+    }
+
+    // Remuxing loses cover art or QuickTime tags.
+    private static func normalizeQuickTimeAudio(_ staged: URL, stamp: FileStamp, audioCount: Int) throws {
+        let movieFile = try MovieFile(staged, stamp: stamp, writable: true)
+        let file = movieFile.file
+        guard let movie = try movieFile.box("moov", in: movieFile.bounds) else { throw movieFile.invalid }
         var start = movie.lowerBound
         var flags: [UInt64] = []
-        while let track = try box("trak", in: start..<movie.upperBound) {
+        while let track = try movieFile.box("trak", in: start..<movie.upperBound) {
             start = track.upperBound
-            guard let media = try box("mdia", in: track), let handler = try box("hdlr", in: media),
+            guard let media = try movieFile.box("mdia", in: track), let handler = try movieFile.box("hdlr", in: media),
                 handler.count >= 12
-            else { throw invalid }
-            guard try read(at: handler.lowerBound + 8, count: 4).elementsEqual("soun".utf8) else { continue }
-            guard flags.count < audioCount, let header = try box("tkhd", in: track), header.count >= 4 else {
-                throw invalid
+            else { throw movieFile.invalid }
+            guard try movieFile.read(at: handler.lowerBound + 8, count: 4).elementsEqual("soun".utf8) else { continue }
+            guard flags.count < audioCount, let header = try movieFile.box("tkhd", in: track), header.count >= 4 else {
+                throw movieFile.invalid
             }
             flags.append(header.lowerBound + 3)
         }
-        guard flags.count == audioCount else { throw invalid }
+        guard flags.count == audioCount else { throw movieFile.invalid }
         guard stamp.matchesIdentity(staged.path) else { throw FileCommitter.Failure.changedSinceScan }
         // Only change the track_enabled bit.
         for (index, offset) in flags.enumerated() {
-            let byte = try read(at: offset, count: 1)[0]
+            let byte = try movieFile.read(at: offset, count: 1)[0]
             try file.seek(toOffset: offset)
             try file.write(contentsOf: [index == 0 ? byte | 1 : byte & ~1])
         }
         try file.close()
     }
 
+    struct CountedInput: Sendable {
+        fileprivate let stamp: FileStamp
+        fileprivate let header: Probe
+        fileprivate let fastStart: Bool
+    }
+
     private func convert(
         _ input: URL, donor: URL?, mergeExtension: String?, selection: MediaDownloadSelection, directory: URL,
-        context: ItemContext, verifyOutput verify: (URL, Bool) async throws -> (StagedFile, Probe)
+        context: ItemContext, verifyOutput verify: (URL, Bool, CountedInput?) async throws -> (StagedFile, Probe)
     ) async throws -> (StagedFile, Probe) {
         func verifyOutput(_ output: URL, preserving original: Probe? = nil) async throws -> (StagedFile, Probe) {
-            let (file, saved) = try await verify(output, original?.container == "mov")
+            let (file, saved) = try await verify(output, original?.container == "mov", nil)
             guard let original else { return (file, saved) }
             guard !saved.needsAudioDefault,
                 saved.streams.map(\.codecType) == original.streams.map(\.codecType),
@@ -576,54 +771,6 @@ public struct MediaDownloader: Sendable {
             return (file, saved)
         }
         let stamp = try FileStamp(of: input, includingIdentity: true)
-        let singleSource = selection.format == .source && donor == nil
-        var suffix = selection.format.rawValue
-        if singleSource {
-            let header = try await Self.probe(input, tools: tools, countPackets: false)
-            guard header.needsAudioDefault else { return try await verifyOutput(input) }
-            let original = input.pathExtension.lowercased()
-            switch header.container {
-            case "mov":
-                if original == "mov" || header.streams.contains(where: { $0.codecTag == "tmcd" }) {
-                    suffix = "mov"
-                } else {
-                    suffix = original == "m4v" ? "m4v" : "mp4"
-                }
-                context.phase(.converting)
-                try Self.normalizeQuickTimeAudio(
-                    input, stamp: stamp, audioCount: header.streams.count { $0.codecType == "audio" })
-                let output = directory.appending(path: "converted." + suffix)
-                try FileManager.default.moveItem(at: input, to: output)
-                return try await verifyOutput(output, preserving: header)
-            case "matroska":
-                // FFmpeg cannot copy arbitrary private tracks.
-                if header.streams.contains(where: { $0.codecType == "data" && $0.codecTag != "tmcd" }) {
-                    return try await verifyOutput(input)
-                }
-                suffix = original == "webm" ? "webm" : "mkv"
-            // Transport streams use program order for playback.
-            default: return try await verifyOutput(input)
-            }
-        }
-        context.phase(.converting)
-        if selection.format == .audio {
-            let header = try await Self.probe(input, tools: tools, countPackets: false)
-            if header.streams.count == 1, let stream = header.streams.first, stream.codecType == "audio" {
-                let suffix: String?
-                switch (stream.codecName, header.container) {
-                case ("opus", "ogg"): suffix = "opus"
-                case ("opus", _): suffix = nil
-                case ("aac", "mov"), ("alac", "mov"): suffix = "m4a"
-                default: return try await verifyOutput(input)
-                }
-                if let suffix {
-                    if input.pathExtension == suffix { return try await verifyOutput(input) }
-                    let renamed = input.deletingPathExtension().appendingPathExtension(suffix)
-                    try FileManager.default.moveItem(at: input, to: renamed)
-                    return try await verifyOutput(renamed)
-                }
-            }
-        }
         let donorStamp = try donor.map { try FileStamp(of: $0, includingIdentity: true) }
         let probe: Probe
         let donorProbe: Probe?
@@ -634,6 +781,57 @@ public struct MediaDownloader: Sendable {
         } else {
             probe = try await Self.probe(input, tools: tools)
             donorProbe = nil
+        }
+        let counted = CountedInput(stamp: stamp, header: probe, fastStart: selection.format == .mp4)
+        let singleSource = selection.format == .source && donor == nil
+        var suffix = selection.format.rawValue
+        if singleSource {
+            guard probe.needsAudioDefault else { return try await verify(input, false, counted) }
+            let original = input.pathExtension.lowercased()
+            switch probe.container {
+            case "mov":
+                if original == "mov" || probe.streams.contains(where: { $0.codecTag == "tmcd" }) {
+                    suffix = "mov"
+                } else {
+                    suffix = original == "m4v" ? "m4v" : "mp4"
+                }
+                context.phase(.converting)
+                try Self.normalizeQuickTimeAudio(
+                    input, stamp: stamp, audioCount: probe.streams.count { $0.codecType == "audio" })
+                let output = directory.appending(path: "converted." + suffix)
+                try FileManager.default.moveItem(at: input, to: output)
+                return try await verifyOutput(output, preserving: probe)
+            case "matroska":
+                // FFmpeg cannot copy arbitrary private tracks.
+                if probe.streams.contains(where: { $0.codecType == "data" && $0.codecTag != "tmcd" }) {
+                    return try await verify(input, false, counted)
+                }
+                suffix = original == "webm" ? "webm" : "mkv"
+            // Transport streams use program order for playback.
+            default: return try await verify(input, false, counted)
+            }
+        }
+        context.phase(.converting)
+        if selection.format.audioOnly, donor == nil, probe.streams.count == 1,
+            let stream = probe.streams.first, stream.codecType == "audio"
+        {
+            let keepAs: String?
+            switch (selection.format, stream.codecName, probe.container) {
+            case (.audio, "opus", "ogg"): keepAs = "opus"
+            case (.audio, "opus", _): keepAs = nil
+            case (.audio, "aac", "mov"), (.audio, "alac", "mov"): keepAs = "m4a"
+            case (.audio, _, _): keepAs = input.pathExtension
+            case (.m4a, "aac", "mov"), (.m4a, "alac", "mov"), (.mp3, "mp3", "mp3"), (.flac, "flac", "flac"):
+                keepAs = selection.format.rawValue
+            case (.wav, let codec?, "wav") where codec.hasPrefix("pcm_"): keepAs = "wav"
+            default: keepAs = nil
+            }
+            if let keepAs {
+                if input.pathExtension == keepAs { return try await verify(input, false, counted) }
+                let renamed = input.deletingPathExtension().appendingPathExtension(keepAs)
+                try FileManager.default.moveItem(at: input, to: renamed)
+                return try await verify(renamed, false, counted)
+            }
         }
         let videoStream = probe.primaryVideo
         let video = videoStream?.codecName
@@ -700,9 +898,20 @@ public struct MediaDownloader: Sendable {
                     ranges, audioInput: audioStream == nil ? nil : (donor == nil ? 0 : 1))
                 arguments += videoStream.mp4Arguments(editing: true)
             } else {
+                if donor == nil, losses.isEmpty, input.pathExtension == "mp4", probe.canKeepMP4,
+                    (try? MovieFile(input, stamp: stamp).isProgressiveMP4(tracks: streams.count)) == true,
+                    (try? await UntrustedMediaAsset.rejectExternalReferences(in: input)) != nil
+                {
+                    return try await verify(input, true, counted)
+                }
+                try Task.checkCancellation()
                 arguments += ["-map", "0:V:0", "-map", firstAudio]
                 arguments += videoStream.mp4Arguments(editing: false)
-                arguments += ["-c:a", ["aac", "alac", "mp3", "ac3", "eac3"].contains(audio ?? "") ? "copy" : "aac"]
+                if ["aac", "alac", "mp3", "ac3", "eac3"].contains(audio ?? "") {
+                    arguments += ["-c:a", "copy"]
+                } else {
+                    arguments += ["-c:a", "aac", "-b:a", ConversionQuality.audioBitrate]
+                }
             }
         case .source where singleSource:
             arguments += ["-map", "0", "-map_metadata", "0", "-c", "copy"]
@@ -794,6 +1003,9 @@ public struct MediaDownloader: Sendable {
                 context.warnStreamsOmitted(kinds)
             }
         }
+        if selection.format == .webm, !["opus", "vorbis"].contains(audio ?? "") {
+            arguments += ["-b:a", "192k"]
+        }
         if selection.format == .webm, !["vp8", "vp9", "av1"].contains(video ?? "") {
             arguments += ["-crf", ConversionQuality.vp9, "-b:v", "0"]
         }
@@ -808,9 +1020,18 @@ public struct MediaDownloader: Sendable {
             if let donor, donorStamp?.matchesIdentity(donor.path) != true {
                 throw FileCommitter.Failure.changedSinceScan
             }
-            _ = try await Self.verifyRead(
-                input, stamp: stamp, probe: probe, tools: tools, duration: selection.source.duration,
-                progress: context.progress, conversion: options + [output.path], output: output, donor: donor)
+            do {
+                let converts = zip(options, options.dropFirst()).contains { flag, value in
+                    (flag == "-c" || flag.hasPrefix("-c:")) && value != "copy"
+                }
+                let stage: StaticString =
+                    donor == nil ? (converts ? "Convert" : "Remux") : (converts ? "Merge and convert" : "Merge")
+                let interval = Self.timing.beginInterval(stage, id: Self.timing.makeSignpostID())
+                defer { Self.timing.endInterval(stage, interval) }
+                _ = try await Self.verifyRead(
+                    input, stamp: stamp, probe: probe, tools: tools, duration: selection.source.duration,
+                    progress: context.progress, conversion: options + [output.path], output: output, donor: donor)
+            }
             if let donor, donorStamp?.matchesIdentity(donor.path) != true {
                 throw FileCommitter.Failure.changedSinceScan
             }
@@ -956,13 +1177,20 @@ public struct MediaDownloader: Sendable {
 
     @discardableResult static func verifyAndProbe(
         _ output: URL, tools: MediaDownloadTools, duration: Double? = nil,
-        preserveQuickTimeTags: Bool = false,
+        preserveQuickTimeTags: Bool = false, counted: CountedInput? = nil,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> (stamp: FileStamp, probe: Probe) {
         let stamp = try FileStamp(of: output, includingIdentity: true)
-        var header = try await probe(output, tools: tools)
+        var header: Probe
+        if let counted {
+            guard stamp == counted.stamp else { throw FileCommitter.Failure.changedSinceScan }
+            header = counted.header
+        } else {
+            header = try await probe(output, tools: tools)
+        }
         let verified = try await verifyRead(
-            output, stamp: stamp, probe: header, tools: tools, duration: duration, progress: progress
+            output, stamp: stamp, probe: header, tools: tools, duration: duration, progress: progress,
+            fastStartRepair: counted?.fastStart == true
         ) { repaired in
             // Only a remux can drop QuickTime tags.
             var tags: [String: String] = [:]
@@ -981,7 +1209,7 @@ public struct MediaDownloader: Sendable {
     private static func verifyRead(
         _ input: URL, stamp: FileStamp, probe: Probe, tools: MediaDownloadTools, duration: Double?,
         progress: @escaping @Sendable (Double) -> Void, conversion: [String] = [], output: URL? = nil,
-        donor: URL? = nil, verifyRepair: (URL) async throws -> Void = { _ in }
+        donor: URL? = nil, fastStartRepair: Bool = false, verifyRepair: (URL) async throws -> Void = { _ in }
     ) async throws -> FileStamp {
         var verified = stamp
         guard stamp.matchesIdentity(input.path) else { throw FileCommitter.Failure.changedSinceScan }
@@ -994,7 +1222,7 @@ public struct MediaDownloader: Sendable {
                 let video = probe.streams.first(where: { $0.codecType == "video" }), video.codecName == "h264",
                 let index = video.index,
                 try await DownloadedMediaRepair.removeEmptyH264Tail(
-                    input, videoIndex: index, tools: tools,
+                    input, videoIndex: index, tools: tools, fastStart: fastStartRepair,
                     verify: {
                         if let output, FileManager.default.fileExists(atPath: output.path) {
                             try FileManager.default.removeItem(at: output)
@@ -1093,6 +1321,9 @@ public struct MediaDownloader: Sendable {
         source: MediaSource? = nil, watchdogReset: MediaToolProcess.WatchdogReset = .output,
         line: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> MediaToolResult {
+        let stage: StaticString = source == nil ? "Analyze" : "Transfer"
+        let interval = Self.timing.beginInterval(stage, id: Self.timing.makeSignpostID())
+        defer { Self.timing.endInterval(stage, interval) }
         do {
             return try await MediaToolProcess().runTyped(
                 executable: tools.python,
@@ -1180,6 +1411,17 @@ public struct MediaDownloader: Sendable {
         }
         var primaryVideo: Stream? { streams.first { $0.codecType == "video" && !$0.attachedPicture } }
         var hasChapters: Bool { chapters?.isEmpty == false }
+        var canKeepMP4: Bool {
+            guard container == "mov", !hasChapters, (1...2).contains(streams.count),
+                let video = streams.first, video.codecType == "video", !video.attachedPicture,
+                video.codecName == "h264", video.codecTag == "avc1", video.dimensions != nil,
+                streams.allSatisfy({ $0.disposition?["default"] == 1 })
+            else { return false }
+            if streams.count == 1 { return true }
+            let audio = streams[1]
+            return audio.codecType == "audio" && audio.codecName == "aac" && audio.codecTag == "mp4a"
+        }
+
         var needsAudioDefault: Bool {
             let audio = streams.filter { $0.codecType == "audio" }
             guard primaryVideo != nil, audio.count > 1 else { return false }
@@ -1389,13 +1631,18 @@ public struct MediaDownloader: Sendable {
             ]
         }
 
-        func sources(fallback: URL) throws -> [MediaSource] {
+        func sources(fallback: URL, refreshFailure: EngineError? = nil) throws -> [MediaSource] {
             var remaining = Limits.selections
             let collected = try collect(
                 fallback: fallback, requested: fallback, listPage: fallback, playlist: false, index: nil, parents: [],
                 depth: 0,
                 remaining: &remaining)
-            if collected.sources.isEmpty, let skipped = collected.skipped { throw skipped }
+            if collected.sources.isEmpty, let skipped = collected.skipped {
+                if case .decodeFailed = skipped, let refreshFailure, PlaylistRefresh.transient(refreshFailure) {
+                    throw refreshFailure
+                }
+                throw skipped
+            }
             return collected.sources
         }
 

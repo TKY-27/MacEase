@@ -1,6 +1,7 @@
 import Darwin
 import Dispatch
 import Foundation
+import Synchronization
 
 public struct GIFFrame: Sendable {
     public var pixels: PixelBuffer
@@ -98,13 +99,8 @@ public enum GIFEncoder {
         )
         if frames.count > 1 {
             let prepared = frames.map { encoding.prepare($0) }
-            let encoded = [Data](repeating: Data(), count: frames.count)
+            let encoded = Mutex([Data](repeating: Data(), count: frames.count))
             let disposal = encoding.disposal
-            final class ResultBox: @unchecked Sendable {
-                var results: [Data]
-                init(_ initial: [Data]) { results = initial }
-            }
-            let box = ResultBox(encoded)
             DispatchQueue.concurrentPerform(iterations: frames.count) { index in
                 let item = prepared[index]
                 let colors =
@@ -126,9 +122,9 @@ public enum GIFEncoder {
                     compressed, bounds: item.bounds, codeSize: coder.codeSize,
                     localPalette: globalPalette == nil ? colors : nil,
                     reservesTransparent: reservesTransparent, control: control, into: &frameData)
-                box.results[index] = frameData
+                encoded.withLock { $0[index] = frameData }
             }
-            for frameData in box.results { output.append(frameData) }
+            for frameData in encoded.withLock({ $0 }) { output.append(frameData) }
         } else {
             for frame in frames {
                 output.append(encoding.encode(frame))
@@ -283,7 +279,7 @@ public enum GIFEncoder {
             }
         }
 
-        struct PreparedFrame: @unchecked Sendable {
+        struct PreparedFrame: Sendable {
             let bounds: (x: Int, y: Int, width: Int, height: Int)
             let mask: [UInt8]
             let delay: UInt16

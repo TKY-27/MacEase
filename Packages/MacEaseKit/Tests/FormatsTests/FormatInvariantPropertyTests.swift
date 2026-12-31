@@ -179,13 +179,15 @@ import Testing
             var refPeak = 0.0
             let history = tapsPerPhase - 1
             for channel in 0..<2 {
-                var sig = [Double](repeating: 0, count: history + frameCount)
+                // Include both ends of the convolution.
+                let outputCount = frameCount + history
+                var sig = [Double](repeating: 0, count: history + outputCount)
                 for n in 0..<frameCount { sig[history + n] = Double(interleaved[n * 2 + channel]) }
-                var out = [Double](repeating: 0, count: frameCount)
+                var out = [Double](repeating: 0, count: outputCount)
                 for filter in refFilters {
-                    vDSP_convD(sig, 1, filter, 1, &out, 1, vDSP_Length(frameCount), vDSP_Length(tapsPerPhase))
+                    vDSP_convD(sig, 1, filter, 1, &out, 1, vDSP_Length(outputCount), vDSP_Length(tapsPerPhase))
                     var mag = 0.0
-                    vDSP_maxmgvD(out, 1, &mag, vDSP_Length(frameCount))
+                    vDSP_maxmgvD(out, 1, &mag, vDSP_Length(outputCount))
                     refPeak = max(refPeak, mag)
                 }
                 var samplePeak = 0.0

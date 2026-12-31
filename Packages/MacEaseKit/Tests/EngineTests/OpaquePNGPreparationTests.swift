@@ -78,7 +78,7 @@ import Testing
         let frames = [ImageFrame(image: scaled, duration: 0)]
         let reference = try ImageEncoder.encode(frames, as: .png, options: options)
         let prepared = try #require(try ImageEncoder.preparePNGTargetPixels(frames, options: options, retaining: []))
-        let direct = try ImageEncoder.encode(frames, as: .png, options: options, preparedPNGPixels: prepared)
+        let direct = try ImageEncoder.encode(frames, as: .png, options: options, preparedPixels: prepared)
         let oldSource = try #require(CGImageSourceCreateWithData(reference as CFData, nil))
         let directSource = try #require(CGImageSourceCreateWithData(direct as CFData, nil))
         let oldImage = try #require(CGImageSourceCreateImageAtIndex(oldSource, 0, nil))

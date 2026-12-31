@@ -172,6 +172,53 @@ import UniformTypeIdentifiers
         #expect(identical)
     }
 
+    @Test(arguments: [(false, false), (true, false), (true, true)])
+    func mp4CompressionRespectsMatroskaAudioPadding(padded: Bool, capped: Bool) async throws {
+        let original = try fixture()
+        let folder = original.deletingLastPathComponent()
+        let reference = folder.appending(path: "reference.mkv")
+        try await Transcoder.run(
+            MediaInput.open(original), plan: TranscodePlan(container: .mkv, video: .copy, audio: .copy), to: reference
+        ) { _ in }
+        let source = folder.appending(path: "movie.mkv")
+        var demuxer = try MatroskaDemuxer(url: reference)
+        let audio = try #require(demuxer.tracks.first { !$0.isVideo })
+        var muxer = try MatroskaMuxer(url: source, tracks: demuxer.tracks, webm: false)
+        var index = 0
+        while var packet = try demuxer.nextPacket() {
+            if packet.track == audio.number {
+                if padded, (24..<36).contains(index) { packet.discardPadding = -21_333_333 }
+                index += 1
+            }
+            try muxer.write(packet)
+        }
+        try muxer.finish()
+        let library = PresetLibrary(supportDirectory: folder)
+        var preset = try #require(library.bundled.first { $0.id == "discord" })
+        if !capped { preset.video?.maxBytes = nil }
+        let context = ItemContext(
+            settings: Settings(), staging: StagingArea(supportDirectory: folder), progress: { _ in })
+        defer { context.removeStaging() }
+        let result = try await VideoCompressor.run(
+            VideoCompression(goal: .platform(preset)), url: source, context: context)
+        guard case .replace(_, let staged) = result else {
+            Issue.record("expected compressed MP4")
+            return
+        }
+        let output = staged.url
+        #expect(try await MediaInput.open(output).audio?.codec == .aac)
+        if capped { #expect(try await assetPackets(output, type: .video) == containerPackets(source, video: true)) }
+        if padded {
+            let samples = try await ffmpegAudio(output)
+            try #require(samples.count >= 96_000)
+            #expect(samples[20_000..<40_000].contains { abs($0) > 0.03 })
+            #expect(samples[60_000..<66_000].allSatisfy { abs($0) < 0.001 })
+            #expect(samples[84_000..<96_000].contains { abs($0) > 0.03 })
+        } else {
+            #expect(try await assetPackets(output) == containerPackets(source))
+        }
+    }
+
     @Test func conversionCopiesCompatibleAudioWhileReencodingVideo() async throws {
         let fixture = try fixture()
         let input = try await MediaInput.open(fixture)
@@ -360,6 +407,77 @@ import UniformTypeIdentifiers
         #expect(try decodedAudio(demuxer) > 0)
     }
 
+    private func matroskaAAC(delayedFrom: Int = .max, padding: Int64? = nil) async throws -> (URL, [Data]) {
+        let original = try fixture()
+        let packets = try await assetPackets(original)
+        let source = original.deletingLastPathComponent().appending(path: "soundtrack.mkv")
+        let track = MediaTrack(
+            number: 1, kind: .audio(sampleRate: 48_000, channels: 2), codec: .aac,
+            codecPrivate: Data([0x11, 0x90, 0x56, 0xE5, 0]))
+        var muxer = try MatroskaMuxer(url: source, tracks: [track], webm: false)
+        for (index, payload) in packets.enumerated() {
+            let delay = index >= delayedFrom ? 12_000 : 0
+            let timestamp = Int64(index * 1_024 + delay) * Nanoseconds.perSecond / 48_000
+            var packet = MediaPacket(track: 1, timestamp: timestamp, isKeyframe: true, payload: payload)
+            if (24..<36).contains(index) { packet.discardPadding = padding }
+            try muxer.write(packet)
+        }
+        try muxer.finish()
+        return (source, packets)
+    }
+
+    @Test func rawAACPreservesLCFramePayloads() async throws {
+        let (source, packets) = try await matroskaAAC()
+        let output = try await run(.videoExtractAudio, preset: "aac", on: source)
+        let adts = try Data(contentsOf: output)
+        var offset = 0
+        let headerBytes = 7
+        try #require(!packets.isEmpty)
+        for packet in packets {
+            let end = offset + headerBytes + packet.count
+            try #require(end <= adts.count)
+            try #require(adts[(offset + headerBytes)..<end].elementsEqual(packet))
+            offset = end
+        }
+        #expect(offset == adts.count)
+    }
+
+    @Test(arguments: [0, 24])
+    func rawAACKeepsMatroskaTimestampGaps(at firstDelayedPacket: Int) async throws {
+        let (source, packets) = try await matroskaAAC(delayedFrom: firstDelayedPacket)
+        let output = try await run(.videoExtractAudio, preset: "aac", on: source)
+        let samples = try await ffmpegAudio(output)
+        let gap = firstDelayedPacket * 1_024 + 2_112
+        try #require(samples.count >= (gap + 24_000) * 2)
+        #expect(samples[(gap + 2_400) * 2..<(gap + 9_600) * 2].allSatisfy { abs($0) < 0.001 })
+        #expect(samples[(gap + 15_000) * 2..<(gap + 24_000) * 2].contains { abs($0) > 0.03 })
+        #expect(abs(samples.count / 2 - 2_112 - packets.count * 1_024 - 12_000) <= 1_024)
+    }
+
+    @Test(arguments: [Int64(-21_333_333), 21_333_333])
+    func rawAACRespectsSignedMatroskaPadding(_ padding: Int64) async throws {
+        let (source, _) = try await matroskaAAC(padding: padding)
+        let output = try await run(.videoExtractAudio, preset: "aac", on: source)
+        let samples = try await ffmpegAudio(output)
+        try #require(samples.count >= 96_000)
+        #expect(samples[20_000..<40_000].contains { abs($0) > 0.03 })
+        #expect(samples[60_000..<70_000].allSatisfy { abs($0) < 0.001 })
+        #expect(samples[84_000..<96_000].contains { abs($0) > 0.03 })
+    }
+
+    @Test func rawAACEncodesTheAudibleRangeOfEditedMP4() async throws {
+        let source = try fixture()
+        let output = try await run(.videoExtractAudio, preset: "aac", on: source)
+        let converted = try await ffmpegAudio(output)
+        let reference = try await ffmpegAudio(source)
+        let primingFrames = 2_112
+        let channels = 2
+        let first = try #require(reference.firstIndex { abs($0) > 0.03 })
+        let onset = try #require(converted.firstIndex { abs($0) > 0.03 })
+        #expect(abs(onset - first - primingFrames * channels) < 480 * channels)
+        #expect(abs(converted.count - primingFrames * channels - reference.count) <= 1_024 * channels)
+    }
+
     @Test func extractAudioCopiesAACAndEncodesWave() async throws {
         let source = try fixture()
         let originalBytes = try Data(contentsOf: source)
@@ -376,6 +494,7 @@ import UniformTypeIdentifiers
         let wave = try await run(.videoExtractAudio, preset: "wav", on: source)
         let encoded = try AudioInput(url: wave)
         #expect(encoded.codec == .pcm)
+        #expect(encoded.bitDepth == 24)
         let waveAudio = try AudioSignals.decode(wave)
         #expect(waveAudio.input.sampleRate == sourceAudio.input.sampleRate)
         #expect(waveAudio.input.channels == sourceAudio.input.channels)
@@ -540,6 +659,29 @@ import UniformTypeIdentifiers
         defer { context.removeStaging() }
         await #expect(throws: EngineError.self) { try await VideoAudio.extractOriginal(url: source, context: context) }
         #expect(try Data(contentsOf: source) == originalBytes)
+    }
+
+    @Test(arguments: [64, 96, 128, 160, 192, 224, 256, 320])
+    func mp3ExtractionHonorsCBR(kilobits: Int) async throws {
+        let source = try fixture()
+        let context = ItemContext(
+            settings: Settings(), staging: StagingArea(supportDirectory: source.deletingLastPathComponent()),
+            progress: { _ in })
+        defer { context.removeStaging() }
+        let result = try await VideoAudio.extract(.mp3, kilobits: kilobits, url: source, context: context)
+        guard case .derived(_, let outputs) = result, let output = outputs.first else {
+            Issue.record("expected a staged MP3")
+            return
+        }
+        let decoded = try AudioSignals.decode(output.url)
+        #expect(decoded.samples.count == (try AudioSignals.decode(source)).samples.count)
+        #expect(decoded.input.sampleRate == 48_000)
+        #expect(decoded.input.channels == 2)
+        let packets = try await assetPackets(output.url)
+        try #require(!packets.isEmpty)
+        let samplesPerPacket = 1_152
+        let expectedBytes = samplesPerPacket * kilobits * 1_000 / 48_000 / 8
+        #expect(packets.allSatisfy { $0.count == expectedBytes })
     }
 
     @Test func extractAudioWithChosenBitrateReencodesAAC() async throws {

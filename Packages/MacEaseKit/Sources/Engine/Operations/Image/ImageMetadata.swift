@@ -134,7 +134,9 @@ enum ImageMetadata {
     }
 
     /// Compression supplies no explicit field selection.
-    static func strip(_ url: URL, fields selection: Set<MetadataField>?, context: ItemContext) async throws
+    static func strip(
+        _ url: URL, fields selection: Set<MetadataField>?, context: ItemContext, copyIfClean: Bool = false
+    ) async throws
         -> ItemResult
     {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) > 0,
@@ -163,7 +165,10 @@ enum ImageMetadata {
             return hasSelectedTags == true || (fields.contains(.makerNotes) && hasMakerNotes)
         }
         guard removable else {
-            return .skipped(.nothingToRemove)
+            guard copyIfClean else { return .skipped(.nothingToRemove) }
+            let staged = try context.stagingURL(for: url, name: url.lastPathComponent)
+            try FileManager.default.copyItem(at: url, to: staged)
+            return .replace(original: url, output: StagedFile(url: staged, name: url.lastPathComponent, check: .image))
         }
         let gainMaps = try ImageGainMap.read(source, at: primary)
         let hasAppleMap = gainMaps.contains { $0.type == kCGImageAuxiliaryDataTypeHDRGainMap }

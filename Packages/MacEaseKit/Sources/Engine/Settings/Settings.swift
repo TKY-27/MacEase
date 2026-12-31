@@ -221,12 +221,12 @@ public struct VideoSettings: Codable, Equatable, Sendable {
 public struct AudioSettings: Codable, Equatable, Sendable {
     public static let loudnessRange = -40.0 ... -5.0
 
-    public var mp3Bitrate = 192
-    public var aacBitrate = 192
-    public var opusBitrate = 128
-    public var vorbisBitrate = 192
+    public var mp3Bitrate = 320
+    public var aacBitrate = 256
+    public var opusBitrate = 192
+    public var vorbisBitrate = 256
     public var mp3Mode = MP3Mode.cbr
-    public var mp3VBRQuality = 2
+    public var mp3VBRQuality = 0
     public var loudnessTarget = -14.0
     public var loudnessStreaming = -16.0
     public var loudnessBroadcast = -23.0

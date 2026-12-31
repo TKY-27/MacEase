@@ -4,6 +4,7 @@ import Foundation
 
 enum VideoCompressor {
     private static let audioKilobits = [128, 96, 64]
+    private static let maximumAudioShare = 0.2
     private static let resolutionSteps = [2160, 1440, 1080, 720, 480]
     private static let containerShare = 0.02
     /// Encoders miss proportionally; aim mid-band.
@@ -16,49 +17,81 @@ enum VideoCompressor {
 
     private struct Destination {
         let container: OutputContainer
-        let codec: VideoEncoding.Codec
         let mediaCodec: MediaCodec
         let audioCodec: MediaCodec
         let limits: MediaLimits
         let target: Int64?
-        let quality: Double
+        let edit: FrameEdit
+        let encoding: VideoEncoding
+        let audio: TranscodePlan.Audio?
+        let audioBitrate: Double
+    }
+
+    static func trial(_ compression: VideoCompression, input: MediaInput, context: ItemContext) async throws
+        -> (url: URL, bytes: Int64, duration: Int64)
+    {
+        guard input.video != nil, input.duration > 0 else {
+            throw EngineError.invalidInput(.malformed("video must have a positive duration"))
+        }
+        let destination = try await destination(compression, input: input)
+        let carryPlan = try await NativeTimecodePlan.make(
+            for: input, destination: destination.container, preservesTiming: false)
+        var edit = destination.edit
+        var encoding = destination.encoding
+        while belowPixelBudget(encoding), reduce(&encoding, edit: &edit, compression: compression) {}
+        let duration = min(input.duration, 3 * Nanoseconds.perSecond)
+        var plan = TranscodePlan(
+            container: destination.container, video: .encode(encoding, edit),
+            audio: destination.audio,
+            range: 0..<duration)
+        // Avoid splitting a compressed audio packet.
+        var copiedBytes = 0.0
+        if case .copy = plan.audio, destination.audioBitrate > 0 {
+            copiedBytes = destination.audioBitrate * Double(duration) / Double(Nanoseconds.perSecond) / 8
+            plan.audio = nil
+        }
+        let sample = try await attemptWithAudioFallback(
+            input, originalURL: input.url, plan: plan, carryPlan: carryPlan,
+            name: "sample." + destination.container.fileExtension, context: context)
+        guard let bytes = Int64(exactly: (Double(sample.bytes) + copiedBytes).rounded()) else {
+            throw EngineError.encodeFailed("video size out of range")
+        }
+        return (sample.url, bytes, duration)
     }
 
     static func run(_ compression: VideoCompression, url: URL, context: ItemContext) async throws -> ItemResult {
+        try Task.checkCancellation()
+        if case .bytes(let target) = compression.goal, target > 0 {
+            guard let originalBytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+                throw EngineError.decodeFailed("video size unavailable")
+            }
+            if originalBytes > 0, Int64(originalBytes) <= target {
+                try await StagedMediaFallback.rejectExternalReferencesIfApplicable(url)
+                return .skipped(.alreadyDone)
+            }
+        }
         let input = try await MediaInput.openWithFallback(url, context: context)
         if input.hasMultipleTracks { throw EngineError.invalidInput(.multipleTracks) }
         _ = try VideoDisplayOrientation(input.transform)
         guard input.video != nil, input.duration > 0 else {
             throw EngineError.invalidInput(.malformed("video must have a positive duration"))
         }
-        let destination = try destination(compression.goal, input: input)
+        let destination = try await destination(compression, input: input)
         let carryPlan = try await NativeTimecodePlan.make(
             for: input, destination: destination.container, preservesTiming: preservesTiming(compression),
             omitting: context.omittedStreams)
         try carryPlan.requireConsent(omitting: context.omittedStreams, context: context)
-        if case .bytes(let target) = compression.goal, target > 0 {
-            guard let originalBytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
-                throw EngineError.decodeFailed("video size unavailable")
-            }
-            if Int64(originalBytes) <= target { return .skipped(.alreadyDone) }
-        }
         if let maximum = destination.limits.maxDurationSeconds,
             Double(input.duration) / Double(Nanoseconds.perSecond) > maximum
         {
             throw EngineError.invalidInput(.tooLong(limitSeconds: maximum))
         }
-        var edit = try geometry(input, limits: destination.limits)
-        var encoding = VideoEncoding(
-            codec: destination.codec, width: edit.size?.width ?? input.displaySize.evened().width,
-            height: edit.size?.height ?? input.displaySize.evened().height,
-            frameDuration: input.frameDuration, bitrate: nil)
-        encoding.quality = destination.quality
         let name = url.deletingPathExtension().lastPathComponent + "." + destination.container.fileExtension
         guard let target = destination.target else {
             let plan = TranscodePlan(
-                container: destination.container, video: .encode(encoding, edit),
-                audio: input.audio == nil ? nil : .encode(destination.audioCodec, kilobits: audioKilobits[0]))
-            let output = try await attempt(
+                container: destination.container, video: .encode(destination.encoding, destination.edit),
+                audio: destination.audio)
+            let output = try await attemptWithAudioFallback(
                 input, originalURL: url, plan: plan, carryPlan: carryPlan, name: name, context: context)
             if case .quality = compression.goal {
                 guard let originalBytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
@@ -72,22 +105,23 @@ enum VideoCompressor {
         var search = TargetSearch(
             input: input, originalURL: url, destination: destination, carryPlan: carryPlan,
             context: context, name: name, target: target)
-        if let copied = try await search.copyIfPossible(edit: edit) {
+        if let copied = try await search.copyIfPossible(compression) {
             return try await finish(copied, originalURL: url, carryPlan: carryPlan, context: context, name: name)
         }
-        let output = try await search.encode(compression, encoding: encoding, edit: &edit)
+        let output = try await search.encode(compression)
         return try await finish(output, originalURL: url, carryPlan: carryPlan, context: context, name: name)
     }
 
     private struct TargetSearch {
         let input: MediaInput
         let originalURL: URL
-        let destination: Destination
+        var destination: Destination
         let carryPlan: NativeTimecodePlan
         let context: ItemContext
         let name: String
         let target: Int64
         private var smallest = Int64.max
+        private var oversizedVideo = false
 
         init(
             input: MediaInput, originalURL: URL, destination: Destination, carryPlan: NativeTimecodePlan,
@@ -102,25 +136,36 @@ enum VideoCompressor {
             self.target = target
         }
 
-        mutating func copyIfPossible(edit: FrameEdit) async throws -> URL? {
+        mutating func copyIfPossible(_ compression: VideoCompression) async throws -> URL? {
+            let edit = destination.edit
             guard !input.isFallback, input.video?.codec == destination.mediaCodec, edit.size == input.displaySize,
                 edit.aspect == nil,
                 input.transform == .identity || destination.container.fileType != nil
             else { return nil }
             if input.video?.hasAlpha == true {
                 let preservesAlpha =
-                    (destination.container == .mov && destination.codec == .hevc)
-                    || (destination.container == .webm && destination.codec == .vp9)
+                    (destination.container == .mov && destination.encoding.codec == .hevc)
+                    || (destination.container == .webm && destination.encoding.codec == .vp9)
                 guard preservesAlpha else { return nil }
             }
             guard try await preservesProfile() else { return nil }
+            if destination.container.fileType != nil, case .asset(_, let track?, _) = input.backend,
+                try await copiedVideoFillsTarget(track, target: target)
+            {
+                return nil
+            }
             if input.audio == nil || input.audio?.codec == destination.audioCodec {
                 let plan = TranscodePlan(
                     container: destination.container, video: .copy, audio: input.audio == nil ? nil : .copy)
-                if let output = try await accepted(plan) { return output }
+                do {
+                    if let output = try await accepted(plan) { return output }
+                } catch let error as EngineError where cannotCopyAudio(error, audio: plan.audio, input: input) {
+                    try await replanAudio(compression)
+                }
             }
             if input.audio != nil {
                 for kilobits in audioKilobits {
+                    if oversizedVideo { break }
                     let plan = TranscodePlan(
                         container: destination.container, video: .copy,
                         audio: .encode(destination.audioCodec, kilobits: kilobits))
@@ -142,20 +187,25 @@ enum VideoCompressor {
             return true
         }
 
-        mutating func encode(_ compression: VideoCompression, encoding initial: VideoEncoding, edit: inout FrameEdit)
-            async throws -> URL
-        {
-            let seconds = Double(input.duration) / Double(Nanoseconds.perSecond)
-            let audioBitrate = input.audio == nil ? 0 : audioKilobits[audioKilobits.count - 1] * 1_000
-            let budget = Double(target) * 8 / seconds
-            let videoBitrate = max(
-                1, Int(min(Double(Int.max / 2), max(0, budget * (1 - containerShare) - Double(audioBitrate)))))
-            var encoding = initial
-            encoding.bitrate = videoBitrate
+        private mutating func replanAudio(_ compression: VideoCompression) async throws {
+            try Task.checkCancellation()
+            destination = try await VideoCompressor.destination(compression, input: input, allowAudioCopy: false)
+        }
+
+        mutating func encode(_ compression: VideoCompression) async throws -> URL {
+            var encoding = destination.encoding
+            var edit = destination.edit
             while true {
                 while belowPixelBudget(encoding), reduce(&encoding, edit: &edit, compression: compression) {}
-                if let output = try await encodeAndCorrect(encoding, edit: edit, audioBitrate: audioBitrate) {
-                    return output
+                do {
+                    if let output = try await encodeAndCorrect(encoding, edit: edit) {
+                        return output
+                    }
+                } catch let error as EngineError where cannotCopyAudio(error, audio: destination.audio, input: input) {
+                    try await replanAudio(compression)
+                    encoding = destination.encoding
+                    edit = destination.edit
+                    continue
                 }
                 // Grain floors encoders; misses step down too.
                 guard reduce(&encoding, edit: &edit, compression: compression) else {
@@ -164,12 +214,10 @@ enum VideoCompressor {
             }
         }
 
-        private mutating func encodeAndCorrect(_ encoding: VideoEncoding, edit: FrameEdit, audioBitrate: Int)
+        private mutating func encodeAndCorrect(_ encoding: VideoEncoding, edit: FrameEdit)
             async throws -> URL?
         {
-            let audio: TranscodePlan.Audio? =
-                input.audio == nil
-                ? nil : .encode(destination.audioCodec, kilobits: audioKilobits[audioKilobits.count - 1])
+            let audio = destination.audio
             let plan = TranscodePlan(container: destination.container, video: .encode(encoding, edit), audio: audio)
             let first = try await attempt(
                 input, originalURL: originalURL, plan: plan, carryPlan: carryPlan, name: name, context: context)
@@ -178,7 +226,7 @@ enum VideoCompressor {
             let underTarget = first.bytes <= target
             if !underTarget { try FileManager.default.removeItem(at: first.url) }
             let ratio = Double(target) * correctionAim / Double(first.bytes)
-            let fixedBitrate = Double(audioBitrate)
+            let fixedBitrate = destination.audioBitrate
             let correctedRate = (Double(encoding.bitrate ?? 0) + fixedBitrate) * ratio - fixedBitrate
             var corrected = encoding
             corrected.bitrate = max(1, Int(min(Double(Int.max / 2), max(0, correctedRate))))
@@ -191,23 +239,90 @@ enum VideoCompressor {
             return underTarget ? first.url : nil
         }
 
-        private func belowPixelBudget(_ encoding: VideoEncoding) -> Bool {
-            let framesPerSecond = Double(Nanoseconds.perSecond) / Double(encoding.frameDuration)
-            let pixelsPerSecond = Double(encoding.width) * Double(encoding.height) * framesPerSecond
-            return Double(encoding.bitrate ?? 0) / pixelsPerSecond < minimumBitsPerPixelFrame
-        }
-
         private mutating func accepted(_ plan: TranscodePlan) async throws -> URL? {
             let output = try await attempt(
                 input, originalURL: originalURL, plan: plan, carryPlan: carryPlan, name: name, context: context)
             smallest = min(smallest, output.bytes)
             if output.bytes <= target { return output.url }
+            if case .copy = plan.video, input.audio != nil, destination.container.fileType != nil,
+                let video = try? await UntrustedMediaAsset.make(output.url).loadTracks(withMediaType: .video).first,
+                let bytes = try? await video.load(.totalSampleDataLength)
+            {
+                // Audio changes cannot shrink copied video.
+                oversizedVideo = bytes >= target
+            }
             try FileManager.default.removeItem(at: output.url)
             return nil
         }
     }
 
-    private static func destination(_ goal: VideoCompression.Goal, input: MediaInput) throws -> Destination {
+    static func copiedVideoFillsTarget(_ track: AVAssetTrack, target: Int64) async throws -> Bool {
+        guard let bytes = try? await track.load(.totalSampleDataLength), bytes >= target,
+            let segments = try? await track.load(.segments), segments.count == 1,
+            let mapping = segments.first?.timeMapping, mapping.source.start == .zero,
+            mapping.source == mapping.target, mapping.source.duration.isNumeric,
+            let formats = try? await track.load(.formatDescriptions), formats.count == 1, let format = formats.first,
+            (try? DolbyVisionConfiguration.isProfile84(format)) == false,
+            let configuration = VideoFormat.decoderConfiguration(of: format)
+        else { return false }
+        let lengthField: Int
+        switch CMFormatDescriptionGetMediaSubType(format) {
+        case kCMVideoCodecType_H264: lengthField = 4
+        case kCMVideoCodecType_HEVC: lengthField = 21
+        default: return false
+        }
+        guard configuration.count > lengthField, configuration[lengthField] & 3 == 3,
+            let cursor = track.makeSampleCursorAtFirstSampleInDecodeOrder(),
+            cursor.currentSampleSyncInfo.sampleIsFullSync.boolValue, cursor.presentationTimeStamp == .zero
+        else { return false }
+        // Track totals can include hidden samples.
+        var remaining = target
+        repeat {
+            try Task.checkCancellation()
+            let time = cursor.presentationTimeStamp
+            let duration = cursor.currentSampleDuration
+            let storage = cursor.currentSampleStorageRange
+            guard time.isNumeric, time >= .zero, duration.isNumeric, duration > .zero,
+                time + duration <= mapping.source.end, storage.offset >= 0, storage.length > 0
+            else { return false }
+            if storage.length >= remaining { return true }
+            remaining -= storage.length
+        } while cursor.stepInDecodeOrder(byCount: 1) == 1
+        return false
+    }
+
+    private static func cannotCopyAudio(_ error: EngineError, audio: TranscodePlan.Audio?, input: MediaInput) -> Bool {
+        guard case .copy = audio, let codec = input.audio?.codec else { return false }
+        return error == .audioCopyTimingUnsupported || error == .unsupportedCodec(codec.displayName)
+    }
+
+    private static func soundtrack(
+        _ input: MediaInput, codec: MediaCodec, limit: Double?, allowCopy: Bool
+    ) async throws -> (TranscodePlan.Audio?, Double) {
+        guard let track = input.audio else { return (nil, 0) }
+        let seconds = Double(input.duration) / Double(Nanoseconds.perSecond)
+        if allowCopy, !input.isFallback, track.codec == codec {
+            guard let limit else { return (.copy, 0) }
+            if case .asset(_, _, let audio?) = input.backend,
+                let bytes = try? await audio.load(.totalSampleDataLength), bytes > 0
+            {
+                let measured = Double(bytes) * 8 / seconds
+                if measured <= limit { return (.copy, measured) }
+            }
+        }
+        return encodedSoundtrack(codec: codec, limit: limit)
+    }
+
+    private static func encodedSoundtrack(codec: MediaCodec, limit: Double?) -> (TranscodePlan.Audio, Double) {
+        let rates = [256, 192, 160, 128, 96, 64]
+        let maximum = min(codec == .opus ? 192_000 : 256_000, limit ?? .infinity)
+        let rate = rates.first { Double($0 * 1_000) <= maximum } ?? 64
+        return (.encode(codec, kilobits: rate), Double(rate * 1_000))
+    }
+
+    private static func destination(
+        _ compression: VideoCompression, input: MediaInput, allowAudioCopy: Bool = true
+    ) async throws -> Destination {
         var limits = MediaLimits()
         var platformOutput:
             (
@@ -215,7 +330,7 @@ enum VideoCompressor {
             )? = nil
         let target: Int64?
         let quality: Double
-        switch goal {
+        switch compression.goal {
         case .bytes(let bytes):
             target = bytes
             quality = defaultQuality
@@ -241,10 +356,24 @@ enum VideoCompressor {
             alpha ? (usesVP9Alpha ? .webm : .mov) : (input.container.holds(.hevc) ? input.container : .mp4)
         let container = platformOutput?.container ?? genericContainer
         let codec = platformOutput?.video ?? (usesVP9Alpha ? .vp9 : .hevc)
+        let audioCodec = platformOutput?.audio ?? (usesVP9Alpha ? .opus : .aac)
+        let edit = try geometry(input, limits: limits)
+        let size = edit.size ?? input.displaySize.evened()
+        var encoding = VideoEncoding(
+            codec: codec, width: size.width, height: size.height, frameDuration: input.frameDuration, bitrate: nil)
+        encoding.quality = quality
+        let seconds = Double(input.duration) / Double(Nanoseconds.perSecond)
+        let budget = target.map { Double($0) * 8 / seconds * (1 - containerShare) }
+        let limit = budget.map { audioBudget($0, encoding: encoding, compression: compression) }
+        let (audio, audioBitrate) = try await soundtrack(
+            input, codec: audioCodec, limit: limit, allowCopy: allowAudioCopy)
+        if let budget {
+            encoding.bitrate = max(1, Int(min(Double(Int.max / 2), max(0, budget - audioBitrate))))
+        }
         return Destination(
-            container: container, codec: codec, mediaCodec: platformOutput?.mediaCodec ?? (usesVP9Alpha ? .vp9 : .hevc),
-            audioCodec: platformOutput?.audio ?? (usesVP9Alpha ? .opus : .aac),
-            limits: limits, target: target, quality: quality)
+            container: container, mediaCodec: platformOutput?.mediaCodec ?? (usesVP9Alpha ? .vp9 : .hevc),
+            audioCodec: audioCodec, limits: limits, target: target, edit: edit, encoding: encoding,
+            audio: audio, audioBitrate: audioBitrate)
     }
 
     private static func geometry(_ input: MediaInput, limits: MediaLimits) throws -> FrameEdit {
@@ -269,6 +398,27 @@ enum VideoCompressor {
         return edit
     }
 
+    private static func minimumVideoRate(_ encoding: VideoEncoding) -> Double {
+        let framesPerSecond = Double(Nanoseconds.perSecond) / Double(encoding.frameDuration)
+        let pixelsPerSecond = Double(encoding.width) * Double(encoding.height) * framesPerSecond
+        return ceil(pixelsPerSecond * minimumBitsPerPixelFrame)
+    }
+
+    private static func belowPixelBudget(_ encoding: VideoEncoding) -> Bool {
+        Double(encoding.bitrate ?? 0) < minimumVideoRate(encoding)
+    }
+
+    static func audioBudget(_ total: Double, encoding: VideoEncoding, compression: VideoCompression) -> Double {
+        // Better audio must not force downscaling.
+        var candidate = encoding
+        var edit = FrameEdit()
+        let minimum = 64_000.0
+        while total - minimumVideoRate(candidate) < minimum,
+            reduce(&candidate, edit: &edit, compression: compression)
+        {}
+        return max(minimum, min(total * maximumAudioShare, total - minimumVideoRate(candidate)))
+    }
+
     private static func reduce(_ encoding: inout VideoEncoding, edit: inout FrameEdit, compression: VideoCompression)
         -> Bool
     {
@@ -291,6 +441,22 @@ enum VideoCompressor {
             changed = true
         }
         return changed
+    }
+
+    private static func attemptWithAudioFallback(
+        _ input: MediaInput, originalURL: URL, plan: TranscodePlan, carryPlan: NativeTimecodePlan, name: String,
+        context: ItemContext
+    ) async throws -> (url: URL, bytes: Int64) {
+        do {
+            return try await attempt(
+                input, originalURL: originalURL, plan: plan, carryPlan: carryPlan, name: name, context: context)
+        } catch let error as EngineError where cannotCopyAudio(error, audio: plan.audio, input: input) {
+            guard let codec = input.audio?.codec else { throw error }
+            var retry = plan
+            retry.audio = encodedSoundtrack(codec: codec, limit: nil).0
+            return try await attempt(
+                input, originalURL: originalURL, plan: retry, carryPlan: carryPlan, name: name, context: context)
+        }
     }
 
     private static func attempt(

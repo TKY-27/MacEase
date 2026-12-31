@@ -66,6 +66,34 @@ import Testing
         #expect(try measure([Float](repeating: 0, count: 96_000 * 2)).integratedLoudness == nil)
     }
 
+    @Test(arguments: [4, 5, 6, 7, 8])
+    func surroundWeightsMatchEBUR128(channels: Int) throws {
+        let frames = 48_000
+        let samples = (0..<frames).map { Float(0.1 * sin(2 * .pi * Double($0) / 48)) }
+        for channel in 0..<channels {
+            let meter = try LoudnessMeter(sampleRate: Self.rate, channels: channels)
+            var signal = [Float](repeating: 0, count: frames * channels)
+            for frame in samples.indices { signal[frame * channels + channel] = samples[frame] }
+            meter.add(signal)
+            if channels >= 6, channel == 3 {
+                #expect(meter.integratedLoudness == nil)
+                #expect(abs(meter.truePeak + 20) < 0.1)
+            } else {
+                let expected = channel < (channels == 4 ? 2 : 3) ? -23.0 : -21.5
+                #expect(abs(try #require(meter.integratedLoudness) - expected) < 0.1)
+            }
+        }
+    }
+
+    @Test func finalInterSamplePeakDoesNotRequireTrailingSilence() throws {
+        let meter = try LoudnessMeter(sampleRate: Self.rate, channels: 1)
+        meter.add([-0.5, -0.5, 0.5, 0.5])
+        let atEnd = meter.truePeak
+        #expect(atEnd > -4)
+        meter.add([Float](repeating: 0, count: 32))
+        #expect(abs(atEnd - meter.truePeak) < 0.001)
+    }
+
     /// A quarter-rate tone sampled between its peaks.
     @Test func truePeakFindsInterSamplePeaks() throws {
         let samples = tone([(-3, 2)], frequency: Self.rate / 4, phase: Double.pi / 4)

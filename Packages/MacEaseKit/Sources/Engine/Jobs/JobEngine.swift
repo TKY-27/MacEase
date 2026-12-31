@@ -70,6 +70,7 @@ public final class JobEngine: Sendable {
     private let cpuGate: LaneGate
     private let hardwareVideoGate = LaneGate(width: 1)
     private let downloadGate = LaneGate(width: 2)
+    private let downloadProcessingGate = LaneGate(width: 2)
     private let committer = FileCommitter()
     private let logger = Logger(category: "jobs")
 
@@ -178,6 +179,8 @@ public final class JobEngine: Sendable {
                             HatchExtractionStore(store: self.hatchExtractions, sessionID: $0)
                         } ?? self.hatchExtractions,
                         omittedStreams: workItem.omittedStreams,
+                        downloadSlots: workItem.lane == .download
+                            ? (self.downloadGate, self.downloadProcessingGate) : nil,
                         phase: { tracker.phase(index, phase: $0, report: progress) }
                     ) { fraction in
                         tracker.update(index, fraction: fraction, report: progress)
@@ -291,6 +294,7 @@ public final class JobEngine: Sendable {
         case .hardwareVideo: gate = hardwareVideoGate
         case .download: gate = downloadGate
         }
+        var currentGate: LaneGate { context.processingDownload ? downloadProcessingGate : gate }
         let path = workItem.inputs.first?.path ?? ""
         defer { context.removeStaging() }
         let result: ItemResult
@@ -335,9 +339,9 @@ public final class JobEngine: Sendable {
                         throw EngineError.unexpected("Archive fallback has no source identity")
                     }
                 }
-                await gate.release()
+                await currentGate.release()
             } catch {
-                await gate.release()
+                await currentGate.release()
                 throw error
             }
             if !commitsInPlace { try Task.checkCancellation() }

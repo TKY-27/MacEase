@@ -284,6 +284,8 @@ final class ToolboxFrameEncoder: VideoFrameEncoder {
 }
 
 extension SampleBuffers {
+    package static let scaledAudioTiming = FormatError.unsupported("scaled sample timing")
+
     /// Audio buffers hold many samples.
     public static func packets(from sample: CMSampleBuffer, track: Int) throws -> [MediaPacket] {
         guard let block = CMSampleBufferGetDataBuffer(sample) else { throw FormatError.encoderFailure("empty sample") }
@@ -305,7 +307,7 @@ extension SampleBuffers {
         let audibleStart = sample.presentationTimeStamp + trimStart
         let audibleEnd = sample.presentationTimeStamp + sample.duration - trimEnd
         if audioFormat != nil, sample.outputDuration != sample.duration - trimStart - trimEnd {
-            throw FormatError.unsupported("scaled sample timing")
+            throw scaledAudioTiming
         }
         var packets: [MediaPacket] = []
         var offset = 0

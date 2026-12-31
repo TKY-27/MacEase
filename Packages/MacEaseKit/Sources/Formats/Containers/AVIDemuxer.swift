@@ -19,9 +19,25 @@ public struct AVIDemuxer: MediaDemuxer {
         var rate: Int64
         var sampleSize: Int64
         var bytesPerSecond: Int64
+        var videoLength: Int64?
         var keyframes: [Bool] = []
+        var frameStride: Int?
         var chunkIndex: Int64 = 0
         var bytesSeen: Int64 = 0
+
+        mutating func appendIndex(keyframe: Bool, hasPayload: Bool) {
+            let tick = keyframes.count
+            keyframes.append(keyframe)
+            guard videoLength != nil, frameStride != 1 else { return }
+            // Only uniformly padded streams change cadence.
+            if let frameStride {
+                if tick.isMultiple(of: frameStride) != hasPayload { self.frameStride = 1 }
+            } else if tick == 0 {
+                if !hasPayload { frameStride = 1 }
+            } else if hasPayload {
+                frameStride = tick
+            }
+        }
     }
 
     private struct IndexReference {
@@ -82,6 +98,15 @@ public struct AVIDemuxer: MediaDemuxer {
         }
         try parseStandardIndexes()
         guard !tracks.isEmpty, !segments.isEmpty else { throw FormatError.corrupt("AVI without streams or movi") }
+        for index in tracks.indices where tracks[index].isVideo {
+            let stream = streams[tracks[index].number - 1]
+            guard let stride = stream.frameStride, stride > 1, let length = stream.videoLength,
+                stream.keyframes.count == length, stream.keyframes.count >= stride * 3,
+                stream.keyframes.count.isMultiple(of: stride)
+            else { continue }
+            tracks[index].defaultDuration = try Nanoseconds.scale(
+                Int64(stride), by: stream.scale * Nanoseconds.perSecond, over: stream.rate)
+        }
         position = segments[0].lowerBound
     }
 
@@ -97,6 +122,7 @@ public struct AVIDemuxer: MediaDemuxer {
         var offset = start
         var microsecondsPerFrame: Int64 = 0
         var totalFrames: Int64 = 0
+        var extendedFrames: Int64?
         while offset + 8 <= end {
             try Task.checkCancellation()
             let id = try fourCC(at: offset)
@@ -116,16 +142,27 @@ public struct AVIDemuxer: MediaDemuxer {
                 if size >= 12, try fourCC(at: dmlh) == "dmlh" {
                     let length = Int64(try uint32(at: dmlh + 4))
                     if length >= 4, length + length % 2 <= size - 12 {
-                        totalFrames = Int64(try uint32(at: dmlh + 8))
+                        let frames = Int64(try uint32(at: dmlh + 8))
+                        if frames > 0 { extendedFrames = frames }
                     }
                 }
             }
             offset += 8 + size + size % 2
         }
+        // Match packet timestamps, not rounded microseconds.
+        if let video = tracks.first(where: \.isVideo) {
+            let stream = streams[video.number - 1]
+            if let length = stream.videoLength {
+                duration = try Nanoseconds.scale(
+                    extendedFrames ?? length, by: stream.scale * Nanoseconds.perSecond, over: stream.rate)
+                return
+            }
+        }
         let microsecond = Nanoseconds.perSecond / 1_000_000
         duration =
             microsecondsPerFrame > 0
-            ? try Nanoseconds.scale(microsecondsPerFrame, by: totalFrames * microsecond, over: 1) : nil
+            ? try Nanoseconds.scale(microsecondsPerFrame, by: (extendedFrames ?? totalFrames) * microsecond, over: 1)
+            : nil
     }
 
     private mutating func parseStream(_ start: Int64, _ end: Int64) throws {
@@ -175,6 +212,10 @@ public struct AVIDemuxer: MediaDemuxer {
                 number: number, kind: .video(width: width, height: height), codec: Self.videoCodec(compression, handler)
             )
             track.defaultDuration = try Nanoseconds.scale(info.scale, by: Nanoseconds.perSecond, over: info.rate)
+            let length = Int64(UInt32(littleEndian: header, at: 32))
+            if scale > 0, rate > 0, length > 0, length <= file.size / 8 {
+                info.videoLength = length
+            }
             if format.count > AVI.bitmapInfoSize { track.codecPrivate = Data(format[AVI.bitmapInfoSize...]) }
             tracks.append(track)
         } else if type == "auds", format.count >= AVI.waveFormatSize {
@@ -247,7 +288,8 @@ public struct AVIDemuxer: MediaDemuxer {
             guard let stream = Self.streamNumber(id) else { continue }
             guard streams.indices.contains(stream) else { throw FormatError.corrupt("idx1 names a missing stream") }
             let flags = UInt32(littleEndian: entries, at: base + 4)
-            streams[stream].keyframes.append(flags & AVI.keyframeFlag != 0)
+            streams[stream].appendIndex(
+                keyframe: flags & AVI.keyframeFlag != 0, hasPayload: UInt32(littleEndian: entries, at: base + 12) != 0)
         }
     }
 
@@ -285,7 +327,10 @@ public struct AVIDemuxer: MediaDemuxer {
             }
         }
         if !indexReferences.isEmpty {
-            for stream in streams.indices { streams[stream].keyframes = [] }
+            for stream in streams.indices {
+                streams[stream].keyframes = []
+                streams[stream].frameStride = nil
+            }
         }
         for (referenceNumber, reference) in indexReferences.enumerated() {
             if referenceNumber.isMultiple(of: Self.cancellationInterval) { try Task.checkCancellation() }
@@ -306,8 +351,9 @@ public struct AVIDemuxer: MediaDemuxer {
             for record in 0..<count {
                 if record.isMultiple(of: Self.cancellationInterval) { try Task.checkCancellation() }
                 let sizeField = AVI.indexHeaderSize + record * AVI.standardIndexEntrySize + 4
-                streams[reference.stream].keyframes.append(
-                    UInt32(littleEndian: chunk, at: sizeField) & AVI.deltaFrameBit == 0)
+                let size = UInt32(littleEndian: chunk, at: sizeField)
+                streams[reference.stream].appendIndex(
+                    keyframe: size & AVI.deltaFrameBit == 0, hasPayload: size & ~AVI.deltaFrameBit != 0)
             }
         }
     }
@@ -351,9 +397,13 @@ public struct AVIDemuxer: MediaDemuxer {
             guard let stream = Self.streamNumber(id), streams.indices.contains(stream) else { continue }
             guard size <= Self.maximumMediaChunk else { throw FormatError.corrupt("oversized AVI chunk") }
             guard let track = tracks.first(where: { $0.number == stream + 1 }) else { continue }
+            if size == 0 {
+                try Task.checkCancellation()
+                streams[stream].chunkIndex += 1
+                continue
+            }
             let payload = Data(try file.bytes(at: dataStart, count: Int(size)))
-            let packet = try packet(track: track, stream: stream, payload: payload)
-            if size > 0 { return packet }
+            return try packet(track: track, stream: stream, payload: payload)
         }
         return nil
     }

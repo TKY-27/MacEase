@@ -128,7 +128,7 @@ enum VideoPlanner {
             if preset == "original" { return .extractOriginalAudio }
             if preset == "m4a" { return .extractAudio(.m4aAAC, kilobits: settings.audio.extractedAudioBitrate) }
             return AudioFormat(rawValue: preset).map {
-                .extractAudio($0, kilobits: settings.audio.extractedAudioBitrate)
+                .extractAudio($0, kilobits: $0.isLossy ? settings.audio.extractedAudioBitrate : nil)
             }
         case .videoThumbnail:
             return ["first": VideoStill.first, "middle": .middle][preset].map(VideoOperation.still)

@@ -8,7 +8,7 @@ struct MediaInput {
         case asset(AVURLAsset, video: AVAssetTrack?, audio: AVAssetTrack?)
         case matroska
         case avi
-        case flv
+        case flv(FLVDemuxer.Inspection)
     }
 
     let url: URL
@@ -25,17 +25,20 @@ struct MediaInput {
     /// MP4 and MOV store rotation separately.
     let transform: CGAffineTransform
 
-    static func open(_ url: URL) async throws -> MediaInput {
+    static func open(_ url: URL, forPreview: Bool = false) async throws -> MediaInput {
         switch try ContainerSignature.detect(url) {
-        case .isoMedia: try await openAsset(url)
-        case .matroska: try openContainer(url, backend: .matroska) { try MatroskaDemuxer(url: url) }
-        case .avi: try openContainer(url, backend: .avi) { try AVIDemuxer(url: url) }
-        case .flv: try openContainer(url, backend: .flv) { try FLVDemuxer(url: url) }
+        case .isoMedia: return try await openAsset(url)
+        case .matroska: return try openContainer(url, backend: .matroska, opened: MatroskaDemuxer(url: url))
+        case .avi: return try openContainer(url, backend: .avi, opened: AVIDemuxer(url: url))
+        case .flv:
+            let opened = try FLVDemuxer(url: url, forPreview: forPreview)
+            return try openContainer(url, backend: .flv(opened.inspection), opened: opened)
         }
     }
 
     static func openWithFallback(
         _ originalURL: URL, context: ItemContext, enforceStreamConsent: Bool = true,
+        extractingAudio: (format: AudioFormat, kilobits: Int?)? = nil,
         consentedStreams: Set<UnpreservedStream>? = nil,
         tools: MediaDownloadTools? = nil,
         availableBytes: (@Sendable (URL) throws -> Int64)? = nil,
@@ -56,7 +59,7 @@ struct MediaInput {
             nativeError = wrapped
         }
         let staged = try await StagedMediaFallback.prepareVideo(
-            originalURL, context: context, enforceStreamConsent: enforceStreamConsent,
+            originalURL, context: context, enforceStreamConsent: enforceStreamConsent, extractingAudio: extractingAudio,
             consentedStreams: consentedStreams, tools: tools, availableBytes: availableBytes,
             noProgressTimeout: noProgressTimeout, probeNoProgressTimeout: probeNoProgressTimeout,
             nativeError: nativeError)
@@ -172,12 +175,11 @@ struct MediaInput {
     }
 
     private static func openContainer(
-        _ url: URL, backend: Backend, demuxer: () throws -> any MediaDemuxer
+        _ url: URL, backend: Backend, opened: any MediaDemuxer
     ) throws -> MediaInput {
-        let opened = try demuxer()
         var video = opened.tracks.first(where: \.isVideo)
         if let track = video, track.defaultDuration == nil {
-            video?.defaultDuration = try measuredFrameDuration(try demuxer(), track: track.number)
+            video?.defaultDuration = try measuredFrameDuration(opened, track: track.number)
         }
         var audio = opened.tracks.first { !$0.isVideo }
         let hasMultipleTracks =
@@ -191,7 +193,7 @@ struct MediaInput {
         for track in opened.tracks where track.number != video?.number && track.number != audio?.number {
             skippedStreams.insert(.track(track.number, kind: track.isVideo ? .video : .audio))
         }
-        let duration = try opened.duration ?? Self.scanDuration(try demuxer())
+        let duration = try opened.duration ?? Self.scanDuration(opened)
         let matroska = opened as? MatroskaDemuxer
         return MediaInput(
             url: url, backend: backend, video: video, audio: audio, hasMultipleTracks: hasMultipleTracks,
@@ -428,7 +430,7 @@ struct MediaInput {
             case .asset: nil
             case .matroska: try MatroskaDemuxer(url: url)
             case .avi: try AVIDemuxer(url: url)
-            case .flv: try FLVDemuxer(url: url)
+            case .flv(let inspection): try FLVDemuxer(url: url, inspection: inspection, duration: duration)
             }
         }
     }

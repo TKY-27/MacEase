@@ -42,7 +42,7 @@ enum ImageEncoder {
 
     static func encode(
         _ frames: [ImageFrame], as format: ImageFormat, options: EncodeOptions,
-        retaining retained: [CGImage] = [], preparedPNGPixels: PixelBuffer? = nil
+        retaining retained: [CGImage] = [], preparedPixels: PixelBuffer? = nil
     ) throws -> Data {
         guard let first = frames.first else { throw EngineError.encodeFailed("no frames") }
         try validateWorkspace(frames, format: format, options: options, retaining: retained)
@@ -64,17 +64,20 @@ enum ImageEncoder {
             return try encoder.finish()
         case .webp:
             return try WebPEncoder.encode(
-                PixelBuffer(cgImage: first.image), quality: options.quality, xmp: xmp(options.metadata))
+                preparedPixels ?? PixelBuffer(cgImage: first.image), quality: options.quality,
+                xmp: xmp(options.metadata))
         case .avif:
             return try AVIFEncoder.encode(
-                PixelBuffer(cgImage: first.image), quality: options.quality, xmp: xmp(options.metadata))
+                preparedPixels ?? PixelBuffer(cgImage: first.image), quality: options.quality,
+                xmp: xmp(options.metadata))
         case .jxl:
             return try JXLEncoder.encode(
-                PixelBuffer(cgImage: first.image), quality: options.quality, xmp: xmp(options.metadata))
+                preparedPixels ?? PixelBuffer(cgImage: first.image), quality: options.quality,
+                xmp: xmp(options.metadata))
         case .png where frames.count == 1:
             if let colors = options.pngColors { return try quantized(first.image, colors: colors, options: options) }
             if options.optimizesPNG, first.image.colorSpace?.model == .rgb,
-                let pixels = preparedPNGPixels ?? PixelBuffer(exactly: first.image)
+                let pixels = preparedPixels ?? PixelBuffer(exactly: first.image)
             {
                 let profile = pixels.colorSpace.copyICCData() as Data?
                 let chunks = try PNGFile.metadataChunks(iccProfile: profile, xmp: xmp(options.metadata))
@@ -637,6 +640,10 @@ enum ImageEncoder {
             }
         }
         guard CGImageDestinationFinalize(destination) else { throw EngineError.encodeFailed(format.rawValue) }
+        // ImageIO synthesizes EXIF even without metadata.
+        if format == .png, metadata == nil {
+            try PNGFile.removeMetadata(from: data)
+        }
         if [.jpeg, .heic].contains(format), !options.gainMaps.isEmpty {
             guard let source = CGImageSourceCreateWithData(data, nil) else {
                 throw EngineError.imageGainMapUnsupported

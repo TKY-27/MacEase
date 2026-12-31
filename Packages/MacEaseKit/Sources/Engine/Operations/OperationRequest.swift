@@ -57,10 +57,12 @@ public enum OperationPlanner {
     /// No file I/O; items validate when run.
     public static func batch(
         for request: OperationRequest, settings: Settings,
-        prefersJapaneseArchiveNames: Bool = ArchivePathname.prefersJapanese(in: Locale.preferredLanguages)
+        prefersJapaneseArchiveNames: Bool = ArchivePathname.prefersJapanese(in: Locale.preferredLanguages),
+        imagePreviews: [URL: CompressionPreview.ImageHint] = [:]
     ) -> Batch {
         let planned = plannedBatch(
-            for: request, settings: settings, prefersJapaneseArchiveNames: prefersJapaneseArchiveNames)
+            for: request, settings: settings, prefersJapaneseArchiveNames: prefersJapaneseArchiveNames,
+            imagePreviews: imagePreviews)
         let resumedSessionID: UUID?
         if case .archive(.hatchExtract(_, let sessionID)) = request.options {
             resumedSessionID = sessionID
@@ -93,7 +95,8 @@ public enum OperationPlanner {
     }
 
     private static func plannedBatch(
-        for request: OperationRequest, settings: Settings, prefersJapaneseArchiveNames: Bool
+        for request: OperationRequest, settings: Settings, prefersJapaneseArchiveNames: Bool,
+        imagePreviews: [URL: CompressionPreview.ImageHint]
     ) -> Batch {
         let inputs: [URL]
         let usesResolvedInputs: Bool
@@ -176,27 +179,7 @@ public enum OperationPlanner {
             }
             return Batch(operation: request.op, items: items)
         case .video(let operation):
-            let batch = VideoPlanner.batch(operation, op: request.op, inputs: inputs)
-            guard case .extractAudio(let format, let kilobits?) = operation, format.isLossy else { return batch }
-            let checked = batch.items.map { planned in
-                WorkItem(inputs: planned.inputs, lane: planned.lane) { context in
-                    for source in planned.inputs {
-                        let audioParameters = try await audioParametersForExtract(source, context: context)
-                        let supported = try format.supportedKilobits(
-                            sampleRate: audioParameters.sampleRate, channels: audioParameters.channels)
-                        guard supported.contains(kilobits) else {
-                            throw EngineError.invalidInput(
-                                .malformed(
-                                    String(
-                                        localized:
-                                            "The selected audio bitrate is unavailable for this format and source.",
-                                        comment: "Prevents silent bitrate changes")))
-                        }
-                    }
-                    return try await planned.body(context)
-                }
-            }
-            return Batch(operation: batch.operation, items: checked)
+            return VideoPlanner.batch(operation, op: request.op, inputs: inputs)
         case .folder(let operation):
             return FolderPlanner.batch(operation, op: request.op, folders: inputs, settings: settings)
         case .archive(let operation):
@@ -213,31 +196,7 @@ public enum OperationPlanner {
         case .audio(let operation):
             return AudioPlanner.batch(for: request, operation: operation)
         case .image(let operation):
-            return ImagePlanner.batch(for: operation, request: request, inputs: inputs)
-        }
-    }
-
-    private static func audioParametersForExtract(
-        _ source: URL, context: ItemContext
-    ) async throws -> (sampleRate: Double, channels: Int) {
-        do {
-            let media = try await MediaInput.open(source)
-            guard let audio = media.audio, case .audio(let sampleRate, let channels) = audio.kind else {
-                throw EngineError.invalidInput(.unsupportedFileType)
-            }
-            return (sampleRate, channels)
-        } catch {
-            let wrapped = EngineError.wrapping(error, path: source.path)
-            switch wrapped {
-            case .decodeFailed, .unsupportedCodec:
-                let probe = try await StagedMediaFallback.probe(source)
-                guard let audio = probe.audioStreams.first, let channels = audio.channels else {
-                    throw EngineError.invalidInput(.unsupportedFileType)
-                }
-                return (audio.parsedSampleRate, channels)
-            default:
-                throw wrapped
-            }
+            return ImagePlanner.batch(for: operation, request: request, inputs: inputs, previews: imagePreviews)
         }
     }
 

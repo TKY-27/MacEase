@@ -7,6 +7,29 @@ extension FileHandle {
     }
 }
 
+// Compare the opened files, not paths.
+struct InspectedFile: Equatable, Sendable {
+    private let device: dev_t
+    private let inode: ino_t
+    let size: Int64
+    private let modifiedSeconds, modifiedNanoseconds: Int
+    private let changedSeconds, changedNanoseconds: Int
+
+    init(_ file: FileHandle) throws {
+        var status = stat()
+        guard fstat(file.fileDescriptor, &status) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        device = status.st_dev
+        inode = status.st_ino
+        size = status.st_size
+        modifiedSeconds = status.st_mtimespec.tv_sec
+        modifiedNanoseconds = status.st_mtimespec.tv_nsec
+        changedSeconds = status.st_ctimespec.tv_sec
+        changedNanoseconds = status.st_ctimespec.tv_nsec
+    }
+}
+
 /// Random-access reads through a sliding window.
 final class RandomAccessFile {
     private static let windowSize = 1 << 20
@@ -24,6 +47,8 @@ final class RandomAccessFile {
     deinit {
         try? reader.close()
     }
+
+    func status() throws -> InspectedFile { try InspectedFile(reader) }
 
     func bytes(at offset: Int64, count: Int) throws -> [UInt8] {
         guard count >= 0, offset >= 0, offset <= size, Int64(count) <= size - offset else {
@@ -71,7 +96,10 @@ final class PatchableFile {
     init(url: URL) throws {
         let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
         guard descriptor >= 0 else {
-            throw FormatError.io("cannot create \(url.lastPathComponent): \(String(cString: strerror(errno)))")
+            let code = errno
+            if code == ENOSPC { throw POSIXError(.ENOSPC) }
+            if code == EDQUOT { throw POSIXError(.EDQUOT) }
+            throw FormatError.io("cannot create \(url.lastPathComponent): \(String(cString: strerror(code)))")
         }
         writer = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }

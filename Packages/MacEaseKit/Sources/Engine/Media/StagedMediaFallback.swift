@@ -616,7 +616,7 @@ enum StagedMediaFallback {
     struct StagedVideo: Sendable {
         let originalURL: URL
         let stagedURL: URL
-        let profile: VideoProfile
+        let profile: VideoProfile?
         let origin: FallbackSourceDescription
         let omittedStreams: [UnpreservedStream]
     }
@@ -1150,6 +1150,7 @@ enum StagedMediaFallback {
         _ originalURL: URL,
         context: ItemContext,
         enforceStreamConsent: Bool = true,
+        extractingAudio: (format: AudioFormat, kilobits: Int?)? = nil,
         consentedStreams: Set<UnpreservedStream>? = nil,
         tools: MediaDownloadTools? = nil,
         availableBytes: (@Sendable (URL) throws -> Int64)? = nil,
@@ -1172,30 +1173,59 @@ enum StagedMediaFallback {
         guard let videoStream = probed.videoStreams.first else {
             throw nativeError ?? EngineError.decodeFailed("no video track")
         }
-        if videoStream.hasAlphaModeTag, !videoStream.hasAlphaPixelFormat,
-            videoStream.preferredAlphaInputDecoder == nil
-        {
-            throw EngineError.fallbackConversionUnfaithful(
-                "\(IntermediateFact.videoAlpha.rawValue): \(videoStream.codecName ?? "video") alpha cannot be decoded")
-        }
         let audioStream = probed.audioStreams.first
-        let videoProfile = selectVideoProfile(for: videoStream)
+        if let extractingAudio {
+            guard let audioStream else { throw EngineError.invalidInput(.malformed("no audio track")) }
+            if let channels = audioStream.channels {
+                try extractingAudio.format.validateExtraction(
+                    kilobits: extractingAudio.kilobits, sampleRate: audioStream.sampleRate.flatMap(Double.init),
+                    channels: channels)
+            }
+        }
         let audioProfile = audioStream.map(selectVideoAudioProfile(for:))
-        let estimatedBytes = try estimateVideoBytes(
-            originalURL: originalURL, probe: probed, videoStream: videoStream, audioStream: audioStream,
-            videoProfile: videoProfile, audioProfile: audioProfile)
+        let videoProfile = selectVideoProfile(for: videoStream)
+        let soundtrack: (stream: Probe.Stream, profile: AudioProfile)?
+        let estimatedBytes: Int64
+        // Keep video when timing needs an anchor.
+        if extractingAudio != nil, let audioStream, let audioProfile, videoStream.parsedStartTime == 0,
+            audioStream.parsedStartTime == 0, let duration = audioStream.parsedDuration
+        {
+            soundtrack = (audioStream, audioProfile)
+            estimatedBytes = try estimateAudioBytes(
+                originalURL: originalURL, duration: duration, audioStream: audioStream, profile: audioProfile)
+        } else {
+            if videoStream.hasAlphaModeTag, !videoStream.hasAlphaPixelFormat,
+                videoStream.preferredAlphaInputDecoder == nil
+            {
+                throw EngineError.fallbackConversionUnfaithful(
+                    "\(IntermediateFact.videoAlpha.rawValue): \(videoStream.codecName ?? "video") alpha cannot be decoded"
+                )
+            }
+            soundtrack = nil
+            estimatedBytes = try estimateVideoBytes(
+                originalURL: originalURL, probe: probed, videoStream: videoStream, audioStream: audioStream,
+                videoProfile: videoProfile, audioProfile: audioProfile)
+        }
         let parentDirectory = originalURL.deletingLastPathComponent()
         let budget = try checkDiskSpace(
             requiredIntermediateBytes: estimatedBytes, in: parentDirectory, availableBytes: availableBytes)
         let stagingDirectory = try context.stagingDirectory(for: originalURL)
         let outputURL = stagingDirectory.appending(path: "fallback.mov", directoryHint: .notDirectory)
-        let arguments = videoTranscodeArguments(
-            for: originalURL, probe: probed, videoStream: videoStream, audioStream: audioStream,
-            videoProfile: videoProfile, audioProfile: audioProfile, output: outputURL)
+        let arguments: [String]
+        if let soundtrack {
+            arguments = audioTranscodeArguments(
+                for: originalURL, probe: probed, audioStream: soundtrack.stream, profile: soundtrack.profile,
+                output: outputURL)
+        } else {
+            arguments = videoTranscodeArguments(
+                for: originalURL, probe: probed, videoStream: videoStream, audioStream: audioStream,
+                videoProfile: videoProfile, audioProfile: audioProfile, output: outputURL)
+        }
+        let transcodeDuration = soundtrack?.stream.parsedDuration ?? probed.durationSeconds
         context.phase(.convertingInput)
         try await restoringNativeError(nativeError, path: originalURL.path) {
             try await runTranscode(
-                arguments: arguments, duration: probed.durationSeconds, outputURL: outputURL,
+                arguments: arguments, duration: transcodeDuration, outputURL: outputURL,
                 workingDirectory: stagingDirectory, tools: resolvedTools, spaceBudget: budget,
                 availableBytes: availableBytes, noProgressTimeout: noProgressTimeout,
                 diskMonitorInterval: diskMonitorInterval, progress: context.progress)
@@ -1204,13 +1234,22 @@ enum StagedMediaFallback {
         let intermediateProbe = try await probeIntermediate(
             outputURL, workingDirectory: stagingDirectory, tools: resolvedTools,
             noProgressTimeout: probeNoProgressTimeout)
-        try verifyIntermediate(
-            original: probed, intermediate: intermediateProbe, kind: .video(hasAudio: audioStream != nil))
-        let hasVariableFrameTiming = try await detectVariableFrameTiming(in: outputURL)
+        let hasVariableFrameTiming: Bool
+        if soundtrack != nil {
+            try verifyIntermediate(original: probed, intermediate: intermediateProbe, kind: .audio)
+            guard intermediateProbe.audioStreams.first?.parsedStartTime == 0 else {
+                throw EngineError.fallbackConversionUnfaithful(IntermediateFact.relativeStreamStart.rawValue)
+            }
+            hasVariableFrameTiming = false
+        } else {
+            try verifyIntermediate(
+                original: probed, intermediate: intermediateProbe, kind: .video(hasAudio: audioStream != nil))
+            hasVariableFrameTiming = try await detectVariableFrameTiming(in: outputURL)
+        }
         let trackAttributes = try await inspectOriginalTrackAttributes(originalURL, probe: probed)
         if !omitted.isEmpty { context.warnStreamsOmitted(omitted) }
         return StagedVideo(
-            originalURL: originalURL, stagedURL: outputURL, profile: videoProfile,
+            originalURL: originalURL, stagedURL: outputURL, profile: soundtrack == nil ? videoProfile : nil,
             origin: probed.sourceDescription(
                 originalURL: originalURL, intermediateProbe: intermediateProbe, trackAttributes: trackAttributes,
                 hasVariableFrameTiming: hasVariableFrameTiming),
@@ -1244,7 +1283,7 @@ enum StagedMediaFallback {
         }
         let profile = selectAudioOnlyProfile(for: audioStream)
         let estimatedBytes = try estimateAudioBytes(
-            originalURL: originalURL, probe: probed, audioStream: audioStream, profile: profile)
+            originalURL: originalURL, duration: probed.durationSeconds, audioStream: audioStream, profile: profile)
         let parentDirectory = originalURL.deletingLastPathComponent()
         let budget = try checkDiskSpace(
             requiredIntermediateBytes: estimatedBytes, in: parentDirectory, availableBytes: availableBytes)
@@ -1584,9 +1623,9 @@ enum StagedMediaFallback {
     }
 
     private static func estimateAudioBytes(
-        originalURL: URL, probe: Probe, audioStream: Probe.Stream, profile: AudioProfile
+        originalURL: URL, duration: Double?, audioStream: Probe.Stream, profile: AudioProfile
     ) throws -> Int64 {
-        guard let duration = probe.durationSeconds, duration > 0 else {
+        guard let duration, duration > 0 else {
             return try unknownDurationEstimate(for: originalURL)
         }
         let channels = max(1, audioStream.channels ?? defaultAudioChannels)
@@ -1746,7 +1785,7 @@ enum StagedMediaFallback {
         }
     }
 
-    private static func rejectExternalReferencesIfApplicable(_ url: URL) async throws {
+    static func rejectExternalReferencesIfApplicable(_ url: URL) async throws {
         do {
             try await UntrustedMediaAsset.rejectExternalReferences(in: url)
         } catch EngineError.invalidInput(.externalMediaReference) {

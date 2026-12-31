@@ -18,6 +18,15 @@ import Testing
         #expect(source.thumbnailURL?.absoluteString == "https://example.com/a.png")
     }
 
+    @Test func longImageLinkKeepsGalleryWithoutSchedulingThumbnail() throws {
+        let page = try #require(URL(string: "https://example.com/gallery"))
+        let address = "https://example.com/a.png?q=" + String(repeating: "a", count: 2_048)
+        let listing = #"[[3,"\#(address)",{"extension":"png"}]]"#
+        let source = try GalleryDownloader.source(from: Data(listing.utf8), page: page)
+        #expect(source.galleryCount == 1)
+        #expect(source.thumbnailURL == nil)
+    }
+
     @Test(arguments: [
         #"[[-1,{"error":"HttpError"}]]"#,
         #"[[6,"https://example.com/child",{}]]"#,

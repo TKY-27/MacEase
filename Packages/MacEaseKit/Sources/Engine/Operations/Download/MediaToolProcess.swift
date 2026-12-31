@@ -233,6 +233,11 @@ final class MediaToolProcess: Sendable {
         }
     }
     private let state = Mutex(State())
+    private let output: AsyncStream<Data>.Continuation?
+
+    init(output: AsyncStream<Data>.Continuation? = nil) {
+        self.output = output
+    }
     static let timedOutMessage = "Media tool timed out without progress"
     static let privateAddressMessage =
         "This link leads to a private or local network address; only public websites are supported"
@@ -372,7 +377,7 @@ final class MediaToolProcess: Sendable {
         child.standardError = standardError
         // Overcommit queue survives a saturated pool.
         let queue = DispatchQueue(label: "MediaToolProcess", qos: .utility)
-        let capture = Mutex(Data())
+        let capture = Mutex((bytes: Data(), count: 0))
         let diagnostics = Mutex(DiagnosticTail())
         // Two end-of-file events and termination.
         let pendingEvents = Mutex(3)
@@ -397,9 +402,9 @@ final class MediaToolProcess: Sendable {
                         let failure = Self.classifyExitFailure(
                             diagnostics: diagnosticsText, status: child.terminationStatus)
                         guard keepsFailedOutput else { throw failure }
-                        return MediaToolResult(stdout: capture.withLock { $0 }, failure: failure)
+                        return MediaToolResult(stdout: capture.withLock { $0.bytes }, failure: failure)
                     }
-                    return MediaToolResult(stdout: capture.withLock { $0 })
+                    return MediaToolResult(stdout: capture.withLock { $0.bytes })
                 })
         }
         // Process reaps the tool before calling this.
@@ -494,12 +499,17 @@ final class MediaToolProcess: Sendable {
                         if captures && captureOutput {
                             let fits = capture.withLock { collected in
                                 guard bytes.count <= Self.captureLimit - collected.count else { return false }
-                                bytes.enumerateBytes { segment, _, _ in
-                                    collected.append(segment)
+                                collected.count += bytes.count
+                                if self.output == nil {
+                                    bytes.enumerateBytes { segment, _, _ in
+                                        collected.bytes.append(segment)
+                                    }
                                 }
                                 return true
                             }
-                            if !fits {
+                            if fits {
+                                self.output?.yield(Data(bytes))
+                            } else {
                                 overflowed = true
                                 self.halt(\.overflowed)
                             }
@@ -512,7 +522,7 @@ final class MediaToolProcess: Sendable {
                                 }
                             }
                         }
-                        if !overflowed {
+                        if !overflowed && (!captures || self.output == nil) {
                             lineReader.withLock { pending in
                                 bytes.enumerateBytes { segment, _, _ in
                                     pending.append(segment) { text in
@@ -594,7 +604,9 @@ final class MediaToolProcess: Sendable {
             || (terminal == "error: write to closed file" && message.contains("giving up after"))
         {
             reason = missingFragmentMessage
-        } else if terminal.contains("timed out") || terminal.contains("unable to download") {
+        } else if terminal.contains("timed out") || terminal.contains("unable to download")
+            || terminal.contains("temporarily unavailable")
+        {
             reason = networkMessage
         } else if terminal.contains("requested format") {
             reason = "The selected format or resolution is unavailable"

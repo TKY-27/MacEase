@@ -45,12 +45,27 @@ import Testing
         }
     }
 
-    @Test(arguments: ["analysis", "transfer", "conversion", "verification"])
+    @Test(arguments: ["analysis", "transfer", "conversion", "verification", "thumbnails"])
     func stoppedDownloadStageTimesOut(stage: String) async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
         defer { fixture.remove() }
         let page = try #require(URL(string: "https://example.com/video"))
         let downloader = try MediaDownloader(tools: fixture.tools)
+        if stage == "thumbnails" {
+            let png = try #require(
+                Data(
+                    base64Encoded:
+                        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+            let packet = Data([1]) + withUnsafeBytes(of: UInt32(png.count).bigEndian) { Data($0) } + png
+            try packet.write(to: fixture.root.appending(path: "packet"))
+            let script = "#!/bin/sh\ncat '\(fixture.root.path)/packet'\nexec sleep 45\n"
+            try Data(script.utf8).write(to: fixture.tools.python)
+            let fast = page.appending(path: "fast")
+            let images = try await downloader.thumbnails(at: [page, fast])
+            #expect(Set(images.keys) == [fast])
+            #expect(images[fast]?.width == 1)
+            return
+        }
         let selection = try #require(try await downloader.analyze(urls: [page]).sources.first)
         let remote = stage == "analysis" || stage == "transfer"
         let child = remote ? fixture.tools.python : fixture.tools.ffmpeg
@@ -768,6 +783,35 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path) == ["Fixture.mp4"])
     }
 
+    @Test(arguments: [
+        (MediaDownloadFormat.mp3, "aac", "libmp3lame", "-q:a\n0"),
+        (.m4a, "opus", "aac", "-b:a\n256k"),
+        (.mp4, "opus", "aac", "-b:a\n256k"),
+        (.webm, "aac", "libopus", "-b:a\n192k"),
+    ])
+    func standardDownloadAudioQuality(format: MediaDownloadFormat, audio: String, encoder: String, quality: String)
+        async throws
+    {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let script = try String(contentsOf: fixture.tools.ffprobe, encoding: .utf8)
+        try Data(script.replacingOccurrences(of: "aac", with: audio).utf8).write(to: fixture.tools.ffprobe)
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let page = try MediaDownloader.validateURL("https://example.com/video")
+        let source = try #require(try await downloader.analyze(urls: [page]).sources.first)
+        let request = MediaDownloadRequest(
+            destination: fixture.destination, selections: [.init(source: source, format: format)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded = outcome.outcomes.first else {
+            Issue.record("Download failed: \(outcome.outcomes)")
+            return
+        }
+        let arguments = try String(contentsOf: fixture.root.appending(path: "conversion-arguments"), encoding: .utf8)
+        #expect(arguments.contains("-c:a\n\(encoder)\n"))
+        #expect(arguments.contains("\n\(quality)\n"))
+    }
+
     @Test func requestedAudioBitrateReplacesDefaultMP3QualityAndIsValidated() async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
         defer { fixture.remove() }
@@ -794,6 +838,117 @@ import Testing
         let arguments = try String(contentsOf: fixture.root.appending(path: "conversion-arguments"), encoding: .utf8)
         #expect(arguments.contains("-c:a\nlibmp3lame\n-b:a\n320k"))
         #expect(!arguments.contains("-q:a"))
+    }
+
+    @Test(arguments: ["success", "transient", "liveSibling", "timeout", "offline", "refused"])
+    func sharedPlaylistRefreshesOncePerBatch(scenario: String) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let page = try MediaDownloader.validateURL("https://example.com/playlist")
+        let entries = ["First", "Second", "Third"].map {
+            #"{"id":"\#($0)","title":"\#($0)","webpage_url":"https://example.com/playlist","formats":[{"height":720,"ext":"mp4"}]}"#
+        }
+        let metadata = fixture.root.appending(path: "metadata")
+        try Data(("{\"entries\":[" + entries.joined(separator: ",") + "]}").utf8).write(to: metadata)
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let sources = try await downloader.analyze(urls: [page]).sources
+        try #require(sources.count == 3)
+        try Data(("{\"entries\":[" + entries.reversed().joined(separator: ",") + "]}").utf8).write(to: metadata)
+        let launcher = try String(contentsOf: fixture.tools.python, encoding: .utf8)
+        let attempts = fixture.root.appending(path: "refreshes")
+        let refresh = """
+            case "$*" in *--skip-download*)
+                echo refresh >> '\(attempts.path)'
+                case '\(scenario)' in
+                    transient) if [ "$(wc -l < '\(attempts.path)')" -eq 1 ]; then echo 'temporarily unavailable' >&2; exit 1; fi;;
+                    liveSibling)
+                        if [ "$(wc -l < '\(attempts.path)')" -eq 1 ]; then
+                            echo '{"_type":"playlist","playlist_count":4,"entries":[null,null,null,{"is_live":true}]}'
+                            echo 'ERROR: unable to download webpage' >&2
+                            exit 1
+                        fi;;
+                    timeout) if [ "$(wc -l < '\(attempts.path)')" -eq 1 ]; then echo 'ERROR: timed out' >&2; exit 1; fi;;
+                    offline) echo 'ERROR: unable to download webpage' >&2; exit 1;;
+                    refused) echo 'ERROR: HTTP Error 403' >&2; exit 1;;
+                esac;;
+            esac
+            """
+        try Data(launcher.replacingOccurrences(of: "#!/bin/sh", with: "#!/bin/sh\n" + refresh).utf8)
+            .write(to: fixture.tools.python)
+        let probes = fixture.root.appending(path: "packet-probes")
+        let script = try String(contentsOf: fixture.tools.ffprobe, encoding: .utf8)
+        let record = "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '\(probes.path)'"
+        try Data(script.replacingOccurrences(of: "#!/bin/sh", with: record).utf8).write(to: fixture.tools.ffprobe)
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 2)
+        let request = MediaDownloadRequest(
+            destination: fixture.destination, selections: sources.map { MediaDownloadSelection(source: $0) })
+        let result = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        try #require(result.outcomes.count == sources.count)
+        let count = try String(contentsOf: attempts, encoding: .utf8).split(separator: "\n").count
+        #expect(count == (["offline", "transient", "liveSibling", "timeout"].contains(scenario) ? 2 : 1))
+        if scenario == "offline" || scenario == "refused" {
+            let reason = scenario == "offline" ? MediaToolProcess.networkMessage : MediaToolProcess.refusedMessage
+            #expect(result.outcomes == Array(repeating: .failed(.decodeFailed(reason)), count: sources.count))
+            return
+        }
+        for (source, outcome) in zip(sources, result.outcomes) {
+            guard case .succeeded(let outputs, _) = outcome else {
+                Issue.record("Playlist selection failed: \(outcome)")
+                return
+            }
+            #expect(outputs.map(\.lastPathComponent) == [source.title + ".mp4"])
+        }
+        let calls = try String(contentsOf: fixture.root.appending(path: "calls"), encoding: .utf8)
+        #expect(calls.split(separator: "\n").count == sources.count + 2)
+        let counted = try String(contentsOf: probes, encoding: .utf8).split(separator: "\n")
+        #expect(counted.count == sources.count)
+        #expect(counted.allSatisfy { $0.contains("-count_packets") })
+    }
+
+    @Test(arguments: ["recovers", "offline", "unselected"])
+    func incompleteRefreshKeepsResolvedSelections(scenario: String) async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let page = try MediaDownloader.validateURL("https://example.com/playlist")
+        let first = Self.child(1)
+        let second = Self.child(2)
+        let listing = #"{"_type":"playlist","entries":[\#(first),\#(second)]}"#
+        try Data(listing.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let analyzed = try await downloader.analyze(urls: [page]).sources
+        try #require(analyzed.count == 2)
+        let attempts = fixture.root.appending(path: "attempts")
+        let launcher = try String(contentsOf: fixture.tools.python, encoding: .utf8)
+        let refresh = """
+            case "$*" in *--skip-download*)
+                echo attempt >> '\(attempts.path)'
+                if [ "$(wc -l < '\(attempts.path)')" -eq 1 ]; then
+                    echo '{"_type":"playlist","entries":[null,\(second)]}'
+                elif [ '\(scenario)' = recovers ]; then
+                    echo '{"_type":"playlist","entries":[\(first),null]}'
+                fi
+                echo 'ERROR: unable to download webpage' >&2
+                exit 1;;
+            esac
+            """
+        try Data(launcher.replacingOccurrences(of: "#!/bin/sh", with: "#!/bin/sh\n" + refresh).utf8)
+            .write(to: fixture.tools.python)
+        let selections = analyzed.dropFirst(scenario == "unselected" ? 1 : 0).map { MediaDownloadSelection(source: $0) }
+        let request = MediaDownloadRequest(destination: fixture.destination, selections: selections)
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 2)
+        let result = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        let count = try String(contentsOf: attempts, encoding: .utf8).split(separator: "\n").count
+        #expect(count == (scenario == "unselected" ? 1 : 2))
+        try #require(result.outcomes.count == selections.count)
+        for (index, outcome) in result.outcomes.enumerated() {
+            if scenario == "offline", index == 0 {
+                #expect(outcome == .failed(.decodeFailed(MediaToolProcess.networkMessage)))
+            } else if case .succeeded = outcome {
+                #expect(request.receipt(at: index) != nil)
+            } else {
+                Issue.record("Lost a resolved playlist entry: \(outcome)")
+            }
+        }
     }
 
     @Test(arguments: [false, true])
@@ -1335,6 +1490,32 @@ import Testing
         try Data().write(to: gate)
         try await Task.sleep(for: .seconds(1))
         #expect(!FileManager.default.fileExists(atPath: sentinel.path))
+    }
+
+    @Test func transfersOverlapBoundedPostprocessing() async throws {
+        let engine = try JobEngine(supportDirectory: TestVolume.makeFolder(), concurrency: 1)
+        let counts = Mutex((started: 0, active: 0, peak: 0))
+        let work = (0..<6).map { _ in
+            WorkItem(inputs: [], lane: .download) { context in
+                counts.withLock { $0.started += 1 }
+                try await context.beginDownloadProcessing()
+                counts.withLock {
+                    $0.active += 1
+                    $0.peak = max($0.peak, $0.active)
+                }
+                defer { counts.withLock { $0.active -= 1 } }
+                let deadline = ContinuousClock.now + .seconds(5)
+                while counts.withLock({ $0.started < 4 || $0.peak < 2 }) {
+                    try #require(ContinuousClock.now < deadline)
+                    try await Task.sleep(for: .milliseconds(5))
+                }
+                return .text("done", .clipboard)
+            }
+        }
+        let result = await engine.run(Batch(operation: .folderDownloadMedia, items: work), settings: Settings()) { _ in
+        }
+        #expect(result.outcomes.allSatisfy { if case .succeeded = $0 { true } else { false } })
+        #expect(counts.withLock { $0.peak } == 2)
     }
 
     @Test func downloadsUseAtMostTwoConcurrentSlots() async throws {
