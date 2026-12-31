@@ -988,7 +988,7 @@ struct MediaDownloadView: View {
                 }
             }
             HStack(alignment: .top, spacing: 10) {
-                TextField(linkPrompt, text: Binding(get: { model.urls }, set: model.editURLs), axis: .vertical)
+                TextField(linkPrompt, text: Binding(get: { model.urls }, set: { model.editURLs($0) }), axis: .vertical)
                     .lineLimit(1...4)
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.large)

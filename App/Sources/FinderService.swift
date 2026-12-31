@@ -150,7 +150,7 @@ struct ServiceOperationPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !repeating {
-                TextField("Find an operation", text: Binding(get: { search }, set: updateSearch))
+                TextField("Find an operation", text: Binding(get: { search }, set: { updateSearch($0) }))
                     .disabled(pending != nil)
                     .textFieldStyle(.roundedBorder)
                     .focused($focused)
