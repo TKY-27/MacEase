@@ -7,7 +7,8 @@ enum MacEaseApp {
     @MainActor
     static func main() {
         let application = NSApplication.shared
-        application.delegate = delegate
+        // Hosted tests only need AppKit.
+        if HostConfiguration.current.interactive { application.delegate = delegate }
         application.setActivationPolicy(.accessory)
         application.run()
     }

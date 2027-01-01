@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 @testable import MacEase
@@ -13,7 +14,10 @@ final class HostConfigurationTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testThisTestHostIsTheNonInteractiveConfiguration() {
         XCTAssertFalse(HostConfiguration.current.interactive)
+        XCTAssertEqual(NSApp.activationPolicy(), .accessory)
+        XCTAssertFalse(NSApp.servicesProvider is FinderService)
     }
 }
