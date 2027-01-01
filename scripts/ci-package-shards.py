@@ -392,18 +392,11 @@ def command_run(args: argparse.Namespace) -> None:
     stop_heartbeat = threading.Event()
     state_lock = threading.Lock()
     last_activity = [time.monotonic()]
-    cleaned_up = [False]
-
-    def cleanup_once() -> None:
-        with state_lock:
-            if cleaned_up[0]:
-                return
-            cleaned_up[0] = True
-        terminate_process_group(process.pid)
 
     def handle_signal(signum: int, _frame: object) -> None:
-        stop_heartbeat.set()
-        cleanup_once()
+        # Defer teardown to finally without acquiring locks or re-entering on follow-up signals.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         raise SystemExit(128 + signum)
 
     signal.signal(signal.SIGTERM, handle_signal)
@@ -450,7 +443,7 @@ def command_run(args: argparse.Namespace) -> None:
         returncode = process.wait()
     finally:
         stop_heartbeat.set()
-        cleanup_once()
+        terminate_process_group(process.pid)
 
     if returncode != 0:
         raise SystemExit(returncode)
