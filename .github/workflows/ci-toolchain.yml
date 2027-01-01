@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   preflight:
     name: preflight
@@ -182,7 +186,9 @@ jobs:
           path: Packages/MacEaseKit/.build
           key: ${{ needs.preflight.outputs.spm-key }}
       - name: Trim test build, plan shards, and pack artifact
+        shell: bash
         run: |
+          set -euo pipefail
           python3 scripts/ci-package-shards.py trim --package Packages/MacEaseKit
           python3 scripts/ci-package-shards.py plan \
             --package Packages/MacEaseKit \
@@ -242,7 +248,9 @@ jobs:
           name: ci-pkg-bundle-${{ inputs.name }}
           path: ${{ runner.temp }}/ci-pkg-bundle
       - name: Extract prebuilt test bundle
+        shell: bash
         run: |
+          set -euo pipefail
           if [[ -f "$RUNNER_TEMP/ci-pkg-bundle/pkg-bundle.tar.zst" ]]; then
             zstd -dc "$RUNNER_TEMP/ci-pkg-bundle/pkg-bundle.tar.zst" | tar -C Packages/MacEaseKit -xf -
           elif [[ -f "$RUNNER_TEMP/ci-pkg-bundle/pkg-bundle.tar.gz" ]]; then
@@ -262,7 +270,17 @@ jobs:
             --shard "$SHARD_INDEX" \
             --media-tools "$PWD/Vendor/build/media-tools/bin" \
             --events "$RUNNER_TEMP/tests-$SHARD_INDEX.jsonl" \
-            --results-dir "$RUNNER_TEMP/xunit-$SHARD_INDEX"
+            --results-dir "$RUNNER_TEMP/xunit-$SHARD_INDEX" \
+            --diagnostics-dir "$RUNNER_TEMP/diag-$SHARD_INDEX"
+      - name: Upload stall sample on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-pkg-diag-${{ inputs.name }}-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/diag-${{ matrix.shard }}
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
 
   app-build:
     name: app-build

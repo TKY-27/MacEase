@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
+from collections import defaultdict, deque
 import json
 import os
 from pathlib import Path
@@ -14,6 +14,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 import xml.etree.ElementTree as ET
 
 
@@ -252,26 +253,79 @@ def parse_reported_test_count(combined_output: str) -> int:
     return swift_testing + xctest
 
 
-def latest_event_status(events_path: Path) -> str | None:
-    candidates: list[Path] = []
-    if events_path.is_file() and events_path.stat().st_size > 0:
-        candidates.append(events_path)
+def recent_event_lines(events_path: Path, limit: int = 20) -> tuple[list[str], tuple[tuple[str, int, int], ...]]:
+    candidates = [p for p in (events_path,) if p.is_file() and p.stat().st_size > 0]
     tmpdir = Path(os.environ.get("TMPDIR", "/tmp"))
-    for stream in sorted(tmpdir.glob("swiftpm-test-output-*/event-stream-*.jsonl")):
-        if stream.is_file() and stream.stat().st_size > 0:
-            candidates.append(stream)
-    candidates.sort(key=lambda path: path.stat().st_mtime, reverse=True)
+    candidates.extend(
+        p for p in sorted(tmpdir.glob("swiftpm-test-output-*/event-stream-*.jsonl"))
+        if p.is_file() and p.stat().st_size > 0
+    )
+    candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    signature = tuple(sorted((str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in candidates))
     for stream in candidates:
+        formatted: list[str] = []
         try:
-            lines = stream.read_text(encoding="utf-8", errors="replace").splitlines()
-            for line in reversed(lines[-20:]):
+            for line in stream.read_text(encoding="utf-8", errors="replace").splitlines()[-limit:]:
                 payload = json.loads(line).get("payload", {})
-                test_id = payload.get("testID")
-                if test_id:
-                    return f"{payload.get('kind', 'event')}\t{test_id}"
+                test_id = payload.get("testID") if isinstance(payload, dict) else None
+                if not test_id:
+                    continue
+                case_info = payload.get("_testCase")
+                case_name = case_info.get("displayName") if isinstance(case_info, dict) else None
+                formatted.append(f"{payload.get('kind', 'event')}\t{test_id}" + (f"\tcase={case_name}" if case_name else ""))
         except (OSError, json.JSONDecodeError):
             continue
-    return None
+        if formatted:
+            return formatted[-limit:], signature
+    return [], signature
+
+
+def find_helper_pids(root_pid: int) -> list[tuple[int, str]]:
+    result = subprocess.run(["/bin/ps", "-axo", "pid=,ppid=,pgid=,comm="], capture_output=True, text=True, timeout=5, check=False)
+    if result.returncode != 0:
+        return []
+    children: dict[int, list[int]] = defaultdict(list)
+    info: dict[int, tuple[int, str]] = {}
+    for line in result.stdout.splitlines():
+        parts = line.strip().split(None, 3)
+        if len(parts) == 4 and parts[0].isdigit() and parts[1].isdigit() and parts[2].isdigit():
+            pid, ppid, pgid = int(parts[0]), int(parts[1]), int(parts[2])
+            children[ppid].append(pid)
+            info[pid] = (pgid, Path(parts[3]).name)
+    descendants: set[int] = set()
+    queue: deque[int] = deque([root_pid])
+    while queue:
+        pid = queue.popleft()
+        if pid not in descendants:
+            descendants.add(pid)
+            queue.extend(children.get(pid, ()))
+    descendants.update(pid for pid, (pgid, _) in info.items() if pgid == root_pid)
+    helpers = [(pid, info[pid][1]) for pid in sorted(descendants) if pid in info and info[pid][1].startswith(("swiftpm-testing", "xctest"))]
+    return helpers or ([(root_pid, info[root_pid][1])] if root_pid in info else [])
+
+
+def capture_stall_sample(
+    label: str, root_pid: int, diagnostics_dir: Path, idle_seconds: float, recent_events: list[str]
+) -> None:
+    diagnostics_dir.mkdir(parents=True, exist_ok=True)
+    note = f"Stall snapshot: {label} (idle={idle_seconds:.0f}s; event-stream may lag if buffered)"
+    (diagnostics_dir / f"{label}-events.txt").write_text("\n".join([note, *(recent_events or ["(none)"])]) + "\n", encoding="utf-8")
+    print(f"[stall:{label}] idle={idle_seconds:.0f}s latest={recent_events[-1] if recent_events else '(none)'}", flush=True)
+    for pid, comm in find_helper_pids(root_pid)[:2]:
+        sample_file = diagnostics_dir / f"{label}-sample-{pid}.txt"
+        try:
+            subprocess.run(["/usr/bin/sample", str(pid), "1", "-mayDie", "-file", str(sample_file)], capture_output=True, text=True, timeout=15, check=False)
+            if sample_file.is_file() and sample_file.stat().st_size > 0:
+                lines = [
+                    line[:180]
+                    for line in sample_file.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if "Thread_" in line or (line.startswith("      ") and not line.startswith("          "))
+                ][:30]
+                print(f"[stall:{label}] sample {comm} (pid {pid}) saved ({sample_file.name}):", flush=True)
+                for line in lines:
+                    print(f"[stall:{label}] {line}", flush=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f"[stall:{label}] sample pid {pid} error: {error}", flush=True)
 
 
 def terminate_process_group(pgid: int) -> None:
@@ -279,7 +333,7 @@ def terminate_process_group(pgid: int) -> None:
         os.killpg(pgid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError):
         return
-    for _ in range(50):
+    for _ in range(20):
         try:
             os.killpg(pgid, 0)
         except (ProcessLookupError, PermissionError):
@@ -328,6 +382,7 @@ def command_run(args: argparse.Namespace) -> None:
     process = subprocess.Popen(
         command,
         env=env,
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -335,19 +390,50 @@ def command_run(args: argparse.Namespace) -> None:
         start_new_session=True,
     )
     stop_heartbeat = threading.Event()
+    state_lock = threading.Lock()
+    last_activity = [time.monotonic()]
+    cleaned_up = [False]
+
+    def cleanup_once() -> None:
+        with state_lock:
+            if cleaned_up[0]:
+                return
+            cleaned_up[0] = True
+        terminate_process_group(process.pid)
 
     def handle_signal(signum: int, _frame: object) -> None:
-        terminate_process_group(process.pid)
+        stop_heartbeat.set()
+        cleanup_once()
         raise SystemExit(128 + signum)
 
     signal.signal(signal.SIGTERM, handle_signal)
     signal.signal(signal.SIGINT, handle_signal)
 
     def heartbeat() -> None:
-        while not stop_heartbeat.wait(120):
-            status = latest_event_status(args.events)
-            if status:
-                print(f"[heartbeat] {status}", flush=True)
+        _, last_sig = recent_event_lines(args.events)
+        snapshots = 0
+        interval = max(1, int(args.heartbeat_seconds))
+        while not stop_heartbeat.wait(interval):
+            if process.poll() is not None:
+                return
+            recent, sig = recent_event_lines(args.events)
+            now = time.monotonic()
+            with state_lock:
+                if sig != last_sig:
+                    last_sig = sig
+                    last_activity[0] = now
+                    snapshots = 0
+                idle = now - last_activity[0]
+            if recent:
+                print(f"[heartbeat] idle={idle:.0f}s {recent[-1]}", flush=True)
+            if (
+                args.diagnostics_dir
+                and args.stall_sample_seconds > 0
+                and snapshots < 2
+                and idle >= args.stall_sample_seconds * (snapshots + 1)
+            ):
+                snapshots += 1
+                capture_stall_sample(f"stall-{snapshots}", process.pid, args.diagnostics_dir, idle, recent)
 
     watcher = threading.Thread(target=heartbeat, daemon=True)
     watcher.start()
@@ -359,10 +445,12 @@ def command_run(args: argparse.Namespace) -> None:
             sys.stdout.write(line)
             sys.stdout.flush()
             output_lines.append(line)
+            with state_lock:
+                last_activity[0] = time.monotonic()
         returncode = process.wait()
     finally:
         stop_heartbeat.set()
-        terminate_process_group(process.pid)
+        cleanup_once()
 
     if returncode != 0:
         raise SystemExit(returncode)
@@ -404,6 +492,9 @@ def main() -> None:
     run_parser.add_argument("--media-tools", type=Path, required=True)
     run_parser.add_argument("--events", type=Path, required=True)
     run_parser.add_argument("--results-dir", type=Path, required=True)
+    run_parser.add_argument("--diagnostics-dir", type=Path)
+    run_parser.add_argument("--stall-sample-seconds", type=int, default=300)
+    run_parser.add_argument("--heartbeat-seconds", type=int, default=120)
     run_parser.set_defaults(func=command_run)
 
     args = parser.parse_args()

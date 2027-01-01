@@ -12,5 +12,5 @@
 - [ ] `make lint` passes with zero warnings
 - [ ] Tests added or updated, and `make test` passes
 - [ ] Original files are never lost or overwritten on failure or cancellation
-- [ ] User-facing strings are localized in both English and Japanese String Catalogs
+- [ ] User-facing strings are localized in English, Japanese, Simplified Chinese and Korean in the String Catalogs
 - [ ] `README.md`, `README.ja.md`, `docs/guide.md`, and `CHANGELOG.md` updated if user-visible

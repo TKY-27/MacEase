@@ -67,6 +67,7 @@ Run commands from the repository root. Builds treat all warnings as errors.
 | `make test-device` | Builds and runs all package and host checks in device mode. Empty suites and skipped tests fail acceptance. Project generation and helper signing run once |
 | `make test-build` | Regression tests for dependency/media/AI-audio build scripts and `install-dev.sh` (`MACEASE_AI_BUILD_PYTHON` defaults to `python3.11`) |
 | `make test-age` | Runs Go unit tests in `Vendor/AgeBridge` |
+| `make test-js-isolation` | Runs the QuickJS isolation probe against the bundled `qjs` runtime |
 | `make test-feedback` | Runs only the app-hosted notification, legacy Activity and release URL migration checks included in `make test-app` |
 | `make test-media-integration FIXTURE_URL=… FIXTURES=…` | Runs download integration against a controlled HTTP fixture (`CAPACITY=--capacity` adds the low-disk check) |
 | `scripts/bench.sh` | Runs release-optimized `Benchmarks` (`Packages/MacEaseKit`) |
@@ -105,7 +106,7 @@ The HTTP fixture serves `source.mp4`, DASH `manifest.mpd`, HLS `playlist.m3u8`, 
 Use the [repository map](docs/SPEC.md#32-repository-layout) to find a target and its tests. Read the [decision index](docs/adr/README.md) for design rationale and [platform measurements](docs/spikes.md) before changing a macOS workaround.
 
 - Finder calls extension actions off the main thread. Keep the principal class and actions nonisolated. Read the tag and selection and open the host URL. The host owns file access.
-- Use descriptive names. Do not name a declaration `data`, `info`, `item`, `manager`, `helper`, `util`, `process`, `handle` or `temp`. Keep code and documentation in English except for the Japanese README, catalog entries and preset names.
+- Use descriptive names. Do not name a declaration `data`, `info`, `item`, `manager`, `helper`, `util`, `process`, `handle` or `temp`. Keep code and documentation in English except for the localized READMEs, catalog entries and preset names.
 - Follow Swift API Design Guidelines and `.swift-format`. `make lint` must pass with zero warnings.
 - Write comments **only** to explain *why* (intent, constraint, trade-off, or surprise), in **fewer than eight words** (`scripts/check-comments.py` enforces this). Never leave TODOs or commented-out code.
 - Do not use force unwraps, unsafe casts, type erasure to silence diagnostics, swallowed errors, silent fallbacks and debug prints. Reuse existing code before extracting helpers. Introduce a protocol, factory or layer only when there is a second implementation, product or caller.
@@ -116,9 +117,10 @@ Use the [repository map](docs/SPEC.md#32-repository-layout) to find a target and
 
 - Keep each pull request focused on one logical change, using imperative English Conventional Commits (`feat(video): add target-size planner`).
 - Complete the pull request checklist, including how you verified the change. Explain changes to tests, tooling or acceptance criteria so maintainers can review the original failure and the new evidence.
+- CI (`.github/workflows/ci.yml` → `.github/workflows/ci-toolchain.yml`) runs `make lint` on `macos-26` and verifies both newest stable Xcode 26 (`macos-26`) and Xcode 27 (`xcode-27`) using component-cached dependencies, `tar` artifacts for inter-job handoff, 5 sequential `--no-parallel` package-test shards, and separate `make build` and `make test-app` runners.
 - Keep local work logs, temporary plans and experiment outputs outside the source tree. Use the pull request for review notes.
 - If a product behavior or architectural decision changes, update [docs/SPEC.md](docs/SPEC.md) (including its `## Changelog`) and add the next ADR under [docs/adr/](docs/adr/README.md).
-- Keep [README.md](README.md), [README.ja.md](README.ja.md), [docs/guide.md](docs/guide.md), and [CHANGELOG.md](CHANGELOG.md) (`## [Unreleased]`) in sync with user-visible changes, and localize new UI strings in both English and Japanese String Catalogs.
+- Keep [README.md](README.md), [README.ja.md](README.ja.md), [docs/guide.md](docs/guide.md), and [CHANGELOG.md](CHANGELOG.md) (`## [Unreleased]`) in sync with user-visible changes, and localize new UI strings in English, Japanese, Simplified Chinese and Korean in the String Catalogs.
 
 ## Releasing
 
