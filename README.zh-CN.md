@@ -1,4 +1,4 @@
-# MacEase
+# <img src="docs/images/app-icon.png" width="40" height="40" align="center" alt="应用图标"> MacEase
 
 MacEase 是一款开源 Mac 应用，可直接在访达右键菜单中转换、压缩、编辑图片、视频、音频与文档，并整理文件夹。
 

@@ -1,4 +1,4 @@
-# MacEase
+# <img src="docs/images/app-icon.png" width="40" height="40" align="center" alt="App icon"> MacEase
 
 MacEase is an open-source Mac app for converting, compressing, and editing media and documents, and organizing folders directly from the Finder context menu.
 

@@ -1,4 +1,4 @@
-# MacEase
+# <img src="docs/images/app-icon.png" width="40" height="40" align="center" alt="アプリアイコン"> MacEase
 
 MacEase は、Finder の右クリックメニューから画像・動画・オーディオ・書類の変換や圧縮、編集、フォルダ整理を Mac 上で行えるオープンソースアプリです。
 
