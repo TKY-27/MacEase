@@ -65,7 +65,10 @@ enum IssueFailureCategory: String, CaseIterable, Identifiable, Sendable {
         switch error {
         case .permissionDenied, .protectionAuthenticationFailed: self = .permissionDenied
         case .protectionDiskFull, .insufficientDiskSpace: self = .diskFull
-        case .fallbackToolMissing, .missingCapability: self = .toolUnavailable
+        case .fallbackToolMissing, .missingCapability, .presentationExport(.unavailable): self = .toolUnavailable
+        case .presentationExport(.unreadable), .presentationExport(.resourceLimit): self = .corruptOrUnreadableInput
+        case .presentationExport(.hiddenSlides), .presentationExport(.hiddenContent), .presentationExport(.hiddenCells):
+            self = .unsupportedFormat
         case .cancelled: self = .cancelled
         case .historyPersistenceFailed: self = .historyOrRecoveryFailed
         case .duplicateArchiveRootName: self = .renameConflict

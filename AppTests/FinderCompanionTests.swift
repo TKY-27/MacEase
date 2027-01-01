@@ -44,6 +44,8 @@ struct FinderCompanionTests {
         var hidden = false
         var offSpace = Set<NSWindow>()
         var orders: [Order] = []
+        var focused: [NSWindow] = []
+        var finderHandoffs = 0
         var movingAtOrder = Set<NSWindow>()
         var now: TimeInterval = 10
         var pending: [(when: TimeInterval, action: @MainActor () -> Void)] = []
@@ -76,6 +78,8 @@ struct FinderCompanionTests {
             }
             environment.onScreenWindowIDs = { self.screenIDs }
             environment.isFinderFrontmost = { self.finderFrontmost }
+            environment.focus = { self.focused.append($0) }
+            environment.yieldToFinder = { self.finderHandoffs += 1 }
             environment.isHidden = { self.hidden }
             environment.isOnActiveSpace = { !self.offSpace.contains($0) }
             environment.order = { window, mode, anchor in
@@ -116,6 +120,137 @@ struct FinderCompanionTests {
         #expect(fixture.orders == [Order(c, .above, nil), Order(b, .above, nil), Order(a, .above, nil)])
         #expect(NSApp.isActive == active)
         #expect(NSApp.keyWindow === key)
+    }
+
+    @Test func returningViaAnotherAppResumesOnlyThePreviousKeyCompanionOnce() {
+        for spaceFirst in [false, true] {
+            let fixture = Fixture()
+            defer { fixture.close() }
+            let coordinator = fixture.coordinator()
+            coordinator.applicationActivated(.macEase)
+            if !spaceFirst { coordinator.leavingMacEase(keyWindow: fixture.c) }
+            coordinator.applicationActivated(.other)
+            if spaceFirst { coordinator.leavingMacEase(keyWindow: fixture.c) }
+            coordinator.applicationActivated(.other)
+            coordinator.directLeftClickFinderWindow(42, fixture.now)
+            if spaceFirst { coordinator.revealIfFinderFrontmost() }
+            coordinator.applicationActivated(.finder)
+            fixture.advance()
+            #expect(fixture.focused == [fixture.c])
+            coordinator.revealIfFinderFrontmost()
+            coordinator.applicationActivated(.other)
+            coordinator.applicationActivated(.finder)
+            fixture.advance()
+            #expect(fixture.focused == [fixture.c])
+        }
+    }
+
+    @Test func newIntentOrAnUnavailableWindowCancelsFocusRestoration() {
+        enum Interruption: CaseIterable {
+            case direct, context, anotherClick, request, switched, closed, minimized, hidden, activity
+        }
+        for interruption in Interruption.allCases {
+            let fixture = Fixture()
+            defer { fixture.close() }
+            let coordinator = fixture.coordinator()
+            coordinator.applicationActivated(.macEase)
+            if interruption == .activity {
+                HostConfiguration.current.present(fixture.a, activating: false, followsFinder: false)
+            }
+            coordinator.leavingMacEase(keyWindow: fixture.a)
+            if interruption != .direct { coordinator.applicationActivated(.other) }
+            coordinator.applicationActivated(.finder)
+            fixture.advance(0.01)
+            switch interruption {
+            case .direct, .activity: break
+            case .context: coordinator.suppressCompanionSurface(fixture.now)
+            case .anotherClick: coordinator.directLeftClickFinderWindow(17, fixture.now)
+            case .request: coordinator.windowRequested(Notification(name: HostConfiguration.willPresentWindow))
+            case .switched: fixture.finderFrontmost = false
+            case .closed: fixture.a.close()
+            case .minimized: fixture.a.minimized = true
+            case .hidden: fixture.hidden = true
+            }
+            fixture.advance()
+            #expect(fixture.focused.isEmpty, "\(interruption)")
+            if interruption == .switched { #expect(fixture.orders.isEmpty) }
+        }
+    }
+
+    @Test func delayedContextClickReversesRestorationWithoutResumingAgain() {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let coordinator = fixture.coordinator()
+        coordinator.applicationActivated(.macEase)
+        coordinator.applicationActivated(.other)
+        coordinator.leavingMacEase(keyWindow: fixture.c)
+        let timestamp = fixture.now
+        coordinator.applicationActivated(.finder)
+        fixture.advance(0.05)
+        #expect(fixture.focused == [fixture.c])
+        fixture.orders.removeAll()
+        coordinator.suppressCompanionSurface(timestamp)
+        #expect(fixture.orders == fixture.windows.reversed().map { Order($0, .below, 42) })
+        #expect(fixture.finderHandoffs == 0)
+        coordinator.applicationActivated(.other, awaitingActivation: true)
+        coordinator.applicationActivated(.macEase)
+        coordinator.becameActive(Notification(name: NSApplication.didBecomeActiveNotification))
+        #expect(fixture.finderHandoffs == 1)
+        fixture.orders.removeAll()
+        coordinator.applicationActivated(.finder)
+        coordinator.leavingMacEase(keyWindow: fixture.c)
+        fixture.advance()
+        #expect(fixture.orders.isEmpty)
+        coordinator.applicationActivated(.other)
+        coordinator.applicationActivated(.finder)
+        fixture.advance()
+        #expect(fixture.focused == [fixture.c])
+    }
+
+    @Test func focusHandoffNeverOverridesANewerRequest() {
+        enum Intent: CaseIterable { case explicit, switched, expired, ordinary }
+        for intent in Intent.allCases {
+            let fixture = Fixture()
+            defer { fixture.close() }
+            let coordinator = fixture.coordinator()
+            coordinator.applicationActivated(.macEase)
+            coordinator.leavingMacEase(keyWindow: fixture.c)
+            coordinator.applicationActivated(.other)
+            coordinator.applicationActivated(.finder)
+            let timestamp = fixture.now
+            fixture.advance()
+            #expect(fixture.focused == [fixture.c])
+            if intent != .ordinary { coordinator.suppressCompanionSurface(timestamp) }
+            switch intent {
+            case .explicit: coordinator.windowRequested(Notification(name: HostConfiguration.willPresentWindow))
+            case .switched: coordinator.applicationActivated(.other)
+            case .expired: fixture.advance(1)
+            case .ordinary: break
+            }
+            coordinator.becameActive(Notification(name: NSApplication.didBecomeActiveNotification))
+            #expect(fixture.finderHandoffs == 0, "\(intent)")
+        }
+    }
+
+    @Test func clickedFinderWindowCanAppearAfterTheFirstSpaceSnapshot() {
+        for lateClick in [false, true] {
+            let fixture = Fixture()
+            defer { fixture.close() }
+            let coordinator = fixture.coordinator()
+            coordinator.applicationActivated(.macEase)
+            fixture.finderIDs = [42]
+            let clickedAt = fixture.now
+            if !lateClick { coordinator.directLeftClickFinderWindow(17, clickedAt) }
+            coordinator.applicationActivated(.finder)
+            fixture.advance()
+            if lateClick { coordinator.directLeftClickFinderWindow(17, clickedAt) }
+            fixture.orders.removeAll()
+            fixture.finderIDs = [17, 42]
+            if lateClick { coordinator.pollActiveFinderWindows() } else { coordinator.revealIfFinderFrontmost() }
+            fixture.advance(0.25)
+            coordinator.pollActiveFinderWindows()
+            #expect(fixture.orders == fixture.windows.reversed().map { Order($0, .below, 17) })
+        }
     }
 
     @Test func migrationWaitsForArrivalAndPreservesExistingFlags() {

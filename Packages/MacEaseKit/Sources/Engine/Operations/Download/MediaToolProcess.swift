@@ -16,18 +16,18 @@ final class MediaToolProcess: Sendable {
     enum WatchdogReset: Sendable {
         case output
         case transfer(URL)
-        case line(@Sendable (String) -> Bool, directory: URL? = nil)
+        case line(@Sendable (String) -> Bool, directory: URL? = nil, standardError: Bool = false)
 
         init(matches: @escaping @Sendable (String) -> Bool) { self = .line(matches) }
 
-        static func mediaTime(in directory: URL) -> Self {
-            .line(StagedMediaFallback.makeProgressWatchdogReset(), directory: directory)
+        static func mediaTime(in directory: URL, standardError: Bool = false) -> Self {
+            .line(StagedMediaFallback.makeProgressWatchdogReset(), directory: directory, standardError: standardError)
         }
 
         var directory: URL? {
             switch self {
             case .transfer(let directory): directory
-            case .line(_, let directory): directory
+            case .line(_, let directory, _): directory
             case .output: nil
             }
         }
@@ -244,6 +244,7 @@ final class MediaToolProcess: Sendable {
     static let loginMessage = "This media requires login; only public media is supported"
     static let missingMediaMessage = "The media was not found; it may have been removed"
     static let refusedMessage = "The website refused the request or applied a rate limit"
+    static let rateLimitMessage = "The website limited requests (HTTP 429). Wait a while, then retry."
     static let networkMessage = "The network transfer failed; retry when the connection is available"
     static let regionMessage =
         "This media is not available in your region; MacEase does not disguise your location"
@@ -275,7 +276,7 @@ final class MediaToolProcess: Sendable {
     }
 
     func runTyped(
-        executable: URL, arguments: [String], directory: URL, tools: MediaDownloadTools,
+        executable: URL, arguments: [String], directory: URL, tools: MediaDownloadTools?,
         captureOutput: Bool = true, input: FileHandle? = nil, includeTLSCertificate: Bool = true,
         noProgressTimeout: Duration? = nil, watchdogReset: WatchdogReset? = nil,
         monitor: Monitor? = nil, keepsFailedOutput: Bool = false,
@@ -314,6 +315,19 @@ final class MediaToolProcess: Sendable {
         halt(\.cancelled)
     }
 
+    func enforceResidentLimit(_ bytes: UInt64, failure: EngineError) {
+        state.withLock { state in
+            guard !state.reaped, let pid = state.leader, state.failure == nil else { return }
+            var info = proc_taskinfo()
+            let size = Int32(MemoryLayout<proc_taskinfo>.size)
+            guard proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size, info.pti_resident_size > bytes else {
+                return
+            }
+            state.failure = failure
+            state.stopTool()
+        }
+    }
+
     private func timeout() {
         halt(\.timedOut)
     }
@@ -337,7 +351,7 @@ final class MediaToolProcess: Sendable {
                 since += .seconds(seconds)
             }
             state.withLock { $0.progressSince = max($0.progressSince ?? since, since) }
-        } else if captures, case .line(let matches, _) = watchdogReset, matches(text) {
+        } else if case .line(let matches, _, let stderr) = watchdogReset, captures != stderr, matches(text) {
             state.withLock { $0.progressSince = .now }
         }
     }
@@ -352,7 +366,7 @@ final class MediaToolProcess: Sendable {
     }
 
     private func start(
-        executable: URL, arguments: [String], directory: URL, tools: MediaDownloadTools,
+        executable: URL, arguments: [String], directory: URL, tools: MediaDownloadTools?,
         captureOutput: Bool, input: FileHandle?, includeTLSCertificate: Bool,
         noProgressTimeout: Duration?, watchdogReset: WatchdogReset?, monitor: Monitor?, keepsFailedOutput: Bool,
         line: @escaping @Sendable (String) -> Void,
@@ -365,9 +379,10 @@ final class MediaToolProcess: Sendable {
         child.currentDirectoryURL = directory
         var environment = [
             "HOME": directory.path, "TMPDIR": directory.path, "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8",
-            "PATH": includeTLSCertificate ? tools.directory.path + ":/usr/bin:/bin" : "/usr/bin:/bin",
+            "PATH": "/usr/bin:/bin",
         ]
-        if includeTLSCertificate {
+        if includeTLSCertificate, let tools {
+            environment["PATH"] = tools.directory.path + ":/usr/bin:/bin"
             environment["SSL_CERT_FILE"] = "/etc/ssl/cert.pem"
         }
         child.environment = environment
@@ -595,7 +610,9 @@ final class MediaToolProcess: Sendable {
             reason = loginMessage
         } else if statusCode == "404" || statusCode == "410" {
             reason = missingMediaMessage
-        } else if statusCode == "403" || statusCode == "429" {
+        } else if statusCode == "429" {
+            reason = rateLimitMessage
+        } else if statusCode == "403" {
             reason = refusedMessage
         } else if terminal.contains("unsupported url") {
             reason = "This website or URL is unsupported"

@@ -20,6 +20,12 @@ Recheck the window order once as Finder returns. Keep the direct-click and
 context-menu behavior from ADR 0117. Activity and Diagnostics stay outside
 the set of windows that follow Finder.
 
+When MacEase resigns active status, remember its key companion weakly.
+On the next return to Finder through another app, let that companion
+resume keyboard input if it is still eligible. Consume this intent once.
+An explicit window request, a context click or a direct switch from
+MacEase to Finder takes precedence. Keep the existing first responder.
+
 Use a system background and a single divider on the file-list side. A
 transparent child window attached to the exterior pane paints only Finder's
 missing corners. It ignores mouse input. This preserves Finder's geometry
@@ -31,6 +37,11 @@ Treat the URL field as a draft. Append accepted links to the existing
 window queue and clear the draft. Keep Return for analysis, confirmation of
 a name edit or starting checked downloads, according to focus and content.
 Row removal and successful handoff to the download engine share bookkeeping.
+
+Explicit yt-dlp requests also activate the host. Ordering a background
+window above Finder alone cannot direct typing to it. Route this exception
+using the menu that issued the tag. For the same destination, refocus the
+open window's URL field unless a sheet is attached.
 
 ## Consequences
 

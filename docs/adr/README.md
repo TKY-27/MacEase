@@ -138,3 +138,4 @@ When a product or engineering decision changes, update **[../SPEC.md](../SPEC.md
 | [0125](0125-media-quality-and-repeated-work.md) | 2026-12-31 | Audio quality and repeated media work | Refines 0010, 0053 and 0117 |
 | [0126](0126-bounded-preview-and-media-work.md) | 2026-12-31 | Finder selection, compression and download scheduling | Refines 0120–0122, 0124 and 0125 |
 | [0127](0127-reusing-preview-and-selection-work.md) | 2027-01-01 | Reusing preview and selection work | Refines 0120–0122 and 0124–0126 |
+| [0128](0128-office-exports.md) | 2027-01-01 | Offline Office exports | Extends 0014 and preserves 0109 |

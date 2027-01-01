@@ -25,6 +25,7 @@ final class SettingsArchiveTests: XCTestCase {
         source.settings.video.frameRateSmooth = 48
         source.notificationsEnabled = false
         source.doubleRightClick = .option
+        source.holdRightClick = .off
         source.finderGestures.doubleSpeed = .slow
         source.workflows = [SavedWorkflow(name: "For email")]
         source.enabledNewFileTemplates = [.plainText]
@@ -67,6 +68,7 @@ final class SettingsArchiveTests: XCTestCase {
         XCTAssertEqual(restored.settings.video.frameRateSmooth, 48)
         XCTAssertFalse(restored.notificationsEnabled)
         XCTAssertEqual(restored.doubleRightClick, .option)
+        XCTAssertEqual(restored.holdRightClick, .off)
         XCTAssertEqual(restored.finderGestures.doubleSpeed, .slow)
         XCTAssertEqual(restored.workflows.map(\.name), ["For email"])
         XCTAssertEqual(restored.enabledNewFileTemplates, [.plainText])

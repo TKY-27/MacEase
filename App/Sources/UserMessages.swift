@@ -299,6 +299,24 @@ enum UserMessages {
             String(
                 localized:
                     "Couldn’t read “\(file)”: decoding failed. Check that the file opens in another app, then retry.")
+        case .presentationExport(.unavailable):
+            String(localized: "The Office converter is missing or damaged. Reinstall MacEase and try again.")
+        case .presentationExport(.unreadable):
+            String(localized: "Couldn’t convert “\(file)”. Save a new copy in the original app and try again.")
+        case .presentationExport(.resourceLimit):
+            String(localized: "“\(file)” exceeds the conversion limits. Split the document into smaller files.")
+        case .presentationExport(.hiddenSlides):
+            String(localized: "“\(file)” contains hidden slides. Remove them from a copy before converting it.")
+        case .presentationExport(.hiddenCells):
+            String(
+                localized:
+                    "“\(file)” contains hidden sheets, rows or columns, or a number format that hides values. Review a copy and remove private data before converting it."
+            )
+        case .presentationExport(.hiddenContent):
+            String(
+                localized:
+                    "“\(file)” contains hidden content or tracked deletions. Review and remove them from a copy before converting it."
+            )
         case .protectionAuthenticationFailed:
             String(
                 localized:
@@ -509,6 +527,15 @@ enum UserMessages {
 
     static func describe(_ warning: ItemWarning) -> String {
         switch warning {
+        case .presentationLayoutChanged:
+            String(localized: "Animations are omitted. Check the exported slides before sharing.")
+        case .spreadsheetLayoutChanged:
+            String(localized: "Check sheet layouts, page breaks and calculated values before sharing the PDF.")
+        case .spreadsheetValuesOnly:
+            String(
+                localized:
+                    "CSV and TSV keep values only. Text that looks like a formula may start with an added apostrophe."
+            )
         case .documentLayoutChanged:
             String(
                 localized:

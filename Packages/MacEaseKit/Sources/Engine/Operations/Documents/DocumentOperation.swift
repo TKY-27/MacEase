@@ -2,17 +2,34 @@ import Foundation
 import MenuCatalog
 
 public enum DocumentOutput: String, Codable, Hashable, Sendable {
-    case pdf
-    case txt
+    case pdf, txt, png, jpg, svg, md, html, csv, tsv
 }
 
 enum DocumentPlanner {
-    static func batch(_ output: DocumentOutput, inputs: [URL]) -> Batch {
+    static func batch(_ output: DocumentOutput, inputs: [URL], officeTool: URL? = nil) -> Batch {
         let work = inputs.map { url in
             OperationPlanner.validated(url, kind: .document) { context in
+                let suffix = url.pathExtension.lowercased()
+                if suffix == "xlsx" {
+                    guard [.pdf, .csv, .tsv].contains(output) else {
+                        throw EngineError.invalidInput(.unsupportedFileType)
+                    }
+                    let files = try await SpreadsheetExport.convert(
+                        url, to: output, in: context.stagingDirectory(for: url), executable: officeTool)
+                    context.warn(output == .pdf ? .spreadsheetLayoutChanged : .spreadsheetValuesOnly)
+                    return .derived(nextTo: url, outputs: files)
+                }
+                guard output != .csv, output != .tsv else { throw EngineError.invalidInput(.unsupportedFileType) }
+                if suffix == "pptx" || (suffix == "docx" && output != .pdf && output != .txt) {
+                    let files = try await OfficeExport.convert(
+                        url, to: output, in: context.stagingDirectory(for: url), executable: officeTool)
+                    context.warn(suffix == "pptx" ? .presentationLayoutChanged : .documentLayoutChanged)
+                    return .derived(nextTo: url, outputs: files)
+                }
+                guard output == .pdf || output == .txt else { throw EngineError.invalidInput(.unsupportedFileType) }
+                let name = url.deletingPathExtension().lastPathComponent + "." + output.rawValue
                 let (bytes, omittedImages) = try AttributedDocument.convert(url, toPDF: output == .pdf)
                 try Task.checkCancellation()
-                let name = url.deletingPathExtension().lastPathComponent + "." + output.rawValue
                 let staged = try context.stagingURL(for: url, name: name)
                 try bytes.write(to: staged)
                 context.warn(.documentLayoutChanged)

@@ -184,7 +184,7 @@ public enum ContentSniffer {
         case .pdf: return isPDF(header)
         case .document:
             switch url.pathExtension.lowercased() {
-            case "docx", "odt": return isZip(header)
+            case "docx", "odt", "pptx", "xlsx": return isZip(header)
             case "rtf": return starts(header, with: ascii("{\\rtf"))
             default: return false
             }

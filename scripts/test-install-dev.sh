@@ -24,6 +24,8 @@ for bundle in "$built" "$pristine"; do
 done
 echo new >"$built/Contents/MacOS/MacEase Dev"
 echo old >"$pristine/Contents/MacOS/MacEase Dev"
+printf '#!/bin/sh\nexit 0\n' >"$built/Contents/Resources/swiftoffice"
+chmod +x "$built/Contents/Resources/swiftoffice"
 
 # Stubs log calls; FAULT fails one.
 stub() {
@@ -57,6 +59,7 @@ expect_failure() {
 expect_success() {
     install ''
     diff -r "$built" "$app"
+    [[ -x "$app/Contents/Resources/swiftoffice" ]]
     [[ -z "$(find "$destination" -mindepth 1 -maxdepth 1 ! -name 'MacEase Dev.app')" ]]
     # Stop comes after every check.
     verified=$(grep -n -m1 '^codesign --verify' "$calls" | cut -d: -f1)

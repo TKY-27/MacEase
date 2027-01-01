@@ -10,9 +10,12 @@ final class FinderMenuGestures {
     struct Target {
         let hit: FinderWindowTracker.FileHit
         let selection: FinderSelectionReader.Selection
+        var desktop = false
 
-        func matches(_ hit: FinderWindowTracker.FileHit?, _ current: FinderSelectionReader.Selection) -> Bool {
-            self.hit == hit && selection.matchesFiles(in: current)
+        func matches(
+            _ hit: FinderWindowTracker.FileHit?, _ current: FinderSelectionReader.Selection, desktop: Bool = false
+        ) -> Bool {
+            self.desktop == desktop && self.hit == hit && selection.matchesFiles(in: current)
         }
     }
 
@@ -233,24 +236,25 @@ final class FinderMenuGestures {
                 FinderWindowTracker.fileHit(at: point, pid: pid)
             }.value
             guard let self, let candidate, press === candidate else { return }
-            guard let hit, finder?.isActive == true else { return finish() }
+            guard let hit, finder?.isActive == true, let windowID = UInt32(exactly: candidate.click.windowNumber)
+            else { return finish() }
             if candidate.trigger == hold, candidate.phase == .firstDown {
                 let wheel = FinderRadialMenu()
                 candidate.wheel = wheel
                 wheel.begin(at: point, start: candidate.click.timestamp, duration: settings.holdSpeed.holdInterval)
             }
-            reader.read(
-                asking: false,
+            readSelection(
+                hit,
                 isCurrent: { [weak self, weak candidate] in
                     candidate != nil && self?.press === candidate
                 }
             ) { [weak self, weak candidate] result in
                 guard let self, let candidate, press === candidate else { return }
-                guard case .success(let selection) = result, selection.windowID == candidate.click.windowNumber,
+                guard case .success(let selection) = result, selection.windowID == windowID,
                     let file = catalog(), file.hostAvailable
                 else { return finish() }
-                let target = Target(hit: hit, selection: selection)
-                candidate.menu = FinderQuickMenu(file: file, hit: hit, selection: selection, settings: settings) {
+                let target = Target(hit: hit.item, selection: selection, desktop: hit.desktopSelection != nil)
+                candidate.menu = FinderQuickMenu(file: file, hit: hit.item, selection: selection, settings: settings) {
                     [weak self, weak candidate] url in
                     guard let self, self.revision == revision else { return }
                     let second = candidate?.events.last(where: { $0.type == .rightMouseDown })?.location ?? point
@@ -283,17 +287,30 @@ final class FinderMenuGestures {
         }
     }
 
+    private func readSelection(
+        _ hit: FinderWindowTracker.GestureHit, isCurrent: @escaping @MainActor () -> Bool,
+        completion:
+            @escaping @MainActor (Result<FinderSelectionReader.Selection, FinderSelectionReader.Failure>) -> Void
+    ) {
+        if let selection = hit.desktopSelection {
+            guard isCurrent() else { return }
+            completion(.success(selection))
+        } else {
+            reader.read(asking: false, isCurrent: isCurrent, completion: completion)
+        }
+    }
+
     private func validate(_ target: Target, point: CGPoint, pid: pid_t, revision: Int, url: URL) {
         Task { [weak self] in
             let hit = await Task.detached(priority: .userInitiated) {
                 FinderWindowTracker.fileHit(at: point, pid: pid)
             }.value
             guard let self, self.revision == revision, finder?.isActive == true else { return }
-            reader.read(
-                asking: false, isCurrent: { [weak self] in self?.revision == revision }
-            ) { [weak self] result in
+            guard let hit else { return NSSound.beep() }
+            readSelection(hit, isCurrent: { [weak self] in self?.revision == revision }) { [weak self] result in
                 guard let self, finder?.isActive == true, finder?.processIdentifier == pid,
-                    case .success(let selection) = result, target.matches(hit, selection)
+                    case .success(let selection) = result,
+                    target.matches(hit.item, selection, desktop: hit.desktopSelection != nil)
                 else { return NSSound.beep() }
                 route(url)
             }

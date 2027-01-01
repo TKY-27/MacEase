@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -136,6 +137,8 @@ class AudioSigningManifestTests(unittest.TestCase):
             ["/usr/bin/cc", "-dynamiclib", "-x", "c", "-", "-o", str(self.library)],
             input=b"int audio_symbol(void) { return 0; }\n", check=True, capture_output=True,
         )
+        self.office = self.resources / "swiftoffice"
+        shutil.copy(self.executable, self.office)
         self.model = self.runtime / "models/gtcrn.onnx"
         self.source_archive = self.runtime / "sources/source.tar"
         self.license_file = self.runtime / "licenses/LICENSE.txt"
@@ -206,6 +209,16 @@ class AudioSigningManifestTests(unittest.TestCase):
         pinned = self.verify("--pinned")
         self.assertNotEqual(pinned.returncode, 0)
         self.assertIn("failed to satisfy", pinned.stderr)
+
+    def test_missing_or_nonexecutable_office_helper_is_rejected(self):
+        self.office.chmod(0o644)
+        for state in ("not executable", "missing"):
+            with self.subTest(state=state):
+                if state == "missing":
+                    self.office.unlink()
+                for result in (self.verify("--adhoc"), self.resign("--sign", "-")):
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Missing executable SwiftOffice helper", result.stderr)
 
     def test_corrupted_or_untracked_audio_files_are_rejected(self):
         original_executable = self.executable.read_bytes()

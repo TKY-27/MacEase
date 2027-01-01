@@ -6,6 +6,7 @@ import MenuCatalog
 /// The host localizes these per file.
 public enum EngineError: Error, Equatable, Sendable {
     case decodeFailed(String)
+    case presentationExport(PresentationExportFailure)
     case protectionAuthenticationFailed
     case protectionDiskFull
     case insufficientDiskSpace(requiredBytes: Int64, availableBytes: Int64)
@@ -45,6 +46,15 @@ public enum EngineError: Error, Equatable, Sendable {
     case invalidInput(InvalidInput)
     case missingCapability(Capability)
     case unexpected(String)
+}
+
+public enum PresentationExportFailure: Equatable, Sendable {
+    case unavailable
+    case unreadable
+    case resourceLimit
+    case hiddenSlides
+    case hiddenCells
+    case hiddenContent
 }
 
 public enum PermissionLocation: String, Codable, Sendable {

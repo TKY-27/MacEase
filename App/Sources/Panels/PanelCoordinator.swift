@@ -10,6 +10,7 @@ import os
 final class PanelCoordinator {
     private let host = PanelHost()
     private let featureHost = FeatureWindowHost()
+    private var downloadWindows: [UUID: (window: NSWindow, model: MediaDownloadModel)] = [:]
     private let jobs: JobCenter
     private let store: SettingsStore
     private let organization: OrganizationController
@@ -122,6 +123,14 @@ final class PanelCoordinator {
 
     @discardableResult
     func showMediaDownload(_ destination: URL, tools: MediaDownloadTools? = nil) -> MediaDownloadModel {
+        if let existing = downloadWindows.values.first(where: {
+            $0.window.contentViewController != nil && $0.window.attachedSheet == nil
+                && $0.model.destination.standardizedFileURL.path == destination.standardizedFileURL.path
+        }) {
+            HostConfiguration.current.present(existing.window)
+            existing.model.urlFocusRequest += 1
+            return existing.model
+        }
         let model = MediaDownloadModel(destination: destination, tools: tools, settings: store)
         let windowID = UUID()
         jobs.downloadRenames[windowID] = { [weak model] mapping in model?.applyRenamedURLs(mapping) }
@@ -133,10 +142,11 @@ final class PanelCoordinator {
                 request, tools: tools, model: model,
                 retryOrigin: JobCenter.RetryOrigin(parentBatchID: batchID, itemIndices: indices))
         }
-        featureHost.show(
+        let window = featureHost.show(
             title: String(localized: "yt-dlp"), minimumSize: NSSize(width: 640, height: 520),
             initialSize: NSSize(width: 820, height: 640),
-            onClose: { [jobs] in
+            onClose: { [weak self, jobs] in
+                self?.downloadWindows[windowID] = nil
                 jobs.downloadRenames[windowID] = nil
                 await model.close()
             }
@@ -145,6 +155,7 @@ final class PanelCoordinator {
                 model: model, close: close, start: { try self.jobs.runDownload($0, tools: tools, model: model) },
                 progress: { id in self.jobs.active.first { $0.batchID == id } })
         }
+        downloadWindows[windowID] = (window, model)
         return model
     }
 

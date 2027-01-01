@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Synchronization
 import Testing
@@ -19,6 +20,7 @@ import Testing
         ]
         var selections = invalid.map { MediaDownloadSelection(source: source, format: .mp4, videoRanges: $0) }
         selections.append(.init(source: source, format: .source, videoRanges: [0..<1]))
+        selections.append(.init(source: source, format: .mov, videoRanges: [0..<1]))
         selections.append(.init(source: source, format: .mp4, subtitle: subtitle, videoRanges: [0..<1]))
         for selection in selections {
             #expect(throws: EngineError.invalidInput(.invalidNumericParameter)) {
@@ -710,7 +712,7 @@ import Testing
                 "-f", "mpegts", donor.path,
             ], directory: folder, tools: tools)
         try #require(try await streamFields(donor, tools: tools).contains("codec_name=bin_data"))
-        let formats: [MediaDownloadFormat] = [.source, .mkv, .mp4, .webm]
+        let formats: [MediaDownloadFormat] = [.source, .mkv, .mp4, .mov, .webm]
         let result = try await splitDownload(donor, formats: formats, tools: tools)
         let refusal = ItemOutcome.failed(.invalidInput(.unpreservedStreams([.data])))
         #expect(result.outcomes == Array(repeating: refusal, count: formats.count))
@@ -792,6 +794,47 @@ import Testing
             result = await engine.run(try downloader.makeBatch(request), settings: settings) { _ in }
         }
         return try #require(result)
+    }
+
+    @Test func mp4NormalizesRepeatedHEVCParametersForQuickTime() async throws {
+        let tools = try MediaDownloadPolicyTests.pinnedTools()
+        let folder = try TestVolume.makeFolder()
+        let source = folder.appending(path: "source.mp4")
+        let video = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=1",
+                "-c:v", "hevc_videotoolbox", "-g", "10", "-bf", "0", "-f", "hevc", "pipe:1",
+            ], directory: folder, tools: tools)
+        let elementary = folder.appending(path: "clip.hevc")
+        try video.stdout.write(to: elementary)
+        let headers = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-v", "error", "-f", "hevc", "-i", "clip.hevc", "-c:v", "copy", "-map", "0:V:0",
+                "-bsf:v", "filter_units=pass_types=32-34", "-frames:v", "1", "-f", "data", "pipe:1",
+            ], directory: folder, tools: tools)
+        try #require(!headers.stdout.isEmpty)
+        // Only the first keyframe repeats the headers.
+        try (headers.stdout + video.stdout).write(to: elementary)
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-v", "error", "-r", "30", "-f", "hevc", "-i", "clip.hevc", "-c:v", "copy", "-tag:v", "hev1",
+                source.path,
+            ], directory: folder, tools: tools)
+        let (result, _, _) = try await download(source, as: .mp4, tools: tools)
+        guard case .succeeded(let outputs, []) = result.outcomes.first, let saved = outputs.first else {
+            Issue.record("HEVC normalization failed: \(result.outcomes)")
+            return
+        }
+        #expect(try await streamFields(saved, tools: tools).contains("codec_tag_string=hvc1"))
+        #expect(try await parameterSets(saved, tools: tools).isEmpty)
+        let original = try await decodedVideoHash(source, tools: tools)
+        #expect(try await decodedVideoHash(saved, tools: tools) == original)
+        let asset = AVURLAsset(url: saved)
+        let frame = try await AVAssetImageGenerator(asset: asset).image(at: .zero)
+        #expect(frame.image.width == 320 && frame.image.height == 180)
     }
 
     @Test(arguments: ["304x180", "192x108"])
@@ -947,7 +990,8 @@ import Testing
         ).stdout
     }
 
-    @Test func mp4TranscodePreservesVariablePresentationTimes() async throws {
+    @Test(arguments: [MediaDownloadFormat.mp4, .mov])
+    func transcodePreservesVariablePresentationTimes(format: MediaDownloadFormat) async throws {
         let tools = try MediaDownloadPolicyTests.pinnedTools()
         let folder = try TestVolume.makeFolder()
         let source = folder.appending(path: "variable.webm")
@@ -971,7 +1015,7 @@ import Testing
         }
         let expected = [0, 50, 80, 130, 160, 210]
         try #require(try await timestamps(source) == expected)
-        let (result, _, _) = try await download(source, as: .mp4, tools: tools)
+        let (result, _, _) = try await download(source, as: format, tools: tools)
         guard case .succeeded(let outputs, _) = result.outcomes.first, let saved = outputs.first else {
             Issue.record("VFR conversion failed: \(result.outcomes)")
             return
@@ -1055,8 +1099,139 @@ import Testing
         }
     }
 
-    @Test(arguments: [("webm", "d=1"), ("ogg", "d=1"), ("webm", "r=48000:d=1.01353"), ("webm", "r=48000:d=0.01")])
-    func originalOpusUsesOggWithConventionalExtension(container: String, tone: String) async throws {
+    @Test func aiffVerificationRejectsWrappedAndInconsistentLengths() async throws {
+        let tools = try MediaDownloadPolicyTests.pinnedTools()
+        let folder = try TestVolume.makeFolder()
+        let output = folder.appending(path: "download.aiff")
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-v", "error", "-f", "lavfi", "-i", "sine=d=0.001:r=45000", "-c:a", "pcm_s24be", output.path,
+            ], directory: folder, tools: tools)
+        try await MediaDownloader.verify(output, tools: tools)
+        let valid = try Data(contentsOf: output)
+        let common = try #require(valid.range(of: Data("COMM".utf8)))
+        let sound = try #require(valid.range(of: Data("SSND".utf8)))
+        for (index, decrement) in [(7, UInt8(2)), (common.upperBound + 9, 1), (sound.upperBound + 3, 6)] {
+            var damaged = valid
+            damaged[index] -= decrement
+            try damaged.write(to: output)
+            await #expect(throws: EngineError.decodeFailed("Media metadata is incomplete")) {
+                try await MediaDownloader.verify(output, tools: tools)
+            }
+            if index == sound.upperBound + 3 {
+                let (outcome, destination, _) = try await download(output, as: .opus, tools: tools)
+                #expect(outcome.outcomes.first == .failed(.decodeFailed("Media metadata is incomplete")))
+                #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty)
+            }
+        }
+        try valid.write(to: output)
+        let file = try FileHandle(forWritingTo: output)
+        try file.truncate(atOffset: (1 << 32) + UInt64(valid.count))
+        try file.close()
+        await #expect(throws: EngineError.decodeFailed("Media metadata is incomplete")) {
+            try await MediaDownloader.verify(output, tools: tools)
+        }
+    }
+
+    private func paddedAAC(_ source: URL, frames: Int, tools: MediaDownloadTools) async throws -> Data {
+        let folder = source.deletingLastPathComponent()
+        let silence = Data([0x21, 0x10, 0x04, 0x60, 0x8c, 0x1c])
+        let frame = Data([0xff, 0xf1, 0x4c, 0x80, 0x01, 0xbf, 0xfc]) + silence
+        let padding = Data([0xa0, 0x98, 0, 0x40, 1, 0x28, 0, 0x64, 0, 0, 3, 0x50, 0, 0, 0x38])
+        var audio = Data()
+        for _ in 0..<frames { audio += frame }
+        audio += Data([0xff, 0xf1, 0x4c, 0x80, 0x02, 0xdf, 0xfc]) + padding
+        try audio.write(to: folder.appending(path: "source.aac"))
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-v", "error", "-f", "aac", "-i", "source.aac", "-c:a", "copy", "-bsf:a", "aac_adtstoasc", source.path,
+            ], directory: folder, tools: tools)
+        var expected = try Data(contentsOf: source)
+        let range = try #require(expected.range(of: padding))
+        expected.replaceSubrange(range, with: silence + Data(count: 9))
+        return expected
+    }
+
+    @Test func splitAACRepairsPaddingBeforeMerging() async throws {
+        let tools = try MediaDownloadPolicyTests.pinnedTools()
+        let folder = try TestVolume.makeFolder()
+        let donor = folder.appending(path: "source.m4a")
+        let expected = folder.appending(path: "expected.m4a")
+        let repaired = try await paddedAAC(donor, frames: 8, tools: tools)
+        try repaired.write(to: expected)
+        let fixture = try #require(
+            Bundle.module.url(forResource: "ffmpeg-h264-aac", withExtension: "mp4", subdirectory: "Resources"))
+        _ = try await MediaToolProcess().run(
+            executable: tools.ffmpeg,
+            arguments: [
+                "-v", "error", "-i", fixture.path, "-map", "0:v:0", "-t", "0.2", "-c", "copy", "picture.mp4",
+            ], directory: folder, tools: tools)
+        let result = try await splitDownload(donor, formats: [.mp4], tools: tools)
+        guard case .succeeded(let outputs, _) = result.outcomes.first, let saved = outputs.first else {
+            Issue.record("Split AAC repair failed: \(result.outcomes)")
+            return
+        }
+        let expectedHash = try await audioHash(expected, tools: tools)
+        #expect(try await audioHash(saved, tools: tools) == expectedHash)
+        let picture = try await decodedVideoHash(folder.appending(path: "picture.mp4"), tools: tools)
+        #expect(try await decodedVideoHash(saved, tools: tools) == picture)
+    }
+
+    @Test(arguments: [MediaDownloadFormat.audio, .m4a])
+    func loneAACRepairsOnlyThePaddingAfterRenaming(format: MediaDownloadFormat) async throws {
+        let tools = try MediaDownloadPolicyTests.pinnedTools()
+        let folder = try TestVolume.makeFolder()
+        let source = folder.appending(path: "source.mp4")
+        // Compact packet listings also exceed 32 MiB.
+        let expected = try await paddedAAC(source, frames: format == .m4a ? 280_000 : 8, tools: tools)
+        let (outcome, _, _) = try await download(source, as: format, tools: tools)
+        guard case .succeeded(let outputs, _) = outcome.outcomes.first, let output = outputs.first else {
+            Issue.record("AAC repair failed: \(outcome.outcomes)")
+            return
+        }
+        #expect(output.pathExtension == "m4a")
+        #expect(try Data(contentsOf: output).elementsEqual(expected))
+    }
+
+    @Test(arguments: [MediaDownloadFormat.mov, .opus, .aiff])
+    func explicitFormatsSaveCompatibleStreams(format: MediaDownloadFormat) async throws {
+        let tools = try MediaDownloadPolicyTests.pinnedTools()
+        let folder = try TestVolume.makeFolder()
+        let fixture = try #require(
+            Bundle.module.url(forResource: "ffmpeg-h264-aac", withExtension: "mp4", subdirectory: "Resources"))
+        let source = folder.appending(path: "source.mp4")
+        try FileManager.default.copyItem(at: fixture, to: source)
+        let (result, _, receipt) = try await download(source, as: format, tools: tools)
+        guard case .succeeded(let outputs, _) = result.outcomes.first, let saved = outputs.first else {
+            Issue.record("Conversion failed: \(result.outcomes)")
+            return
+        }
+        #expect(saved.pathExtension == format.rawValue)
+        let bytes = try Data(contentsOf: saved)
+        if format == .mov {
+            #expect(bytes.dropFirst(4).starts(with: "ftypqt  ".utf8))
+            let asset = AVURLAsset(url: saved)
+            #expect(try await asset.load(.isPlayable))
+            #expect(receipt?.videoCodec == "h264")
+            #expect(receipt?.audioCodec == "aac")
+            let video = try await decodedVideoHash(source, tools: tools)
+            let audio = try await audioHash(source, tools: tools)
+            #expect(try await decodedVideoHash(saved, tools: tools) == video)
+            #expect(try await audioHash(saved, tools: tools) == audio)
+        } else {
+            #expect(receipt?.videoCodec == nil)
+            #expect(receipt?.audioCodec == (format == .opus ? "opus" : "pcm_s24be"))
+            #expect(bytes.starts(with: (format == .opus ? "OggS" : "FORM").utf8))
+        }
+    }
+
+    @Test(
+        arguments: [("webm", "d=1"), ("ogg", "d=1"), ("webm", "r=48000:d=1.01353"), ("webm", "r=48000:d=0.01")],
+        [MediaDownloadFormat.audio, .opus])
+    func opusUsesOggWithConventionalExtension(input: (String, String), format: MediaDownloadFormat) async throws {
+        let (container, tone) = input
         let tools = try MediaDownloadPolicyTests.pinnedTools()
         let folder = try TestVolume.makeFolder()
         let source = folder.appending(path: "source." + container)
@@ -1064,9 +1239,9 @@ import Testing
             executable: tools.ffmpeg,
             arguments: ["-v", "error", "-f", "lavfi", "-i", "sine=\(tone)", "-c:a", "libopus", source.path],
             directory: folder, tools: tools)
-        let (outcome, _, _) = try await download(source, as: .audio, tools: tools)
+        let (outcome, _, _) = try await download(source, as: format, tools: tools)
         guard case .succeeded(let outputs, _) = outcome.outcomes.first, let output = outputs.first else {
-            Issue.record("Original Opus failed: \(outcome.outcomes)")
+            Issue.record("Opus failed: \(outcome.outcomes)")
             return
         }
         #expect(output.pathExtension == "opus")
@@ -1099,6 +1274,7 @@ import Testing
 
     @Test(arguments: [
         (MediaDownloadFormat.m4a, "aac"), (.m4a, "alac"), (.mp3, "libmp3lame"), (.wav, "pcm_s24le"), (.flac, "flac"),
+        (.opus, "libopus"), (.aiff, "pcm_s16be"),
     ])
     func matchingAudioDownloadKeepsTheWholeFile(format: MediaDownloadFormat, codec: String) async throws {
         let tools = try MediaDownloadPolicyTests.pinnedTools()

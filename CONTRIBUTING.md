@@ -84,7 +84,8 @@ The HTTP fixture serves `source.mp4`, DASH `manifest.mpd`, HLS `playlist.m3u8`, 
 | Command | What it does |
 | --- | --- |
 | `make bootstrap` | Installs missing Homebrew tools, builds all native libraries and bundled runtimes, and generates the Xcode project |
-| `make deps` | Rebuilds `media-tools` and `CNative.xcframework` / `macease-hatchzip` (`scripts/build-deps.sh`) |
+| `make deps` | Rebuilds `media-tools`, `CNative.xcframework`, `macease-hatchzip` and `swiftoffice` |
+| `scripts/build-swiftoffice.sh` | Builds and signs the pinned SwiftOffice CLI for offline PPTX conversion |
 | `make media-tools` | Rebuilds only the isolated Python / `yt-dlp` / `gallery-dl` / QuickJS-NG / FFmpeg runtime |
 | `make toolkit` | Builds `macease-age`, offline `ai-audio` runtime & models, and the Core ML `Swin2SR` upscaler |
 | `scripts/build-upscaler.sh` | Rebuilds only the Core ML upscaler in its pinned build-only Python environment |

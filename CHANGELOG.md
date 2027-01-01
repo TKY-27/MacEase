@@ -7,17 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [5.3.0] - 2027-01-01
+## [6.0.0] - 2027-01-01
 
 ### Added
 
 - Show the combined size of selected files alongside storage capacity at
   the bottom of Finder windows. The bar defaults to on and respects a
   saved off setting. Selections with unknown sizes show only the count.
-- Enable double right-click for the MacEase menu and hold for a radial menu in
-  **Finder Windows**. Set separate timings, assign six directions per file
-  type and try the wheel without changing a file. Each gesture can require
-  Option or stay off. Diagnostics reports whether monitoring is active.
+- Double right-click for the MacEase menu or hold for a radial menu.
+  Both default to on. In **Finder Windows**, turn either gesture off,
+  require Option, set separate timings and assign six directions per file
+  type. Try the wheel without changing a file. Diagnostics reports whether
+  monitoring is active.
+- Open either menu on the desktop and on folder backgrounds in Finder,
+  including iCloud locations where Finder hides extension menus.
+- Export PowerPoint and Word files to PDF, PNG, JPEG, SVG, Markdown,
+  HTML or plain text. Images are saved one per page or slide.
+- Export Excel workbooks to PDF or save a CSV or TSV per sheet.
+  MacEase stops when it detects hidden slides, sheets, rows or columns,
+  or number formats that hide values.
+- Save yt-dlp videos as MOV and audio as Opus or AIFF. See the saved
+  file size beside completed audio downloads.
 - Find operations and saved workflows in Quick Search through the menu bar
   or the system MacEase service. Repeat supported recent operations on a
   new Finder selection during the same session.
@@ -53,6 +63,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep analyzed videos, names and trims while entering more links. Use ×
   or Delete to remove a row. Press Return in the empty field to download
   checked items.
+- Choose yt-dlp again for the same folder to return to the link field
+  without losing the draft or pending videos.
+- Resume typing in the last MacEase window when returning to Finder
+  after switching from that window to another app.
 - Align preview corners with Finder and stop inspecting files while the
   pane is collapsed. Restore the pane from the menu bar.
 - Group developer tools and secondary formats under More. New installations
@@ -62,6 +76,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Avoid following TikTok short links twice when analysis identifies the video.
+  Explain when a website asks you to wait before retrying (HTTP 429).
+- Fix MP4 downloads that fail at the end of a stereo AAC track because of
+  malformed audio padding. Keep the original audio and video without re-encoding.
+- Keep HEVC video visible in QuickTime when an MP4 download repeats the
+  same decoder settings within a keyframe.
 - Keep the closest video compression result within the size limit when
   the encoder undershoots or a later attempt overshoots.
 - Restore pending links when switching between video and images. Remove

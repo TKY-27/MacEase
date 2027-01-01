@@ -117,7 +117,7 @@ class DependencyBuildStampTests(unittest.TestCase):
         self.root = Path(workspace.name)
         repository = Path(__file__).resolve().parent.parent
         for relative in (
-            "scripts/build-hatchzip.sh", "Vendor/deps.lock",
+            "scripts/build-hatchzip.sh", "scripts/build-swiftoffice.sh", "Vendor/deps.lock",
             "Native/HatchZip/Cargo.toml", "Native/HatchZip/Cargo.lock", "Native/HatchZip/src/main.rs",
             "Vendor/licenses/swift-corelibs-foundation/LICENSE",
         ):
@@ -137,6 +137,9 @@ printf 'started\\n' >> "$root/attempts"
 mkdir -p "$out/CNative.xcframework"
 printf '#!/bin/sh\\n' > "$out/macease-hatchzip"
 chmod +x "$out/macease-hatchzip"
+cp "$out/macease-hatchzip" "$out/swiftoffice"
+mkdir -p "$out/licenses/swiftoffice"
+touch "$out/licenses/swiftoffice/LICENSE" "$out/licenses/swiftoffice/THIRD_PARTY_NOTICES.md"
 printf 'partial notices\\n' > "$out/THIRD_PARTY_NOTICES.txt"
 if [[ "${MACEASE_TEST_BUILD_FAIL:-0}" == 1 ]]; then exit 71; fi
 printf 'complete notices\\n' > "$out/THIRD_PARTY_NOTICES.txt"
@@ -171,6 +174,13 @@ echo "$stamp" > "$stamp_file"
         self.assertEqual(self.build().returncode, 0)
         self.assertEqual(self.notices.read_text(), "updated license\n")
         self.assertEqual((self.root / "attempts").read_text().splitlines(), ["started"])
+
+    def test_missing_office_helper_or_licenses_invalidates_cache(self):
+        self.assertEqual(self.build().returncode, 0)
+        for path in ("swiftoffice", "licenses/swiftoffice/LICENSE", "licenses/swiftoffice/THIRD_PARTY_NOTICES.md"):
+            (self.root / "Vendor/build" / path).unlink()
+            self.assertEqual(self.build().returncode, 0)
+        self.assertEqual((self.root / "attempts").read_text().splitlines(), ["started"] * 4)
 
     def test_retry_rebuilds_after_partial_failure(self):
         result = self.build()
@@ -218,7 +228,7 @@ class NoticeTests(unittest.TestCase):
     def test_pinned_notices_include_linked_and_vendored_code(self):
         result = self.generate()
         self.assertEqual(result.returncode, 0, result.stderr)
-        for name in ("license for libdeflate", "swift-cmark", "libyaml", "tomlplusplus"):
+        for name in ("license for libdeflate", "swift-cmark", "libyaml", "tomlplusplus", "license for swiftoffice"):
             self.assertIn(name, self.output.read_text())
 
     def test_unreviewed_native_license_is_rejected(self):
@@ -226,6 +236,13 @@ class NoticeTests(unittest.TestCase):
         result = self.generate()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("GPL-3.0-only", result.stderr)
+
+    def test_missing_swiftoffice_attribution_keeps_previous_notices(self):
+        (self.root / "Vendor/build/licenses/swiftoffice/THIRD_PARTY_NOTICES.md").unlink()
+        result = self.generate()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unicode notices", result.stderr)
+        self.assertEqual(self.output.read_text(), "previous notices\n")
 
     def test_media_license_exceptions_are_package_specific(self):
         pins = self.media.read_text()

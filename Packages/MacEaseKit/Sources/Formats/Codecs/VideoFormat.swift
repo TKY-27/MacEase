@@ -166,22 +166,23 @@ public enum VideoFormat {
         return output
     }
 
-    static func nalUnits(annexB payload: Data) -> [ArraySlice<UInt8>] {
+    package static func nalUnits(annexB payload: Data) -> some Sequence<ArraySlice<UInt8>> {
         let bytes = [UInt8](payload)
-        var starts: [(code: Int, data: Int)] = []
-        var index = 0
-        while index + 2 < bytes.count {
-            if bytes[index] == 0, bytes[index + 1] == 0, bytes[index + 2] == 1 {
-                let code = index > 0 && bytes[index - 1] == 0 ? index - 1 : index
-                starts.append((code, index + 3))
-                index += 3
-            } else {
-                index += 1
+        return sequence(state: (index: 0, start: Optional<Int>.none)) { state -> ArraySlice<UInt8>? in
+            while state.index + 2 < bytes.count {
+                let index = state.index
+                state.index += 1
+                guard bytes[index] == 0, bytes[index + 1] == 0, bytes[index + 2] == 1 else { continue }
+                let previous = state.start
+                state.index = index + 3
+                state.start = state.index
+                if let previous {
+                    let end = bytes[index - 1] == 0 ? index - 1 : index
+                    return bytes[previous..<max(previous, end)]
+                }
             }
-        }
-        return starts.enumerated().map { position, start in
-            let end = position + 1 < starts.count ? starts[position + 1].code : bytes.count
-            return bytes[start.data..<max(start.data, end)]
+            defer { state.start = nil }
+            return state.start.map { bytes[$0...] }
         }
     }
 

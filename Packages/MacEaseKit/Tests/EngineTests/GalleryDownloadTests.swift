@@ -44,7 +44,7 @@ import Testing
 
     @Test(arguments: [
         (#"[[-1,{"error":"HttpError","message":"Failed to connect: [Errno 61] refused"}]]"#, "network"),
-        (#"[[-1,{"error":"HttpError","message":"'429 Too Many Requests' for 'https://x.invalid/'"}]]"#, "refused"),
+        (#"[[-1,{"error":"HttpError","message":"'429 Too Many Requests' for 'https://x.invalid/'"}]]"#, "rateLimit"),
         (#"[[-1,{"error":"HttpError","message":"'404 Not Found' for 'https://x.invalid/'"}]]"#, "missing"),
         (#"[[-1,{"error":"NotFoundError","message":"Requested gallery could not be found"}]]"#, "missing"),
         (#"[[-1,{"error":"AuthRequired","message":"Account credentials required"}]]"#, "login"),
@@ -54,7 +54,7 @@ import Testing
     ])
     func galleryFailuresKeepTheirReason(_ encoded: String, reason: String) throws {
         let expected = [
-            "network": MediaToolProcess.networkMessage, "refused": MediaToolProcess.refusedMessage,
+            "network": MediaToolProcess.networkMessage, "rateLimit": MediaToolProcess.rateLimitMessage,
             "missing": GalleryDownloader.missingGalleryMessage, "login": MediaToolProcess.loginMessage,
             "private": MediaToolProcess.privateAddressMessage, "unreadable": GalleryDownloader.unreadableGalleryMessage,
             "listing": GalleryDownloader.directGalleryMessage,

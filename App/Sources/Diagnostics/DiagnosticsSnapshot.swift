@@ -23,6 +23,7 @@ struct DiagnosticsSnapshot: Sendable {
         case galleryDL = "gallery-dl"
         case hatch = "macease-hatchzip"
         case age = "macease-age"
+        case swiftOffice = "swiftoffice"
         case audio = "AI Audio"
         case upscaler = "Swin2SR"
 
@@ -50,7 +51,7 @@ struct DiagnosticsSnapshot: Sendable {
                     case .galleryDL: module("gallery_dl")
                     case .ffmpeg, .ffprobe: executable("media-tools/bin/\(tool.rawValue)")
                     case .quickjs: executable("media-tools/bin/qjs")
-                    case .hatch, .age: executable(tool.rawValue)
+                    case .hatch, .age, .swiftOffice: executable(tool.rawValue)
                     case .audio:
                         executable("ai-audio/bin/sherpa-onnx-offline-denoiser")
                             && executable("ai-audio/bin/sherpa-onnx-offline-source-separation")

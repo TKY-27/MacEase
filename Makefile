@@ -45,7 +45,7 @@ ifneq ($(filter test-device,$(MAKECMDGOALS)),)
 project build test test-build test-age test-app: test-device
 else
 project:
-	for component in media-tools ai-audio macease-age macease-hatchzip; do \
+	for component in media-tools ai-audio macease-age macease-hatchzip swiftoffice; do \
 		scripts/sign-bundled-code.sh "$(CURDIR)/Vendor/build/$$component" --sign - || exit; \
 	done
 	xcodegen generate

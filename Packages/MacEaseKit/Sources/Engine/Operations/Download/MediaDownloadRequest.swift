@@ -30,7 +30,19 @@ public struct MediaSource: Identifiable, Hashable, Sendable {
     public let requestedPage: URL
 
     /// Where a transfer resolves again.
-    var resolverPage: URL { playlistIndex != nil || !isPlaylistEntry ? requestedPage : webpageURL }
+    var resolverPage: URL {
+        if playlistIndex != nil { return requestedPage }
+        if isPlaylistEntry { return webpageURL }
+        // Avoid repeating TikTok's short-link HEAD request.
+        if let host = requestedPage.host(), ["vt.tiktok.com", "vm.tiktok.com"].contains(host),
+            webpageURL.scheme == "https", webpageURL.host() == "www.tiktok.com", webpageURL.port == nil,
+            let post = webpageURL.path(percentEncoded: true).wholeMatch(of: #//(?:@[\w.-]*|share)/video/([0-9]+)/?/#),
+            id == webpageURL.absoluteString + "#" + post.1
+        {
+            return webpageURL
+        }
+        return requestedPage
+    }
 
     public init(
         id: String, webpageURL: URL, title: String, duration: Double?, resolutions: [Int],
@@ -65,11 +77,19 @@ public struct MediaVideoDimensions: Hashable, Sendable {
 }
 
 public enum MediaDownloadFormat: String, CaseIterable, Codable, Sendable {
-    case source, mp4, mkv, webm, audio, m4a, mp3, wav, flac
+    case source, mp4, mov, mkv, webm, audio, m4a, mp3, opus, wav, aiff, flac
 
-    public var requiresReencoding: Bool { [.mp4, .webm, .m4a, .mp3, .wav, .flac].contains(self) }
-    public var acceptsAudioBitrate: Bool { [.m4a, .mp3].contains(self) }
-    public var audioOnly: Bool { [.audio, .m4a, .mp3, .wav, .flac].contains(self) }
+    public var requiresReencoding: Bool { self != .source && self != .mkv && self != .audio }
+    public var acceptsAudioBitrate: Bool { !supportedAudioBitrates.isEmpty }
+    public var supportedAudioBitrates: [Int] {
+        switch self {
+        case .m4a, .mp3: MediaDownloadSelection.audioBitrates
+        // Mono Opus is limited to 256 kbps.
+        case .opus: [128, 192, 256]
+        default: []
+        }
+    }
+    public var audioOnly: Bool { [.audio, .m4a, .mp3, .opus, .wav, .aiff, .flac].contains(self) }
 }
 
 public enum MediaSubtitleFormat: String, CaseIterable, Codable, Sendable {

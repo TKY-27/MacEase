@@ -11,6 +11,7 @@ deployment_target="26.0"
 stamp_file="$out/.stamp"
 
 stamp_inputs=("$lock" "$0" "$root/scripts/generate-notices.sh" "$root/scripts/build-hatchzip.sh")
+stamp_inputs+=("$root/scripts/build-swiftoffice.sh")
 stamp_inputs+=("$root/Native/HatchZip/Cargo.toml" "$root/Native/HatchZip/Cargo.lock" "$root/Native/HatchZip/src/main.rs")
 stamp_inputs+=("$root"/Vendor/JSONCompare/*.mm "$root"/Vendor/JSONCompare/*.hpp)
 stamp_inputs+=("$root"/Vendor/JSONCompare/*.py "$root"/Vendor/JSONCompare/include/*.h)
@@ -20,7 +21,9 @@ if [[ -d "$root/Vendor/patches" ]]; then
 fi
 stamp="$(cat "${stamp_inputs[@]}" | shasum -a 256 | cut -d' ' -f1)"
 if [[ "${1:-}" != "--force" && -f "$stamp_file" && "$(cat "$stamp_file")" == "$stamp" \
-    && -d "$out/CNative.xcframework" && -f "$out/THIRD_PARTY_NOTICES.txt" && -x "$out/macease-hatchzip" ]]; then
+    && -d "$out/CNative.xcframework" && -f "$out/THIRD_PARTY_NOTICES.txt" && -x "$out/macease-hatchzip" \
+    && -x "$out/swiftoffice" && -f "$out/licenses/swiftoffice/LICENSE" \
+    && -f "$out/licenses/swiftoffice/THIRD_PARTY_NOTICES.md" ]]; then
     "$root/scripts/generate-notices.sh"
     echo "Native dependencies are up to date."
     exit 0
@@ -384,6 +387,7 @@ xcodebuild -create-xcframework -library "$staging/libCNative.a" -headers "$stagi
     -output "$out/CNative.xcframework" >/dev/null
 
 "$root/scripts/build-hatchzip.sh"
+"$root/scripts/build-swiftoffice.sh"
 "$root/scripts/generate-notices.sh"
 rm -rf "$work" "$prefix"
 echo "$stamp" >"$stamp_file"

@@ -18,11 +18,13 @@ Select files or folders in Finder, right-click, and choose an action from **MacE
 
 When you convert, compress or edit images, video or audio, MacEase leaves out embedded details such as location, title and cover art. This applies to **Replace original** too. Keep the original if you need those details.
 
-Opening or switching to Finder brings visible MacEase windows to the current Space. Finder keeps keyboard focus. Click a Finder window from MacEase to keep it on top. A right-click leaves Finder in front until you choose an action that opens a window.
+Opening or switching to Finder brings visible MacEase windows to the current Space. If you left a MacEase window to work in another app, returning to Finder restores keyboard focus to that window. Click Finder directly from MacEase to work in Finder. A right-click leaves Finder in front until you choose an action that opens a window.
 
 The storage bar is on by default. In Finder, choose **View > Show Status Bar** to see available space, total capacity and the combined size of selected files. MacEase needs Accessibility to place the bar and Finder Automation to show selection details. If the selection includes a folder or an unknown size, only the count appears.
 
-In **Settings > Finder Windows**, you can enable a double right-click for the MacEase menu or hold the right button for a radial menu. Both are off by default. Assign Option to either gesture if another app uses it. Choose **Customize and Try…** to assign directions by file type.
+Double right-click a file for the MacEase menu or hold the right button for a radial menu. Both gestures are on by default and require Accessibility and Finder Automation. In **Settings > Finder Windows**, turn either gesture off or require Option if another app uses it. Choose **Customize and Try…** to assign directions by file type.
+
+If Finder hides the MacEase menu in iCloud Drive, including Desktop and Documents, use either gesture while Finder is active. Use empty space in icon or list view to open actions for the current folder. Empty space on the desktop targets the Desktop folder.
 
 Select files in Finder and choose **Quick Search…** from the MacEase menu bar icon. Search for a format, size or saved workflow. In the release build, you can assign a keyboard shortcut to **MacEase…** under **System Settings > Keyboard > Keyboard Shortcuts > Services**. Set up exports and numbered sorting in **Settings > Workflows**. For a custom image or video size, use **Preview…** to compare the original and the trial result.
 
@@ -49,6 +51,7 @@ Retry a failed download in either window. The download row follows the new attem
 
 - **Compress a photo or screen recording.** Choose a preset such as **Discord** or **X** under **Compress**. For a 5 MB attachment limit, choose **Compress ▸ Custom Size…** and enter `5`.
 - **Convert PNG images to JPEG.** Select one or more PNG files and choose **Convert ▸ JPEG**. MacEase saves a separate JPEG for each image.
+- **Convert Office files offline.** Select PPTX, DOCX and XLSX files together and choose **Convert ▸ PDF** to save a PDF beside each original. Presentations and Word documents also export to PNG, JPEG, SVG, Markdown, HTML and TXT. Excel workbooks export to CSV or TSV by sheet.
 - **Edit a photo or video before sharing it.** To hide a street address in a photo, choose **Edit Photo…**, press `X`, select **Solid**, and draw a rectangle over the address. Masking an HDR photo saves an SDR copy. In **Edit Video…**, you can cut unwanted scenes or remove silent pauses.
 - **Organize a folder.** Choose **Analyze…** to see what takes up space in a folder. **Remove Duplicates…** compares files byte for byte and keeps at least one copy of each. **Remove Empty Folders…** lets you review the folders before moving them to the Trash. With **Organize…**, you can review the folders Apple Intelligence suggests before moving any files.
 - **Change directories in Terminal.** Right-click a folder and choose **MacEase ▸ Copy Path**. In Terminal, type `cd` followed by a space, paste the path, and press Return. MacEase adds shell quotes when needed, including for paths with spaces.

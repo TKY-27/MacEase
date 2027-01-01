@@ -46,6 +46,10 @@ foundation_notice="$package_licenses/swift-corelibs-foundation/LICENSE"
 }
 
 [[ -d "$licenses" ]] || { echo "error: run scripts/build-deps.sh first" >&2; exit 1; }
+[[ -s "$licenses/swiftoffice/LICENSE" && -s "$licenses/swiftoffice/THIRD_PARTY_NOTICES.md" ]] || {
+    echo "error: missing SwiftOffice license or Unicode notices" >&2
+    exit 1
+}
 
 python3 - "$lock" "$resolved" "${swift_packages[@]}" <<'PY'
 import json
@@ -64,7 +68,7 @@ media_licenses = {
 }
 native = Path(sys.argv[1])
 for manifest, exceptions, bundled in (
-    (native, {}, "tomlplusplus"),
+    (native, {"swiftoffice": "MIT+Unicode-3.0"}, "tomlplusplus"),
     (native.with_name("media-tools.lock"), media_licenses, "ejs-wheel"),
 ):
     seen = {}

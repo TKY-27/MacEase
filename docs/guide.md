@@ -28,17 +28,17 @@ In Finder, select one or more files or folders, right-click the selection, and c
 
 ## How It Works
 
-Open or switch to Finder to bring visible MacEase windows to your current Space. Finder keeps keyboard focus. Clicking a Finder window directly from MacEase leaves it on top. Opening a context menu keeps Finder in front. Choosing an action such as **yt-dlp…** brings its window forward.
+Open or switch to Finder to bring visible MacEase windows to your current Space. If you switch from a MacEase tool to another app and return to Finder, you can resume typing in the same tool. Clicking Finder directly from MacEase or opening a context menu keeps Finder in front. Choosing **yt-dlp…** focuses the link field.
 
 ### Right-click gestures
 
-Open **Settings > Finder Windows > Finder Right-Click Gestures**. Choose **Right-Click** or **⌥ Option + Right-Click** for either gesture. Both start off. If another app already uses a gesture, reserve a different modifier for MacEase or leave that gesture off. Control-click always opens the usual Finder menu.
+Both gestures default to **Right-Click** and require Accessibility and Finder Automation. In **Settings > Finder Windows > Finder Right-Click Gestures**, choose **⌥ Option + Right-Click** or **Off** for either gesture if another app already uses it. Control-click always opens the usual Finder menu.
 
 - **Double-click** a file with the right button to open its MacEase menu. A matching single click waits up to 0.25 seconds after release by default. Choose Fast (0.2 seconds) or Slow (0.4 seconds) to adjust it.
 - **Hold** the right button while the ring fills. The default is 0.4 seconds, with options for 0.3 or 0.6 seconds. Slide to a segment and release to choose it. Release at the center, in a gap or outside to cancel. If a screen edge shifts the wheel, move through its center first.
 - **Customize and Try…** lets you drag across a sample menu without running anything. Pin a preset, leave a slot empty, or show the full menu. Each file type and mixed selections have separate layouts. Unavailable actions stay blank. HatchZip requires another menu choice.
 
-Use these shortcuts in the front Finder window. Clicking a selected file uses the selected group. Clicking another identifiable file targets just that file. A changed selection cancels the pending operation. Check **Diagnostics & Logs…** if the gestures are enabled but do not respond.
+Use these shortcuts while Finder is active, even when iCloud Drive hides the extension menu in Desktop or Documents. A gesture on empty space in the front folder’s icon or list view targets that folder. On the desktop, empty space targets the Desktop folder. Clicking a selected file uses the selected group. Clicking another identifiable file targets just that file. A changed selection cancels the pending operation. Check **Diagnostics & Logs…** if the gestures are enabled but do not respond.
 
 ### Quick Search and workflows
 
@@ -193,11 +193,28 @@ bit depth now uses 24 bits for those exports.
 
 | Operation | Summary |
 | --- | --- |
-| **Convert** | Export DOCX (keeping embedded pictures), ODT, RTF, RTFD, HTML, Markdown, plist, CSV, JSON, XML, INI, YAML, TOML, SRT, and WebVTT |
+| **Convert** | Export PPTX, DOCX, XLSX, ODT, RTF, RTFD, HTML, Markdown, plist, CSV, JSON, XML, INI, YAML, TOML, SRT, and WebVTT |
 | **Pretty Print / Minify / Sort Keys** | Streaming JSON formatting and disk-backed key sorting (ordinal, case-insensitive, or natural order, with pinned keys) |
 | **Encoding / Line Endings** | Convert between UTF-8, UTF-8 with BOM, UTF-16, and Shift_JIS; normalize LF or CRLF |
 | **Lines** | Sort, deduplicate, remove empty lines, or trim trailing whitespace while preserving encoding and line endings |
 | **Compare** | Save a unified `.diff` between two text files |
+
+Select Office files in Finder and choose **MacEase > Convert**. The menu
+shows the formats all selected documents support. For example, select a
+PowerPoint presentation, a Word document and an Excel workbook together
+to save a PDF beside each original. The originals stay intact even in
+Replace mode.
+
+- **PNG, JPEG and SVG** save one image per slide or page. Slide animations
+  do not play in exports. Check fonts and page breaks before sharing.
+- **CSV and TSV** save values in a separate file for each worksheet. These
+  files lose formulas and formatting. An apostrophe may precede text that
+  a spreadsheet app could interpret as a formula.
+- MacEase runs SwiftOffice locally. It stops when it detects hidden
+  slides, sheets, rows or columns, tracked deletions, or number formats
+  that hide values, such as `;;;`. Review a copy and remove private
+  material before converting it. Check the exported values before sharing.
+  White text on a white background, for example, can appear in a CSV.
 
 ### Folders & Automatic Organization
 
@@ -247,8 +264,8 @@ Right-click a folder or folder background and choose **yt-dlp…**.
 - **Stop Analysis** returns unfinished links to the field. **Clear Results** and closing the window leave downloads running. Open **Show Activity** from the menu bar to check progress.
 - All modes start in **Original Format**. MacEase remembers the last tab, separate video and audio formats, audio quality and subtitle file format as soon as you choose them. Select **Original Format** to switch back. Each new window starts in the folder you clicked, without previous URLs, resolution or subtitle language.
 - **Video** prioritizes resolution and frame rate and prefers the original soundtrack when available. Choosing a lower resolution keeps the selected soundtrack language. In **Original Format** and **MKV**, the first audio track plays by default, matching **Audio Only**. For silent clips, choose **Video**. **Audio Only** reports when there is no playable audio.
-- The download window has its own quality setting. **Standard** uses VBR quality 0 for MP3 and 256 kbps for AAC when conversion is necessary. Selections from a shared playlist reuse the position lookup in that batch. If the playlist changes during a long download, retry the affected row to refresh it.
-- **Original Format** and **MKV** avoid re-encoding video and audio. MP4, WebM, M4A, MP3, WAV and FLAC convert when needed. MP4 uses HEVC Main10 when HDR video needs conversion. Activity asks before MP4 or WebM drops additional tracks or subtitles.
+- The download window has its own quality setting. **Standard** uses VBR quality 0 for MP3, 256 kbps for AAC and 192 kbps for Opus when conversion is necessary. Opus also offers 128 and 256 kbps. A matching audio stream keeps its original bitrate. Selections from a shared playlist reuse the position lookup in that batch. If the playlist changes during a long download, retry the affected row to refresh it.
+- **Original Format** and **MKV** avoid re-encoding video and audio. MP4, MOV, WebM, M4A, MP3, Opus, WAV, AIFF and FLAC convert when needed. MOV targets QuickTime playback. MP4 and MOV use HEVC Main10 when HDR video needs conversion. Activity asks before MP4, MOV or WebM drops additional tracks or subtitles. Uncompressed WAV and AIFF files can be much larger than the source. Audio Only shows the saved file size after download.
 - After transfers finish, click **Rename Downloaded Files…** on an APFS volume. The preview starts with **1, 2, 3** in **Download Order**. Check the new names and the number of matching subtitles, then click **Rename**. For example, `Trip.mp4` and `Trip.ja.vtt` become `1.mp4` and `1.ja.vtt`. Undo restores them together or skips both if either would be unsafe. The row and **Show in Finder** follow the names in both directions. Gallery folders are excluded.
 - **Images mode**: Uses isolated `gallery-dl` on a reviewed allowlist of single public posts, albums, and galleries (1–512 images, writing a `MacEase Source.json` origin record; profile/feed crawling is refused).
 - **Network access.** The download tools contact public sites directly. They do not use your browser cookies or system proxy, connect to local network addresses, sign in, bypass DRM, or record live streams. See [media-tools.md](media-tools.md) for details on the bundled tools.
@@ -288,7 +305,9 @@ Choose **Report Issue…** from the menu bar, Advanced settings or a failure. Re
 | **Fallback video & audio** (WMV, ASF, MPEG, VOB, M2TS, RM, MXF, DV, 3GP, Ogg video; WMA, AC-3, DTS, MP2, WavPack, APE, TTA, AMR, RA, MKA) | Any video or audio format above (always saved as a new file) |
 | **Audio or Video → Subtitles** | SRT, WebVTT, plain text, translated SRT |
 | **PDF** | PNG/JPEG page images, multipage TIFF, TXT (with OCR fallback) |
-| **DOCX, ODT, RTF, RTFD** | PDF (DOCX keeps embedded pictures up to 64 MiB), TXT |
+| **PPTX, DOCX** | PDF (DOCX keeps embedded pictures up to 64 MiB), PNG, JPEG, SVG, Markdown, HTML, TXT |
+| **XLSX** | PDF per workbook, CSV or TSV per worksheet |
+| **ODT, RTF, RTFD** | PDF, TXT |
 | **HTML** / **Markdown** | Source TXT, rendered TXT, PDF / Source TXT, HTML, PDF |
 | **CSV** | TXT, JSON, XML, HTML, Markdown |
 | **JSON** | TXT, CSV (flat object arrays), XML, XML/binary plist, YAML, TOML |

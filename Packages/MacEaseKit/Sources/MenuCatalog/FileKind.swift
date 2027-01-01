@@ -29,7 +29,7 @@ public enum FileKind: String, Codable, CaseIterable, Sendable {
                 "wma", "ac3", "dts", "mp2", "wv", "ape", "tta", "amr", "ra", "mka",
             ],
             .pdf: ["pdf"],
-            .document: ["docx", "odt", "rtf", "rtfd"],
+            .document: ["docx", "pptx", "xlsx", "odt", "rtf", "rtfd"],
             .plist: ["plist"],
             .text: [
                 "txt", "text", "md", "markdown", "log", "csv", "tsv", "ini", "cfg", "conf", "json", "xml",

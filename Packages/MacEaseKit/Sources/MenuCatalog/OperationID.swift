@@ -148,7 +148,7 @@ extension OperationID {
                 "ini-xml", "html-pdf", "html-txt", "json-plist-xml", "json-plist-binary", "json-yaml", "json-toml",
                 "yaml-json", "toml-json", "md-html", "md-pdf", "srt-vtt", "vtt-srt", "txt",
             ]
-        case .documentConvert: ["pdf", "txt"]
+        case .documentConvert: ["pdf", "png", "jpg", "svg", "md", "html", "txt", "csv", "tsv"]
         case .plistConvert: ["json"]
         case .textJSON: ["pretty", "minify", "sort"]
         case .anyChecksum: ["sha256", "md5", "sha1", "sha512"]

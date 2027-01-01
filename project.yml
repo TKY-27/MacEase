@@ -24,8 +24,8 @@ settings:
     GCC_TREAT_WARNINGS_AS_ERRORS: YES
     # These targets declare no App Intents.
     LM_SKIP_METADATA_EXTRACTION: YES
-    MARKETING_VERSION: "5.3.0"
-    CURRENT_PROJECT_VERSION: "15"
+    MARKETING_VERSION: "6.0.0"
+    CURRENT_PROJECT_VERSION: "16"
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
     DEVELOPMENT_TEAM: ""
@@ -74,6 +74,8 @@ targets:
           - MacEase.entitlements
           - MacEaseTests.entitlements
       - path: Vendor/build/macease-hatchzip
+        buildPhase: resources
+      - path: Vendor/build/swiftoffice
         buildPhase: resources
       - path: Vendor/build/macease-age
         buildPhase: resources

@@ -722,6 +722,16 @@ Run against the release candidate on supported macOS versions (macOS 26 and macO
 
 Unavailable required checks remain incomplete and block a stable release. After publication, download the published assets anonymously, verify their checksums and detached installer signature, and confirm unauthenticated `releases/latest` update resolution ([CONTRIBUTING.md](../CONTRIBUTING.md#releasing), step 6).
 
+## 6.0.0 release scope (2027-01-01)
+
+For 6.0.0 only, the owner approved publication after automated verification,
+signature checks and review pass. Manual checklist items that cannot be
+run are excluded from this release gate and remain unverified. These
+include the separate macOS 26 manual run and HDR display comparisons.
+The local machine runs macOS 27.2.1. Unobserved behavior on this Mac
+also remains unverified. The exception does not cover known failures or
+apply to later releases.
+
 ## v1.0.0 candidate verification (2026-10-23)
 
 Environment: Apple M5, 24 GB, macOS 27.0.1 (26A434), Xcode 27.1,

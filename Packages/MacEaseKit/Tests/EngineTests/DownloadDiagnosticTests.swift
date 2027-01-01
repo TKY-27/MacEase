@@ -56,7 +56,8 @@ import Testing
                     case "drm": "DRM-protected media is unsupported"
                     case "401", "private video", "login", "sign in": MediaToolProcess.loginMessage
                     case "404", "410": "The media was not found; it may have been removed"
-                    case "403", "429": MediaToolProcess.refusedMessage
+                    case "403": MediaToolProcess.refusedMessage
+                    case "429": MediaToolProcess.rateLimitMessage
                     case "unsupported": "This website or URL is unsupported"
                     case "requested format is not available": "The selected format or resolution is unavailable"
                     case "timed out", "unable to download": MediaToolProcess.networkMessage
@@ -103,7 +104,9 @@ import Testing
         let login = MediaToolProcess.loginMessage
         let refused = MediaToolProcess.refusedMessage
         let missing = GalleryDownloader.missingGalleryMessage
-        let reasons = [login, login, login, missing, refused, login, refused, missing, missing, refused]
+        let reasons = [
+            login, login, login, missing, refused, login, refused, missing, missing, MediaToolProcess.rateLimitMessage,
+        ]
         let page = try #require(URL(string: "https://example.com/gallery"))
         try #require(records.count == reasons.count)
         for (record, reason) in zip(records, reasons) {

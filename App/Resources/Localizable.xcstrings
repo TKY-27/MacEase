@@ -2136,6 +2136,26 @@
         }
       }
     },
+    "Standard (192 kbps)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標準（192 kbps）"
+          }
+        }
+      }
+    },
+    "Uncompressed PCM audio can take up much more space than the original.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非圧縮のPCMオーディオで保存すると、ファイルサイズが大幅に増えることがあります。"
+          }
+        }
+      }
+    },
     "Applies when the audio is converted.": {
       "localizations": {
         "ja": {
@@ -5072,6 +5092,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "ディザリング"
+          }
+        }
+      }
+    },
+    "The Office converter is missing or damaged. Reinstall MacEase and try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Officeの変換ツールが見つからないか、破損しています。MacEaseを再インストールしてからもう一度お試しください。"
+          }
+        }
+      }
+    },
+    "Couldn’t convert “%@”. Save a new copy in the original app and try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を変換できませんでした。作成元のアプリで新しいコピーを保存してから、もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "“%@” exceeds the conversion limits. Split the document into smaller files.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」は変換できる上限を超えています。書類を複数のファイルに分けてください。"
+          }
+        }
+      }
+    },
+    "“%@” contains hidden slides. Remove them from a copy before converting it.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」には非表示のスライドがあります。複製したファイルから非表示のスライドを削除し、そのコピーを変換してください。"
+          }
+        }
+      }
+    },
+    "“%@” contains hidden sheets, rows or columns, or a number format that hides values. Review a copy and remove private data before converting it.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」には非表示のシート・行・列、またはセルの値を隠す表示形式があります。ファイルを複製し、非公開のデータを確認して削除したうえで、そのコピーを変換してください。"
+          }
+        }
+      }
+    },
+    "“%@” contains hidden content or tracked deletions. Review and remove them from a copy before converting it.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」には非表示の項目または削除の変更履歴があります。複製したファイルで内容を確認して削除し、そのコピーを変換してください。"
+          }
+        }
+      }
+    },
+    "Animations are omitted. Check the exported slides before sharing.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アニメーションは書き出されません。共有前にスライドの内容をご確認ください。"
+          }
+        }
+      }
+    },
+    "Check sheet layouts, page breaks and calculated values before sharing the PDF.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDFを共有する前に、シートのレイアウト、改ページ、計算結果をご確認ください。"
+          }
+        }
+      }
+    },
+    "CSV and TSV keep values only. Text that looks like a formula may start with an added apostrophe.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSVとTSVには値のみを保存します。数式と誤認される可能性がある文字列には、先頭にアポストロフィが追加されることがあります。"
           }
         }
       }
@@ -15451,19 +15561,19 @@
         }
       }
     },
-    "The MacEase menu is available in all local and connected locations. macOS permissions still apply.": {
+    "Finder can hide extension menus in iCloud Drive, including Desktop and Documents.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The MacEase menu is available in all local and connected locations. macOS permissions still apply."
+            "value": "Finder can hide extension menus in iCloud Drive, including Desktop and Documents."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "MacEaseメニューは、ローカルと接続中のすべての場所で使えます。アクセスにはmacOSでの許可が必要です。"
+            "value": "iCloud Drive と同期中の「デスクトップ」や「書類」などでは、Finder が拡張機能のメニューを表示しないことがあります。"
           }
         }
       }
@@ -15604,19 +15714,19 @@
         }
       }
     },
-    "If the MacEase menu doesn’t appear in a cloud folder, right-click and choose Services > MacEase.": {
+    "Double right-click or hold the right button on a file or folder background. For selected files, you can also use Finder > Services > MacEase.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If the MacEase menu doesn’t appear in a cloud folder, right-click and choose Services > MacEase."
+            "value": "Double right-click or hold the right button on a file or folder background. For selected files, you can also use Finder > Services > MacEase."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "クラウドフォルダにMacEaseメニューが表示されない場合は、右クリックして「サービス」>「MacEase」を選択してください。"
+            "value": "ファイルやフォルダの余白で右クリックを2回続けるか、右ボタンを長押ししてください。ファイルを選択して「Finder」>「サービス」>「MacEase」からも開けます。"
           }
         }
       }
@@ -19108,6 +19218,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ログインが必要なメディアです。公開メディアのみ対応しています。"
+          }
+        }
+      }
+    },
+    "The website limited requests (HTTP 429). Wait a while, then retry.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイトがリクエスト回数を制限しています（HTTP 429）。しばらく待ってから再試行してください。"
           }
         }
       }

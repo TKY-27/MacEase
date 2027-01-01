@@ -751,6 +751,14 @@ mark modifications, and include NOTICE and attribution in
 `THIRD_PARTY_NOTICES.txt` as required by the license and project policy.
 See `adr/0013-flect-style-menu-first-direction.md`.
 
+The bundled `swiftoffice` command exports PPTX, DOCX and XLSX offline.
+Build the standalone arm64 executable from SwiftOffice commit
+`a0c4c03b3b98f9bb8d0a86212277e091e979ec1a` pinned by SHA-256 in
+`Vendor/deps.lock`. Its Swift package has no third-party package dependencies.
+Include its MIT license and Unicode License V3 notice for Unicode data
+in `THIRD_PARTY_NOTICES.txt`. Sign it with Hardened Runtime, library
+validation and no extra entitlements.
+
 The bundled HatchZip helper uses `hatchzip-core` 0.1.10 at commit
 `e56b4ceca0d28e967ce04834895e693c84a2a7a0` (MIT OR Apache-2.0), with UnRAR
 disabled. Its source archive is pinned in `Vendor/deps.lock`; its Rust
@@ -821,13 +829,19 @@ Only Release builds declare the service, so development copies never add a
 second, app-name-qualified item.
 The setting explains this fallback and links to macOS permission settings.
 
-**Optional gestures (ADR 0120).** In Finder Windows, bind double right-click
-and right-button hold independently to Off (default), plain or Option.
+**Right-click gestures (ADR 0120).** In Finder Windows, bind double right-click
+and right-button hold independently to plain (default), Option or Off.
+Preserve saved choices on upgrade and when transferring settings.
 Only the interactive host may filter matching Finder right-button events.
 Resolve the file under the pointer with Accessibility and check the front
 window and selection through Finder Automation. Use the selected group when
 the target belongs to it. Otherwise use only the identified file. Return
 unmatched clicks and early drags to Finder. Keep Control-click available.
+On a verified icon or list view background, target the front folder even
+when files are selected. On the desktop, read the desktop’s own selected
+children through Accessibility and use the Desktop folder for its background.
+Require the same permissions and recheck the surface and selection. These
+gestures remain independent of Finder Sync in iCloud-managed locations.
 If Finder omits a selected URL, give the click back to Finder. Never replay
 a lone press once the physical button is up. Check the event source and
 modifiers through release and cancel a wheel selection on a mismatch.
@@ -841,9 +855,10 @@ preview never executes a command. Omit Update from gesture menus, hide
 Preview from the default wheel and keep HatchZip behind another choice.
 Release in the center, an empty slot, a gap or outside to cancel. When an
 edge moves the wheel away from the pointer, cross the center first.
-Revalidate the hit, window and selection before routing. Reset All disables
-both gestures. Diagnostics distinguishes off, missing permissions, stopped
-and active monitoring. No selection data enters a diagnostic report.
+Revalidate the hit, window and selection before routing. Reset All restores
+plain right-click for both gestures. Diagnostics distinguishes off, missing
+permissions, stopped and active monitoring. No selection data enters a
+diagnostic report.
 
 **Quick Search and repeat (ADR 0121).** The menu bar reads the front Finder
 selection on demand and checks it again before dispatch. Services uses the
@@ -982,7 +997,7 @@ Selection rules:
 | video | mp4, m4v, mov, mkv, webm, avi, flv; plus fallback-decoded inputs wmv, asf, mpg, mpeg, m2ts, mts, vob, rm, rmvb, 3gp, 3g2, mxf, dv, ogv (section 25.3) |
 | audio | mp3, m4a, aac, wav, aif, aiff, aifc, flac, ogg, oga, opus, caf; plus fallback-decoded inputs wma, ac3, dts, mp2, wv, ape, tta, amr, ra, mka (section 25.3) |
 | pdf | pdf |
-| document | docx, odt, rtf, rtfd (including directory packages) |
+| document | docx, pptx, xlsx, odt, rtf, rtfd (including directory packages) |
 | plist | plist (binary or XML) |
 | text | txt, text, md, markdown, log, csv, tsv, ini, cfg, conf, json, xml, yaml, yml, toml, html, htm, css, js, mjs, cjs, ts, tsx, jsx, c, h, cpp, hpp, cc, hh, cs, java, kt, py, rb, go, rs, php, pl, lua, sh, bash, bat, cmd, ps1, psm1, sql, srt, vtt, asc, tex, rst, env, props, properties, gradle, cmake, m, mm, swift, vb, r, jl |
 | archive | zip, 7z, tar, gz, tgz, bz2, xz, rar, including compound `tar.gz` names and `.zip.NNN`, `.7z.NNN`, `.tar.gz.NNN` split volumes (section 8.5) |
@@ -1112,11 +1127,15 @@ decorative cards, gradients and repeated labels, consistent with the
 [Apple menu guidance](https://developer.apple.com/design/human-interface-guidelines/menus).
 
 Finder Sync opens run and command URLs without activating the host, except
-for explicit Open and Update actions. Bring a requested input window above
+for explicit Open, Update and yt-dlp actions. Bring a requested input window above
 Finder even while activation is pending. Ignore earlier click notifications.
 Opening or switching to Finder brings visible, normal-level MacEase windows
-to the active Space without taking keyboard focus. Exclude Activity and
-Diagnostics & Logs. Preserve stacking order if Finder finishes activation
+to the active Space. If a MacEase companion had keyboard focus when the
+user switched to another app, restore focus to that window on the next
+return to Finder. Preserve its first responder. Skip closed, minimized or
+hidden windows and windows with an attached sheet. Otherwise Finder
+keeps keyboard focus. Exclude Activity and Diagnostics & Logs.
+Preserve stacking order if Finder finishes activation
 late or reports a new front window during activation. Keep the original
 settling deadline when following that change. Ignore stale focus
 notifications (ADR 0124). A direct click from MacEase into Finder leaves the
@@ -1308,7 +1327,7 @@ or OK buttons. Language changes ask before relaunch because active jobs stop.
 | --- | --- |
 | General | Language (System, English, Japanese), Open at login (on), notifications, Check for updates automatically (on). Saving Results: Save results — Save as new file (default) / Replace original (move original to Trash, Undo); If some content can’t be kept — Ask (default) / Save without it (applies only to results saved as new files; Replace always asks; section 8.2). Menu Bar: Show in menu bar (on), Show recent operations (on, disabled while the status item is hidden). Allow permanent deletion (off). Show Welcome Window… |
 | Finder Menu | One organizer per scope, chosen with **Menu for** (Commands, then each kind and All Files). One list shows MacEase Menu, More and Hidden, plus Finder Menu for Commands, with drag reordering within and across sections and multiple selection, Move Up / Move Down (Option-Command-Up/Down), Move To, a context menu, expandable leaf checkboxes with "n of m items", capability and fixed-item notes, VoiceOver position values, and per-scope Restore Defaults… with confirmation. The last checked leaf of a group cannot be unchecked ("Hide it instead to remove it from the menu."). Options… sheets hold Images/Videos Resolution slots, Videos Compress MB slots and platform presets, Images Compress platform presets, Images/Videos Rotate extra angle (45°), Videos Frame Rate values and Audio Normalize Loudness values, each with one Reset for the sheet. In Commands, Open Terminal Here ▸ Options… chooses the app (Terminal by default; iTerm, Ghostty, Warp, WezTerm and kitty when installed, found by bundle identifier without launching them; Other… opens an application panel); a saved app that no longer exists shows "“name” can’t be found. Choose another application." New File ▸ Options… has Text, Markdown, Rich Text and Word template checkboxes, all on; with none checked New File is left out of menu.json and its row reads "No templates selected". |
-| Finder Windows | Optional right-click gestures, individual timing and a configurable radial menu with an interactive preview (section 4.1). Finder Preview: Show Finder Preview (off), with a hint about side placement and dragging the outer edge. Storage Bar: Show storage bar in Finder windows (on), including capacity, selection count and combined file size when available, with the hint "To see it, choose View > Show Status Bar in Finder." while Finder's status bar is hidden. Permissions: Accessibility and Automation status, read without prompting, with Open Settings… when not allowed. File Types: Source code and text, HTML, Markdown, SVG, PDF, Fonts, Images, Video, Audio, Archives (all on; off uses the macOS preview). Text: code font (System Monospaced or an installed monospaced family), code font size (12, 9–24), wrap long lines (on). Fonts: sample text (empty uses the built-in sample). Trusted Folders: Add Folder… and Remove. Section 25. |
+| Finder Windows | Double right-click and hold (both on), individual timing and a configurable radial menu with an interactive preview (section 4.1). Finder Preview: Show Finder Preview (off), with a hint about side placement and dragging the outer edge. Storage Bar: Show storage bar in Finder windows (on), including capacity, selection count and combined file size when available, with the hint "To see it, choose View > Show Status Bar in Finder." while Finder's status bar is hidden. Permissions: Accessibility and Automation status, read without prompting, with Open Settings… when not allowed. File Types: Source code and text, HTML, Markdown, SVG, PDF, Fonts, Images, Video, Audio, Archives (all on; off uses the macOS preview). Text: code font (System Monospaced or an installed monospaced family), code font size (12, 9–24), wrap long lines (on). Fonts: sample text (empty uses the built-in sample). Trusted Folders: Add Folder… and Remove. Section 25. |
 | Folder Access | Locations: standard and additional folders with access-check status, Add Folder…, Remove from List, Check Access, Show in Finder. Access and Availability: Extension Settings…, Files & Folders…, Full Disk Access…, Refresh. |
 | Images | Default Quality per format, Optimize PNG files when converting, Target-Size Compression (Allow lower resolution, Allow lower frame rate), GIF dithering, Remove Metadata fields (EXIF, GPS, maker notes, comments, XMP, IPTC), Background: Subject to keep (Subject default, or Person), Green Screen color (#00B140), Blue Screen color (#0047BB), Custom Color and blur radius, Color key and its tolerance, Corner color for rotation (transparent when possible or a chosen color), SVG Method (Trace shapes or Embed PNG) and Colors (1–8). |
 | Video | Codec for re-encoding (Auto, H.264, HEVC), Priority (speed or quality), Allow lower resolution and Allow lower frame rate, Corner color, editable frame-rate values, animated-image width/fps/colors/dithering/loop/range defaults for GIF/WebP/APNG, thumbnail format/quality/maximum width, Subject to keep (Person default), transparent-video format. Frame-rate menu values are in Finder Menu > Videos > Frame Rate > Options…. |
@@ -2545,13 +2564,36 @@ grapheme. A single grapheme larger than 1 MiB in UTF-8 is refused explicitly
 before it can accumulate without bound. This is not a total-file limit;
 UTF-8 and UTF-16 output do not need this grapheme limit (ADR 0021).
 
-`document.convert` exports DOCX, ODT, RTF, and RTFD to PDF or TXT.
+`document.convert` offers PDF for all supported documents, TXT for all
+except XLSX, and PNG, JPEG, SVG, Markdown and HTML for DOCX and PPTX.
+XLSX also supports CSV and TSV. Mixed selections offer the intersection of
+the supported targets. PDF yields one file per input. Images yield one
+file per page or slide. CSV and TSV yield one file per worksheet.
 `plist.convert` exports binary or XML property lists to JSON. Both always use
 Derived commits, including when Replace is selected. HTML retains decoded
 source TXT and additionally offers **TXT (Rendered)** and **PDF**. New leaves
 run immediately without option panels. See ADR 0014.
 
-Document import uses AppKit attributed strings. PDF lays out the imported text
+**Office exports.** Use the bundled SwiftOffice command for PPTX, XLSX
+and the image, Markdown and HTML outputs of DOCX (ADR 0128). Stop when
+the helper input contains hidden slides, hidden sheets, hidden or
+zero-sized rows or columns, or detected number formats that suppress
+values, such as `;;;`. Other styling can still obscure visible cell values.
+Limit a workbook to 256 sheets and its combined CSV or TSV exports to 32 MiB.
+Reject hidden content and tracked deletions in the document paths that
+could expose them. Explain how to export a reviewed copy. Report missing
+tools, unreadable files and resource limits separately. Warn about
+static slides and formatting differences. CSV and TSV carry values only.
+Text that resembles a formula may receive a protective apostrophe.
+Validate the input once and pass the same bytes to the helper in staging.
+Limit a presentation to 64 MiB, 1,024 ZIP entries and 256 slides. Allow
+96 MiB of expanded media under `ppt/media/` and 32 MiB of other parts.
+Stop the helper after 120 seconds without progress or if sampled resident
+memory exceeds 1 GiB. For PPTX to PDF, require an unencrypted PDF with
+one page per slide and a finite, nonempty media box on every page.
+
+**Text documents.** DOCX, ODT, RTF and RTFD exports to PDF or TXT use AppKit attributed strings.
+PDF lays out the imported text
 and supported attachments on US Letter pages with 54 pt margins. This is basic
 rich-text reflow, not Office layout reproduction. Original page breaks, fields,
 revisions, comments, and complex tables can differ. TXT contains only the
@@ -3036,7 +3078,10 @@ Any unsupported mapping fails with an offending path rather than dropping values
 
 | Other sources | Target pairs |
 | --- | --- |
-| DOCX, ODT, RTF, RTFD | PDF and TXT through bounded AppKit import; always Derived. |
+| PPTX | PDF, PNG, JPEG, SVG, Markdown, HTML and TXT through SwiftOffice. Always Derived. |
+| XLSX | PDF or one CSV or TSV per sheet through SwiftOffice. Always Derived. |
+| DOCX | PNG, JPEG, SVG, Markdown and HTML through SwiftOffice. PDF and TXT through bounded AppKit import. Always Derived. |
+| ODT, RTF, RTFD | PDF and TXT through bounded AppKit import. Always Derived. |
 | Binary/XML plist | JSON with typed dates and base64 payloads; always Derived. |
 | PDF | PNG or JPEG pages, TXT; selected pages to PDF; one PDF per page; two or more PDFs to merged PDF. Exports always derive. PDF-to-PDF transforms include compression, rotation, password changes, watermark and page numbering (section 8.6). |
 | Selected images | One PDF through Make PDF. This export always derives. |
@@ -3809,7 +3854,8 @@ limitation: helpers connect directly and ignore system proxies, so a network
 that allows web access only through a proxy cannot download.
 
 Failure reasons are distinct, in English and Japanese: login required, region
-restriction, refusal or rate limit, network failure, unsupported site or URL,
+restriction, refusal, rate limit (HTTP 429, with advice to wait before retrying),
+network failure, unsupported site or URL,
 unavailable format, private or local address, a streaming format MacEase does
 not download, DRM protection, a stream part that could not be downloaded, a
 gallery that is not found or cannot be read,
@@ -3823,6 +3869,12 @@ selected folder. The background target or selected folder is the destination.
 Mixed selections and multiple folders do not expose the action. The authenticated
 run request and host validation remain mandatory; the extension performs no
 network work. Finder Services provides the same operation where applicable.
+
+Explicitly opening yt-dlp makes the download window key and focuses link
+entry. Reuse a window targeting the same folder, preserving the draft and
+pending rows. Open separately for another destination or while a sheet is
+attached. Returning through Finder preserves the previously focused
+control, including an in-progress name edit (section 5).
 
 Accept public HTTP(S) links separated by whitespace or by a comma immediately
 before the next HTTP(S) scheme. Normalize scheme and host, preserve other
@@ -3928,13 +3980,17 @@ resolution only when its known language, role, preference and health match.
 Otherwise use the selected soundtrack even if it comes from a higher
 resolution rendition. Exclude unrelated music tracks on TikTok
 and Douyin when a playable video is available. Video can be silent. Audio
-Only reports missing audio and suggests Video. Also offer MP4, MKV, WebM,
-original audio, M4A, MP3, WAV and FLAC.
+Only reports missing audio and suggests Video. Also offer MP4, MOV, MKV, WebM,
+original audio, M4A, MP3, Opus, WAV, AIFF and FLAC.
 The Format menu groups No Re-encoding (Original Format, MKV, which keeps every
 video, audio and subtitle track, converting each MP4 timed-text track to SRT and
 refusing before conversion when a track has no Matroska form, such as TTML) and Converts If
 Needed (the rest). M4A and MP3 offer Quality: Standard (256 kbps AAC or VBR
-MP3 at quality 0), 128, 256 or 320 kbps, applied only when the audio is converted. When
+MP3 at quality 0), 128, 256 or 320 kbps. Opus offers Standard (192 kbps),
+128 or 256 kbps because mono Opus cannot use 320 kbps. Show Standard
+for Opus if the remembered quality is 320. Apply bitrate only when encoding.
+Hide source video dimensions in Audio Only and show the saved audio file size.
+Warn that uncompressed WAV and AIFF can be larger than the source. When
 selected items share no resolution, a caption says each downloads at its best.
 Resolutions come from available source formats whose DRM status is clear;
 renditions marked protected or possibly protected are never offered or chosen.
@@ -3966,7 +4022,10 @@ transfers may fetch up to four fragments concurrently per download. Cancel
 stops child processes and removes uncommitted staging. Retry only failed selections, never successful or
 explicitly cancelled ones; resolve fresh media URLs from the original page: the submitted URL for
 standalone and shared-page selections, the entry's own page for other playlist
-entries. A nested list with a distinct page resolves there. Shared nested
+entries. For a standalone vt.tiktok.com or vm.tiktok.com link, skip the second
+redirect when analysis returns an HTTPS www.tiktok.com video page whose video
+ID matches the selection. Keep the submitted link and verify the page and ID
+again during transfer. A nested list with a distinct page resolves there. Shared nested
 lists retain each level’s yt-dlp position, including unavailable siblings. An entry is on a shared
 page when its page is the playlist's, the submitted URL, or another listed
 entry's, counting entries analysis skips. When yt-dlp exits with an error but
@@ -4040,9 +4099,14 @@ path separators, trim surrounding whitespace and dots, and bound the UTF-8
 length to 170 bytes at character boundaries. Derive the extension from the output and
 use the same base for subtitle sidecars. Keep source attribution separate.
 
+For MOV, copy H.264, ProRes and stable HEVC video with the QuickTime
+`hvc1` tag for HEVC. Convert other video using the MP4 encoding rules.
+Copy AAC, ALAC and 16/24-bit signed integer PCM audio, otherwise encode AAC.
+Verify the output video codec, HEVC tag and presence of the selected audio.
 For MP4, copy H.264, HEVC or AV1 video when compatible. Normalize copied HEVC
 with `hevc_mp4toannexb` when needed for `hvc1`. Retry as `hev1` if the stream
-requires in-band parameter sets.
+requires in-band parameter sets. Compare each VPS, SPS and PPS separately.
+Ignore identical repetitions within and across keyframes.
 An unedited, self-contained, fast-start MP4 with one H.264 video track and
 at most one AAC track may keep its bytes. Require the usual packet counts,
 full decode and identity checks. Use the normal conversion path for merges,
@@ -4058,15 +4122,20 @@ dimensions and codecs probed from the verified final output.
 When video and audio arrive separately, scan the two inputs for packets
 in parallel. Both must pass before conversion.
 
-Local conversion strictly decodes every source audio and video track in the same FFmpeg run that writes the converted file. Show decode progress, require packets in every audio and video stream, and apply the narrowly verified H.264 tail repair when eligible. Verify the resulting file independently before publication. A single audio stream kept in place needs only the final decode.
+Local conversion strictly decodes every source audio and video track in the same FFmpeg run that writes the converted file. Show decode progress, require packets in every audio and video stream, and apply only the verified tail repairs in §23.3. Verify the resulting file independently before publication. A single audio stream kept in place needs only the final decode.
 
 Images refuses Picarto channel galleries. MyPortfolio needs one project path and WallpaperCave needs an individual wallpaper ID before enumeration.
 
 Audio Only’s Original Format saves lone Opus as Ogg Opus with the .opus extension, packet-copying from WebM or another container when necessary. Preserve the decoded sample count when copying Opus from WebM or Matroska. A lone AAC or ALAC track in an MP4-family container gets .m4a. Other lone audio files keep their downloaded container and extension. For mixed inputs, copy the first audio stream into a compatible container without re-encoding.
 
+Explicit Opus copies Opus packets with the same timing rules as Original
+or encodes other audio with libopus. AIFF copies signed 8-bit or big-endian
+signed 16/24/32-bit PCM and converts other audio to 24-bit big-endian PCM.
+Verify the container and single audio stream before saving either format.
 All audio-only conversions map the first audio stream. Its codec determines copy, encoder and bitrate settings regardless of another track’s default flag.
 When one input has a single stream already matching the requested M4A
-(AAC or ALAC), MP3, FLAC or PCM WAV format, keep its bytes and normalize
+(AAC or ALAC), MP3, Ogg Opus, FLAC, integer PCM AIFF or PCM WAV format,
+keep its bytes and normalize
 the extension. Verify the container and codec before taking this path.
 Require the same packet count, full decode and identity checks as Original Format.
 
@@ -4094,7 +4163,7 @@ Omit subtitle sidecars and include embedded subtitles, chapters and extra
 tracks in the existing omission decision. Verify the output tracks and
 duration before publishing the file.
 
-Before downloading MP4 or WebM, explain that only the first video and audio
+Before downloading MP4, MOV or WebM, explain that only the first video and audio
 tracks are retained. Inspect both staged inputs before merging separate video
 and audio, excluding only the audio donor's superseded primary picture.
 If conversion would discard secondary audio, alternate video, embedded
@@ -4233,7 +4302,12 @@ in both languages and appearances. Missing HLS/DASH fragments fail instead of
 publishing a shortened result. Strict decoding remains mandatory. A narrowly
 recognized trailing empty H.264 type-zero filler may be removed by packet copy
 only after a strict failure, with identical retained packet hashes and times
-and a successful complete decode afterward. Other corruption remains an error.
+and a successful complete decode afterward. After a strict failure, a staged
+MP4 with one 48 kHz stereo AAC-LC track may also have up to four exact
+trailing LFE+LFE2 padding packets replaced with equal-size stereo silence.
+Keep every other packet byte, every sample offset and all timing. Verify packet
+hashes and timestamps and decode the complete copy before replacing the staged
+file. Other corruption remains an error.
 
 ### 23.4 Verification and delivery
 
@@ -5106,6 +5180,8 @@ Staging is removed on completion, cancellation and the next launch.
 
 ## Changelog
 
+- 2027-01-01: Expand Office exports for presentations, documents and
+  workbooks. Protect hidden content during conversion (ADR 0128).
 - 2027-01-01: Reuse compression preview settings, avoid repeated Ogg
   scans, allow dismissal of failed links, bound FLV preview and
   download work, reconcile Finder selections and validate edited presets

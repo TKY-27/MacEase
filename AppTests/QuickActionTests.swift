@@ -78,6 +78,35 @@ final class QuickActionTests: XCTestCase {
         XCTAssertTrue(QuickAction.operation(mp4).matches("mp4"))
     }
 
+    func testOfficeSearchOffersOnlySharedFormatsAndExcludesOtherKinds() throws {
+        let settings = Settings()
+        let file = MenuFile(
+            token: "test", hostAvailable: true, visibleOperations: [.documentConvert],
+            titles: MenuStrings.titles(settings: settings))
+        let pdf = try XCTUnwrap(file.entries.first { $0.preset == "pdf" })
+        let pages = [URL(filePath: "/report.docx"), URL(filePath: "/slides.PPTX")]
+        let sheet = URL(filePath: "/budget.xlsx")
+        let documents = pages + [sheet]
+        let inputs = documents + [URL(filePath: "/photo.png")]
+        let actions = QuickAction.choices(entries: file.entries, workflows: [], inputs: inputs)
+        XCTAssertEqual(actions, [.operation(pdf)])
+        XCTAssertTrue(QuickAction.operation(pdf).matches("pdf"))
+        XCTAssertEqual(pdf.matchingInputs(inputs), documents)
+        XCTAssertEqual(OperationPlanner.options(for: pdf.op, preset: pdf.preset, settings: settings), .document(.pdf))
+        for (query, output) in [
+            ("JPEG", DocumentOutput.jpg), ("png", .png), ("SVG", .svg), ("html", .html),
+            ("Markdown", .md), ("txt", .txt), ("csv", .csv), ("tsv", .tsv),
+        ] {
+            let selection = output == .csv || output == .tsv ? [sheet] : pages
+            let candidates = QuickAction.choices(entries: file.entries, workflows: [], inputs: selection)
+            let entry = try XCTUnwrap(file.entries.first { $0.preset == output.rawValue })
+            XCTAssertTrue(candidates.contains(.operation(entry)))
+            XCTAssertTrue(QuickAction.operation(entry).matches(query))
+            XCTAssertEqual(
+                OperationPlanner.options(for: entry.op, preset: entry.preset, settings: settings), .document(output))
+        }
+    }
+
     func testEditedSlotMatchesDisplayedResolutionOnly() throws {
         var settings = Settings()
         try settings.menuValues.set(900, for: "video.resize/1080p")

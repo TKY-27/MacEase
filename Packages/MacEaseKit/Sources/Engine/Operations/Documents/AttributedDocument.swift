@@ -7,10 +7,10 @@ import Foundation
 enum AttributedDocument {
     private static let maximumFileBytes: Int64 = 8 * 1_024 * 1_024
     /// Room for original phone photos.
-    private static let maximumWordFileBytes: Int64 = 64 * 1_024 * 1_024
-    private static let maximumExpandedBytes: Int64 = 32 * 1_024 * 1_024
-    private static let maximumWordMediaBytes: Int64 = 96 * 1_024 * 1_024
-    private static let maximumEntries = 1_024
+    static let maximumOfficeFileBytes: Int64 = 64 * 1_024 * 1_024
+    static let maximumExpandedBytes: Int64 = 32 * 1_024 * 1_024
+    static let maximumOfficeMediaBytes: Int64 = 96 * 1_024 * 1_024
+    static let maximumEntries = 1_024
     private static let maximumPackageDepth = 64
     private static let maximumCharacters = 1_000_000
     static let maximumPages = 256
@@ -42,9 +42,9 @@ enum AttributedDocument {
             document = imported
         } else {
             let isWord = extensionName == "docx"
-            let source = try ConversionInput.read(url, limit: isWord ? maximumWordFileBytes : maximumFileBytes)
+            let source = try ConversionInput.read(url, limit: isWord ? maximumOfficeFileBytes : maximumFileBytes)
             if isWord || extensionName == "odt" {
-                package = try validatedParts(source, separatesMedia: isWord)
+                package = try validatedParts(source, format: isWord ? .word : .openDocument)
             }
             document = try NSAttributedString(
                 data: source, options: [.documentType: documentType], documentAttributes: &attributes)
@@ -128,9 +128,21 @@ enum AttributedDocument {
         return try visit(url, depth: 0)
     }
 
-    /// Word media stay compressed until needed.
-    static func validatedParts(_ source: Data, separatesMedia: Bool) throws -> DocumentParts {
-        try withArchive(source, seekable: false) { archive in
+    enum PackageFormat {
+        case word, openDocument, presentation, spreadsheet, wordExport
+    }
+
+    /// Office media stay compressed until needed.
+    static func validatedParts(_ source: Data, format: PackageFormat) throws -> DocumentParts {
+        let mediaFolder: String? =
+            switch format {
+            case .word, .wordExport: WordImages.mediaFolder
+            case .openDocument: nil
+            case .presentation: "ppt/media/"
+            case .spreadsheet: "xl/media/"
+            }
+        let officeExport = format != .word && format != .openDocument
+        return try withArchive(source, seekable: officeExport) { archive in
             var entry: OpaquePointer?
             var parts: [String: Data] = [:]
             var media: [String: Int64] = [:]
@@ -152,6 +164,7 @@ enum AttributedDocument {
                 }
                 entryCount += 1
                 guard entryCount <= maximumEntries else {
+                    if officeExport { throw EngineError.presentationExport(.resourceLimit) }
                     throw EngineError.invalidInput(.malformed("Document archive has too many entries"))
                 }
                 let kind = archive_entry_filetype(entry)
@@ -162,8 +175,15 @@ enum AttributedDocument {
                     throw EngineError.invalidInput(.malformed("Document archive contains a link or special file"))
                 }
                 let name = path.lowercased()
-                let isMedia = separatesMedia && kind == S_IFREG && name.hasPrefix(WordImages.mediaFolder)
-                let limit = isMedia ? maximumWordMediaBytes : maximumExpandedBytes
+                if officeExport, kind == S_IFREG {
+                    guard parts[name] == nil, media[name] == nil, !name.contains("%"),
+                        !name.split(separator: "/", omittingEmptySubsequences: false).contains(where: {
+                            $0.isEmpty || $0 == "."
+                        })
+                    else { throw EngineError.presentationExport(.unreadable) }
+                }
+                let isMedia = kind == S_IFREG && mediaFolder.map { name.hasPrefix($0) } == true
+                let limit = isMedia ? maximumOfficeMediaBytes : maximumExpandedBytes
                 let remaining = limit - (isMedia ? totals.media : totals.parts)
                 let exceeded = EngineError.invalidInput(.tooLarge(limitBytes: limit))
                 if archive_entry_size_is_set(entry) != 0 {
@@ -180,6 +200,13 @@ enum AttributedDocument {
                 }
             }
             guard entryCount > 0 else { throw EngineError.invalidInput(.emptyInput) }
+            if officeExport {
+                // SwiftOffice probes OpenDocument before OOXML.
+                let roots = ["word/document.xml", "ppt/presentation.xml", "xl/workbook.xml", "xl/workbook.bin"]
+                guard parts["[content_types].xml"] != nil, parts["mimetype"] == nil,
+                    parts["content.xml"] == nil, roots.filter({ parts[$0] != nil }).count == 1
+                else { throw EngineError.presentationExport(.unreadable) }
+            }
             return DocumentParts(source: source, parts: parts, media: media)
         }
     }

@@ -747,7 +747,7 @@ import Testing
             #!/bin/sh
             for argument; do output="$argument"; done
             case "$*" in
-              *"-f framehash "*) echo "0, 0, 0, 1, 4, abc";;
+              *"-f data pipe:1"*) printf '\\000\\000\\001@\\001a\\000\\000\\001B\\001b\\000\\000\\001D\\001c';;
               *"-bsf:v hevc_mp4toannexb -tag:v hvc1"*)
                 echo incomplete > "$output"
                 touch attempted
@@ -821,6 +821,8 @@ import Testing
         for invalid in [
             MediaDownloadSelection(source: source, format: .mp3, audioBitrate: 100),
             MediaDownloadSelection(source: source, format: .flac, audioBitrate: 320),
+            MediaDownloadSelection(source: source, format: .opus, audioBitrate: 320),
+            MediaDownloadSelection(source: source, format: .aiff, audioBitrate: 128),
         ] {
             #expect(throws: EngineError.invalidInput(.invalidNumericParameter)) {
                 try downloader.makeBatch(MediaDownloadRequest(destination: fixture.destination, selections: [invalid]))
@@ -1036,6 +1038,35 @@ import Testing
         }
     }
 
+    @Test func tikTokTransferSkipsOnlyTheMatchingShortLinkRedirect() async throws {
+        let fixture = try DownloadFixture(root: TestVolume.makeFolder())
+        defer { fixture.remove() }
+        let downloader = try MediaDownloader(tools: fixture.tools)
+        let link = try #require(URL(string: "https://vt.tiktok.com/abc/"))
+        let page = "https://www.tiktok.com/@creator/video/123?share=1"
+        let metadata = #"{"id":"123","title":"Post","webpage_url":"\#(page)"}"#
+        try Data(metadata.utf8).write(to: fixture.root.appending(path: "metadata"))
+        let source = try #require(try await downloader.analyze(urls: [link]).sources.first)
+        #expect(source.requestedPage == link)
+        let request = MediaDownloadRequest(
+            destination: fixture.destination, selections: [.init(source: source, format: .mp4)])
+        let engine = try JobEngine(supportDirectory: fixture.root.appending(path: "support"), concurrency: 1)
+        let outcome = await engine.run(try downloader.makeBatch(request), settings: Settings()) { _ in }
+        guard case .succeeded = outcome.outcomes.first else {
+            Issue.record("TikTok download failed: \(outcome.outcomes)")
+            return
+        }
+        let arguments = try String(contentsOf: fixture.root.appending(path: "arguments"), encoding: .utf8)
+        #expect(arguments.hasSuffix("--\n" + page + "\n"))
+        #expect(arguments.contains("macease-page\n" + page + "\n"))
+        for other in ["https://www.tiktok.com/@creator/video/456", "https://example.org/@creator/video/123"] {
+            try Data(metadata.replacingOccurrences(of: page, with: other).utf8)
+                .write(to: fixture.root.appending(path: "metadata"))
+            let changed = try #require(try await downloader.analyze(urls: [link]).sources.first)
+            #expect(changed.resolverPage == link)
+        }
+    }
+
     @Test func embeddedSourceIsFetchedAgainFromTheSubmittedPage() async throws {
         let fixture = try DownloadFixture(root: TestVolume.makeFolder())
         defer { fixture.remove() }
@@ -1204,7 +1235,7 @@ import Testing
         let terminals = [
             (
                 "ERROR: [site] abc: Unable to download webpage: HTTP Error 429: Too Many Requests",
-                "The website refused the request or applied a rate limit"
+                "The website limited requests (HTTP 429). Wait a while, then retry."
             ),
             ("ERROR: [site] abc: HTTP Error 403: Forbidden", "The website refused the request or applied a rate limit"),
             ("ERROR: Unsupported URL: https://example.com/429", "This website or URL is unsupported"),
@@ -1281,7 +1312,7 @@ import Testing
             """
         try Data(script.utf8).write(to: noisy)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: noisy.path)
-        await #expect(throws: EngineError.decodeFailed("The website refused the request or applied a rate limit")) {
+        await #expect(throws: EngineError.decodeFailed(MediaToolProcess.rateLimitMessage)) {
             _ = try await MediaToolProcess().run(
                 executable: noisy, arguments: [], directory: folder, tools: fixture.tools)
         }

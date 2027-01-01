@@ -180,6 +180,8 @@ final class SettingsStore {
             Key.notificationsEnabled: true,
             Key.checksForUpdatesAutomatically: true, Key.showsStatusItem: true, Key.showsRecentOperations: true,
             Key.finderStorageBarEnabled: true,
+            Key.doubleRightClick: FinderMenuTrigger.plain.rawValue,
+            Key.holdRightClick: FinderMenuTrigger.plain.rawValue,
         ])
         let settings = Self.decodeSettings(from: defaults)
         self.settings = settings
@@ -302,8 +304,8 @@ final class SettingsStore {
         notificationsEnabled = true
         finderPreviewEnabled = false
         finderStorageBarEnabled = true
-        doubleRightClick = .off
-        holdRightClick = .off
+        doubleRightClick = .plain
+        holdRightClick = .plain
         finderGestures = FinderGestureSettings()
         checksForUpdatesAutomatically = true
         showsStatusItem = true

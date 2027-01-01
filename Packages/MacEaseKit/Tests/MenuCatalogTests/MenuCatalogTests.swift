@@ -426,10 +426,22 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
     }
 
     @Test func documentAndPropertyListExportsAppearInTheCatalog() {
-        for suffix in ["docx", "odt", "rtf", "rtfd"] {
+        for suffix in ["odt", "rtf", "rtfd"] {
             #expect(presets(.documentConvert, ["source.\(suffix)"]) == ["pdf", "txt"])
         }
         #expect(presets(.plistConvert, ["source.plist"]) == ["json"])
+    }
+
+    @Test func officeSelectionsOfferOnlySharedExports() {
+        let pages: Set<String> = ["pdf", "png", "jpg", "svg", "md", "html", "txt"]
+        #expect(presets(.documentConvert, ["slides.PPTX"]) == pages)
+        #expect(presets(.documentConvert, ["notes.docx"]) == pages)
+        #expect(presets(.documentConvert, ["notes.docx", "slides.pptx"]) == pages)
+        #expect(presets(.documentConvert, ["notes.docx", "rich.rtf"]) == ["pdf", "txt"])
+        #expect(presets(.documentConvert, ["slides.pptx", "source.odt"]) == ["pdf", "txt"])
+        #expect(presets(.documentConvert, ["budget.XLSX"]) == ["pdf", "csv", "tsv"])
+        #expect(presets(.documentConvert, ["slides.pptx", "budget.xlsx", "notes.docx"]) == ["pdf"])
+        #expect(presets(.documentConvert, ["old.ppt", "macros.pptm", "macros.xlsm"]).isEmpty)
     }
 
     @Test func structuralTextRequiresOneCanonicalSourceFormat() {
@@ -676,6 +688,21 @@ private func menuFile(_ operations: [OperationID] = OperationID.allCases) -> Men
             token: "rotated", hostAvailable: true, visibleOperations: OperationID.allCases, titles: titles,
             arrangement: arrangement)
     }()
+
+    @Test func onlyTheExplicitDownloadEntryActivatesTheHost() throws {
+        var builds = MenuBuilds()
+        let menu = menuFile([.folderDownloadMedia])
+        let index = try #require(menu.entries.firstIndex { $0.op == .folderDownloadMedia })
+        let downloadTag = builds.record(menu, selectionMode: .container)
+        let otherTag = builds.record(menuFile([.imageRotate]))
+        let first = try #require(downloadTag)
+        let other = try #require(otherTag)
+        #expect(builds.activatesHost(tag: first + index))
+        #expect(!builds.activatesHost(tag: other))
+        #expect(!builds.activatesHost(tag: first + menu.entries.count))
+        for _ in 0..<MenuBuilds.retainedCount { _ = builds.record(menu) }
+        #expect(!builds.activatesHost(tag: first + index))
+    }
 
     @Test func issuedTagRangesAndEntryBoundariesStayDistinct() throws {
         let seed: UInt64 = 4002

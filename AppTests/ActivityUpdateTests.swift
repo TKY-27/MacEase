@@ -300,6 +300,35 @@ final class ActivityUpdateTests: XCTestCase {
         XCTAssertEqual(Set(jobs.pausedExtractions.map(\.id)), [first.id, second.id])
     }
 
+    func testPowerPointExportFailureExplainsHowToKeepHiddenSlidesPrivate() {
+        let error = EngineError.presentationExport(.hiddenSlides)
+        let message = UserMessages.describeResult(error, file: "draft.pptx")
+        XCTAssertTrue(message.contains("draft.pptx"))
+        XCTAssertTrue(message.contains("hidden slides"))
+        XCTAssertTrue(message.contains("copy"))
+        XCTAssertNil(UserMessages.technicalDetail(error))
+        XCTAssertEqual(IssueFailureContext(error: error, operation: .documentConvert).category, .unsupportedFormat)
+        XCTAssertEqual(
+            IssueFailureContext(error: .presentationExport(.unavailable), operation: .documentConvert).category,
+            .toolUnavailable)
+    }
+
+    func testHiddenOfficeContentExplainsHowToProtectTheOriginal() {
+        for (reason, file, detail) in [
+            (PresentationExportFailure.hiddenCells, "budget.xlsx", "hidden sheets"),
+            (.hiddenContent, "draft.docx", "tracked deletions"),
+        ] {
+            let error = EngineError.presentationExport(reason)
+            let message = UserMessages.describeResult(error, file: file)
+            XCTAssertTrue(message.contains(file))
+            XCTAssertTrue(message.contains(detail))
+            if reason == .hiddenCells { XCTAssertTrue(message.contains("number format")) }
+            XCTAssertTrue(message.contains("copy"))
+            XCTAssertNil(UserMessages.technicalDetail(error))
+            XCTAssertEqual(IssueFailureContext(error: error, operation: .documentConvert).category, .unsupportedFormat)
+        }
+    }
+
     func testUnsupportedArchiveMessagesDescribeExtraction() {
         XCTAssertEqual(
             UserMessages.describeResult(.invalidInput(.unsupportedArchive), file: "image.png"),

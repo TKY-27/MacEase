@@ -214,7 +214,7 @@ public struct MediaDownloader: Sendable {
                 }
             }
             if let bitrate = selection.audioBitrate {
-                guard selection.format.acceptsAudioBitrate, MediaDownloadSelection.audioBitrates.contains(bitrate)
+                guard selection.format.supportedAudioBitrates.contains(bitrate)
                 else { throw EngineError.invalidInput(.invalidNumericParameter) }
             }
             if let subtitle = selection.subtitle {
@@ -636,7 +636,7 @@ public struct MediaDownloader: Sendable {
         "m3u8_native", "soopvod",
     ]
 
-    private struct MovieFile {
+    struct MovieFile {
         let file: FileHandle
         let bounds: Range<UInt64>
         let siblingLimit: Int
@@ -756,6 +756,49 @@ public struct MediaDownloader: Sendable {
         fileprivate let fastStart: Bool
     }
 
+    private static let movAudio = ["aac", "alac", "pcm_s16le", "pcm_s16be", "pcm_s24le", "pcm_s24be"]
+    private static let aiffPCM = ["pcm_s8", "pcm_s16be", "pcm_s24be", "pcm_s32be"]
+
+    // Wrapped chunk sizes can decode successfully.
+    private static func verifyAIFF(_ output: URL, stamp: FileStamp) throws {
+        let file = try MovieFile(output, stamp: stamp)
+        let length = file.bounds.upperBound
+        let incomplete = EngineError.decodeFailed("Media metadata is incomplete")
+        guard length >= 12, length <= UInt32.max else { throw incomplete }
+        let form = try file.read(at: 0, count: 12)
+        guard form.prefix(4).elementsEqual("FORM".utf8),
+            form[4..<8].reduce(UInt64(0), { $0 << 8 | UInt64($1) }) == length - 8,
+            form.suffix(4).elementsEqual("AIFF".utf8) || form.suffix(4).elementsEqual("AIFC".utf8)
+        else { throw incomplete }
+        var offset: UInt64 = 12
+        var expected: UInt64?
+        var sound: UInt64?
+        while offset < length {
+            try Task.checkCancellation()
+            guard length - offset >= 8 else { throw incomplete }
+            let header = try file.read(at: offset, count: 8)
+            let size = header.suffix(4).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+            offset += 8
+            guard size <= length - offset else { throw incomplete }
+            if header.prefix(4).elementsEqual("COMM".utf8) {
+                guard expected == nil, size >= 18 else { throw incomplete }
+                let common = try file.read(at: offset, count: 8)
+                let channels = common.prefix(2).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+                let frames = common[2..<6].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+                let bits = common.suffix(2).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+                guard channels > 0, frames > 0, (1...32).contains(bits) else { throw incomplete }
+                expected = frames * channels * ((bits + 7) / 8)
+            } else if header.prefix(4).elementsEqual("SSND".utf8) {
+                guard sound == nil, size >= 8 else { throw incomplete }
+                let skip = try file.read(at: offset, count: 4).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+                guard skip <= size - 8 else { throw incomplete }
+                sound = size - 8 - skip
+            }
+            offset += size + size % 2
+        }
+        guard offset == length, let expected, expected == sound else { throw incomplete }
+    }
+
     private func convert(
         _ input: URL, donor: URL?, mergeExtension: String?, selection: MediaDownloadSelection, directory: URL,
         context: ItemContext, verifyOutput verify: (URL, Bool, CountedInput?) async throws -> (StagedFile, Probe)
@@ -817,12 +860,13 @@ public struct MediaDownloader: Sendable {
         {
             let keepAs: String?
             switch (selection.format, stream.codecName, probe.container) {
-            case (.audio, "opus", "ogg"): keepAs = "opus"
+            case (.audio, "opus", "ogg"), (.opus, "opus", "ogg"): keepAs = "opus"
             case (.audio, "opus", _): keepAs = nil
             case (.audio, "aac", "mov"), (.audio, "alac", "mov"): keepAs = "m4a"
             case (.audio, _, _): keepAs = input.pathExtension
             case (.m4a, "aac", "mov"), (.m4a, "alac", "mov"), (.mp3, "mp3", "mp3"), (.flac, "flac", "flac"):
                 keepAs = selection.format.rawValue
+            case (.aiff, let codec?, "aiff") where Self.aiffPCM.contains(codec): keepAs = "aiff"
             case (.wav, let codec?, "wav") where codec.hasPrefix("pcm_"): keepAs = "wav"
             default: keepAs = nil
             }
@@ -867,7 +911,7 @@ public struct MediaDownloader: Sendable {
         if streams.contains(where: { $0.codecType == "attachment" || $0.attachedPicture }) {
             extra.insert(.attachment)
         }
-        if selection.format == .mp4 || selection.format == .webm { losses.formUnion(extra) }
+        if [.mp4, .mov, .webm].contains(selection.format) { losses.formUnion(extra) }
         var arguments: [String] = []
         var ranges = selection.videoRanges
         if selection.format.audioOnly { arguments += ["-map", "0:a:0"] }
@@ -912,6 +956,24 @@ public struct MediaDownloader: Sendable {
                 } else {
                     arguments += ["-c:a", "aac", "-b:a", ConversionQuality.audioBitrate]
                 }
+            }
+        case .mov:
+            guard let videoStream else {
+                throw EngineError.decodeFailed("The selected format or resolution is unavailable")
+            }
+            arguments += ["-map", "0:V:0", "-map", firstAudio]
+            if video == "hevc", try await hasStableHEVCParameters(in: input) {
+                arguments += ["-c:v", "copy", "-tag:v", "hvc1"]
+                if videoStream.codecTag != "hvc1" { arguments += ["-bsf:v", "hevc_mp4toannexb"] }
+            } else if video == "h264" || video == "prores" {
+                arguments += ["-c:v", "copy"]
+            } else {
+                arguments += videoStream.encodedVideoArguments(editing: false)
+            }
+            if Self.movAudio.contains(audio ?? "") {
+                arguments += ["-c:a", "copy"]
+            } else {
+                arguments += ["-c:a", "aac", "-b:a", ConversionQuality.audioBitrate]
             }
         case .source where singleSource:
             arguments += ["-map", "0", "-map_metadata", "0", "-c", "copy"]
@@ -960,6 +1022,8 @@ public struct MediaDownloader: Sendable {
             ]
         case .m4a: arguments += ["-c:a", ["aac", "alac"].contains(audio ?? "") ? "copy" : "aac"]
         case .mp3: arguments += ["-c:a", audio == "mp3" ? "copy" : "libmp3lame"]
+        case .opus: arguments += ["-c:a", audio == "opus" ? "copy" : "libopus"]
+        case .aiff: arguments += ["-c:a", Self.aiffPCM.contains(audio ?? "") ? "copy" : "pcm_s24be"]
         case .wav: arguments += ["-c:a", audio?.hasPrefix("pcm_") == true ? "copy" : "pcm_s24le"]
         case .flac: arguments += ["-c:a", audio == "flac" ? "copy" : "flac"]
         case .audio:
@@ -978,13 +1042,14 @@ public struct MediaDownloader: Sendable {
                 }
             }
             arguments += ["-c:a", "copy"]
-            if suffix == "opus", probe.format?.formatName == "matroska,webm" {
-                arguments += ["-bsf:a", try await opusTimingFilter(input)]
-            }
+        }
+        if suffix == "opus", audio == "opus", probe.format?.formatName == "matroska,webm" {
+            arguments += ["-bsf:a", try await opusTimingFilter(input)]
         }
         if ["mp4", "mov"].contains(suffix) {
             arguments += [
-                "-movflags", selection.format == .mp4 ? "+faststart+use_metadata_tags" : "+use_metadata_tags",
+                "-movflags",
+                [.mp4, .mov].contains(selection.format) ? "+faststart+use_metadata_tags" : "+use_metadata_tags",
             ]
         }
         if !selection.format.audioOnly {
@@ -1013,6 +1078,9 @@ public struct MediaDownloader: Sendable {
         if selection.format == .m4a, !["aac", "alac"].contains(audio ?? "") {
             arguments += ["-b:a", requestedBitrate ?? ConversionQuality.audioBitrate]
         }
+        if selection.format == .opus, audio != "opus" {
+            arguments += ["-b:a", requestedBitrate ?? "192k"]
+        }
         if selection.format == .mp3, audio != "mp3" {
             arguments += requestedBitrate.map { ["-b:a", $0] } ?? ["-q:a", ConversionQuality.mp3]
         }
@@ -1030,15 +1098,37 @@ public struct MediaDownloader: Sendable {
                 defer { Self.timing.endInterval(stage, interval) }
                 _ = try await Self.verifyRead(
                     input, stamp: stamp, probe: probe, tools: tools, duration: selection.source.duration,
-                    progress: context.progress, conversion: options + [output.path], output: output, donor: donor)
+                    progress: context.progress, conversion: options + [output.path], output: output, donor: donor,
+                    donorProbe: donorProbe)
             }
             if let donor, donorStamp?.matchesIdentity(donor.path) != true {
                 throw FileCommitter.Failure.changedSinceScan
             }
             let result = try await verifyOutput(output, preserving: singleSource ? probe : nil)
+            let saved = result.1
+            let incomplete = EngineError.decodeFailed("Media metadata is incomplete")
+            switch selection.format {
+            case .mov:
+                let sounds = saved.streams.filter { $0.codecType == "audio" }
+                guard saved.container == "mov", let stamp = result.0.verifiedDownload?.file,
+                    try MovieFile(output, stamp: stamp).read(at: 4, count: 8).elementsEqual("ftypqt  ".utf8),
+                    let picture = saved.primaryVideo, picture.dimensions != nil,
+                    ["h264", "hevc", "prores"].contains(picture.codecName ?? ""),
+                    picture.codecName != "hevc" || picture.codecTag == "hvc1",
+                    sounds.count == (audioStream == nil ? 0 : 1),
+                    sounds.allSatisfy({ Self.movAudio.contains($0.codecName ?? "") })
+                else { throw incomplete }
+            case .opus, .aiff:
+                guard saved.streams.count == 1, let track = saved.streams.first, track.codecType == "audio",
+                    let codec = track.codecName,
+                    selection.format == .opus
+                        ? saved.container == "ogg" && codec == "opus"
+                        : saved.container == "aiff" && Self.aiffPCM.contains(codec)
+                else { throw incomplete }
+            default: break
+            }
             if !ranges.isEmpty {
                 let expected = MediaDownloadSelection.duration(of: ranges)
-                let saved = result.1
                 guard saved.primaryVideo != nil,
                     saved.streams.count == (audioStream == nil ? 1 : 2),
                     saved.streams.allSatisfy({ stream in
@@ -1143,29 +1233,34 @@ public struct MediaDownloader: Sendable {
     }
 
     private func hasStableHEVCParameters(in input: URL) async throws -> Bool {
-        // Compare VPS/SPS/PPS without decoding every frame.
-        let signatures = Mutex(Set<String>())
         let directory = input.deletingLastPathComponent()
-        let result = try await MediaToolProcess().run(
-            executable: tools.ffmpeg,
-            arguments: ["-nostdin", "-v", "error", "-xerror"] + MediaInputPolicy.input(input) + [
-                "-map", "0:V:0", "-c:v", "copy", "-bsf:v", "hevc_mp4toannexb,filter_units=pass_types=32-34",
-                "-progress", "pipe:1", "-nostats", "-flush_packets", "1", "-f", "framehash", "pipe:1",
-            ], directory: directory, tools: tools, captureOutput: false,
-            noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout,
-            watchdogReset: .mediaTime(in: directory), keepsFailedOutput: true
-        ) { line in
-            let fields = line.split(separator: ",", maxSplits: 6)
-            guard fields.count >= 6, fields[0].trimmingCharacters(in: .whitespaces) == "0" else { return }
-            signatures.withLock {
-                if $0.count < 2 { $0.insert(String(fields[5])) }
+        let result: MediaToolResult
+        do {
+            result = try await MediaToolProcess().runTyped(
+                executable: tools.ffmpeg,
+                arguments: ["-nostdin", "-v", "error", "-xerror"] + MediaInputPolicy.input(input) + [
+                    "-map", "0:V:0", "-c:v", "copy", "-bsf:v", "hevc_mp4toannexb,filter_units=pass_types=32-34",
+                    "-progress", "pipe:2", "-nostats", "-f", "data", "pipe:1",
+                ], directory: directory, tools: tools,
+                noProgressTimeout: StagedMediaFallback.transcodeNoProgressTimeout,
+                watchdogReset: .mediaTime(in: directory, standardError: true))
+        } catch let failure as MediaToolProcess.Failure {
+            switch failure {
+            case .exited, .outputLimitExceeded: return false
+            default: throw failure.legacyEngineError
             }
         }
-        if let failure = result.failure {
-            if case .exited = failure { return false }
-            throw failure.legacyEngineError
+        // Keyframes may repeat identical parameter sets.
+        var sets: [UInt8: ArraySlice<UInt8>] = [:]
+        for unit in VideoFormat.nalUnits(annexB: result.stdout) {
+            try Task.checkCancellation()
+            guard unit.count > 2, let header = unit.first else { return false }
+            let type = (header >> 1) & 63
+            guard (32...34).contains(type) else { return false }
+            if let previous = sets[type], previous != unit { return false }
+            sets[type] = unit
         }
-        return signatures.withLock { $0.count == 1 }
+        return sets.count == 3
     }
 
     @discardableResult static func verify(
@@ -1209,7 +1304,8 @@ public struct MediaDownloader: Sendable {
     private static func verifyRead(
         _ input: URL, stamp: FileStamp, probe: Probe, tools: MediaDownloadTools, duration: Double?,
         progress: @escaping @Sendable (Double) -> Void, conversion: [String] = [], output: URL? = nil,
-        donor: URL? = nil, fastStartRepair: Bool = false, verifyRepair: (URL) async throws -> Void = { _ in }
+        donor: URL? = nil, donorProbe: Probe? = nil, fastStartRepair: Bool = false,
+        verifyRepair: (URL) async throws -> Void = { _ in }
     ) async throws -> FileStamp {
         var verified = stamp
         guard stamp.matchesIdentity(input.path) else { throw FileCommitter.Failure.changedSinceScan }
@@ -1217,26 +1313,48 @@ public struct MediaDownloader: Sendable {
             try await decode(
                 input, tools: tools, duration: duration, progress: progress, conversion: conversion, donor: donor)
         } catch let failure as EngineError {
-            guard case .decodeFailed(let reason) = failure, reason != MediaToolProcess.timedOutMessage,
-                probe.streams.filter({ $0.codecType == "video" }).count == 1,
-                let video = probe.streams.first(where: { $0.codecType == "video" }), video.codecName == "h264",
-                let index = video.index,
-                try await DownloadedMediaRepair.removeEmptyH264Tail(
-                    input, videoIndex: index, tools: tools, fastStart: fastStartRepair,
-                    verify: {
-                        if let output, FileManager.default.fileExists(atPath: output.path) {
-                            try FileManager.default.removeItem(at: output)
-                        }
-                        verified = try FileStamp(of: $0, includingIdentity: true)
-                        try await decode(
-                            $0, tools: tools, duration: duration, progress: progress, conversion: conversion,
-                            donor: donor)
-                        try await verifyRepair($0)
-                        guard stamp.matchesIdentity(input.path), verified.matchesIdentity($0.path) else {
-                            throw FileCommitter.Failure.changedSinceScan
-                        }
-                    })
-            else { throw failure }
+            guard case .decodeFailed(let reason) = failure, reason != MediaToolProcess.timedOutMessage else {
+                throw failure
+            }
+            func verify(_ repaired: URL, isDonor: Bool) async throws {
+                if let output, FileManager.default.fileExists(atPath: output.path) {
+                    try FileManager.default.removeItem(at: output)
+                }
+                let repairedStamp = try FileStamp(of: repaired, includingIdentity: true)
+                try await decode(
+                    isDonor ? input : repaired, tools: tools, duration: duration, progress: progress,
+                    conversion: conversion, donor: isDonor ? repaired : donor)
+                if !isDonor {
+                    verified = repairedStamp
+                    try await verifyRepair(repaired)
+                }
+                guard stamp.matchesIdentity(input.path), repairedStamp.matchesIdentity(repaired.path) else {
+                    throw FileCommitter.Failure.changedSinceScan
+                }
+            }
+            func repairAudio(_ file: URL, _ header: Probe, isDonor: Bool) async throws -> Bool {
+                let audio = header.streams.filter { $0.codecType == "audio" }
+                guard audio.count == 1, let track = audio.first, track.codecName == "aac", track.profile == "LC",
+                    track.channelLayout == "stereo", track.sampleRate == "48000", let index = track.index
+                else { return false }
+                return try await DownloadedMediaRepair.repairStereoAACTail(
+                    file, audioIndex: index, tools: tools, replace: !isDonor
+                ) { try await verify($0, isDonor: isDonor) }
+            }
+            var repaired = false
+            if let donor, let donorProbe {
+                repaired = try await repairAudio(donor, donorProbe, isDonor: true)
+            }
+            if !repaired { repaired = try await repairAudio(input, probe, isDonor: false) }
+            if !repaired {
+                guard probe.streams.filter({ $0.codecType == "video" }).count == 1,
+                    let video = probe.streams.first(where: { $0.codecType == "video" }), video.codecName == "h264",
+                    let index = video.index,
+                    try await DownloadedMediaRepair.removeEmptyH264Tail(
+                        input, videoIndex: index, tools: tools, fastStart: fastStartRepair,
+                        verify: { try await verify($0, isDonor: false) })
+                else { throw failure }
+            }
         }
         guard verified.matchesIdentity(input.path) else { throw FileCommitter.Failure.changedSinceScan }
         return verified
@@ -1283,7 +1401,8 @@ public struct MediaDownloader: Sendable {
             executable: tools.ffprobe,
             arguments: ["-v", "error"] + (countPackets ? ["-count_packets"] : []) + [
                 "-show_entries",
-                "stream=index,codec_type,codec_name,nb_read_packets,width,height,time_base,pix_fmt,duration,"
+                "stream=index,codec_type,codec_name,profile,sample_rate,channel_layout,nb_read_packets,"
+                    + "width,height,time_base,pix_fmt,duration,"
                     + "codec_tag_string,color_transfer,color_primaries,color_space:stream_disposition=attached_pic,timed_thumbnails,default"
                     + ":stream_tags=handler_name,timecode:chapter=id:format=format_name,duration"
                     + (includeQuickTimeTags ? ":format_tags" : ""),
@@ -1291,6 +1410,9 @@ public struct MediaDownloader: Sendable {
             ] + MediaInputPolicy.input(output),
             directory: output.deletingLastPathComponent(), tools: tools)
         let probe = try JSONDecoder().decode(Probe.self, from: result.stdout)
+        if probe.container == "aiff", let codec = probe.streams.first?.codecName, aiffPCM.contains(codec) {
+            try verifyAIFF(output, stamp: FileStamp(of: output, includingIdentity: true))
+        }
         if countPackets {
             let streams = probe.streams.filter { $0.codecType == "video" || $0.codecType == "audio" }
             guard !streams.isEmpty, streams.allSatisfy({ (Int($0.packets ?? "") ?? 0) > 0 }) else {
@@ -1457,6 +1579,9 @@ public struct MediaDownloader: Sendable {
             let index: Int?
             let codecType: String?
             let codecName: String?
+            let profile: String?
+            let sampleRate: String?
+            let channelLayout: String?
             let packets: String?
             let width: Int?
             let height: Int?
@@ -1475,6 +1600,7 @@ public struct MediaDownloader: Sendable {
             }
             enum CodingKeys: String, CodingKey {
                 case index, codecType = "codec_type", codecName = "codec_name", packets = "nb_read_packets"
+                case profile, sampleRate = "sample_rate", channelLayout = "channel_layout"
                 case width, height, duration, timeBase = "time_base", pixelFormat = "pix_fmt"
                 case codecTag = "codec_tag_string"
                 case transfer = "color_transfer", primaries = "color_primaries", space = "color_space", disposition,
@@ -1490,6 +1616,10 @@ public struct MediaDownloader: Sendable {
                 if !editing, ["h264", "hevc", "av1"].contains(codecName ?? "") {
                     return ["-c:v", "copy"]
                 }
+                return encodedVideoArguments(editing: editing)
+            }
+
+            func encodedVideoArguments(editing: Bool) -> [String] {
                 let main10 =
                     ["10", "12"].contains { pixelFormat?.contains($0) == true }
                     || ["smpte2084", "arib-std-b67"].contains(transfer ?? "")

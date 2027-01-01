@@ -139,6 +139,12 @@ public struct MenuBuilds: Sendable {
         builds.first(where: { $0.tags.contains(tag) })?.selectionMode
     }
 
+    public func activatesHost(tag: Int) -> Bool {
+        guard let build = builds.first(where: { $0.tags.contains(tag) }) else { return false }
+        let index = tag - build.tags.lowerBound
+        return build.file.entries.indices.contains(index) && build.file.entries[index].op == .folderDownloadMedia
+    }
+
     private struct Build {
         let tags: Range<Int>
         let file: MenuFile

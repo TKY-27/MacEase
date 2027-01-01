@@ -42,6 +42,27 @@ final class FinderCompanionCoordinator: NSObject {
             Self.onScreenWindows().compactMap { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value }
         }
         var isFinderFrontmost: () -> Bool = { Application(NSWorkspace.shared.frontmostApplication) == .finder }
+        var yieldToFinder: () -> Void = {
+            guard NSApp.isActive,
+                let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
+            else { return }
+            NSApp.yieldActivation(to: finder)
+            finder.activate()
+        }
+        var focus: (NSWindow) -> Void = { window in
+            guard HostConfiguration.current.interactive else { return }
+            window.makeKeyAndOrderFront(nil)
+            guard !NSApp.isActive, Application(NSWorkspace.shared.frontmostApplication) == .finder else { return }
+            // Activate without reopening Settings.
+            let config = NSWorkspace.OpenConfiguration()
+            config.promptsUserIfNeeded = false
+            config.addsToRecentItems = false
+            config.allowsRunningApplicationSubstitution = false
+            config.appleEvent = NSAppleEventDescriptor(
+                eventClass: AEEventClass(kAEMiscStandards), eventID: AEEventID(kAEActivate), targetDescriptor: nil,
+                returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config)
+        }
         var isHidden: () -> Bool = { NSApp.isHidden }
         var isOnActiveSpace: (NSWindow) -> Bool = { $0.isOnActiveSpace }
         var order: (NSWindow, NSWindow.OrderingMode, CGWindowID?) -> Void = { window, mode, anchor in
@@ -84,6 +105,8 @@ final class FinderCompanionCoordinator: NSObject {
         }
     }
     private var pollingTimer: Timer?
+    private weak var departingWindow: NSWindow?
+    private var automaticFocus: (started: TimeInterval, contextClick: TimeInterval?)?
     private var finderActivation: (time: TimeInterval, fromMacEase: Bool)?
     private var pendingActivation: UUID?
     private var directClick: (id: CGWindowID, timestamp: TimeInterval)?
@@ -120,9 +143,35 @@ final class FinderCompanionCoordinator: NSObject {
             self, selector: #selector(trackerFocused(_:)), name: FinderWindowTracker.didFocusWindow, object: nil)
         NotificationCenter.default.addObserver(
             self, selector: #selector(windowRequested(_:)), name: HostConfiguration.willPresentWindow, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(willResignActive(_:)), name: NSApplication.willResignActiveNotification,
+            object: NSApp)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(becameActive(_:)), name: NSApplication.didBecomeActiveNotification, object: NSApp)
+    }
+
+    @objc func becameActive(_ notification: Notification) {
+        let request = automaticFocus
+        automaticFocus = nil
+        guard let request, let click = request.contextClick, isRecent(request.started), isRecent(click) else { return }
+        suppressUntil = click + FinderContextClickMonitor.clickInterval
+        environment.yieldToFinder()
+    }
+
+    @objc private func willResignActive(_ notification: Notification) {
+        leavingMacEase(keyWindow: NSApp.keyWindow)
+    }
+
+    func leavingMacEase(keyWindow: NSWindow?) {
+        guard activeApplication != .finder else { return }
+        departingWindow = keyWindow.flatMap { window in
+            eligible(window) && environment.windows().contains(window) ? window : nil
+        }
     }
 
     @objc func windowRequested(_ notification: Notification) {
+        automaticFocus = nil
+        departingWindow = nil
         pendingActivation = nil
         directClick = nil
         cancelPlacement()
@@ -132,6 +181,8 @@ final class FinderCompanionCoordinator: NSObject {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
         activeApplication = nil
+        automaticFocus = nil
+        departingWindow = nil
         pendingActivation = nil
         directClick = nil
         suppressUntil = -.infinity
@@ -142,6 +193,7 @@ final class FinderCompanionCoordinator: NSObject {
 
     func suppressCompanionSurface(_ timestamp: TimeInterval) {
         guard isRecent(timestamp) else { return }
+        automaticFocus?.contextClick = timestamp
         suppressUntil = max(suppressUntil, timestamp + FinderContextClickMonitor.clickInterval)
         directClick = nil
         guard let windows = recentlySurfaced(timestamp), let front = environment.finderWindowIDs().first else {
@@ -155,6 +207,7 @@ final class FinderCompanionCoordinator: NSObject {
     func directLeftClickFinderWindow(_ windowID: CGWindowID, _ timestamp: TimeInterval) {
         guard isRecent(timestamp) else { return }
         if activeApplication == .finder, pendingActivation == nil {
+            directClick = nil
             guard let activation = finderActivation, timestamp <= activation.time else {
                 activationPlacement = nil
                 // A repair can outlive the click.
@@ -165,7 +218,10 @@ final class FinderCompanionCoordinator: NSObject {
                 }
                 if focusedWindowID != windowID {
                     let ids = environment.finderWindowIDs()
-                    guard ids.contains(windowID) else { return }
+                    guard ids.contains(windowID) else {
+                        directClick = (windowID, timestamp)
+                        return
+                    }
                     knownActiveSpaceFinderWindowIDs = ids
                     focusedWindowID = windowID
                     return surface(.below, relativeTo: windowID, clickedAt: timestamp)
@@ -175,9 +231,11 @@ final class FinderCompanionCoordinator: NSObject {
                 }
                 return
             }
-            guard activation.fromMacEase, let windows = recentlySurfaced(timestamp),
-                environment.finderWindowIDs().contains(windowID)
-            else { return }
+            guard activation.fromMacEase, let windows = recentlySurfaced(timestamp) else { return }
+            guard environment.finderWindowIDs().contains(windowID) else {
+                directClick = (windowID, timestamp)
+                return
+            }
             focusedWindowID = windowID
             return surface(.below, relativeTo: windowID, restoring: windows, clickedAt: timestamp)
         }
@@ -207,7 +265,7 @@ final class FinderCompanionCoordinator: NSObject {
             applicationActivated(Application(app))
         } else if Application(app) == .finder {
             if notification.name == NSWorkspace.didDeactivateApplicationNotification {
-                if activeApplication == .finder { applicationActivated(.other) }
+                if activeApplication == .finder { applicationActivated(.other, awaitingActivation: true) }
             } else {
                 revealIfFinderFrontmost()
             }
@@ -216,7 +274,9 @@ final class FinderCompanionCoordinator: NSObject {
 
     func revealIfFinderFrontmost() {
         guard environment.isFinderFrontmost(), pendingActivation == nil else { return }
-        if activeApplication == .macEase { return applicationActivated(.finder) }
+        if activeApplication == .macEase || (activeApplication == .other && departingWindow != nil) {
+            return applicationActivated(.finder)
+        }
         activeApplication = .finder
         finderRevealed()
     }
@@ -230,22 +290,32 @@ final class FinderCompanionCoordinator: NSObject {
         finderWindowFocused(id)
     }
 
-    func applicationActivated(_ application: Application) {
+    func applicationActivated(_ application: Application, awaitingActivation: Bool = false) {
         if application == .finder, activeApplication == .finder { return }
+        if application == .other && !awaitingActivation { automaticFocus = nil }
+        let returning = activeApplication == .other ? departingWindow : nil
+        if application != .other || activeApplication == .finder { departingWindow = nil }
         activeApplication = application
         pendingActivation = nil
         cancelPlacement()
         guard application == .finder else {
             directClick = nil
-            suppressUntil = -.infinity
+            if application == .other && !awaitingActivation { suppressUntil = -.infinity }
             return
         }
         // Passive clicks may follow activation.
         let token = UUID()
         pendingActivation = token
-        environment.schedule(0.02) { [weak self] in
+        environment.schedule(0.02) { [weak self, weak returning] in
             guard let self, self.pendingActivation == token else { return }
+            guard self.environment.isFinderFrontmost() else { return self.applicationActivated(.other) }
             self.finderRevealed()
+            guard let returning, self.directClick == nil, let placement = self.placement, placement.mode == .above,
+                placement.windows.contains(ObjectIdentifier(returning)), self.environment.isFinderFrontmost(),
+                returning.canBecomeKey, returning.attachedSheet == nil
+            else { return }
+            self.automaticFocus = (self.environment.uptime(), nil)
+            self.environment.focus(returning)
         }
     }
 
@@ -254,25 +324,32 @@ final class FinderCompanionCoordinator: NSObject {
         let ids = environment.finderWindowIDs()
         let previous = knownActiveSpaceFinderWindowIDs
         knownActiveSpaceFinderWindowIDs = ids
+        if placeBehindClick(in: ids) { return }
         // Space notifications can trail the click.
         if let placement, let clickedAt = placement.clickedAt, isRecent(clickedAt), let anchor = placement.anchor,
             ids.first == anchor || (ids == previous && ids.contains(anchor))
         {
             return
         }
-        let click = directClick
-        directClick = nil
-        if let activation = finderActivation, let click, isRecent(click.timestamp),
-            activation.fromMacEase || click.timestamp > activation.time,
-            knownActiveSpaceFinderWindowIDs.contains(click.id)
-        {
-            focusedWindowID = click.id
-            surface(.below, relativeTo: click.id, clickedAt: click.timestamp)
-        } else {
-            focusedWindowID = ids.first
-            surface(.above, relativeTo: ids.first)
-            activationPlacement = placement
+        focusedWindowID = ids.first
+        surface(.above, relativeTo: ids.first)
+        activationPlacement = placement
+    }
+
+    private func placeBehindClick(in ids: [CGWindowID]) -> Bool {
+        guard let click = directClick else { return false }
+        guard let activation = finderActivation, isRecent(click.timestamp),
+            activation.fromMacEase || click.timestamp > activation.time
+        else {
+            directClick = nil
+            return false
         }
+        // Space transitions can delay the clicked window.
+        guard ids.contains(click.id) else { return false }
+        directClick = nil
+        focusedWindowID = click.id
+        surface(.below, relativeTo: click.id, clickedAt: click.timestamp)
+        return true
     }
 
     func finderWindowFocused(_ windowID: CGWindowID) {
@@ -284,7 +361,7 @@ final class FinderCompanionCoordinator: NSObject {
 
     func pollActiveFinderWindows() {
         guard activeApplication == .finder, pendingActivation == nil else { return }
-        guard environment.isFinderFrontmost() else { return applicationActivated(.other) }
+        guard environment.isFinderFrontmost() else { return applicationActivated(.other, awaitingActivation: true) }
         guard !environment.isHidden(), environment.windows().contains(where: { eligible($0) }) else { return }
         let ids = environment.finderWindowIDs()
         updateFocus(ids.first, in: ids)
@@ -310,6 +387,7 @@ final class FinderCompanionCoordinator: NSObject {
     private func updateFocus(_ windowID: CGWindowID?, in ids: [CGWindowID]) {
         let previous = knownActiveSpaceFinderWindowIDs
         knownActiveSpaceFinderWindowIDs = ids
+        if placeBehindClick(in: ids) { return }
         guard focusedWindowID != windowID else { return }
         // Window order can lag the click.
         if ids == previous, let focusedWindowID, ids.contains(focusedWindowID),

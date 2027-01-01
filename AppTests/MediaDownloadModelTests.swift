@@ -525,6 +525,38 @@ final class MediaDownloadModelTests: XCTestCase {
         XCTAssertTrue(model.downloads.isEmpty)
     }
 
+    func testReopeningDownloadForSameFolderRefocusesLinksAndKeepsPendingRows() async throws {
+        let root = try fixtureFolder()
+        let support = root.appending(path: "support")
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        let jobs = JobCenter(
+            engine: try JobEngine(supportDirectory: support, concurrency: 1),
+            settings: settings, notifier: BatchNotifier(settings: settings))
+        let organization = OrganizationController(jobs: jobs, store: settings, supportDirectory: support)
+        let panels = PanelCoordinator(jobs: jobs, store: settings, organization: organization)
+        addTeardownBlock { await panels.closeFeatureWindows() }
+        let existing = Set(HostConfiguration.registeredCompanionWindows())
+        let model = panels.showMediaDownload(root, tools: try fakeTools(in: root))
+        let window = try XCTUnwrap(HostConfiguration.registeredCompanionWindows().first { !existing.contains($0) })
+        window.makeKeyAndOrderFront(nil)
+        try await eventually { window.firstResponder is NSTextView }
+        model.urls = "https://example.com/video"
+        model.analyze()
+        try await eventually { model.canDownload }
+        let source = try XCTUnwrap(model.sources.first)
+        model.urls = "https://example.com/draft"
+        model.editName(source)
+        try await eventually { (window.firstResponder as? NSTextView)?.string == source.title }
+        XCTAssertTrue(panels.showMediaDownload(root) === model)
+        try await eventually { (window.firstResponder as? NSTextView)?.string == "https://example.com/draft" }
+        XCTAssertEqual(model.sources.map(\.id), [source.id])
+        XCTAssertEqual(jobs.downloadRenames.count, 1)
+        XCTAssertFalse(panels.showMediaDownload(support) === model)
+        XCTAssertEqual(model.destination, root)
+        window.close()
+        XCTAssertFalse(panels.showMediaDownload(root) === model)
+    }
+
     func testHostedURLFieldAppendsWithReturnAndDownloadsOnlyWhenEmpty() async throws {
         let root = try fixtureFolder()
         let tools = try distinctTools(in: root)
@@ -725,6 +757,31 @@ final class MediaDownloadModelTests: XCTestCase {
         XCTAssertTrue(inputs.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: "Fixture.mp4").path))
         activity.dismissBatch(id)
+    }
+
+    func testAdditionalDownloadFormatsRememberQualityOnlyWhenSupported() async throws {
+        let root = try fixtureFolder()
+        let settings = SettingsStore(defaults: try makeIsolatedDefaults())
+        let model = MediaDownloadModel(destination: root, settings: settings)
+        XCTAssertTrue(MediaDownloadKind.video.formats.contains(.mov))
+        XCTAssertTrue(MediaDownloadKind.audio.formats.contains(.aiff))
+        XCTAssertTrue(MediaDownloadKind.audio.formats.contains(.opus))
+        model.format = .mov
+        model.kind = .audio
+        model.format = .mp3
+        model.audioBitrate = 320
+        model.format = .opus
+        XCTAssertNil(model.audioBitrate)
+        model.audioBitrate = 128
+        await model.close()
+        let reopened = MediaDownloadModel(destination: root, settings: settings)
+        XCTAssertEqual(reopened.format, .opus)
+        XCTAssertEqual(reopened.audioBitrate, 128)
+        reopened.format = .aiff
+        XCTAssertNil(reopened.audioBitrate)
+        reopened.kind = .video
+        XCTAssertEqual(reopened.format, .mov)
+        await reopened.close()
     }
 
     func testDownloadChoicesSurviveReopeningWithoutChangingOtherWindows() async throws {
@@ -1806,7 +1863,7 @@ final class MediaDownloadModelTests: XCTestCase {
         window.contentView = host
         let notice =
             "Only the first video and audio tracks are saved. Activity asks before leaving out extra tracks or embedded subtitles."
-        for format in [MediaDownloadFormat.mp4, .webm, .source] {
+        for format in [MediaDownloadFormat.mp4, .mov, .webm, .source] {
             model.format = format
             host.layoutSubtreeIfNeeded()
             window.displayIfNeeded()

@@ -65,6 +65,13 @@ public struct MenuEntry: Codable, Hashable, Sendable {
         case .videoHDRToSDR: self.sourceFormats = ["mov", "mp4", "m4v"]
         case .imageConvert where !["png", "jpeg", "tiff"].contains(preset):
             self.sourceFormats = FileKind.imageConversionSources
+        case .documentConvert:
+            switch preset {
+            case "pdf": self.sourceFormats = nil
+            case "txt": self.sourceFormats = ["docx", "pptx", "odt", "rtf", "rtfd"]
+            case "csv", "tsv": self.sourceFormats = ["xlsx"]
+            default: self.sourceFormats = ["docx", "pptx"]
+            }
         case .textJSON: self.sourceFormats = ["json"]
         case .textConvert:
             self.sourceFormats = preset.flatMap { preset in

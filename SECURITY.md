@@ -42,6 +42,7 @@ Every Mach-O binary in Debug and Release builds enables **Hardened Runtime** (ve
 | **Host app** (`MacEase.app`) | Unsandboxed (processes user selections in place) | Enabled | `com.apple.security.automation.apple-events` (Finder selection reads only) |
 | **Finder extension** (`MacEaseFinderSync.appex`) | App Sandbox enabled | Enabled | Read-only home-relative exception for `menu.json`; performs zero file I/O on selections |
 | **`macease-age` & `macease-hatchzip`** | Unsandboxed helper processes | Enabled | No extra entitlements; passphrases/requests travel over pipes, never CLI args |
+| **`swiftoffice`** | Unsandboxed helper process | Enabled | Offline PPTX rendering to PDF. No extra entitlements. |
 | **Bundled Python, `ffmpeg`, `ffprobe`, and `sherpa-onnx` CLIs** | Unsandboxed helper processes | Disabled (`disable-library-validation`) | Required solely to load bundled dylibs signed without an Apple Team ID; **no JIT** or DYLD entitlements |
 | **QuickJS-NG solver (`qjs`)** | Unsandboxed helper process | Enabled | Built without `quickjs-libc`, I/O modules, imports, process/file/network APIs, or JIT; exposes only `console.log` (API capability boundary, not an OS sandbox) |
 | **`DebugTests` host** *(never shipped)* | Unsandboxed test host | Disabled | Allows loading unteamed XCTest bundles during `make test-app` |

@@ -615,7 +615,7 @@ struct RenderedPage: CustomStringConvertible {
                 data: try Data(contentsOf: small),
                 options: [.documentType: NSAttributedString.DocumentType.officeOpenXML],
                 documentAttributes: nil)
-            let parts = try AttributedDocument.validatedParts(try Data(contentsOf: small), separatesMedia: true)
+            let parts = try AttributedDocument.validatedParts(try Data(contentsOf: small), format: .word)
             let oneFrame = Int64(side * side * 4 + 1_024)
             var exact = FrameMemoryBudget(limitBytes: oneFrame)
             let kept = NSMutableAttributedString(attributedString: imported)

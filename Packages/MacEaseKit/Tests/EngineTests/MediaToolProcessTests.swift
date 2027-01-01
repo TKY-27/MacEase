@@ -363,7 +363,7 @@ import os
             """
         #expect(
             MediaToolProcess.classifyExitFailure(diagnostics: diagnostics, status: 1)
-                == .exited(status: 1, reason: MediaToolProcess.refusedMessage))
+                == .exited(status: 1, reason: MediaToolProcess.rateLimitMessage))
         #expect(
             MediaToolProcess.classifyExitFailure(
                 diagnostics: "WARNING: retrying\nERROR: [Errno 13] Permission denied: '/out/video.mp4'", status: 1)
@@ -379,7 +379,7 @@ import os
             i=0; while [ $i -lt 2000 ]; do echo "WARNING: fragment $i retried after a slow response" >&2; \
             i=$((i+1)); done; echo 'ERROR: HTTP Error 429: Too Many Requests' >&2; exit 1
             """
-        await #expect(throws: MediaToolProcess.Failure.exited(status: 1, reason: MediaToolProcess.refusedMessage)) {
+        await #expect(throws: MediaToolProcess.Failure.exited(status: 1, reason: MediaToolProcess.rateLimitMessage)) {
             try await MediaToolProcess().runTyped(
                 executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools)
         }

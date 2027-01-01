@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -122,6 +123,9 @@ def main():
         resources = resources / "Contents/Resources"
     audio = resources / "ai-audio"
     if resources.name == "Resources":
+        office = resources / "swiftoffice"
+        if office not in code or not os.access(office, os.X_OK):
+            raise ValueError(f"Missing executable SwiftOffice helper: {office}")
         audio_manifest(audio)
     for binary in code:
         if options.resign:

@@ -220,6 +220,9 @@ public enum ItemWarning: Equatable, Sendable {
     case dolbyVisionRemoved
     case unmappableCharactersReplaced
     case documentLayoutChanged
+    case presentationLayoutChanged
+    case spreadsheetLayoutChanged
+    case spreadsheetValuesOnly
     case documentImagesOmitted(count: Int)
     case htmlOfflineContent
     case structuredTextFormattingLost

@@ -345,7 +345,7 @@ final class FinderWindowTracker: NSObject {
         return best.0
     }
 
-    private static func rect(_ record: [String: Any]) -> CGRect? {
+    nonisolated private static func rect(_ record: [String: Any]) -> CGRect? {
         guard let bounds = record[kCGWindowBounds as String] as? NSDictionary else { return nil }
         return CGRect(dictionaryRepresentation: bounds)
     }
@@ -456,33 +456,41 @@ final class FinderWindowTracker: NSObject {
     enum FileHit: Sendable, Equatable {
         case file(URL)
         case selected
+        case background
     }
 
-    nonisolated static func fileHit(at point: CGPoint, pid: pid_t) -> FileHit? {
+    struct GestureHit: Sendable {
+        let item: FileHit
+        var desktopSelection: FinderSelectionReader.Selection?
+    }
+
+    nonisolated static func fileHit(at point: CGPoint, pid: pid_t) -> GestureHit? {
         let finder = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(finder, 0.1)
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(finder, Float(point.x), Float(point.y), &hit) == .success,
-            var current = hit,
-            let window = try? element(current, attribute: kAXWindowAttribute),
-            let focused = try? element(finder, attribute: kAXFocusedWindowAttribute), CFEqual(window, focused)
+            let hit, let window = try? element(hit, attribute: kAXWindowAttribute)
         else { return nil }
+        if (try? attribute(window, kAXSubroleAttribute) as? String) == "AXDesktop" {
+            return desktopHit(hit, window: window, at: point, pid: pid)
+        }
+        guard let focused = try? element(finder, attribute: kAXFocusedWindowAttribute), CFEqual(window, focused)
+        else { return nil }
+        var current = hit
         var target: FileHit?
         for _ in 0..<10 {
             guard let role = try? attribute(current, kAXRoleAttribute) as? String else { return nil }
             switch role {
             case kAXToolbarRole, kAXWindowRole, kAXButtonRole, kAXMenuRole: return nil
-            case kAXScrollAreaRole: return target
+            case kAXScrollAreaRole:
+                if let target { return GestureHit(item: target) }
+                return isFolderBackground(hit) ? GestureHit(item: .background) : nil
             case kAXOutlineRole, kAXListRole, kAXTableRole, kAXBrowserRole:
                 if (try? attribute(current, kAXSubroleAttribute) as? String) == "AXSourceList" { return nil }
             default:
                 if case .file = target { break }
-                if let url = try? attribute(current, kAXURLAttribute) as? URL, url.isFileURL,
-                    url.host == nil || url.host == "" || url.host == "localhost"
-                {
+                if let url = fileURL(current) {
                     target = .file(url)
-                } else if let path = try? attribute(current, kAXFilenameAttribute) as? String, path.hasPrefix("/") {
-                    target = .file(URL(fileURLWithPath: path))
                 } else if target == nil, (try? attribute(current, kAXSelectedAttribute) as? Bool) == true {
                     target = .selected
                 }
@@ -491,6 +499,78 @@ final class FinderWindowTracker: NSObject {
             current = parent
         }
         return nil
+    }
+
+    nonisolated private static func fileURL(_ item: AXUIElement) -> URL? {
+        if let url = try? attribute(item, kAXURLAttribute) as? URL, url.isFileURL,
+            url.host == nil || url.host == "" || url.host == "localhost"
+        {
+            return url
+        }
+        guard let path = try? attribute(item, kAXFilenameAttribute) as? String, path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path)
+    }
+
+    nonisolated private static func isFolderBackground(_ hit: AXUIElement) -> Bool {
+        // Unidentified rows are never empty space.
+        var view = hit
+        if (try? attribute(hit, kAXRoleAttribute) as? String) == kAXScrollAreaRole {
+            guard let contents = try? attribute(hit, kAXContentsAttribute) as? [AXUIElement], contents.count == 1
+            else { return false }
+            view = contents[0]
+        } else if (try? attribute(hit, kAXSubroleAttribute) as? String) == "AXSectionList" {
+            guard let parent = try? element(hit, attribute: kAXParentAttribute) else { return false }
+            view = parent
+        }
+        guard let role = try? attribute(view, kAXRoleAttribute) as? String,
+            let identifier = try? attribute(view, kAXIdentifierAttribute) as? String
+        else { return false }
+        return (role == kAXListRole && identifier == "IconView")
+            || ((role == kAXOutlineRole || role == kAXTableRole) && identifier == "ListView")
+    }
+
+    nonisolated private static func desktopHit(
+        _ hit: AXUIElement, window: AXUIElement, at point: CGPoint, pid: pid_t
+    ) -> GestureHit? {
+        let group: AXUIElement
+        let item: FileHit
+        switch try? attribute(hit, kAXRoleAttribute) as? String {
+        case kAXImageRole:
+            guard let parent = try? element(hit, attribute: kAXParentAttribute), let url = fileURL(hit) else {
+                return nil
+            }
+            group = parent
+            item = .file(url)
+        case kAXGroupRole:
+            group = hit
+            item = .background
+        default: return nil
+        }
+        guard (try? attribute(group, kAXSubroleAttribute) as? String) == "AXDesktop",
+            let parent = try? element(group, attribute: kAXParentAttribute), CFEqual(parent, window),
+            let selected = try? attribute(group, kAXSelectedChildrenAttribute) as? [AXUIElement],
+            FinderSelectionReader.automationPermission(asking: false) == noErr
+        else { return nil }
+        let urls = selected.compactMap(fileURL)
+        guard urls.count == selected.count, let frame = try? bounds(window), frame.contains(point),
+            let records = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]],
+            let selection = desktopSelection(urls, bounds: frame, pid: pid, in: records)
+        else { return nil }
+        return GestureHit(item: item, desktopSelection: selection)
+    }
+
+    // AXDesktop lacks a window number.
+    nonisolated static func desktopSelection(
+        _ urls: [URL], bounds: CGRect, pid: pid_t, in records: [[String: Any]]
+    ) -> FinderSelectionReader.Selection? {
+        let layer = CGWindowLevelForKey(.desktopIconWindow)
+        let matches = records.filter {
+            $0[kCGWindowOwnerPID as String] as? pid_t == pid && $0[kCGWindowLayer as String] as? Int32 == layer
+                && rect($0) == bounds
+        }
+        guard matches.count == 1, let id = matches[0][kCGWindowNumber as String] as? CGWindowID, id != kCGNullWindowID
+        else { return nil }
+        return .init(windowID: id, urls: urls, folder: .desktopDirectory, view: .icon)
     }
 
     nonisolated private static func attribute(_ element: AXUIElement, _ name: String) throws -> CFTypeRef {

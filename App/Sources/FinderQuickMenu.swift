@@ -15,9 +15,13 @@ struct FinderQuickMenu {
     ) {
         guard selection.skipped == 0 else { return nil }
         let urls: [URL]
-        if case .file(let url) = hit, !selection.urls.contains(where: { $0.path == url.path }) {
+        switch hit {
+        case .background:
+            guard let folder = selection.folder, folder.isFileURL, folder.hasDirectoryPath else { return nil }
+            urls = [folder]
+        case .file(let url) where !selection.urls.contains(where: { $0.path == url.path }):
             urls = [url]
-        } else {
+        case .file, .selected:
             urls = selection.urls
         }
         guard !urls.isEmpty, urls.allSatisfy({ RequestPath.isValid($0.path) }) else { return nil }

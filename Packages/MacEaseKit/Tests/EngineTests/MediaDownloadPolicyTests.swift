@@ -733,7 +733,7 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: remux.destination.path).isEmpty)
     }
 
-    @Test(arguments: [MediaDownloadFormat.mp4, .webm])
+    @Test(arguments: [MediaDownloadFormat.mp4, .mov, .webm])
     func conversionRequiresConsentForActualOmissions(format: MediaDownloadFormat) async throws {
         let folder = try TestVolume.makeFolder()
         let result = try await Self.remuxToMKV(

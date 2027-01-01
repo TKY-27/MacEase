@@ -77,6 +77,7 @@ final class MediaDownloadModel {
     }
 
     var destination: URL
+    var urlFocusRequest = 0
     var urls = "" {
         didSet {
             guard urls != oldValue else { return }
@@ -151,7 +152,11 @@ final class MediaDownloadModel {
     }
 
     var audioBitrate: Int? {
-        get { choices.audioBitrate }
+        get {
+            guard let bitrate = choices.audioBitrate, format.supportedAudioBitrates.contains(bitrate)
+            else { return nil }
+            return bitrate
+        }
         set { choose(\.audioBitrate, newValue) }
     }
 
@@ -956,7 +961,10 @@ struct MediaDownloadView: View {
                 model.setVideoRanges($0, for: source)
             }
         }
-        .onAppear { urlsFocused = true }
+        .onAppear {
+            if model.editingID == nil { urlsFocused = true }
+        }
+        .onChange(of: model.urlFocusRequest) { urlsFocused = true }
         .onKeyPress(keys: ["l"], phases: .down) { key in
             guard key.modifiers == .command else { return .ignored }
             urlsFocused = true
@@ -1202,6 +1210,11 @@ struct MediaDownloadView: View {
                 parts.append(name == "h264" ? "H.264" : name.uppercased())
             }
         }
+        if download.selection.format.audioOnly, let file = download.savedFile,
+            let bytes = download.outputStamps[file]?.size
+        {
+            parts.append(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -1230,7 +1243,7 @@ struct MediaDownloadView: View {
             .onTapGesture { selected.wrappedValue.toggle() }
             VStack(alignment: .leading, spacing: 3) {
                 nameField(source)
-                Text(Self.details(source).joined(separator: " · "))
+                Text(Self.details(source, audioOnly: model.isAudioOnly).joined(separator: " · "))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -1379,8 +1392,12 @@ struct MediaDownloadView: View {
                     if model.format.acceptsAudioBitrate {
                         option(String(localized: "Quality")) {
                             Picker("Quality", selection: $model.audioBitrate) {
-                                Text("Standard").tag(nil as Int?)
-                                ForEach(MediaDownloadSelection.audioBitrates.filter { $0 != 192 }, id: \.self) {
+                                if model.format == .opus {
+                                    Text("Standard (192 kbps)").tag(nil as Int?)
+                                } else {
+                                    Text("Standard").tag(nil as Int?)
+                                }
+                                ForEach(model.format.supportedAudioBitrates.filter { $0 != 192 }, id: \.self) {
                                     Text("\($0) kbps").tag(Optional($0))
                                 }
                             }
@@ -1436,7 +1453,10 @@ struct MediaDownloadView: View {
                                 : String(localized: "Keeps the original quality without re-encoding.")
                         )
                     }
-                    if trimmed > 0 || model.format == .mp4 || model.format == .webm {
+                    if model.format == .aiff || model.format == .wav {
+                        Text("Uncompressed PCM audio can take up much more space than the original.")
+                    }
+                    if trimmed > 0 || [.mp4, .mov, .webm].contains(model.format) {
                         Text(
                             "Only the first video and audio tracks are saved. Activity asks before leaving out extra tracks or embedded subtitles."
                         )
@@ -1505,6 +1525,7 @@ struct MediaDownloadView: View {
         switch format {
         case .source, .audio: String(localized: "Original Format")
         case .webm: "WebM"
+        case .opus: "Opus"
         default: format.rawValue.uppercased()
         }
     }
@@ -1516,10 +1537,10 @@ struct MediaDownloadView: View {
             : String(localized: "\(language) (authored)")
     }
 
-    private static func details(_ source: MediaSource) -> [String] {
+    private static func details(_ source: MediaSource, audioOnly: Bool) -> [String] {
         var details = [source.webpageURL.host() ?? source.webpageURL.absoluteString]
         if let duration = duration(source.duration) { details.append(duration) }
-        if let largest = source.videoDimensions.max(by: { $0.height < $1.height }) {
+        if !audioOnly, let largest = source.videoDimensions.max(by: { $0.height < $1.height }) {
             details.append("\(largest.width) × \(largest.height)")
         }
         if let count = source.galleryCount {

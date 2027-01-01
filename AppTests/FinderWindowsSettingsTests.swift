@@ -6,12 +6,12 @@ import XCTest
 
 @MainActor
 final class FinderWindowsSettingsTests: XCTestCase {
-    func testRightClickShortcutsAreIndependentAndOptIn() throws {
+    func testRightClickShortcutsDefaultToPlainAndKeepIndependentChoices() throws {
         let defaults = try makeIsolatedDefaults()
         let store = SettingsStore(defaults: defaults)
-        XCTAssertEqual(store.doubleRightClick, .off)
-        XCTAssertEqual(store.holdRightClick, .off)
-        store.doubleRightClick = .plain
+        XCTAssertEqual(store.doubleRightClick, .plain)
+        XCTAssertEqual(store.holdRightClick, .plain)
+        store.doubleRightClick = .off
         store.holdRightClick = .option
         store.finderGestures.size = .large
         store.finderGestures.doubleSpeed = .fast
@@ -19,7 +19,7 @@ final class FinderWindowsSettingsTests: XCTestCase {
         store.finderGestures[.image][2] = .entry(.imageConvert, "jpeg")
         store.finderGestures[nil][0] = .command(.copyPath, nil)
         let restored = SettingsStore(defaults: defaults)
-        XCTAssertEqual(restored.doubleRightClick, .plain)
+        XCTAssertEqual(restored.doubleRightClick, .off)
         XCTAssertEqual(restored.holdRightClick, .option)
         XCTAssertEqual(restored.finderGestures, store.finderGestures)
         XCTAssertEqual(restored.finderGestures[.video], FinderGestureSettings.automatic)
@@ -28,9 +28,10 @@ final class FinderWindowsSettingsTests: XCTestCase {
         XCTAssertNil(FinderMenuTrigger(flags: [.maskAlternate, .maskCommand]))
         XCTAssertNil(FinderMenuTrigger(flags: .maskControl))
         restored.resetAll()
-        XCTAssertEqual(SettingsStore(defaults: defaults).doubleRightClick, .off)
-        XCTAssertEqual(SettingsStore(defaults: defaults).holdRightClick, .off)
-        XCTAssertEqual(SettingsStore(defaults: defaults).finderGestures, FinderGestureSettings())
+        let reset = SettingsStore(defaults: defaults)
+        XCTAssertEqual(reset.doubleRightClick, .plain)
+        XCTAssertEqual(reset.holdRightClick, .plain)
+        XCTAssertEqual(reset.finderGestures, FinderGestureSettings())
     }
 
     func testQuickMenuUsesOnlyTheClickedFileUnlessItIsSelected() throws {
@@ -55,6 +56,69 @@ final class FinderWindowsSettingsTests: XCTestCase {
         XCTAssertNil(FinderQuickMenu(file: file, hit: .file(second), selection: incomplete) { _ in XCTFail() })
         let target = FinderMenuGestures.Target(hit: .file(second), selection: incomplete)
         XCTAssertFalse(target.matches(.file(second), incomplete))
+    }
+
+    func testBackgroundMenuTargetsOnlyTheFolderAndRechecksTheSurface() throws {
+        let entry = MenuEntry(op: .folderDownloadMedia, preset: nil, path: ["yt-dlp…"])
+        let download = MenuCommandItem(
+            group: MenuGroupID(rawValue: entry.resolvedGroupID), title: "yt-dlp…", placement: .finder)
+        let file = MenuFile(
+            token: "test", hostAvailable: true, entries: [entry], kinds: [.folder: "Folder"], commands: [download])
+        for folder in [URL.documentsDirectory, URL.desktopDirectory] {
+            let selected = folder.appending(path: "selected.png")
+            for urls in [[], [selected]] {
+                let selection = FinderSelectionReader.Selection(windowID: 7, urls: urls, folder: folder)
+                var sent: URL?
+                let menu = try XCTUnwrap(
+                    FinderQuickMenu(file: file, hit: .background, selection: selection) { sent = $0 })
+                let action = MenuNode.action(title: "yt-dlp…", entryIndex: 0)
+                XCTAssertEqual(menu.nodes, [action])
+                XCTAssertEqual(menu.radialNodes.first ?? nil, action)
+                menu.show(action)
+                let run = try RunRequest(url: XCTUnwrap(sent), scheme: HostConfiguration.current.urlScheme)
+                XCTAssertEqual(run.paths, [folder.path])
+                let target = FinderMenuGestures.Target(hit: .background, selection: selection, desktop: true)
+                XCTAssertTrue(target.matches(.background, selection, desktop: true))
+                XCTAssertFalse(target.matches(.background, selection))
+                XCTAssertFalse(target.matches(.file(selected), selection, desktop: true))
+                var moved = selection
+                moved.folder = .downloadsDirectory
+                XCTAssertFalse(target.matches(.background, moved, desktop: true))
+            }
+        }
+        let search = FinderSelectionReader.Selection(windowID: 7, urls: [.desktopDirectory])
+        XCTAssertNil(FinderQuickMenu(file: file, hit: .background, selection: search) { _ in XCTFail() })
+    }
+
+    func testDesktopSelectionRequiresAnUnambiguousLiveFinderDesktop() throws {
+        let frame = CGRect(x: -1440, y: 0, width: 1440, height: 900)
+        let iconLayer = CGWindowLevelForKey(.desktopIconWindow)
+        func record(_ id: CGWindowID, pid: pid_t, layer: Int32) -> [String: Any] {
+            [
+                kCGWindowOwnerPID as String: NSNumber(value: pid),
+                kCGWindowLayer as String: NSNumber(value: layer),
+                kCGWindowNumber as String: NSNumber(value: id),
+                kCGWindowBounds as String: frame.dictionaryRepresentation,
+            ]
+        }
+        let desktop = record(42, pid: 100, layer: iconLayer)
+        let window = record(7, pid: 100, layer: 0)
+        let other = record(8, pid: 101, layer: iconLayer)
+        let file = URL.desktopDirectory.appending(path: "selected.png")
+        let selection = try XCTUnwrap(
+            FinderWindowTracker.desktopSelection([file], bounds: frame, pid: 100, in: [window, other, desktop]))
+        XCTAssertEqual(selection.windowID, 42)
+        XCTAssertEqual(selection.folder, .desktopDirectory)
+        XCTAssertEqual(selection.urls, [file])
+        XCTAssertNil(FinderWindowTracker.desktopSelection([], bounds: frame, pid: 100, in: [window, other]))
+        XCTAssertNil(FinderWindowTracker.desktopSelection([], bounds: .zero, pid: 100, in: [desktop]))
+
+        let replacement = record(43, pid: 100, layer: iconLayer)
+        XCTAssertNil(FinderWindowTracker.desktopSelection([], bounds: frame, pid: 100, in: [desktop, replacement]))
+        let current = try XCTUnwrap(
+            FinderWindowTracker.desktopSelection([file], bounds: frame, pid: 100, in: [replacement]))
+        let target = FinderMenuGestures.Target(hit: .background, selection: selection, desktop: true)
+        XCTAssertFalse(target.matches(.background, current, desktop: true))
     }
 
     func testGaugeAndWheelStayInsideThePointedDisplay() {

@@ -16,7 +16,7 @@ struct FolderAccessSettingsView: View {
                     Button("Extension Settings…") { FIFinderSyncController.showExtensionManagementInterface() }
                 }
                 Text(
-                    "The MacEase menu is available in all local and connected locations. macOS permissions still apply."
+                    "Finder can hide extension menus in iCloud Drive, including Desktop and Documents."
                 )
                 .foregroundStyle(.secondary)
             }
@@ -63,7 +63,9 @@ struct FolderAccessSettingsView: View {
                 Text(
                     "If access stays pending, add the folder with Add Folder, then quit and reopen MacEase."
                 )
-                Text("If the MacEase menu doesn’t appear in a cloud folder, right-click and choose Services > MacEase.")
+                Text(
+                    "Double right-click or hold the right button on a file or folder background. For selected files, you can also use Finder > Services > MacEase."
+                )
                 HStack {
                     Button("Files & Folders…") { SystemSettingsPane.open(SystemSettingsPane.filesAndFolders) }
                     Button("Full Disk Access…") { SystemSettingsPane.open(SystemSettingsPane.fullDiskAccess) }

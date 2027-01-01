@@ -143,7 +143,11 @@ final class FinderSyncExtension: FIFinderSync {
         let paths = selection(for: mode).map(\.path)
         // Tags keep the version their menu showed.
         guard !paths.isEmpty, let url = builds.request(tag: tag, paths: paths)?.url(scheme: scheme) else { return }
-        openInBackground(url)
+        if builds.activatesHost(tag: tag) {
+            NSWorkspace.shared.open(url)
+        } else {
+            openInBackground(url)
+        }
     }
 
     @objc func openHost(_ sender: NSMenuItem) {

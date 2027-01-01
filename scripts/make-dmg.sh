@@ -31,6 +31,7 @@ fi
 cd "$root"
 scripts/build-media-tools.sh
 scripts/build-hatchzip.sh
+scripts/build-swiftoffice.sh
 scripts/build-age.sh
 scripts/build-ai-audio.sh
 scripts/build-upscaler.sh
