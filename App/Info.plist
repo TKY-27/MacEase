@@ -46,7 +46,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 MacEase contributors. MIT License.</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>MacEase reads your Finder selection for preview, storage, right-click gestures, Quick Search and repeating operations, and sets backgrounds for folders you choose.</string>
+	<string>MacEase reads your Finder selection for preview, storage, right-click gestures, Quick Search and repeating operations.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>MacEase transcribes speech on this Mac to create subtitles.</string>
 	<key>NSLocalNetworkUsageDescription</key>

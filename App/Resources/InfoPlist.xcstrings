@@ -6,25 +6,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MacEase reads your Finder selection for preview, storage, right-click gestures, Quick Search and repeating operations, and sets backgrounds for folders you choose."
+            "value" : "MacEase reads your Finder selection for preview, storage, right-click gestures, Quick Search and repeating operations."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "プレビュー、ストレージバー、右クリック操作、クイック検索、操作の繰り返しのために、Finderで選択している項目を読み取ります。また、指定したフォルダの背景を設定します。"
+            "value" : "プレビュー、ストレージバー、右クリック操作、クイック検索、操作の繰り返しのために、Finderで選択している項目を読み取ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "미리보기, 저장 공간 막대, 오른쪽 클릭 제스처, 빠른 검색 및 작업 반복을 위해 Finder에서 선택한 항목을 읽습니다. 또한 사용자가 지정한 폴더의 배경을 설정합니다."
+            "value" : "미리보기, 저장 공간 막대, 오른쪽 클릭 제스처, 빠른 검색 및 작업 반복을 위해 Finder에서 선택한 항목을 읽습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MacEase 会读取你在“访达”中选择的项目，用于预览、存储空间条、右键手势、快速搜索和重复操作，并为你指定的文件夹设置背景。"
+            "value" : "MacEase 会读取你在“访达”中选择的项目，用于预览、存储空间条、右键手势、快速搜索和重复操作。"
           }
         }
       }

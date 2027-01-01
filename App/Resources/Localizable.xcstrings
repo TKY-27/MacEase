@@ -96,7 +96,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "長さが分かる動画でトリミングできます。"
+            "value": "再生時間を取得できる動画のみトリミングできます。"
           }
         },
         "ko": {
@@ -124,7 +124,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "トリミングした動画は字幕なしのMP4に再エンコードします。形式と字幕の設定は、編集していない動画に適用されます。"
+            "value": "トリミングした動画は字幕なしのMP4に再エンコードします。形式と字幕の設定はトリミングしていない動画に適用されます。"
           }
         },
         "ko": {
@@ -516,7 +516,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "MacEaseはこの報告のために通信しません。ファイル名、パス、URL、個人情報は含まれません。「GitHubの報告ページを開く」をクリックしたときだけ、ブラウザが開き、以下の項目がGitHubに渡されます。"
+            "value": "MacEaseはこの報告のために通信しません。ファイル名、パス、URL、個人情報は含まれません。「GitHubの報告ページを開く」をクリックしたときだけブラウザが開き、以下の項目がGitHubに渡されます。"
           }
         },
         "ko": {
@@ -1440,7 +1440,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "バージョンと動作状況をこのMacだけで使えるようにコピーします。ログは含まれません。"
+            "value": "バージョンと動作状況をこのMacのクリップボードにコピーします。ログは含まれません。"
           }
         },
         "ko": {
@@ -3520,7 +3520,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "次のリンクを貼り付けるか、空欄でEnterを押して選択分をダウンロード"
+            "value": "次のリンクをペーストするか、空欄でReturnを押して選択分をダウンロード"
           }
         },
         "ko": {
@@ -4967,7 +4967,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このファイルはインターネットからダウンロードされたものなので、MacEaseでは変換しません。メディアプレーヤーで開いてください。"
+            "value": "このファイルはインターネットからダウンロードされたため、MacEaseでは変換しません。メディアプレーヤーで開いてください。"
           }
         },
         "ko": {
@@ -5407,7 +5407,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「システム設定」>「一般」>「ログイン項目と機能拡張」>「Finder」でMacEaseを再びオンにしてください。macOSから確認を求められたら、フォルダへのアクセスなどを再び許可してください。"
+            "value": "「システム設定」>「一般」>「ログイン項目と機能拡張」>「Finder」でMacEaseを再びオンにしてください。macOSから確認を求められたら、フォルダへのアクセスを再び許可し、プライバシー設定で必要な権限を付与してください。"
           }
         },
         "ko": {
@@ -7942,7 +7942,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フォルダのパス情報が、表示できる上限の32 MiBを超えています。"
+            "value": "フォルダのパス情報が表示できる上限の32 MiBを超えています。"
           }
         },
         "ko": {
@@ -9303,7 +9303,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "コピーを1バイトずつ比較し、残すファイルを選びます。"
+            "value": "同じ内容のファイルを1バイトずつ比較し、残すファイルを選びます。"
           }
         },
         "ko": {
@@ -9326,7 +9326,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "コピーを1バイトずつ比較し、確認せずにほかのファイルをゴミ箱に移動します。"
+            "value": "同じ内容のファイルを1バイトずつ比較し、確認せずに残りのファイルをゴミ箱に移動します。"
           }
         },
         "ko": {
@@ -10259,7 +10259,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld枚の画像を保持できませんでした（欠落、リンク、読み取れないか表示できない形式、またはサイズやページ数の上限超過）。"
+            "value": "%lld枚の画像を保持できませんでした（欠落、リンク画像、読み取れないか表示できない形式、またはサイズやページ数の上限超過）。"
           }
         },
         "ko": {
@@ -13695,7 +13695,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "MacEaseを終了し、アプリケーションフォルダにドラッグしてから、そこで開いてください。"
+            "value": "MacEaseを終了し、アプリケーションフォルダにドラッグしてから、そこから開いてください。"
           }
         },
         "ko": {
@@ -13901,7 +13901,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Matroskaのレーシングを表現できません"
+            "value": "Matroskaのlacingを表現できません"
           }
         },
         "ko": {
@@ -16999,7 +16999,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "処理が終わると、結果を「取り消す」付きで通知します。"
+            "value": "処理が終わると結果を通知します。取り消せる処理には「取り消す」ボタンが表示されます。"
           }
         },
         "ko": {
@@ -21812,7 +21812,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "中身をApple Intelligenceで名前変更…"
+            "value": "中の項目をApple Intelligenceで名前変更…"
           }
         },
         "ko": {
@@ -28952,7 +28952,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オーディオのメタデータを保持できないため、“%@”で元のファイルを置き換えられません。「新しいファイルとして保存」を選んでください。"
+            "value": "オーディオのメタデータを保持できないため、“%@”を置き換えられません。「新しいファイルとして保存」を選んでください。"
           }
         },
         "ko": {
@@ -28974,7 +28974,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力すると%2$@のメタデータが失われるため、“%1$@”で元のファイルを置き換えられません。「新しいファイルとして保存」を選んでください。"
+            "value": "出力すると%2$@のメタデータが失われるため、“%1$@”を置き換えられません。「新しいファイルとして保存」を選んでください。"
           }
         },
         "ko": {
@@ -28996,7 +28996,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力すると%2$@が失われるため、“%1$@”で元のファイルを置き換えられません。「新しいファイルとして保存」を選んでください。"
+            "value": "出力すると%2$@が失われるため、“%1$@”を置き換えられません。「新しいファイルとして保存」を選んでください。"
           }
         },
         "ko": {
@@ -29019,7 +29019,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力するとDolby Visionの動的メタデータが失われるため、“%@”で元のファイルを置き換えられません。「新しいファイルとして保存」を選んでください。"
+            "value": "出力するとDolby Visionの動的メタデータが失われるため、“%@”を置き換えられません。「新しいファイルとして保存」を選んでください。"
           }
         },
         "ko": {
@@ -29041,7 +29041,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力するとHDRが失われるため、“%@”で元のファイルを置き換えられません。「新しいファイルとして保存」または「変換」>「SDR」を選ぶと、SDRに変換します。"
+            "value": "出力するとHDRが失われるため、“%@”を置き換えられません。「新しいファイルとして保存」または「変換」>「SDR」を選ぶと、SDRに変換します。"
           }
         },
         "ko": {
@@ -29063,7 +29063,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力すると透明部分が失われるため、“%@”で元のファイルを置き換えられません。「新しいファイルとして保存」を選ぶと、設定した背景色で透明部分を塗りつぶします。"
+            "value": "出力すると透明部分が失われるため、“%@”を置き換えられません。「新しいファイルとして保存」を選ぶと、設定した背景色で透明部分を塗りつぶします。"
           }
         },
         "ko": {
@@ -29660,7 +29660,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@”はすでに指定サイズより小さいです。"
+            "value": "“%@”はすでに指定サイズ未満です。"
           }
         },
         "ko": {
@@ -30823,7 +30823,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この選択に適用できる操作が有効になっていません。"
+            "value": "選択した項目に適用できる有効な操作がありません。"
           }
         },
         "ko": {
@@ -31258,7 +31258,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "元のファイルを置換（ゴミ箱へ移動・取り消し可能）"
+            "value": "元のファイルを置き換える（ゴミ箱へ移動・取り消し可能）"
           }
         },
         "ko": {
@@ -32418,7 +32418,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "元のファイルを上書き"
+            "value": "元のファイルを置き換える"
           }
         },
         "ko": {
@@ -33186,7 +33186,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "hatchzipで展開"
+            "value": "HatchZipで展開"
           }
         },
         "ko": {
@@ -34544,7 +34544,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "カメラやスキャナが付けた名前、ランダムな名前のファイルを名前変更"
+            "value": "カメラ・スキャナ由来やランダムなファイル名を変更"
           }
         },
         "ko": {
@@ -37749,7 +37749,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "元動画のリンクを貼り、MacEaseの「トリミング」で保存する区間を選んでください。"
+            "value": "元動画のリンクを貼り付け、MacEaseの「トリミング」で保存する区間を選んでください。"
           }
         },
         "ko": {
@@ -39577,7 +39577,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "入力は100万画素までです。アニメーション、HDR、透明、8ビットを超える画像には対応していません。"
+            "value": "入力は100万画素までです。アニメーション、HDR、透明部分を含む画像、8ビットを超える画像には対応していません。"
           }
         },
         "ko": {
@@ -39687,7 +39687,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ボーカルと伴奏を、44.1 kHz・ステレオの2つのWAVに保存します。上限5分。"
+            "value": "ボーカルと伴奏を44.1 kHz・ステレオの2つのWAVに保存します。上限5分。"
           }
         },
         "ko": {
@@ -41716,30 +41716,30 @@
         }
       }
     },
-    "Reads your Finder selection for previews, the storage bar and gestures, and sets folder backgrounds.": {
+    "Reads your Finder selection for previews, the storage bar and gestures.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reads your Finder selection for previews, the storage bar and gestures, and sets folder backgrounds."
+            "value": "Reads your Finder selection for previews, the storage bar and gestures."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "プレビュー、ストレージバー、ジェスチャでFinderの選択項目を読み取り、フォルダの背景を設定します。"
+            "value": "プレビュー、ストレージバー、ジェスチャでFinderの選択項目を読み取ります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "미리보기, 저장 공간 막대 및 제스처를 위해 Finder 선택 항목을 읽고, 폴더 배경을 설정합니다."
+            "value": "미리보기, 저장 공간 막대 및 제스처를 위해 Finder 선택 항목을 읽습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "读取访达所选项目，用于预览、存储空间条和手势，并设置文件夹背景。"
+            "value": "读取访达所选项目，用于预览、存储空间条和手势。"
           }
         }
       }
@@ -42455,7 +42455,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "名前は「/」を含まない80文字以内で、ほかと重複しないものにしてください。ファイル名の先頭に付ける文字に、使えない文字がないかも確認してください。"
+            "value": "名前は「/」を含まず重複しない80文字以内にしてください。ファイル名の先頭に付ける文字にも使用できない文字を含めないでください。"
           }
         },
         "ko": {
@@ -42847,7 +42847,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "配布版では「システム設定」→「キーボード」→「キーボードショートカット」→「サービス」の「MacEase…」でクイック検索のショートカットを設定できます。"
+            "value": "配布版では「システム設定」>「キーボード」>「キーボードショートカット」>「サービス」の「MacEase…」でクイック検索のショートカットを設定できます。"
           }
         },
         "ko": {
@@ -45190,7 +45190,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "モザイクとぼかしは一部を復元される場合があります。塗りつぶしは復元できません。"
+            "value": "モザイクとぼかしは一部が復元される場合があります。塗りつぶしは復元できません。"
           }
         },
         "ko": {
@@ -52304,7 +52304,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "MacEaseからFinder機能拡張をオンにできませんでした。開いたシステム設定のウインドウでMacEaseをオンにしてください。"
+            "value": "MacEaseからFinder機能拡張をオンにできませんでした。開いた「システム設定」のウインドウでMacEaseをオンにしてください。"
           }
         },
         "ko": {
@@ -52326,7 +52326,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finder機能拡張がオンになったことをmacOSで確認できませんでした。開いたシステム設定のウインドウでMacEaseをオンにしてください。"
+            "value": "Finder機能拡張がオンになったことをmacOSで確認できませんでした。開いた「システム設定」のウインドウでMacEaseをオンにしてください。"
           }
         },
         "ko": {
@@ -53008,7 +53008,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ダウンロードで1つのメディアファイルが得られませんでした。"
+            "value": "ダウンロードで単一のメディアファイルを作成できませんでした。"
           }
         },
         "ko": {
@@ -53338,7 +53338,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "修復で有効なデータや表示タイミングが変わるため、修復を中止しました。"
+            "value": "有効なデータや表示タイミングが変わるため、修復を中止しました。"
           }
         },
         "ko": {
@@ -53448,7 +53448,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このメディアは、RTMPなどMacEaseがダウンロードしないストリーミング形式でのみ提供されています。"
+            "value": "このメディアはRTMPなど、MacEaseがダウンロードに対応していないストリーミング形式でのみ提供されています。"
           }
         },
         "ko": {
@@ -54523,556 +54523,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "请选择其他名称。"
-          }
-        }
-      }
-    },
-    "Add Folders…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フォルダを追加…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加文件夹…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "폴더 추가…"
-          }
-        }
-      }
-    },
-    "Background image": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "背景の画像"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "背景图像"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "배경 이미지"
-          }
-        }
-      }
-    },
-    "Choose Image…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像を選択…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选取图像…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이미지 선택…"
-          }
-        }
-      }
-    },
-    "Crop image to": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像の切り抜きサイズ"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "图像裁剪尺寸"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이미지 자르기 크기"
-          }
-        }
-      }
-    },
-    "Finder couldn’t set the background for “%@”.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finderで“%@”の背景を設定できませんでした。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "访达无法设置“%@”的背景。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finder에서 ‘%@’의 배경을 설정할 수 없습니다."
-          }
-        }
-      }
-    },
-    "Finder saves the background setting for each folder. Your files aren’t changed.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "背景の設定はFinderがフォルダごとに保存します。ファイルは変更されません。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "背景设置由访达按文件夹保存。你的文件不会更改。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "배경 설정은 Finder가 폴더별로 저장합니다. 파일은 변경되지 않습니다."
-          }
-        }
-      }
-    },
-    "Folder Backgrounds": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フォルダの背景"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "文件夹背景"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "폴더 배경"
-          }
-        }
-      }
-    },
-    "Front Finder window": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最前面のFinderウインドウ"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最前面的访达窗口"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "맨 앞 Finder 윈도우"
-          }
-        }
-      }
-    },
-    "Frosted glass effect": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "すりガラス効果"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "磨砂玻璃效果"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "반투명 유리 효과"
-          }
-        }
-      }
-    },
-    "Full screen": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画面全体"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "整个屏幕"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "전체 화면 크기"
-          }
-        }
-      }
-    },
-    "In the active window, Finder’s sidebar picks up the image’s colors through Liquid Glass. macOS controls the glass style for all apps.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アクティブなウインドウでは、Liquid Glassによって画像の色がFinderのサイドバーにも映ります。ガラスの見え方は、macOSの設定がすべてのアプリに適用されます。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在活跃窗口中，访达边栏会通过Liquid Glass透出图像的颜色。玻璃样式由macOS统一控制，适用于所有App。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "활성 윈도우에서는 Liquid Glass를 통해 이미지의 색상이 Finder 사이드바에도 비칩니다. 유리 스타일은 macOS 설정이 모든 앱에 적용됩니다."
-          }
-        }
-      }
-    },
-    "MacEase can’t set a background for “%@”. Choose a regular folder.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”には背景を設定できません。通常のフォルダを選択してください。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacEase无法为“%@”设置背景。请选取普通文件夹。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "‘%@’에는 배경을 설정할 수 없습니다. 일반 폴더를 선택하십시오."
-          }
-        }
-      }
-    },
-    "MacEase couldn’t check whether “%@” already has a background, so it left it unchanged.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”に背景が設定済みか確認できなかったため、変更しませんでした。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacEase无法确认“%@”是否已有背景，因此未作更改。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "‘%@’에 이미 배경이 있는지 확인할 수 없어 변경하지 않았습니다."
-          }
-        }
-      }
-    },
-    "MacEase couldn’t check your open Finder windows. Close them, then add “%@” again.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "開いているFinderウインドウを確認できませんでした。すべて閉じてから、“%@”をもう一度追加してください。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacEase无法检查打开的访达窗口。请全部关闭，然后重新添加“%@”。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "열려 있는 Finder 윈도우를 확인할 수 없습니다. 모두 닫은 다음 ‘%@’을(를) 다시 추가하십시오."
-          }
-        }
-      }
-    },
-    "Open Appearance Settings": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "外観設定を開く"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开外观设置"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "화면 모드 설정 열기"
-          }
-        }
-      }
-    },
-    "Open in Finder": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finderで開く"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在访达中打开"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finder에서 열기"
-          }
-        }
-      }
-    },
-    "Remove Image and Backgrounds": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像と背景をすべて削除"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除图像和所有背景"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이미지 및 배경 모두 제거"
-          }
-        }
-      }
-    },
-    "Removing a background brings back Finder’s default look. To also clear the folder’s saved setting, choose View > Show View Options in Finder and set Background to Default.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "背景を削除すると、Finderのデフォルトの見た目に戻ります。フォルダに保存された設定も消すには、Finderで「表示」＞「表示オプションを表示」を選び、背景を「デフォルト」にしてください。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除背景后，访达会恢复默认外观。若还要清除文件夹中保存的设置，请在访达中选取“显示”>“查看显示选项”，然后将背景设为“默认”。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "배경을 제거하면 Finder의 기본 모양으로 돌아갑니다. 폴더에 저장된 설정까지 지우려면 Finder에서 보기 > 보기 옵션을 선택하고 배경을 기본으로 설정하십시오."
-          }
-        }
-      }
-    },
-    "Shows the image in the folders you add, in Icon view only. The image keeps its proportions and is cropped from the center. Reopen a folder’s window to see changes.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "追加したフォルダのアイコン表示だけに画像を表示します。画像は縦横比を保ち、中央を基準に切り抜きます。変更を反映するには、フォルダのウインドウを開き直してください。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅在所添加文件夹的图标视图中显示图像。图像保持原有比例，并以中心为基准裁剪。重新打开文件夹窗口即可看到更改。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "추가한 폴더의 아이콘 보기에만 이미지를 표시합니다. 이미지는 비율을 유지하며 가운데를 기준으로 잘립니다. 변경 사항을 보려면 폴더 윈도우를 다시 여십시오."
-          }
-        }
-      }
-    },
-    "Softens and lightens the image so file names stay readable.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画像をぼかして明るくし、ファイル名を読みやすくします。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "柔化并提亮图像，使文件名保持清晰易读。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이미지를 흐리고 밝게 하여 파일 이름을 읽기 쉽게 합니다."
-          }
-        }
-      }
-    },
-    "Start Over": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最初からやり直す"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重新开始"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "처음부터 다시 시작"
-          }
-        }
-      }
-    },
-    "The background couldn’t be updated. Choose another image or try again.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "背景を更新できませんでした。別の画像を選ぶか、もう一度お試しください。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法更新背景。请选取其他图像或重试。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "배경을 업데이트할 수 없습니다. 다른 이미지를 선택하거나 다시 시도하십시오."
-          }
-        }
-      }
-    },
-    "The saved folder backgrounds can’t be read. Start over to set them up again. Images already shown in Finder stay there.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存されたフォルダの背景を読み込めません。「最初からやり直す」で設定し直してください。Finderに表示中の画像はそのまま残ります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法读取已保存的文件夹背景。请点按“重新开始”以重新设置。已在访达中显示的图像会保留。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저장된 폴더 배경을 읽을 수 없습니다. ‘처음부터 다시 시작’을 눌러 다시 설정하십시오. Finder에 이미 표시된 이미지는 그대로 유지됩니다."
-          }
-        }
-      }
-    },
-    "“%@” already has a background set in Finder. MacEase left it unchanged.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”にはFinderで背景が設定されています。変更しませんでした。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”已在访达中设置背景。MacEase未作更改。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "‘%@’에는 이미 Finder에서 설정한 배경이 있습니다. 변경하지 않았습니다."
-          }
-        }
-      }
-    },
-    "“%@” is open in Finder. Close its windows and tabs, then add it again.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”はFinderで開いています。ウインドウとタブを閉じてから、もう一度追加してください。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”已在访达中打开。请关闭其窗口和标签页，然后重新添加。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "‘%@’이(가) Finder에서 열려 있습니다. 윈도우와 탭을 닫은 다음 다시 추가하십시오."
           }
         }
       }

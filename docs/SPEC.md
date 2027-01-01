@@ -1329,7 +1329,7 @@ or OK buttons. Language changes ask before relaunch because active jobs stop.
 | --- | --- |
 | General | Language (System, English, Japanese, Simplified Chinese, Korean), Open at login (on), notifications, Check for updates automatically (on). Saving Results: Save results — Save as new file (default) / Replace original (move original to Trash, Undo); If some content can’t be kept — Ask (default) / Save without it (applies only to results saved as new files; Replace always asks; section 8.2). Menu Bar: Show in menu bar (on), Show recent operations (on, disabled while the status item is hidden). Allow permanent deletion (off). Show Welcome Window… |
 | Finder Menu | One organizer per scope, chosen with **Menu for** (Commands, then each kind and All Files). One list shows MacEase Menu, More and Hidden, plus Finder Menu for Commands, with drag reordering within and across sections and multiple selection, Move Up / Move Down (Option-Command-Up/Down), Move To, a context menu, expandable leaf checkboxes with "n of m items", capability and fixed-item notes, VoiceOver position values, and per-scope Restore Defaults… with confirmation. The last checked leaf of a group cannot be unchecked ("Hide it instead to remove it from the menu."). Options… sheets hold Images/Videos Resolution slots, Videos Compress MB slots and platform presets, Images Compress platform presets, Images/Videos Rotate extra angle (45°), Videos Frame Rate values and Audio Normalize Loudness values, each with one Reset for the sheet. In Commands, Open Terminal Here ▸ Options… chooses the app (Terminal by default; iTerm, Ghostty, Warp, WezTerm and kitty when installed, found by bundle identifier without launching them; Other… opens an application panel); a saved app that no longer exists shows "“name” can’t be found. Choose another application." New File ▸ Options… has Text, Markdown, Rich Text and Word template checkboxes, all on; with none checked New File is left out of menu.json and its row reads "No templates selected". |
-| Finder Windows | Double right-click and hold (both on), individual timing and a configurable radial menu with an interactive preview (section 4.1). Finder Preview: Show Finder Preview (off), with a hint about side placement and dragging the outer edge. Storage Bar: Show storage bar in Finder windows (on), including capacity, selection count and combined file size when available, with the hint "To see it, choose View > Show Status Bar in Finder." while Finder's status bar is hidden. Permissions: Accessibility and Automation status, read without prompting, with Open Settings… when not allowed. Folder Backgrounds (no image or folders by default): Choose Image…, Crop image to (Full screen default, or Front Finder window), Frosted glass effect (off), Add Folders…, per-folder Open in Finder and Remove, Remove Image and Backgrounds (section 25.4). File Types: Source code and text, HTML, Markdown, SVG, PDF, Fonts, Images, Video, Audio, Archives (all on; off uses the macOS preview). Text: code font (System Monospaced or an installed monospaced family), code font size (12, 9–24), wrap long lines (on). Fonts: sample text (empty uses the built-in sample). Trusted Folders: Add Folder… and Remove. Section 25. |
+| Finder Windows | Double right-click and hold (both on), individual timing and a configurable radial menu with an interactive preview (section 4.1). Finder Preview: Show Finder Preview (off), with a hint about side placement and dragging the outer edge. Storage Bar: Show storage bar in Finder windows (on), including capacity, selection count and combined file size when available, with the hint "To see it, choose View > Show Status Bar in Finder." while Finder's status bar is hidden. Permissions: Accessibility and Automation status, read without prompting, with Open Settings… when not allowed. File Types: Source code and text, HTML, Markdown, SVG, PDF, Fonts, Images, Video, Audio, Archives (all on; off uses the macOS preview). Text: code font (System Monospaced or an installed monospaced family), code font size (12, 9–24), wrap long lines (on). Fonts: sample text (empty uses the built-in sample). Trusted Folders: Add Folder… and Remove. Section 25. |
 | Folder Access | Locations: standard and additional folders with access-check status, Add Folder…, Remove from List, Check Access, Show in Finder. Access and Availability: Extension Settings…, Files & Folders…, Full Disk Access…, Refresh. |
 | Images | Default Quality per format, Optimize PNG files when converting, Target-Size Compression (Allow lower resolution, Allow lower frame rate), GIF dithering, Remove Metadata fields (EXIF, GPS, maker notes, comments, XMP, IPTC), Background: Subject to keep (Subject default, or Person), Green Screen color (#00B140), Blue Screen color (#0047BB), Custom Color and blur radius, Color key and its tolerance, Corner color for rotation (transparent when possible or a chosen color), SVG Method (Trace shapes or Embed PNG) and Colors (1–8). |
 | Video | Codec for re-encoding (Auto, H.264, HEVC), Priority (speed or quality), Allow lower resolution and Allow lower frame rate, Corner color, editable frame-rate values, animated-image width/fps/colors/dithering/loop/range defaults for GIF/WebP/APNG, thumbnail format/quality/maximum width, Subject to keep (Person default), transparent-video format. Frame-rate menu values are in Finder Menu > Videos > Frame Rate > Options…. |
@@ -5201,79 +5201,8 @@ media converter component is missing. Reinstall MacEase and retry." Activity
 shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
-### 25.4 Folder backgrounds
-
-**Settings > Finder Windows > Folder Backgrounds** shows one chosen image behind
-the files of each folder the user adds. Nothing runs at launch, watches Finder
-or overlays its windows, and no folder changes until the user adds it.
-
-MacEase sets `background picture`, from Finder's published scripting
-dictionary, on the folder's icon view options. Measured on macOS 27.2.1, Finder:
-
-- shows the picture in Icon view only, and has no such property for List,
-  Column and Gallery views, the sidebar or the toolbar. The sidebar of the
-  active window takes on the picture's colors through Liquid Glass;
-- draws the picture at its point size from the top left, never scales it and
-  leaves the area beyond it plain;
-- shows a change when the folder is next opened, and discards one made while the
-  folder is open in a window or tab;
-- returns no value for an existing picture, and offers no scripted way back to
-  the Default background.
-
-Changing every folder at once would mean changing Finder's own default view
-options. MacEase does not, and that route is untested.
-
-Center-crop the image to the largest screen or, when chosen, to the front Finder
-window's size, keeping its proportions and honoring EXIF orientation. Measure the
-window when that option or an image is chosen, and use the same size for folders
-added later, whose windows must be closed. Without a measured window, use the
-screen. Later window resizing does not update it. Write a JPEG at the display's resolution with a matching DPI.
-Composite transparency onto white, because Finder keeps file names black over a
-picture. Frosted glass effect blurs and lightens the copy.
-
-Each folder has its own generated file in `Finder Backgrounds` in MacEase's
-support folder, beside a copy of the original image. The chosen image itself is
-only read. Changing the image or an option replaces these files without changing
-Finder's settings. Every update and removal is recorded in the settings and backs
-up the previous files first. A failure restores them, and an interrupted change
-settles on the last saved settings when the store next loads. Backups are marked
-as used before they are deleted, so an interrupted cleanup never removes a
-restored file.
-
-Before adding a folder, read its record in the parent folder's `.DS_Store`
-without writing to it. Leave the folder unchanged when:
-
-- it has a color or picture, unless the record names a file MacEase saved
-  for that folder;
-- the record cannot be read or parsed;
-- Finder's default icon view has a custom background;
-- it is open in a Finder window or tab, or an open window cannot be checked;
-- it is a package, a volume's top level or the desktop, or its parent is not
-  writable.
-
-Finder can write a new setting to `.DS_Store` several seconds late (5.2 seconds
-in one measurement). When any folder passes this check, wait 10 seconds once for
-the whole selection. Check open windows before the wait and every second during
-it, and refuse any folder that is open at one of those moments. Then repeat the
-full check for each folder immediately before changing it. Show Checking…
-meanwhile. A background that Finder saves even later
-can still be missed. Adding several folders continues past refused ones and lists
-each reason.
-
-Remove deletes only that folder's generated file, which returns Finder to its
-default look. Finder keeps an unused reference until the user chooses Default in
-its View Options. MacEase remembers every file name it issued to recognize the
-folder later, and never reuses one. Remove Image and Backgrounds also deletes the
-image copy. Updates and removal touch only regular files listed in the saved
-settings, directly inside the managed folder. If those settings are unreadable,
-every change is blocked until Start Over, which forgets them and deletes no
-files. Dark Mode still needs checking on a real Mac.
-
 ## Changelog
 
-- 2027-01-01: Add optional folder backgrounds for Finder's Icon view, with a
-  centered crop, a frosted effect and removal that leaves other files alone
-  (section 25.4).
 - 2027-01-01: Add Simplified Chinese and Korean to the app, Finder extension, preset names and settings search. Replace the Japanese redaction term 墨消し with 一部を隠す, 隠す部分 and 隠し方 (ADR 0129, revising ADR 0106).
 
 - 2027-01-01: Expand Office exports for presentations, documents and

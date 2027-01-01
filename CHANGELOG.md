@@ -12,11 +12,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use MacEase in Simplified Chinese or Korean, including the Finder menu,
   permission requests, preset names and settings search. Choose a language
   in **Settings > General** or follow macOS.
-- Show an image behind the files in folders you choose, from
-  **Settings > Finder Windows > Folder Backgrounds**. The image is cropped
-  from the center without stretching and can have a frosted glass effect. It
-  appears in Icon view only. MacEase leaves folders that already have a
-  background unchanged, and removing one restores Finder's default look.
 
 ### Changed
 
