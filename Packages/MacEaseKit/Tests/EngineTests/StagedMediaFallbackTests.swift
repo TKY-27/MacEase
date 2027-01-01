@@ -728,40 +728,20 @@ private enum FallbackFixtures {
         #expect(leftovers.isEmpty)
     }
 
-    @Test func watchdogTerminatesStalledChildAndLiveDiskMonitorAborts() async throws {
+    @Test func liveDiskMonitorAbortsTranscode() async throws {
         let folder = try TestVolume.makeFolder()
         let support = try TestVolume.makeFolder()
         let tools = try mediaFixtureTools()
-        let stub = folder.appending(path: "stalled-tool.sh")
-        let pidFile = folder.appending(path: "stalled.pid")
-        try Data("#!/bin/sh\necho $$ > \"\(pidFile.path)\"\nexec sleep 30\n".utf8).write(to: stub)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stub.path)
-
-        var timedOutFailure: MediaToolProcess.Failure?
-        do {
-            _ = try await MediaToolProcess().runTyped(
-                executable: stub, arguments: [], directory: folder, tools: tools,
-                captureOutput: false, includeTLSCertificate: false, noProgressTimeout: .seconds(2))
-            Issue.record("expected stalled child to time out")
-        } catch let error as MediaToolProcess.Failure {
-            timedOutFailure = error
-        }
-        #expect(timedOutFailure == .timedOut)
-        let pidText = try String(contentsOf: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-        let pid = try #require(Int32(pidText))
-        #expect(kill(pid, 0) != 0)
-
-        let longClip = folder.appending(path: "disk-drop.wmv")
-        try await FallbackFixtures.runFFmpeg(
-            [
-                "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=20",
-                "-c:v", "wmv2", longClip.path,
-            ], in: folder, tools: tools)
         let queries = Mutex(0)
-        let context = FallbackFixtures.context(in: support)
-        defer { context.removeStaging() }
-        var diskError: EngineError?
-        do {
+        let run = Task {
+            let longClip = folder.appending(path: "disk-drop.wmv")
+            try await FallbackFixtures.runFFmpeg(
+                [
+                    "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=20",
+                    "-c:v", "wmv2", longClip.path,
+                ], in: folder, tools: tools)
+            let context = FallbackFixtures.context(in: support)
+            defer { context.removeStaging() }
             _ = try await StagedMediaFallback.prepareVideo(
                 longClip, context: context,
                 availableBytes: { _ in
@@ -772,14 +752,17 @@ private enum FallbackFixtures {
                     return count == 1 ? 10_000_000_000 : 1_000
                 },
                 diskMonitorInterval: .milliseconds(25))
-            Issue.record("expected live disk drop to abort transcode")
-        } catch let error as EngineError {
-            diskError = error
         }
-        guard case .insufficientDiskSpace(_, let available) = diskError else {
-            Issue.record("expected insufficientDiskSpace on live drop, got \(String(describing: diskError))")
+        guard let outcome = try await MediaToolProcessTests.outcome(of: run, within: .seconds(30)) else {
+            Task { run.cancel() }
+            Issue.record("Timed out waiting for FFmpeg after \(queries.withLock { $0 }) disk checks")
             return
         }
+        guard case .failure(EngineError.insufficientDiskSpace(_, let available)) = outcome else {
+            Issue.record("expected insufficientDiskSpace on live drop, got \(outcome)")
+            return
+        }
+        #expect(queries.withLock { $0 } >= 2)
         #expect(available == 1_000)
     }
 }

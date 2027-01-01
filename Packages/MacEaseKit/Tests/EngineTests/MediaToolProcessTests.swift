@@ -42,7 +42,8 @@ import os
         return condition()
     }
 
-    private static func outcome<Success: Sendable>(
+    // Structured concurrency would await a hung child.
+    static func outcome<Success: Sendable>(
         of run: Task<Success, any Error>, within limit: Duration = hangDeadline
     ) async throws -> Result<Success, any Error>? {
         let finished = Mutex<Result<Success, any Error>?>(nil)
@@ -219,6 +220,27 @@ import os
             executable: Self.shell, arguments: ["-c", script], directory: folder, tools: tools,
             noProgressTimeout: .milliseconds(300), watchdogReset: .transfer(folder))
         #expect(String(decoding: result.stdout, as: UTF8.self).hasSuffix("done\n"))
+    }
+
+    @Test func watchdogTerminatesStalledChild() async throws {
+        let folder = try Self.makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pidFile = folder.appending(path: "stalled.pid")
+        let run = Task {
+            try await MediaToolProcess().runTyped(
+                executable: Self.shell, arguments: ["-c", #"echo $$ > "$1"; exec /bin/sleep 30"#, "sh", pidFile.path],
+                directory: folder, tools: nil, captureOutput: false, includeTLSCertificate: false,
+                noProgressTimeout: .seconds(2))
+        }
+        guard let outcome = try await Self.outcome(of: run) else {
+            Task { run.cancel() }
+            Issue.record("The watchdog did not finish reaping the silent child")
+            return
+        }
+        #expect(throws: MediaToolProcess.Failure.timedOut) { try outcome.get() }
+        let pidText = try String(contentsOf: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        let pid = try #require(Int32(pidText))
+        #expect(!Self.isAlive(pid))
     }
 
     @Test func watchdogStopsWaitingForGrandchildHoldingOutput() async throws {
