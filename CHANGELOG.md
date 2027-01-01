@@ -7,18 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- Use MacEase in Simplified Chinese or Korean, including the Finder menu,
-  permission requests, preset names and settings search. Choose a language
-  in **Settings > General** or follow macOS.
-
-### Changed
-
-- Reword unclear Japanese labels. The redaction tool is now 一部を隠す, and
-  file name prefixes and suffixes say where the text is added.
-
-## [6.0.0] - 2027-01-01
+## [6.0.0] - 2027-01-02
 
 ### Added
 
@@ -47,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Compare custom image or video compression before saving. Video estimates
   use a sample of up to three seconds.
 - Search Settings and transfer portable settings, presets and workflows.
+- Use MacEase in Simplified Chinese or Korean, including the Finder menu,
+  permission requests, preset names and settings search. Choose a language
+  in **Settings > General** or follow macOS.
 
 ### Changed
 
@@ -84,6 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   start with AI Rename and Organize hidden. Existing choices are preserved.
 - Keep update prompts out of gesture menus and in-place extraction off the
   wheel. If the selection changes, cancel the pending action.
+- Reword unclear Japanese labels. The redaction tool is now 一部を隠す, and
+  file name prefixes and suffixes say where the text is added.
 
 ### Fixed
 

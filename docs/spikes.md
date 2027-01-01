@@ -729,8 +729,9 @@ signature checks and review pass. Manual checklist items that cannot be
 run are excluded from this release gate and remain unverified. These
 include the separate macOS 26 manual run and HDR display comparisons.
 The local machine runs macOS 27.2.1. Unobserved behavior on this Mac
-also remains unverified. The exception does not cover known failures or
-apply to later releases.
+also remains unverified. No fluent reader's review of the Simplified
+Chinese and Korean wording is recorded, so it remains unverified too.
+The exception does not cover known failures or apply to later releases.
 
 ## v1.0.0 candidate verification (2026-10-23)
 
