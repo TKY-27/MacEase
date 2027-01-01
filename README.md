@@ -4,7 +4,7 @@
 
 # MacEase
 
-**English | [日本語](README.ja.md)**
+**English | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)**
 
 **Convert, compress, and edit files with a right-click.**
 
@@ -23,6 +23,21 @@ Opening or switching to Finder brings visible MacEase windows to the current Spa
 The storage bar is on by default. In Finder, choose **View > Show Status Bar** to see available space, total capacity and the combined size of selected files. MacEase needs Accessibility to place the bar and Finder Automation to show selection details. If the selection includes a folder or an unknown size, only the count appears.
 
 Double right-click a file for the MacEase menu or hold the right button for a radial menu. Both gestures are on by default and require Accessibility and Finder Automation. In **Settings > Finder Windows**, turn either gesture off or require Option if another app uses it. Choose **Customize and Try…** to assign directions by file type.
+
+<div align="center">
+<table>
+<tr>
+<td align="center" width="50%">
+<strong>Double right-click</strong><br>
+<img src="docs/images/finder-double-click.png" width="330" alt="MacEase menu opened by double right-clicking in Finder">
+</td>
+<td align="center" width="50%">
+<strong>Hold the right button</strong><br>
+<img src="docs/images/finder-radial.gif" width="330" alt="Holding the right mouse button reveals the radial menu in Finder">
+</td>
+</tr>
+</table>
+</div>
 
 If Finder hides the MacEase menu in iCloud Drive, including Desktop and Documents, use either gesture while Finder is active. Use empty space in icon or list view to open actions for the current folder. Empty space on the desktop targets the Desktop folder.
 

@@ -4,7 +4,7 @@
 
 # MacEase
 
-**[English](README.md) | 日本語**
+**[English](README.md) | 日本語 | [简体中文](README.zh-CN.md)**
 
 **右クリックで完結。**
 
@@ -23,6 +23,21 @@ Finder を開いたり、Finder に切り替えたりすると、表示中の Ma
 ストレージバーは初期設定でオンです。Finder の **表示 > ステータスバーを表示** を選ぶと、ウインドウ下部に空き容量・総容量と、選択したファイルの合計サイズが表示されます。バーの表示には「アクセシビリティ」、選択情報の取得には Finder の「オートメーション」権限が必要です。フォルダやサイズ不明の項目を含む場合、選択情報は件数のみ表示します。
 
 ファイルを 2 回続けて右クリックすると MacEase メニューが開き、右ボタンを長押しすると円形メニューが開きます。どちらも初期設定はオンで、アクセシビリティと Finder のオートメーションの許可が必要です。ほかのアプリと操作が重なる場合は、**設定 > Finderウインドウ** で個別にオフにするか、⌥ Option 付きに変更できます。**配置を変更して試す…** でファイルの種類ごとに 6 方向の操作を割り当てられます。
+
+<div align="center">
+<table>
+<tr>
+<td align="center" width="50%">
+<strong>右クリックを 2 回</strong><br>
+<img src="docs/images/finder-double-click.png" width="330" alt="Finder で 2 回続けて右クリックすると開く MacEase メニュー">
+</td>
+<td align="center" width="50%">
+<strong>右ボタンを長押し</strong><br>
+<img src="docs/images/finder-radial.gif" width="330" alt="Finder で右ボタンを長押しすると円形メニューが開く様子">
+</td>
+</tr>
+</table>
+</div>
 
 iCloud Drive と同期中の「書類」や「デスクトップ」で通常の右クリックメニューに MacEase が出ないときも、Finder を手前にしてこの 2 つの操作を使えます。アイコン表示やリスト表示の余白では開いているフォルダ、デスクトップの余白では「デスクトップ」フォルダが対象になります。
 
