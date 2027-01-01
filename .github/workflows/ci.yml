@@ -16,6 +16,7 @@ permissions:
 jobs:
   lint:
     runs-on: macos-26
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -23,7 +24,8 @@ jobs:
       - name: Lint
         run: make lint
 
-  build-and-test:
+  verify:
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
@@ -34,58 +36,8 @@ jobs:
           - name: xcode-27
             runner: xcode-27
             xcode: "27"
-    name: build-${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Select newest stable Xcode ${{ matrix.xcode }}
-        run: |
-          xcode_app="$(printf '%s\n' /Applications/Xcode_${{ matrix.xcode }}*.app | grep -viE 'beta|rc|release_candidate' | sort -V | tail -n 1)"
-          test -d "$xcode_app"
-          sudo xcode-select --switch "$xcode_app"
-          xcodebuild -version
-
-      - name: Cache native dependencies
-        uses: actions/cache@v6
-        with:
-          path: Vendor/build
-          key: deps-${{ matrix.name }}-${{ hashFiles('Vendor/*.lock', 'Vendor/patches/**', 'Vendor/JSONCompare/**', 'Native/HatchZip/**', 'scripts/build-*', 'scripts/*notices*', 'scripts/*sign*', 'scripts/entitlements/*', 'scripts/verify-js-isolation.py', 'Tests/JavaScriptIsolation/**', 'docs/media-tools.md', 'LICENSE') }}
-
-      - name: Fetch the pinned API asset with the workflow token
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Shared runners exhaust the anonymous API limit.
-          mkdir -p Vendor/src/ai-audio
-          url="$(jq -r '.assets[] | select(.name == "gtcrn-grant.json") | .url' Vendor/ai-audio.lock)"
-          [[ "$url" == https://api.github.com/* ]]
-          curl -fsS -A 'Python-urllib/3.11' -H "Authorization: Bearer $GH_TOKEN" -o Vendor/src/ai-audio/gtcrn-grant.json "$url"
-
-      - name: Build dependencies and bundled runtimes
-        id: bootstrap
-        run: make bootstrap
-
-      - name: Test
-        timeout-minutes: 75
-        run: |
-          # SwiftPM buffers console output by bundle.
-          (
-            while sleep 180 >/dev/null 2>&1; do
-              for stream in "$RUNNER_TEMP/tests.jsonl" "$TMPDIR"/swiftpm-test-output-*/event-stream-*.jsonl; do
-                if [[ -s "$stream" ]]; then
-                  tail -n 1 "$stream" | jq -r '.payload | select(.testID) | [.kind, .testID] | @tsv'
-                fi
-              done
-            done
-          ) &
-          reporter=$!
-          trap 'kill "$reporter" 2>/dev/null || true' EXIT
-          make test TEST_EVENTS="$RUNNER_TEMP/tests.jsonl"
-
-      - name: Build app and test host
-        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
-        timeout-minutes: 75
-        run: make -k build test-app
+    uses: ./.github/workflows/ci-toolchain.yml
+    with:
+      name: ${{ matrix.name }}
+      runner: ${{ matrix.runner }}
+      xcode: ${{ matrix.xcode }}

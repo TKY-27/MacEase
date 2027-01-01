@@ -10,7 +10,7 @@ SOURCES := App AppTests FinderSync Packages Tests
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS,arch=arm64' \
 	-derivedDataPath $(DERIVED_DATA)
 
-.PHONY: bootstrap deps media-tools toolkit project build install-dev test test-quick test-download-timing test-build test-age test-feedback test-media-integration bench-features test-app test-device lint format dmg
+.PHONY: bootstrap deps media-tools toolkit project build install-dev test test-quick test-download-timing test-build test-age test-js-isolation test-feedback test-media-integration bench-features test-app test-device lint format dmg
 
 bootstrap:
 	brew list xcodegen cmake meson ninja pkg-config >/dev/null 2>&1 || brew install xcodegen cmake meson ninja pkg-config
@@ -42,7 +42,7 @@ test-feedback: test-app
 
 # Device acceptance already covers these goals.
 ifneq ($(filter test-device,$(MAKECMDGOALS)),)
-project build test test-build test-age test-app: test-device
+project build test test-build test-age test-js-isolation test-app: test-device
 else
 project:
 	for component in media-tools ai-audio macease-age macease-hatchzip swiftoffice; do \
@@ -62,8 +62,7 @@ else
 ifeq ($(PACKAGE_GOALS),test-quick)
 test: TIMING_EXCLUSION := --skip '$(DOWNLOAD_TIMING)'
 endif
-test: test-build test-age
-	"$(MEDIA_TOOLS)/python3" -I -B scripts/verify-js-isolation.py "$(MEDIA_TOOLS)/qjs"
+test: test-build test-age test-js-isolation
 	MACEASE_MEDIA_TOOLS="$(MEDIA_TOOLS)" swift test --no-parallel --force-resolved-versions --package-path $(PACKAGE) \
 		$(TIMING_EXCLUSION) \
 		$(if $(DEVICE_RESULTS),--xunit-output "$(DEVICE_RESULTS)/package.xml") \
@@ -89,6 +88,9 @@ test-build:
 
 test-age:
 	cd Vendor/AgeBridge && GOTOOLCHAIN=local CGO_ENABLED=0 go test -mod=readonly -count=1 ./...
+
+test-js-isolation:
+	"$(MEDIA_TOOLS)/python3" -I -B scripts/verify-js-isolation.py "$(MEDIA_TOOLS)/qjs"
 endif
 
 test-media-integration:

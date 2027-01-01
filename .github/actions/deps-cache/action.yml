@@ -1,0 +1,217 @@
+name: Manage MacEase dependency caches and artifacts
+description: Look up reuse caches, save reuse caches plus mandatory tar artifacts, and restore each dependency component.
+
+inputs:
+  mode:
+    description: Operation mode (lookup, restore, or save)
+    required: true
+  toolchain:
+    description: Toolchain name used to scope inter-job artifact names (e.g. xcode-26)
+    required: false
+    default: ""
+  component:
+    description: Component to save when mode is save (media-tools, toolkit, or native-deps)
+    required: false
+    default: ""
+  media-tools-key:
+    description: Exact cache key for media-tools
+    required: false
+    default: ""
+  toolkit-key:
+    description: Exact cache key for toolkit
+    required: false
+    default: ""
+  native-deps-key:
+    description: Exact cache key for native-deps
+    required: false
+    default: ""
+  media-tools-hit:
+    description: Preflight cache hit flag for media-tools when mode is restore
+    required: false
+    default: "false"
+  toolkit-hit:
+    description: Preflight cache hit flag for toolkit when mode is restore
+    required: false
+    default: "false"
+  native-deps-hit:
+    description: Preflight cache hit flag for native-deps when mode is restore
+    required: false
+    default: "false"
+
+outputs:
+  media-tools-hit:
+    description: Exact cache hit status for media-tools
+    value: ${{ steps.media-tools.outputs.cache-hit }}
+  toolkit-hit:
+    description: Exact cache hit status for toolkit
+    value: ${{ steps.toolkit.outputs.cache-hit }}
+  native-deps-hit:
+    description: Exact cache hit status for native-deps
+    value: ${{ steps.native-deps.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Restore media-tools cache
+      id: media-tools
+      if: ${{ inputs.mode == 'lookup' || (inputs.mode == 'restore' && inputs.media-tools-hit == 'true') }}
+      uses: actions/cache/restore@v6
+      with:
+        path: Vendor/build/media-tools
+        key: ${{ inputs.media-tools-key }}
+        lookup-only: ${{ inputs.mode == 'lookup' }}
+        fail-on-cache-miss: ${{ inputs.mode == 'restore' }}
+
+    - name: Download media-tools artifact
+      if: ${{ inputs.mode == 'restore' && inputs.media-tools-hit != 'true' }}
+      uses: actions/download-artifact@v8
+      with:
+        name: ci-dep-${{ inputs.toolchain }}-media-tools
+        path: ${{ runner.temp }}/ci-dep-media-tools
+
+    - name: Restore toolkit cache
+      id: toolkit
+      if: ${{ inputs.mode == 'lookup' || (inputs.mode == 'restore' && inputs.toolkit-hit == 'true') }}
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          Vendor/build/macease-age
+          Vendor/build/ai-audio
+          Vendor/build/upscaler
+        key: ${{ inputs.toolkit-key }}
+        lookup-only: ${{ inputs.mode == 'lookup' }}
+        fail-on-cache-miss: ${{ inputs.mode == 'restore' }}
+
+    - name: Download toolkit artifact
+      if: ${{ inputs.mode == 'restore' && inputs.toolkit-hit != 'true' }}
+      uses: actions/download-artifact@v8
+      with:
+        name: ci-dep-${{ inputs.toolchain }}-toolkit
+        path: ${{ runner.temp }}/ci-dep-toolkit
+
+    - name: Restore native-deps cache
+      id: native-deps
+      if: ${{ inputs.mode == 'lookup' || (inputs.mode == 'restore' && inputs.native-deps-hit == 'true') }}
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          Vendor/build/CNative.xcframework
+          Vendor/build/macease-hatchzip
+          Vendor/build/swiftoffice
+          Vendor/build/hatchzip-third-party.txt
+          Vendor/build/licenses
+          Vendor/build/.stamp
+        key: ${{ inputs.native-deps-key }}
+        lookup-only: ${{ inputs.mode == 'lookup' }}
+        fail-on-cache-miss: ${{ inputs.mode == 'restore' }}
+
+    - name: Download native-deps artifact
+      if: ${{ inputs.mode == 'restore' && inputs.native-deps-hit != 'true' }}
+      uses: actions/download-artifact@v8
+      with:
+        name: ci-dep-${{ inputs.toolchain }}-native-deps
+        path: ${{ runner.temp }}/ci-dep-native-deps
+
+    - name: Extract downloaded dependency artifacts
+      if: ${{ inputs.mode == 'restore' && (inputs.media-tools-hit != 'true' || inputs.toolkit-hit != 'true' || inputs.native-deps-hit != 'true') }}
+      shell: bash
+      env:
+        HIT_MEDIA_TOOLS: ${{ inputs.media-tools-hit }}
+        HIT_TOOLKIT: ${{ inputs.toolkit-hit }}
+        HIT_NATIVE_DEPS: ${{ inputs.native-deps-hit }}
+      run: |
+        set -euo pipefail
+        extract_archive() {
+          local dir="$1"
+          if [[ -f "$dir/payload.tar.zst" ]]; then
+            zstd -dc "$dir/payload.tar.zst" | tar -xf -
+          elif [[ -f "$dir/payload.tar.gz" ]]; then
+            tar -xzf "$dir/payload.tar.gz"
+          else
+            echo "error: missing dependency archive in $dir" >&2
+            exit 1
+          fi
+        }
+        [[ "$HIT_MEDIA_TOOLS" == "true" ]] || extract_archive "$RUNNER_TEMP/ci-dep-media-tools"
+        [[ "$HIT_TOOLKIT" == "true" ]] || extract_archive "$RUNNER_TEMP/ci-dep-toolkit"
+        [[ "$HIT_NATIVE_DEPS" == "true" ]] || extract_archive "$RUNNER_TEMP/ci-dep-native-deps"
+
+    - name: Save media-tools reuse cache
+      if: ${{ inputs.mode == 'save' && inputs.component == 'media-tools' }}
+      uses: actions/cache/save@v6
+      with:
+        path: Vendor/build/media-tools
+        key: ${{ inputs.media-tools-key }}
+
+    - name: Save toolkit reuse cache
+      if: ${{ inputs.mode == 'save' && inputs.component == 'toolkit' }}
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          Vendor/build/macease-age
+          Vendor/build/ai-audio
+          Vendor/build/upscaler
+        key: ${{ inputs.toolkit-key }}
+
+    - name: Save native-deps reuse cache
+      if: ${{ inputs.mode == 'save' && inputs.component == 'native-deps' }}
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          Vendor/build/CNative.xcframework
+          Vendor/build/macease-hatchzip
+          Vendor/build/swiftoffice
+          Vendor/build/hatchzip-third-party.txt
+          Vendor/build/licenses
+          Vendor/build/.stamp
+        key: ${{ inputs.native-deps-key }}
+
+    - name: Pack dependency artifact
+      if: ${{ inputs.mode == 'save' }}
+      shell: bash
+      env:
+        COMPONENT: ${{ inputs.component }}
+      run: |
+        set -euo pipefail
+        case "$COMPONENT" in
+          media-tools)
+            paths=(Vendor/build/media-tools)
+            ;;
+          toolkit)
+            paths=(Vendor/build/macease-age Vendor/build/ai-audio Vendor/build/upscaler)
+            ;;
+          native-deps)
+            paths=(
+              Vendor/build/CNative.xcframework
+              Vendor/build/macease-hatchzip
+              Vendor/build/swiftoffice
+              Vendor/build/hatchzip-third-party.txt
+              Vendor/build/licenses
+              Vendor/build/.stamp
+            )
+            ;;
+          *)
+            echo "error: unknown component: $COMPONENT" >&2
+            exit 1
+            ;;
+        esac
+        stage="$RUNNER_TEMP/ci-dep-upload-$COMPONENT"
+        rm -rf "$stage"
+        mkdir -p "$stage"
+        # Preserve symlinks and executable permissions across artifact transfer.
+        if command -v zstd >/dev/null 2>&1; then
+          tar -cf - "${paths[@]}" | zstd -T0 -3 -q -o "$stage/payload.tar.zst"
+        else
+          tar -czf "$stage/payload.tar.gz" "${paths[@]}"
+        fi
+
+    - name: Upload dependency artifact
+      if: ${{ inputs.mode == 'save' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: ci-dep-${{ inputs.toolchain }}-${{ inputs.component }}
+        path: ${{ runner.temp }}/ci-dep-upload-${{ inputs.component }}/payload.tar.*
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 0
+        overwrite: true

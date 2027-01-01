@@ -1,0 +1,329 @@
+name: CI Toolchain
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        required: true
+        type: string
+      runner:
+        required: true
+        type: string
+      xcode:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: preflight
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 10
+    outputs:
+      xcode-build: ${{ steps.xcode.outputs.xcode-build }}
+      media-tools-key: ${{ steps.keys.outputs.media-tools-key }}
+      toolkit-key: ${{ steps.keys.outputs.toolkit-key }}
+      native-deps-key: ${{ steps.keys.outputs.native-deps-key }}
+      media-tools-hit: ${{ steps.cache.outputs.media-tools-hit }}
+      toolkit-hit: ${{ steps.cache.outputs.toolkit-hit }}
+      native-deps-hit: ${{ steps.cache.outputs.native-deps-hit }}
+      spm-prefix-key: ${{ steps.keys.outputs.spm-prefix-key }}
+      spm-key: ${{ steps.keys.outputs.spm-key }}
+      has-missing-deps: ${{ steps.plan.outputs.has-missing-deps }}
+      missing-deps: ${{ steps.plan.outputs.missing-deps }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select newest stable Xcode
+        id: xcode
+        env:
+          XCODE_MAJOR: ${{ inputs.xcode }}
+        run: scripts/ci-select-xcode.sh "$XCODE_MAJOR"
+      - name: Compute cache keys
+        id: keys
+        env:
+          TOOLCHAIN_NAME: ${{ inputs.name }}
+          XCODE_BUILD: ${{ steps.xcode.outputs.xcode-build }}
+        run: |
+          python3 scripts/ci-cache-keys.py \
+            --name "$TOOLCHAIN_NAME" \
+            --xcode-build "$XCODE_BUILD" \
+            --github-output "$GITHUB_OUTPUT"
+      - name: Look up dependency caches
+        id: cache
+        uses: ./.github/actions/deps-cache
+        with:
+          mode: lookup
+          media-tools-key: ${{ steps.keys.outputs.media-tools-key }}
+          toolkit-key: ${{ steps.keys.outputs.toolkit-key }}
+          native-deps-key: ${{ steps.keys.outputs.native-deps-key }}
+      - name: Compute missing dependency components
+        id: plan
+        env:
+          HIT_MEDIA_TOOLS: ${{ steps.cache.outputs.media-tools-hit }}
+          HIT_TOOLKIT: ${{ steps.cache.outputs.toolkit-hit }}
+          HIT_NATIVE_DEPS: ${{ steps.cache.outputs.native-deps-hit }}
+        run: |
+          missing="$(jq -cn \
+            --arg m "$HIT_MEDIA_TOOLS" \
+            --arg t "$HIT_TOOLKIT" \
+            --arg n "$HIT_NATIVE_DEPS" \
+            '[if $m != "true" then "media-tools" else empty end,
+              if $t != "true" then "toolkit" else empty end,
+              if $n != "true" then "native-deps" else empty end]')"
+          if [[ "$missing" == "[]" ]]; then
+            printf 'has-missing-deps=false\nmissing-deps=["none"]\n' >>"$GITHUB_OUTPUT"
+          else
+            printf 'has-missing-deps=true\nmissing-deps=%s\n' "$missing" >>"$GITHUB_OUTPUT"
+          fi
+
+  deps:
+    name: deps (${{ matrix.component }})
+    needs: preflight
+    if: ${{ needs.preflight.result == 'success' && needs.preflight.outputs.has-missing-deps == 'true' }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        component: ${{ fromJson(needs.preflight.outputs.missing-deps) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select newest stable Xcode
+        env:
+          XCODE_MAJOR: ${{ inputs.xcode }}
+          EXPECTED_XCODE_BUILD: ${{ needs.preflight.outputs.xcode-build }}
+        run: scripts/ci-select-xcode.sh "$XCODE_MAJOR" "$EXPECTED_XCODE_BUILD"
+      - name: Build media-tools
+        if: ${{ matrix.component == 'media-tools' }}
+        run: |
+          scripts/ci-ensure-tools.sh cmake meson ninja pkg-config
+          scripts/build-media-tools.sh
+      - name: Fetch the pinned API asset with the workflow token
+        if: ${{ matrix.component == 'toolkit' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Shared runners exhaust the anonymous API limit.
+          mkdir -p Vendor/src/ai-audio
+          url="$(jq -r '.assets[] | select(.name == "gtcrn-grant.json") | .url' Vendor/ai-audio.lock)"
+          [[ "$url" == https://api.github.com/* ]]
+          curl -fsS -A 'Python-urllib/3.11' -H "Authorization: Bearer $GH_TOKEN" -o Vendor/src/ai-audio/gtcrn-grant.json "$url"
+      - name: Build toolkit
+        if: ${{ matrix.component == 'toolkit' }}
+        run: |
+          scripts/ci-ensure-tools.sh go python3.11
+          make toolkit
+      - name: Build native dependencies
+        if: ${{ matrix.component == 'native-deps' }}
+        run: |
+          scripts/ci-ensure-tools.sh cmake meson ninja pkg-config cargo
+          scripts/build-deps.sh
+      - name: Save built dependency cache and artifact
+        uses: ./.github/actions/deps-cache
+        with:
+          mode: save
+          toolchain: ${{ inputs.name }}
+          component: ${{ matrix.component }}
+          media-tools-key: ${{ needs.preflight.outputs.media-tools-key }}
+          toolkit-key: ${{ needs.preflight.outputs.toolkit-key }}
+          native-deps-key: ${{ needs.preflight.outputs.native-deps-key }}
+
+  package-build:
+    name: package-build
+    needs: [preflight, deps]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.deps.result == 'success' || needs.deps.result == 'skipped') }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select newest stable Xcode
+        env:
+          XCODE_MAJOR: ${{ inputs.xcode }}
+          EXPECTED_XCODE_BUILD: ${{ needs.preflight.outputs.xcode-build }}
+        run: scripts/ci-select-xcode.sh "$XCODE_MAJOR" "$EXPECTED_XCODE_BUILD"
+      - name: Restore dependencies
+        uses: ./.github/actions/deps-cache
+        with:
+          mode: restore
+          toolchain: ${{ inputs.name }}
+          media-tools-key: ${{ needs.preflight.outputs.media-tools-key }}
+          toolkit-key: ${{ needs.preflight.outputs.toolkit-key }}
+          native-deps-key: ${{ needs.preflight.outputs.native-deps-key }}
+          media-tools-hit: ${{ needs.preflight.outputs.media-tools-hit }}
+          toolkit-hit: ${{ needs.preflight.outputs.toolkit-hit }}
+          native-deps-hit: ${{ needs.preflight.outputs.native-deps-hit }}
+      - name: Regenerate notices and run fast checks
+        run: |
+          scripts/generate-notices.sh
+          scripts/ci-ensure-tools.sh go python3.11
+          make test-build test-age test-js-isolation
+      - name: Restore SwiftPM build cache
+        id: spm-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: Packages/MacEaseKit/.build
+          key: ${{ needs.preflight.outputs.spm-key }}
+          restore-keys: |
+            ${{ needs.preflight.outputs.spm-prefix-key }}
+      - name: Build MacEaseKit tests
+        run: swift build --build-tests --force-resolved-versions --package-path Packages/MacEaseKit
+      - name: Save SwiftPM incremental cache
+        if: ${{ steps.spm-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: Packages/MacEaseKit/.build
+          key: ${{ needs.preflight.outputs.spm-key }}
+      - name: Trim test build, plan shards, and pack artifact
+        run: |
+          python3 scripts/ci-package-shards.py trim --package Packages/MacEaseKit
+          python3 scripts/ci-package-shards.py plan \
+            --package Packages/MacEaseKit \
+            --shards 5 \
+            --output Packages/MacEaseKit/.build/ci-shard-plan.json
+          stage="$RUNNER_TEMP/ci-pkg-bundle-upload"
+          rm -rf "$stage"
+          mkdir -p "$stage"
+          if command -v zstd >/dev/null 2>&1; then
+            tar -C Packages/MacEaseKit -cf - .build | zstd -T0 -3 -q -o "$stage/pkg-bundle.tar.zst"
+          else
+            tar -C Packages/MacEaseKit -czf "$stage/pkg-bundle.tar.gz" .build
+          fi
+      - name: Upload prebuilt test bundle artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-pkg-bundle-${{ inputs.name }}
+          path: ${{ runner.temp }}/ci-pkg-bundle-upload/pkg-bundle.tar.*
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+
+  package-test:
+    name: package-test (${{ matrix.shard }}/5)
+    needs: [preflight, package-build]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.package-build.result == 'success' }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select newest stable Xcode
+        env:
+          XCODE_MAJOR: ${{ inputs.xcode }}
+          EXPECTED_XCODE_BUILD: ${{ needs.preflight.outputs.xcode-build }}
+        run: scripts/ci-select-xcode.sh "$XCODE_MAJOR" "$EXPECTED_XCODE_BUILD"
+      - name: Restore dependencies
+        uses: ./.github/actions/deps-cache
+        with:
+          mode: restore
+          toolchain: ${{ inputs.name }}
+          media-tools-key: ${{ needs.preflight.outputs.media-tools-key }}
+          toolkit-key: ${{ needs.preflight.outputs.toolkit-key }}
+          native-deps-key: ${{ needs.preflight.outputs.native-deps-key }}
+          media-tools-hit: ${{ needs.preflight.outputs.media-tools-hit }}
+          toolkit-hit: ${{ needs.preflight.outputs.toolkit-hit }}
+          native-deps-hit: ${{ needs.preflight.outputs.native-deps-hit }}
+      - name: Download prebuilt test bundle artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ci-pkg-bundle-${{ inputs.name }}
+          path: ${{ runner.temp }}/ci-pkg-bundle
+      - name: Extract prebuilt test bundle
+        run: |
+          if [[ -f "$RUNNER_TEMP/ci-pkg-bundle/pkg-bundle.tar.zst" ]]; then
+            zstd -dc "$RUNNER_TEMP/ci-pkg-bundle/pkg-bundle.tar.zst" | tar -C Packages/MacEaseKit -xf -
+          elif [[ -f "$RUNNER_TEMP/ci-pkg-bundle/pkg-bundle.tar.gz" ]]; then
+            tar -C Packages/MacEaseKit -xzf "$RUNNER_TEMP/ci-pkg-bundle/pkg-bundle.tar.gz"
+          else
+            echo "error: missing prebuilt test bundle archive" >&2
+            exit 1
+          fi
+      - name: Run package test shard
+        timeout-minutes: 25
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+        run: |
+          python3 scripts/ci-package-shards.py run \
+            --package Packages/MacEaseKit \
+            --plan Packages/MacEaseKit/.build/ci-shard-plan.json \
+            --shard "$SHARD_INDEX" \
+            --media-tools "$PWD/Vendor/build/media-tools/bin" \
+            --events "$RUNNER_TEMP/tests-$SHARD_INDEX.jsonl" \
+            --results-dir "$RUNNER_TEMP/xunit-$SHARD_INDEX"
+
+  app-build:
+    name: app-build
+    needs: [preflight, deps]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.deps.result == 'success' || needs.deps.result == 'skipped') }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select newest stable Xcode
+        env:
+          XCODE_MAJOR: ${{ inputs.xcode }}
+          EXPECTED_XCODE_BUILD: ${{ needs.preflight.outputs.xcode-build }}
+        run: scripts/ci-select-xcode.sh "$XCODE_MAJOR" "$EXPECTED_XCODE_BUILD"
+      - name: Restore dependencies
+        uses: ./.github/actions/deps-cache
+        with:
+          mode: restore
+          toolchain: ${{ inputs.name }}
+          media-tools-key: ${{ needs.preflight.outputs.media-tools-key }}
+          toolkit-key: ${{ needs.preflight.outputs.toolkit-key }}
+          native-deps-key: ${{ needs.preflight.outputs.native-deps-key }}
+          media-tools-hit: ${{ needs.preflight.outputs.media-tools-hit }}
+          toolkit-hit: ${{ needs.preflight.outputs.toolkit-hit }}
+          native-deps-hit: ${{ needs.preflight.outputs.native-deps-hit }}
+      - name: Build Debug app and verify signing
+        run: |
+          scripts/generate-notices.sh
+          scripts/ci-ensure-tools.sh xcodegen
+          make build
+
+  app-test:
+    name: app-test
+    needs: [preflight, deps]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.deps.result == 'success' || needs.deps.result == 'skipped') }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select newest stable Xcode
+        env:
+          XCODE_MAJOR: ${{ inputs.xcode }}
+          EXPECTED_XCODE_BUILD: ${{ needs.preflight.outputs.xcode-build }}
+        run: scripts/ci-select-xcode.sh "$XCODE_MAJOR" "$EXPECTED_XCODE_BUILD"
+      - name: Restore dependencies
+        uses: ./.github/actions/deps-cache
+        with:
+          mode: restore
+          toolchain: ${{ inputs.name }}
+          media-tools-key: ${{ needs.preflight.outputs.media-tools-key }}
+          toolkit-key: ${{ needs.preflight.outputs.toolkit-key }}
+          native-deps-key: ${{ needs.preflight.outputs.native-deps-key }}
+          media-tools-hit: ${{ needs.preflight.outputs.media-tools-hit }}
+          toolkit-hit: ${{ needs.preflight.outputs.toolkit-hit }}
+          native-deps-hit: ${{ needs.preflight.outputs.native-deps-hit }}
+      - name: Run app-hosted tests
+        run: |
+          scripts/generate-notices.sh
+          scripts/ci-ensure-tools.sh xcodegen
+          make test-app
