@@ -9,6 +9,8 @@ final class FinderMenuNoteTests: XCTestCase {
         XCTAssertEqual(FinderMenuSettingsView.mediaDownloadNote, key)
         let path = try XCTUnwrap(Bundle.main.path(forResource: "ja", ofType: "lproj"))
         let japanese = try XCTUnwrap(Bundle(path: path))
-        XCTAssertEqual(japanese.localizedString(forKey: key, value: nil, table: nil), "選択した1つのフォルダまたはフォルダの背景。")
+        XCTAssertEqual(
+            japanese.localizedString(forKey: key, value: nil, table: nil),
+            "フォルダを1つ選択したとき、またはフォルダ内の余白を右クリックしたときに表示されます。")
     }
 }
