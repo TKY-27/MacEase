@@ -39,13 +39,16 @@ struct FinderGestureSettings: Codable, Equatable, Sendable {
     enum Size: String, Codable, Sendable {
         case small, standard, large
 
-        var scale: CGFloat {
+        // Even point diameters avoid AppKit frame rounding.
+        var diameter: CGFloat {
             switch self {
-            case .small: 0.85
-            case .standard: 1
-            case .large: 1.15
+            case .small: 286
+            case .standard: 336
+            case .large: 388
             }
         }
+
+        var scale: CGFloat { diameter / 396 }
     }
 
     enum Slot: Codable, Hashable, Sendable {

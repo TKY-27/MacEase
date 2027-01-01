@@ -1,5 +1,7 @@
 import AppKit
 import MenuCatalog
+import SwiftUI
+import Synchronization
 import XCTest
 
 @testable import MacEase
@@ -140,6 +142,15 @@ final class FinderWindowsSettingsTests: XCTestCase {
         XCTAssertNil(FinderRadialMenu.segment(x: 0, y: 0, count: 6))
         XCTAssertNil(FinderRadialMenu.segment(x: 120, y: 0, count: 6))
         XCTAssertNil(FinderRadialMenu.segment(x: 0, y: 200, count: 6))
+        // Rounded outer and inner corners stay unselectable.
+        XCTAssertNil(FinderRadialMenu.segment(x: 90, y: -165, count: 6))
+        XCTAssertNil(FinderRadialMenu.segment(x: -90, y: -165, count: 6))
+        XCTAssertEqual(FinderRadialMenu.segment(x: 80, y: -160, count: 6), 0)
+        XCTAssertEqual(FinderRadialMenu.segment(x: -80, y: -160, count: 6), 0)
+        XCTAssertNil(FinderRadialMenu.segment(x: 28, y: -52, count: 6))
+        XCTAssertNil(FinderRadialMenu.segment(x: -28, y: -52, count: 6))
+        XCTAssertEqual(FinderRadialMenu.segment(x: 27, y: -55, count: 6), 0)
+        XCTAssertEqual(FinderRadialMenu.segment(x: -27, y: -55, count: 6), 0)
     }
 
     func testRadialPinsResolvePresetsByIdentityAndLeaveUnavailableSlotsBlank() throws {
@@ -214,6 +225,141 @@ final class FinderWindowsSettingsTests: XCTestCase {
         XCTAssertNil(FinderRadialMenu.highlight(x: 0, y: -60, travel: 12, armed: true, nodes: nodes))
         XCTAssertNil(FinderRadialMenu.highlight(x: 0, y: 120, travel: 120, armed: true, nodes: nodes))
         XCTAssertEqual(FinderRadialMenu.highlight(x: 0, y: -120, travel: 120, armed: true, nodes: nodes), 0)
+    }
+
+    func testRadialMenuCompactsScaleAndComputesCursorExpansionAnchor() {
+        let visible = CGRect(x: 0, y: 40, width: 1920, height: 1000)
+        XCTAssertEqual(FinderRadialMenu.liveDiameter(for: .small, in: visible), 286)
+        XCTAssertEqual(FinderRadialMenu.liveDiameter(for: .standard, in: visible), 336)
+        XCTAssertEqual(FinderRadialMenu.liveDiameter(for: .large, in: visible), 388)
+        XCTAssertEqual(FinderRadialMenu.liveScale(for: .small, in: visible), 286 / 396, accuracy: 1e-9)
+        XCTAssertEqual(FinderRadialMenu.liveScale(for: .standard, in: visible), 336 / 396, accuracy: 1e-9)
+        XCTAssertEqual(FinderRadialMenu.liveScale(for: .large, in: visible), 388 / 396, accuracy: 1e-9)
+        for size in [FinderGestureSettings.Size.small, .standard, .large] {
+            XCTAssertEqual(FinderRadialMenu.liveScale(for: size, in: visible), size.scale, accuracy: 1e-9)
+            XCTAssertEqual(396 * size.scale, size.diameter)
+        }
+        let compactDisplay = CGRect(x: 0, y: 0, width: 300.7, height: 400)
+        XCTAssertEqual(FinderRadialMenu.liveDiameter(for: .standard, in: compactDisplay), 300)
+        XCTAssertEqual(FinderRadialMenu.liveScale(for: .standard, in: compactDisplay), 300 / 396, accuracy: 1e-9)
+
+        let scale = FinderRadialMenu.liveScale(for: .standard, in: visible)
+        let radius = 198 * scale
+        let centered = FinderRadialMenu.frame(center: CGPoint(x: 960, y: 540), radius: radius, in: visible)
+        let centerAnchor = FinderRadialMenu.expansionAnchor(origin: CGPoint(x: 960, y: 540), in: centered)
+        XCTAssertEqual(centerAnchor.x, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(centerAnchor.y, 0.5, accuracy: 1e-9)
+
+        let topLeftOrigin = CGPoint(x: 20, y: visible.maxY - 20)
+        let topLeftFrame = FinderRadialMenu.frame(center: topLeftOrigin, radius: radius, in: visible)
+        let topLeftAnchor = FinderRadialMenu.expansionAnchor(origin: topLeftOrigin, in: topLeftFrame)
+        XCTAssertEqual(topLeftAnchor.x, 20 / topLeftFrame.width, accuracy: 1e-9)
+        XCTAssertEqual(topLeftAnchor.y, 20 / topLeftFrame.height, accuracy: 1e-9)
+
+        let bottomRightOrigin = CGPoint(x: visible.maxX - 20, y: visible.minY + 20)
+        let bottomRightFrame = FinderRadialMenu.frame(center: bottomRightOrigin, radius: radius, in: visible)
+        let bottomRightAnchor = FinderRadialMenu.expansionAnchor(origin: bottomRightOrigin, in: bottomRightFrame)
+        XCTAssertEqual(bottomRightAnchor.x, 1 - 20 / bottomRightFrame.width, accuracy: 1e-9)
+        XCTAssertEqual(bottomRightAnchor.y, 1 - 20 / bottomRightFrame.height, accuracy: 1e-9)
+
+        let outsideAnchor = FinderRadialMenu.expansionAnchor(
+            origin: CGPoint(x: -50, y: visible.minY - 30), in: topLeftFrame)
+        XCTAssertEqual(outsideAnchor, UnitPoint(x: 0, y: 1))
+        XCTAssertEqual(FinderRadialMenu.expansionAnchor(origin: topLeftOrigin, in: .zero), .center)
+    }
+
+    func testRadialMenuPanelsStayTransparentReuseInstancesAndScaleHitTesting() throws {
+        let primary = try XCTUnwrap(NSScreen.screens.first)
+        let menu = FinderRadialMenu()
+        defer { menu.close() }
+
+        for overlay in [menu.gaugePanel, menu.panel] {
+            XCTAssertFalse(overlay.isOpaque)
+            XCTAssertEqual(overlay.backgroundColor, .clear)
+            XCTAssertFalse(overlay.hasShadow)
+            XCTAssertFalse(overlay.canBecomeKey)
+            XCTAssertFalse(overlay.canBecomeMain)
+            XCTAssertTrue(overlay.ignoresMouseEvents)
+            let container = try XCTUnwrap(overlay.contentView)
+            XCTAssertEqual(container.layer?.isOpaque, false)
+            XCTAssertEqual(container.layer?.backgroundColor?.alpha ?? 0, 0)
+            let host = try XCTUnwrap(container.subviews.first)
+            XCTAssertEqual(host.layer?.isOpaque, false)
+            XCTAssertEqual(host.layer?.backgroundColor?.alpha ?? 0, 0)
+        }
+
+        let visible = primary.visibleFrame
+        let centerScreen = CGPoint(x: visible.midX.rounded(), y: visible.midY.rounded())
+        func quartz(_ appKit: CGPoint) -> CGPoint {
+            CGPoint(x: appKit.x - primary.frame.minX, y: primary.frame.maxY - appKit.y)
+        }
+
+        let nodes: [MenuNode?] = [
+            .command(.copyPath, title: "Copy"),
+            .command(.openTerminal, title: "Terminal"),
+            nil, nil, nil, nil,
+        ]
+        menu.begin(at: quartz(centerScreen), start: ProcessInfo.processInfo.systemUptime, duration: 0.4)
+        XCTAssertFalse(menu.isOpen)
+        XCTAssertTrue(menu.gaugePanel.isVisible)
+        XCTAssertFalse(menu.panel.isVisible)
+
+        menu.open(nodes, size: .standard)
+        let expectedDiameter = FinderRadialMenu.liveDiameter(for: .standard, in: visible)
+        let expectedScale = expectedDiameter / 396
+        XCTAssertTrue(menu.isOpen)
+        XCTAssertTrue(menu.armed)
+        XCTAssertFalse(menu.gaugePanel.isVisible)
+        XCTAssertTrue(menu.panel.isVisible)
+        XCTAssertEqual(menu.panel.frame.width, expectedDiameter)
+        XCTAssertEqual(menu.panel.frame.height, expectedDiameter)
+        XCTAssertEqual(menu.panel.frame.midX, centerScreen.x)
+        XCTAssertEqual(menu.panel.frame.midY, centerScreen.y)
+        XCTAssertEqual(menu.expansionAnchor.x, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(menu.expansionAnchor.y, 0.5, accuracy: 1e-9)
+
+        // Hit radii scale with the compact wheel.
+        menu.move(to: quartz(CGPoint(x: centerScreen.x, y: centerScreen.y + 60 * expectedScale)))
+        XCTAssertEqual(menu.highlighted, 0)
+        XCTAssertEqual(menu.selection, nodes[0])
+
+        let unchanged = Mutex(false)
+        withObservationTracking {
+            _ = menu.highlighted
+            _ = menu.armed
+        } onChange: {
+            unchanged.withLock { $0 = true }
+        }
+        menu.move(to: quartz(CGPoint(x: centerScreen.x, y: centerScreen.y + 120 * expectedScale)))
+        XCTAssertEqual(menu.highlighted, 0)
+        XCTAssertFalse(unchanged.withLock { $0 })
+
+        menu.move(to: quartz(CGPoint(x: centerScreen.x, y: centerScreen.y + 195 * expectedScale)))
+        XCTAssertNil(menu.highlighted)
+        XCTAssertTrue(unchanged.withLock { $0 })
+
+        let reusedPanel = menu.panel
+        let reusedGauge = menu.gaugePanel
+        menu.close()
+        XCTAssertFalse(menu.isOpen)
+        XCTAssertNil(menu.highlighted)
+        XCTAssertNil(menu.selection)
+        XCTAssertFalse(menu.armed)
+        XCTAssertEqual(menu.expansionAnchor, .center)
+        XCTAssertFalse(menu.panel.isVisible)
+        XCTAssertFalse(menu.gaugePanel.isVisible)
+
+        let cornerScreen = CGPoint(x: visible.minX + 10, y: visible.maxY - 10)
+        menu.begin(at: quartz(cornerScreen), start: ProcessInfo.processInfo.systemUptime, duration: 0.4)
+        menu.open(nodes, size: .standard)
+        XCTAssertTrue(menu.panel === reusedPanel)
+        XCTAssertTrue(menu.gaugePanel === reusedGauge)
+        XCTAssertFalse(menu.armed)
+        let expectedCornerAnchor = FinderRadialMenu.expansionAnchor(origin: cornerScreen, in: menu.panel.frame)
+        XCTAssertEqual(menu.expansionAnchor.x, expectedCornerAnchor.x, accuracy: 1e-9)
+        XCTAssertEqual(menu.expansionAnchor.y, expectedCornerAnchor.y, accuracy: 1e-9)
+        XCTAssertLessThan(menu.expansionAnchor.x, 0.2)
+        XCTAssertLessThan(menu.expansionAnchor.y, 0.2)
     }
 
     func testRightDragKeepsBufferedMotionInOrderWithoutCountingItAsAnotherClick() throws {

@@ -92,6 +92,7 @@ final class FinderMenuGestures {
     private var tap: CFMachPort?
     private var finder: NSRunningApplication?
     private var press: Press?
+    private var radialMenu: FinderRadialMenu?
     private var showingMenu = false
     private var revision = 0
 
@@ -140,6 +141,7 @@ final class FinderMenuGestures {
         }
         self.finder = finder
         tap = port
+        if hold != .off, radialMenu == nil { radialMenu = FinderRadialMenu() }
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: port, enable: true)
     }
@@ -149,6 +151,8 @@ final class FinderMenuGestures {
         if let tap { CFMachPortInvalidate(tap) }
         tap = nil
         finish()
+        radialMenu?.close()
+        radialMenu = nil
         finder = nil
     }
 
@@ -239,7 +243,8 @@ final class FinderMenuGestures {
             guard let hit, finder?.isActive == true, let windowID = UInt32(exactly: candidate.click.windowNumber)
             else { return finish() }
             if candidate.trigger == hold, candidate.phase == .firstDown {
-                let wheel = FinderRadialMenu()
+                let wheel = radialMenu ?? FinderRadialMenu()
+                radialMenu = wheel
                 candidate.wheel = wheel
                 wheel.begin(at: point, start: candidate.click.timestamp, duration: settings.holdSpeed.holdInterval)
             }
