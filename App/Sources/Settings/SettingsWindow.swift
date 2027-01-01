@@ -84,26 +84,31 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     private var terms: String {
         switch self {
         case .general:
-            "language login notifications updates menu bar recent save replace original delete trash welcome 言語 ログイン 通知 更新 メニューバー 最近 保存 置換 上書き 削除 ゴミ箱"
+            "language login notifications updates menu bar recent save replace original delete trash welcome 言語 ログイン 通知 更新 メニューバー 最近 保存 置換 上書き 削除 ゴミ箱 语言 登录 通知 更新 菜单栏 最近 保存 替换 删除 废纸篓 언어 로그인 알림 업데이트 메뉴막대 최근 저장 대치 삭제 휴지통"
         case .finderMenu:
-            "quick search shortcut keyboard services developer checksum base64 encoding presets terminal template hidden more order クイック検索 ショートカット キーボード サービス 開発者 チェックサム 文字コード プリセット ターミナル テンプレート 非表示 その他 順序"
+            "quick search shortcut keyboard services developer checksum base64 encoding presets terminal template hidden more order クイック検索 ショートカット キーボード サービス 開発者 チェックサム 文字コード プリセット ターミナル テンプレート 非表示 その他 順序 快速搜索 快捷键 键盘 服务 开发者 校验和 编码 预设 终端 模板 隐藏 更多 顺序 빠른검색 단축키 키보드 서비스 개발자 체크섬 인코딩 프리셋 터미널 템플릿 숨김 더보기 순서"
         case .finderWindows:
-            "preview storage status bar space gesture right click right-click double hold radial wheel speed size accessibility automation font wrap trusted プレビュー ストレージ 空き容量 ジェスチャ 右クリック ダブルクリック 長押し 円形 ラジアル 速度 サイズ アクセシビリティ オートメーション フォント 折り返し 信頼"
-        case .folderAccess: "permission allowed locations monitored volumes アクセス権 許可 監視 ボリューム"
+            "preview storage status bar space gesture right click right-click double hold radial wheel speed size accessibility automation font wrap trusted プレビュー ストレージ 空き容量 ジェスチャ 右クリック ダブルクリック 長押し 円形 ラジアル 速度 サイズ アクセシビリティ オートメーション フォント 折り返し 信頼 预览 储存空间 可用空间 手势 右键 双击 长按 环形 圆形 速度 大小 无障碍 辅助功能 自动化 字体 换行 信任 미리보기 저장공간 여유공간 제스처 오른쪽클릭 이중클릭 길게누르기 원형 속도 크기 손쉬운사용 자동화 서체 줄바꿈 신뢰"
+        case .folderAccess:
+            "permission allowed locations monitored volumes アクセス権 許可 監視 ボリューム 访问权限 允许 监视 宗卷 접근권한 허용 감시 볼륨"
         case .images:
-            "quality jpeg heic webp avif jxl png svg gif metadata gps color background blur rotation 画質 品質 メタデータ 位置情報 背景 ぼかし 回転"
+            "quality jpeg heic webp avif jxl png svg gif metadata gps color background blur rotation 画質 品質 メタデータ 位置情報 背景 ぼかし 回転 画质 质量 元数据 位置 背景 模糊 旋转 화질 품질 메타데이터 위치 배경 흐림 회전"
         case .video:
-            "codec h264 hevc frame rate fps gif thumbnail background rotation transparency コーデック フレームレート サムネイル 背景 回転 透過"
-        case .audio: "bitrate mp3 aac opus vorbis vbr loudness lufs extract ビットレート 音量 ラウドネス 抽出"
-        case .text: "encoding shift jis json indent sort csv pdf dpi layout 文字コード インデント 並べ替え 解像度 配置"
-        case .folders: "duplicates empty exclude rename archive zip tree analysis 重複 空 除外 名前変更 リネーム アーカイブ 圧縮 ツリー 分析"
+            "codec h264 hevc frame rate fps gif thumbnail background rotation transparency コーデック フレームレート サムネイル 背景 回転 透過 编解码器 帧率 缩略图 背景 旋转 透明 코덱 프레임속도 썸네일 배경 회전 투명"
+        case .audio:
+            "bitrate mp3 aac opus vorbis vbr loudness lufs extract ビットレート 音量 ラウドネス 抽出 比特率 音量 响度 提取 비트전송률 음량 라우드니스 추출"
+        case .text:
+            "encoding shift jis json indent sort csv pdf dpi layout 文字コード インデント 並べ替え 解像度 配置 文本编码 缩进 排序 分辨率 布局 텍스트인코딩 들여쓰기 정렬 해상도 레이아웃"
+        case .folders:
+            "duplicates empty exclude rename archive zip tree analysis 重複 空 除外 名前変更 リネーム アーカイブ 圧縮 ツリー 分析 重复 空 排除 重命名 归档 压缩 树 分析 중복 빈폴더 제외 이름변경 아카이브 압축 트리 분석"
         case .intelligence:
-            "ocr apple intelligence recognition language subtitles translation rename 文字認識 言語 字幕 翻訳 名前変更 リネーム"
-        case .organization: "automatic organization policy watch rules categories 自動整理 監視 ルール カテゴリ"
-        case .workflows: "workflow recipe batch actions saved ワークフロー レシピ 一括 アクション"
+            "ocr apple intelligence recognition language subtitles translation rename 文字認識 言語 字幕 翻訳 名前変更 リネーム 文字识别 语言 字幕 翻译 重命名 텍스트인식 언어 자막 번역 이름변경"
+        case .organization:
+            "automatic organization policy watch rules categories 自動整理 監視 ルール カテゴリ 自动整理 监视 规则 类别 자동정리 감시 규칙 카테고리"
+        case .workflows: "workflow recipe batch actions saved ワークフロー レシピ 一括 アクション 工作流程 批量 操作 작업흐름 워크플로 일괄 동작"
         case .advanced:
-            "export import backup restore concurrency token security history undo reset diagnostics logs report 設定 書き出し 読み込み エクスポート インポート バックアップ 復元 同時処理 トークン 履歴 取り消し リセット 診断 ログ 報告"
-        case .about: "version license credits バージョン ライセンス 謝辞"
+            "export import backup restore concurrency token security history undo reset diagnostics logs report 設定 書き出し 読み込み エクスポート インポート バックアップ 復元 同時処理 トークン 履歴 取り消し リセット 診断 ログ 報告 设置 导出 导入 备份 恢复 并发 令牌 历史 撤销 还原 诊断 日志 报告 설정 내보내기 가져오기 백업 복원 동시처리 토큰 기록 실행취소 재설정 진단 로그 보고"
+        case .about: "version license credits バージョン ライセンス 謝辞 版本 许可 致谢 버전 라이선스 감사의말"
         }
     }
 
@@ -125,11 +130,14 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         if HostCommand.allCases.contains(where: { MenuStrings.command($0).localizedStandardContains(term) }) {
             return .commands
         }
-        if ["developer", "開発者", "checksum", "チェックサム", "base64"].contains(where: { $0.localizedStandardContains(term) })
-        {
+        if [
+            "developer", "開発者", "开发者", "개발자", "checksum", "チェックサム", "校验和", "체크섬", "base64",
+        ].contains(where: { $0.localizedStandardContains(term) }) {
             return .any
         }
-        if ["encoding", "文字コード"].contains(where: { $0.localizedStandardContains(term) }) { return .text }
+        if ["encoding", "文字コード", "文本编码", "텍스트 인코딩"].contains(where: { $0.localizedStandardContains(term) }) {
+            return .text
+        }
         let compact = term.filter { !$0.isWhitespace }
         guard
             let op = OperationID.menuOrder.first(where: { operation in

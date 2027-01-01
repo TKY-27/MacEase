@@ -26,6 +26,8 @@ struct GeneralSettingsView: View {
                     Text("System", comment: "Language option that follows macOS").tag(SettingsStore.Language.system)
                     Text(verbatim: "English").tag(SettingsStore.Language.english)
                     Text(verbatim: "日本語").tag(SettingsStore.Language.japanese)
+                    Text(verbatim: "简体中文").tag(SettingsStore.Language.simplifiedChinese)
+                    Text(verbatim: "한국어").tag(SettingsStore.Language.korean)
                 }
                 launchAtLogin
                 notifications

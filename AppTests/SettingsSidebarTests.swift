@@ -24,6 +24,12 @@ final class SettingsSidebarTests: XCTestCase {
         XCTAssertEqual(SettingsPage.sections(matching: "preset"), [[.finderMenu]])
         XCTAssertEqual(SettingsPage.menuScope(matching: "Base64"), .any)
         XCTAssertEqual(SettingsPage.menuScope(matching: "文字コード"), .text)
+        for query in ["右键", "环形", "无障碍", "辅助功能", "오른쪽 클릭", "손쉬운 사용"] {
+            XCTAssertEqual(SettingsPage.sections(matching: query), [[.finderWindows]], query)
+        }
+        for query in ["导入", "가져오기"] { XCTAssertEqual(SettingsPage.sections(matching: query), [[.advanced]], query) }
+        for query in ["校验和", "체크섬"] { XCTAssertEqual(SettingsPage.menuScope(matching: query), .any, query) }
+        for query in ["文本编码", "텍스트 인코딩"] { XCTAssertEqual(SettingsPage.menuScope(matching: query), .text, query) }
         XCTAssertEqual(SettingsPage.sections(matching: "no-matching-setting"), [])
     }
 

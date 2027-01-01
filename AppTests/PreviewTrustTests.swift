@@ -295,6 +295,11 @@ final class PreviewTrustTests: XCTestCase {
             _ = probe.container.webView.accessibilityChildren()
             try await probe.settle(.milliseconds(300))
             let point = NSPoint(x: 40, y: 40)
+            // macOS 27 connects page accessibility asynchronously.
+            let connected = try await PreviewFixtures.waitUntil {
+                probe.webViewAccessibilityHitTest(webPoint: point) != nil
+            }
+            XCTAssertTrue(connected, "page accessibility never connected")
             let webViewHit = try XCTUnwrap(probe.webViewAccessibilityHitTest(webPoint: point))
             let windowHit = try XCTUnwrap(probe.accessibilityHitTest(webPoint: point))
             XCTAssertTrue(windowHit.isEqual(webViewHit))

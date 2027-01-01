@@ -151,6 +151,8 @@ enum QuickAction: Equatable {
         }
     }
 
+    private static let renameTerms = " 連番 连续编号 重命名 일련번호 이름변경 rename"
+
     func matches(_ query: String) -> Bool {
         if query.isEmpty { return true }
         var words = title
@@ -161,13 +163,14 @@ enum QuickAction: Equatable {
                 words += " › " + preset
             }
             switch entry.op {
-            case .folderRename: words += " 連番 rename"
-            case .imageBackground, .videoBackground: words += " 背景 background"
+            case .folderRename: words += Self.renameTerms
+            case .imageBackground, .videoBackground: words += " 背景 배경 background"
             default: break
             }
         case .workflow(let workflow):
             words +=
-                workflow.output == .organize ? " › 連番 rename" : " › \(workflow.output.title) › \(workflow.megabytes)MB"
+                workflow.output == .organize
+                ? " ›" + Self.renameTerms : " › \(workflow.output.title) › \(workflow.megabytes)MB"
         }
         let compact = words.filter { !$0.isWhitespace }
         var terms: [String] = []

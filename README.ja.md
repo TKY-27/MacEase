@@ -1,10 +1,10 @@
-# <img src="docs/images/app-icon.png" width="40" height="40" align="center" alt="アプリアイコン"> MacEase
+# <img src="docs/images/app-icon.png" width="40" height="40" align="absmiddle" alt="アプリアイコン"> MacEase
 
 MacEase は、Finder の右クリックメニューから画像・動画・オーディオ・書類の変換や圧縮、編集、フォルダ整理を Mac 上で行えるオープンソースアプリです。
 
 [インストール](#インストール) · [使用例](#使用例) · [ユーザーガイド](docs/guide.md) · [ソースからビルド](#ソースからビルドする) · [ドキュメント](#ドキュメント)
 
-<img src="docs/images/finder-menu.png" width="460" alt="Finder の右クリックメニューで MacEase を選び、画像の操作一覧を開いた画面">
+<img src="docs/images/finder-menu-ja.png" width="460" alt="Finder の右クリックメニューで MacEase を選び、画像の操作一覧を開いた画面">
 
 PNG 画像を右クリックし、**MacEase → 変換 → JPEG** を選ぶと、同じフォルダに JPEG が保存されます。
 
@@ -16,7 +16,7 @@ Apple Silicon 搭載の Mac と macOS 26 以降が必要です。
 
 1. [公式ダウンロードページ](https://macease-site.pages.dev/ja/#download)から `MacEase-<version>.dmg` をダウンロードし、必要に応じて SHA-256 を照合します。DMG を開き、**MacEase** を **アプリケーション** にドラッグします。
 2. **MacEase** を起動します。配布版は自己署名で Apple の公証を受けていないため、初回起動を macOS がブロックした場合は **システム設定 → プライバシーとセキュリティ → このまま開く** をクリックします。
-3. ウェルカム画面で Finder 拡張機能の **オンにする** をクリックすると、Finder の右クリックメニューから **MacEase** を選べます。
+3. ウェルカム画面で Finder機能拡張の **オンにする** をクリックすると、Finder の右クリックメニューから **MacEase** を選べます。
 
 <details>
 <summary>ターミナルからインストール／リリース証明書を自動検証</summary>
@@ -55,7 +55,7 @@ MacEase が起動している場合は終了してから、次を実行します
 | Word・PowerPoint・Excel を PDF に変換 | DOCX・PPTX・XLSX をまとめて選択し、**変換 → PDF** で各ファイルの隣に PDF を保存 |
 | 文書やスライドを書き出す | DOCX・PPTX の **変換** から PNG・JPEG・SVG はページやスライドごとに、Markdown・HTML・TXT は文書ごとに保存 |
 | Excel の表を書き出す | **変換 → CSV** または **TSV** でシートごとに個別のファイルを保存 |
-| 写真の住所を隠す | **写真を編集…** で `X` キーの **墨消し** から **塗りつぶし** を選び、住所を囲む。墨消しした HDR 写真は別の SDR 画像として保存 |
+| 写真の住所を隠す | **写真を編集…** で `X` キーを押して **一部を隠す** に切り替え、**塗りつぶし** を選んで住所を囲む。一部を隠した HDR 写真は別の SDR 画像として保存 |
 | 動画の不要区間を削除 | **動画を編集…** で不要な場面や無音部分をカット |
 | 動画のオーディオを再圧縮せず抽出 | **オーディオを抽出 → 元のオーディオをそのまま抽出** で音質を変えずにコピー |
 
@@ -70,7 +70,7 @@ MacEase が起動している場合は終了してから、次を実行します
 
 <p>
 <img src="docs/images/convert-ja.png" width="250" alt="Finder の MacEase メニューで変換から JPEG を選択した画面">
-<img src="docs/images/compress-ja.png" width="410" alt="13.4 MB の画像に対して目標サイズ 5 MB を指定した圧縮画面">
+<img src="docs/images/compress-ja.png" width="410" alt="11.5 MB の画像に対して目標サイズ 5 MB を指定した圧縮画面">
 </p>
 
 </details>
@@ -86,7 +86,7 @@ MacEase が起動している場合は終了してから、次を実行します
 <summary>再試行、保存名と連番、形式の記憶、トリミング</summary>
 
 - 解析に失敗した行は **再試行** をクリックするか、入力欄を空にして ⌘R を押すと失敗分を一括で再解析できます。
-- タイトルをクリックすると保存名を変更できます。ダウンロード完了後に APFS ボリューム上で **保存したファイルを連番リネーム…** を選ぶと、**リスト順** の連番と同名で追従する字幕ファイルの件数をプレビューできます。変更と取り消しは字幕ファイルおよび一覧の **Finderで表示** にも連動します。
+- タイトルをクリックすると保存名を変更できます。ダウンロード完了後に APFS ボリューム上で **保存したファイルに連番を付ける…** を選ぶと、**リスト順** の連番と同名で追従する字幕ファイルの件数をプレビューできます。変更と取り消しは字幕ファイルおよび一覧の **Finderで表示** にも連動します。
 - 初回は **元の形式** が選択され、以降は動画とオーディオで最後に選んだ形式を個別に記憶します。
 - **トリミング…** は元動画を一時保存し、指定した最大 8 区間を 1 つの字幕なし MP4 にまとめます。
 
@@ -99,7 +99,7 @@ MacEase が起動している場合は終了してから、次を実行します
 | 右ボタンを 2 回続けてクリック | 右ボタンを長押し |
 | --- | --- |
 | MacEase の操作一覧を直接開きます。 | リングが満ちたら項目へ動かし、ボタンを離して実行します。中央で離すとキャンセルできます。 |
-| <img src="docs/images/finder-double-click.png" width="300" alt="右ボタンのダブルクリックで直接開く MacEase の操作一覧"> | <img src="docs/images/finder-radial.gif" width="300" alt="右ボタンの長押しで放射状メニューを開いて変換を選ぶ操作"> |
+| <img src="docs/images/finder-double-click-ja.png" width="300" alt="右ボタンのダブルクリックで直接開く MacEase の操作一覧"> | <img src="docs/images/finder-radial-ja.gif" width="300" alt="右ボタンの長押しで放射状メニューを開いて変換を選ぶ操作"> |
 
 どちらも初期設定はオンで、アクセシビリティと Finder のオートメーション権限が必要です。他のアプリと操作が重なる場合は、**設定 → Finderウインドウ** で操作ごとにオフにするか、⌥ キーとの併用に変更できます。放射状メニューの項目は **配置を変更して試す…** からファイルの種類ごとに 6 方向へ割り当てられます。
 
@@ -127,7 +127,7 @@ iCloud Drive と同期中の「書類」や「デスクトップ」で標準の�
 
 <p>
 <img src="docs/images/folder-ja.png" width="205" alt="フォルダを右クリックしたときの MacEase メニュー">
-<img src="docs/images/activity-run-ja.png" width="420" alt="48 枚中 31 枚の変換が進んでいるアクティビティ画面">
+<img src="docs/images/activity-run-ja.png" width="420" alt="48 枚中 34 枚の変換が完了したアクティビティ画面">
 </p>
 
 <img src="docs/images/settings-finder-ja.png" width="640" alt="画像の右クリックメニューに表示する操作の設定画面">

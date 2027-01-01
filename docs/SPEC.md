@@ -78,13 +78,15 @@ scope below. Windows backend behavior is not an acceptance criterion.
 | Core logic | Local Swift package `Packages/MacEaseKit`, tested with `swift test` |
 | Formatting and lint | `swift format` (bundled with the toolchain) with `.swift-format`, plus `scripts/check-comments.py` (`< 8 words`); warnings are errors |
 | License | MIT |
-| UI languages | English and Japanese |
+| UI languages | English, Japanese, Simplified Chinese and Korean |
 
 Japanese follows macOS's own terms where macOS has one: Audio is **オーディオ**
-(音声 only in speech terms such as 音声認識 and spoken language), Redact and
-redaction are **墨消し**, and a colour control or colour choice is **カラー**
-(画面からカラーを取得, カスタムカラー); established compounds such as 背景色, 色温度,
-色合い and counts such as 8色 keep 色. A test lists the replaced variants (ADR 0106).
+(音声 only in speech terms such as 音声認識 and spoken language), and a colour
+control or colour choice is **カラー** (画面からカラーを取得, カスタムカラー);
+established compounds such as 背景色, 色温度, 色合い and counts such as 8色 keep 色
+(ADR 0106). Where macOS's term does not tell people what a control does, plain
+wording wins: Redact is **一部を隠す**, a redaction is **隠す部分** and its style is
+**隠し方** (ADR 0129). A test lists the replaced variants.
 
 APIs that exist only in the macOS 27 SDK live in one file per feature, wrapped in
 `#if compiler(>=6.4)` and `#available(macOS 27, *)`, so the project builds with
@@ -1325,9 +1327,9 @@ or OK buttons. Language changes ask before relaunch because active jobs stop.
 
 | Page | Settings and defaults |
 | --- | --- |
-| General | Language (System, English, Japanese), Open at login (on), notifications, Check for updates automatically (on). Saving Results: Save results — Save as new file (default) / Replace original (move original to Trash, Undo); If some content can’t be kept — Ask (default) / Save without it (applies only to results saved as new files; Replace always asks; section 8.2). Menu Bar: Show in menu bar (on), Show recent operations (on, disabled while the status item is hidden). Allow permanent deletion (off). Show Welcome Window… |
+| General | Language (System, English, Japanese, Simplified Chinese, Korean), Open at login (on), notifications, Check for updates automatically (on). Saving Results: Save results — Save as new file (default) / Replace original (move original to Trash, Undo); If some content can’t be kept — Ask (default) / Save without it (applies only to results saved as new files; Replace always asks; section 8.2). Menu Bar: Show in menu bar (on), Show recent operations (on, disabled while the status item is hidden). Allow permanent deletion (off). Show Welcome Window… |
 | Finder Menu | One organizer per scope, chosen with **Menu for** (Commands, then each kind and All Files). One list shows MacEase Menu, More and Hidden, plus Finder Menu for Commands, with drag reordering within and across sections and multiple selection, Move Up / Move Down (Option-Command-Up/Down), Move To, a context menu, expandable leaf checkboxes with "n of m items", capability and fixed-item notes, VoiceOver position values, and per-scope Restore Defaults… with confirmation. The last checked leaf of a group cannot be unchecked ("Hide it instead to remove it from the menu."). Options… sheets hold Images/Videos Resolution slots, Videos Compress MB slots and platform presets, Images Compress platform presets, Images/Videos Rotate extra angle (45°), Videos Frame Rate values and Audio Normalize Loudness values, each with one Reset for the sheet. In Commands, Open Terminal Here ▸ Options… chooses the app (Terminal by default; iTerm, Ghostty, Warp, WezTerm and kitty when installed, found by bundle identifier without launching them; Other… opens an application panel); a saved app that no longer exists shows "“name” can’t be found. Choose another application." New File ▸ Options… has Text, Markdown, Rich Text and Word template checkboxes, all on; with none checked New File is left out of menu.json and its row reads "No templates selected". |
-| Finder Windows | Double right-click and hold (both on), individual timing and a configurable radial menu with an interactive preview (section 4.1). Finder Preview: Show Finder Preview (off), with a hint about side placement and dragging the outer edge. Storage Bar: Show storage bar in Finder windows (on), including capacity, selection count and combined file size when available, with the hint "To see it, choose View > Show Status Bar in Finder." while Finder's status bar is hidden. Permissions: Accessibility and Automation status, read without prompting, with Open Settings… when not allowed. File Types: Source code and text, HTML, Markdown, SVG, PDF, Fonts, Images, Video, Audio, Archives (all on; off uses the macOS preview). Text: code font (System Monospaced or an installed monospaced family), code font size (12, 9–24), wrap long lines (on). Fonts: sample text (empty uses the built-in sample). Trusted Folders: Add Folder… and Remove. Section 25. |
+| Finder Windows | Double right-click and hold (both on), individual timing and a configurable radial menu with an interactive preview (section 4.1). Finder Preview: Show Finder Preview (off), with a hint about side placement and dragging the outer edge. Storage Bar: Show storage bar in Finder windows (on), including capacity, selection count and combined file size when available, with the hint "To see it, choose View > Show Status Bar in Finder." while Finder's status bar is hidden. Permissions: Accessibility and Automation status, read without prompting, with Open Settings… when not allowed. Folder Backgrounds (no image or folders by default): Choose Image…, Crop image to (Full screen default, or Front Finder window), Frosted glass effect (off), Add Folders…, per-folder Open in Finder and Remove, Remove Image and Backgrounds (section 25.4). File Types: Source code and text, HTML, Markdown, SVG, PDF, Fonts, Images, Video, Audio, Archives (all on; off uses the macOS preview). Text: code font (System Monospaced or an installed monospaced family), code font size (12, 9–24), wrap long lines (on). Fonts: sample text (empty uses the built-in sample). Trusted Folders: Add Folder… and Remove. Section 25. |
 | Folder Access | Locations: standard and additional folders with access-check status, Add Folder…, Remove from List, Check Access, Show in Finder. Access and Availability: Extension Settings…, Files & Folders…, Full Disk Access…, Refresh. |
 | Images | Default Quality per format, Optimize PNG files when converting, Target-Size Compression (Allow lower resolution, Allow lower frame rate), GIF dithering, Remove Metadata fields (EXIF, GPS, maker notes, comments, XMP, IPTC), Background: Subject to keep (Subject default, or Person), Green Screen color (#00B140), Blue Screen color (#0047BB), Custom Color and blur radius, Color key and its tolerance, Corner color for rotation (transparent when possible or a chosen color), SVG Method (Trace shapes or Embed PNG) and Colors (1–8). |
 | Video | Codec for re-encoding (Auto, H.264, HEVC), Priority (speed or quality), Allow lower resolution and Allow lower frame rate, Corner color, editable frame-rate values, animated-image width/fps/colors/dithering/loop/range defaults for GIF/WebP/APNG, thumbnail format/quality/maximum width, Subject to keep (Person default), transparent-video format. Frame-rate menu values are in Finder Menu > Videos > Frame Rate > Options…. |
@@ -3112,7 +3114,7 @@ and cloud workflows are not parity requirements.
 ### 8.14 ZIP browsing
 
 Browse Contents opens a resizable window at normal level. Each window owns its
-tasks and temporary content. It supports English and Japanese, keyboard
+tasks and temporary content. It supports every UI language, keyboard
 navigation and system appearance settings.
 
 **Browse Contents.** The menu requires one ZIP. A seekable libarchive reader
@@ -3164,7 +3166,10 @@ User edits are stored in `~/Library/Application Support/MacEase/platform-presets
 and win over the bundled file per preset ID. Settings > Finder Menu can reset each
 preset.
 
-Schema: `{ "id", "name": {"en", "ja"}, "image": {...}?, "gif": {...}?, "video": {...}?, "audio": {...}? }`
+Compress menu items show an edited name with or without a size limit. Unedited
+names keep the menu's own wording, such as Instagram Reels for video.
+
+Schema: `{ "id", "name": {"en", "ja", "zh-Hans", "ko"}, "image": {...}?, "gif": {...}?, "video": {...}?, "audio": {...}? }`
 with optional fields `maxBytes`, `maxWidth`, `maxHeight`, `maxFrames`,
 `maxDurationSeconds`, `aspect` (`{"min": "4:5", "max": "1.91:1", "fit": "crop"}`,
 fit `crop` or `letterbox`), `formats` (accepted formats; the source format is
@@ -3421,15 +3426,20 @@ ignored until the next check.
 
 ## 15. Localization
 
-- String Catalogs for English (development language) and Japanese in the app and
-  the extension.
+- String Catalogs for English (development language), Japanese, Simplified
+  Chinese (`zh-Hans`) and Korean (`ko`) in the app and the extension.
+- System uses the first supported language in the macOS preferences, otherwise
+  English. Traditional Chinese alone therefore shows English.
+- Presets saved before ADR 0129 lack `zh-Hans` and `ko` names. They show the
+  bundled name while the English name is unedited, otherwise the edited English.
 - The host writes localized menu titles into the menu file in its own UI
   language, so the Finder menu always matches the app's language setting.
 - Formats and units use the current locale; file sizes use `ByteCountFormatter`
   with decimal units.
-- Every catalog key has a Japanese value with the same placeholders, and every
-  `NS…UsageDescription` of the app and its extensions has English and
-  Japanese; an app-hosted test enforces both. Japanese uses one term per
+- Every catalog key has a Japanese, Simplified Chinese and Korean value with
+  the same placeholders, and every `NS…UsageDescription` of the app and its
+  extensions has all four languages. App-hosted tests enforce both and check
+  that the app and extension ship every selectable language. Japanese uses one term per
   concept, no space between Latin and Japanese text, full-width parentheses
   and `：` before a reason, and 取り消す for Undo (元に戻す remains Revert).
 
@@ -3557,17 +3567,30 @@ the signed app and verify it before replacement. Keep all bundled tools and mode
   `make install-dev` installs and opens `MacEase Dev.app` in `/Applications`
   signed with a persistent local development identity so TCC grants survive
   rebuilds.
-- **CI (`.github/workflows/ci.yml`)** on pushes and pull requests to `main`:
+- **CI (`.github/workflows/ci.yml` → `.github/workflows/ci-toolchain.yml`)** on
+  pushes and pull requests to `main`:
   - `lint` on `macos-26`: `make lint` (`swift format lint --strict --recursive`
     plus comment checks and the Finder boundary probe in `scripts/check-finder.sh`).
-  - `build-xcode-26` on `macos-26` with the newest stable Xcode 26: restore or
-    build cached native dependencies and bundled runtimes (`make bootstrap`,
-    prefetching the pinned GitHub API asset with the workflow token), run
-    `make test` (script regressions, QuickJS isolation, Go `age` bridge and
-    sequential Swift package tests with locked resolution), `make -k build test-app`
-    for the Debug build, signature verification and DebugTests host.
-  - `build-xcode-27` on the `xcode-27` image (generally available since
-    2026-10-15) with Xcode 27: the same steps.
+  - `verify` matrix across `xcode-26` (`macos-26`, newest stable Xcode 26) and
+    `xcode-27` (`xcode-27` image, generally available since 2026-10-15, newest
+    stable Xcode 27), resolving symlinked bundles to exclude beta/RC aliases
+    and asserting the same Xcode build number across every job:
+    - `preflight` + `deps`: look up exact-hashed reuse caches for the three
+      independent dependency components (`media-tools`, `toolkit` with the
+      pinned GitHub API asset fetched via the read-only workflow token, and
+      `native-deps`); build only missing components in parallel, save reuse
+      caches immediately on build success, and upload `tar` artifacts for
+      mandatory inter-job handoff (including read-only fork PRs).
+    - `package-build` + 5-shard `package-test`: regenerate notices
+      (`scripts/generate-notices.sh`), run `make test-build test-age
+      test-js-isolation`, build `MacEaseKit` tests once with locked resolution
+      (reusing an incremental SwiftPM cache), transfer the trimmed test bundle
+      and shard plan via `tar` artifact, and run all 5 shards in parallel with
+      `swift test --skip-build --no-parallel` and exact test-count verification
+      (ADR 0060).
+    - `app-build` and `app-test`: run `make build` (Debug build and Mach-O
+      signature verification) and `make test-app` (`DebugTests` host) on
+      separate clean runners in parallel with the package pipeline.
 - **Signing.** Releases are signed with a self-signed code-signing certificate
   ("MacEase Release"), not notarized. A stable certificate keeps macOS privacy
   grants (TCC) and the Finder extension's enabled state across updates, which
@@ -3738,7 +3761,7 @@ internal destinations require output verification. This adds no PDF text editor.
 ### 20.4 Verification and release
 
 Implement independent output and recovery checks, actual Finder/Services flows,
-English/Japanese, light/dark, keyboard and accessibility behavior. Measure
+every UI language, light/dark, keyboard and accessibility behavior. Measure
 photo preparation/interaction/memory, video preparation/seeking/export, and
 watcher idle load against the same baseline fixtures on the available Mac.
 Do not claim speedups that measurements do not establish.
@@ -3818,8 +3841,8 @@ new selection; no implicit use of a different file at the same path.
 ### 21.3 UI and release acceptance
 
 Inspect every panel and settings page, Activity, Welcome, editors, ZIP browsing,
-organization and Finder/Services entry points. Verify English and
-Japanese, light/dark, minimum/normal sizes, long names, empty/loading/error and
+organization and Finder/Services entry points. Verify every UI
+language, light/dark, minimum/normal sizes, long names, empty/loading/error and
 disabled states and keyboard focus. The editor action row uses
 consistent native controls without duplicate menu indicators or glass layers.
 
@@ -3853,7 +3876,7 @@ them, fake an origin, or reach LAN, intranet or proxy-only sources. Known
 limitation: helpers connect directly and ignore system proxies, so a network
 that allows web access only through a proxy cannot download.
 
-Failure reasons are distinct, in English and Japanese: login required, region
+Failure reasons are distinct, in every UI language: login required, region
 restriction, refusal, rate limit (HTTP 429, with advice to wait before retrying),
 network failure, unsupported site or URL,
 unavailable format, private or local address, a streaming format MacEase does
@@ -4204,7 +4227,7 @@ Verify on-demand progress, immediate dismissal of successful jobs,
 determinate/indeterminate stages, parallel events, preference migration and
 official-site update actions.
 
-Run build, strict lint and device tests, English/Japanese and light/dark window
+Run build, strict lint and device tests, UI-language and light/dark window
 checks, keyboard operation, macOS 26 VM checks, and independent fresh review.
 Preserve the existing signing identity, settings/history and disabled Actions.
 Publish from the final v2.2.0 tag with signed DMG, SHA-256, release notes and
@@ -4298,7 +4321,7 @@ cancels waveform, trim and seek work, stops playback and removes preview staging
 Show offered video dimensions, excluding storyboard and audio-only streams from
 resolution choices. A single offered resolution must be understandable without
 inventing smaller source formats. Settings remain usable at the minimum size
-in both languages and appearances. Missing HLS/DASH fragments fail instead of
+in every UI language and both appearances. Missing HLS/DASH fragments fail instead of
 publishing a shortened result. Strict decoding remains mandatory. A narrowly
 recognized trailing empty H.264 type-zero filler may be removed by packet copy
 only after a strict failure, with identical retained packet hashes and times
@@ -4316,8 +4339,8 @@ preview/export consistency, configuration isolation, cancellation and Undo.
 Record existing proof, new findings, actual checks and unverified behavior.
 Keep independent MP3 quality/bandwidth/duration/channel/tag tests while replacing
 the obsolete encoder, and test trim through the real app model. Build, strict
-lint, device/package tests, app tests, physical interaction checks, English and
-Japanese layouts, light/dark and macOS 26 smoke checks remain required. Fix
+lint, device/package tests, app tests, physical interaction checks, layouts in every
+UI language, light/dark and macOS 26 smoke checks remain required. Fix
 material review findings without weakening acceptance.
 
 The owner superseded the earlier commit-only delivery on 2026-11-05 with
@@ -5178,7 +5201,80 @@ media converter component is missing. Reinstall MacEase and retry." Activity
 shows **Converting input** with progress before the operation's own phases.
 Staging is removed on completion, cancellation and the next launch.
 
+### 25.4 Folder backgrounds
+
+**Settings > Finder Windows > Folder Backgrounds** shows one chosen image behind
+the files of each folder the user adds. Nothing runs at launch, watches Finder
+or overlays its windows, and no folder changes until the user adds it.
+
+MacEase sets `background picture`, from Finder's published scripting
+dictionary, on the folder's icon view options. Measured on macOS 27.2.1, Finder:
+
+- shows the picture in Icon view only, and has no such property for List,
+  Column and Gallery views, the sidebar or the toolbar. The sidebar of the
+  active window takes on the picture's colors through Liquid Glass;
+- draws the picture at its point size from the top left, never scales it and
+  leaves the area beyond it plain;
+- shows a change when the folder is next opened, and discards one made while the
+  folder is open in a window or tab;
+- returns no value for an existing picture, and offers no scripted way back to
+  the Default background.
+
+Changing every folder at once would mean changing Finder's own default view
+options. MacEase does not, and that route is untested.
+
+Center-crop the image to the largest screen or, when chosen, to the front Finder
+window's size, keeping its proportions and honoring EXIF orientation. Measure the
+window when that option or an image is chosen, and use the same size for folders
+added later, whose windows must be closed. Without a measured window, use the
+screen. Later window resizing does not update it. Write a JPEG at the display's resolution with a matching DPI.
+Composite transparency onto white, because Finder keeps file names black over a
+picture. Frosted glass effect blurs and lightens the copy.
+
+Each folder has its own generated file in `Finder Backgrounds` in MacEase's
+support folder, beside a copy of the original image. The chosen image itself is
+only read. Changing the image or an option replaces these files without changing
+Finder's settings. Every update and removal is recorded in the settings and backs
+up the previous files first. A failure restores them, and an interrupted change
+settles on the last saved settings when the store next loads. Backups are marked
+as used before they are deleted, so an interrupted cleanup never removes a
+restored file.
+
+Before adding a folder, read its record in the parent folder's `.DS_Store`
+without writing to it. Leave the folder unchanged when:
+
+- it has a color or picture, unless the record names a file MacEase saved
+  for that folder;
+- the record cannot be read or parsed;
+- Finder's default icon view has a custom background;
+- it is open in a Finder window or tab, or an open window cannot be checked;
+- it is a package, a volume's top level or the desktop, or its parent is not
+  writable.
+
+Finder can write a new setting to `.DS_Store` several seconds late (5.2 seconds
+in one measurement). When any folder passes this check, wait 10 seconds once for
+the whole selection. Check open windows before the wait and every second during
+it, and refuse any folder that is open at one of those moments. Then repeat the
+full check for each folder immediately before changing it. Show Checking…
+meanwhile. A background that Finder saves even later
+can still be missed. Adding several folders continues past refused ones and lists
+each reason.
+
+Remove deletes only that folder's generated file, which returns Finder to its
+default look. Finder keeps an unused reference until the user chooses Default in
+its View Options. MacEase remembers every file name it issued to recognize the
+folder later, and never reuses one. Remove Image and Backgrounds also deletes the
+image copy. Updates and removal touch only regular files listed in the saved
+settings, directly inside the managed folder. If those settings are unreadable,
+every change is blocked until Start Over, which forgets them and deletes no
+files. Dark Mode still needs checking on a real Mac.
+
 ## Changelog
+
+- 2027-01-01: Add optional folder backgrounds for Finder's Icon view, with a
+  centered crop, a frosted effect and removal that leaves other files alone
+  (section 25.4).
+- 2027-01-01: Add Simplified Chinese and Korean to the app, Finder extension, preset names and settings search. Replace the Japanese redaction term 墨消し with 一部を隠す, 隠す部分 and 隠し方 (ADR 0129, revising ADR 0106).
 
 - 2027-01-01: Expand Office exports for presentations, documents and
   workbooks. Protect hidden content during conversion (ADR 0128).

@@ -62,7 +62,7 @@ public enum AINaming {
     }
 
     private static func languageName(_ code: String) -> String {
-        Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code
+        Locale(identifier: "en").localizedString(forIdentifier: code) ?? code
     }
 
     /// Letters, digits, spaces, hyphens; at most 60.

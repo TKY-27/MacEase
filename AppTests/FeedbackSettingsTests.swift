@@ -37,4 +37,21 @@ final class FeedbackSettingsTests: XCTestCase {
         settings.language = .japanese
         XCTAssertEqual(updates.officialDownloadURL.absoluteString, "https://macease-site.pages.dev/ja/#download")
     }
+
+    func testSystemLanguageOpensTheDownloadPageInTheLanguageTheAppShows() throws {
+        for (preferences, path) in [
+            (["fr-FR", "ja-JP"], "ja/"), (["ja-JP"], "ja/"), (["ko-KR", "ja-JP"], ""), (["zh-Hans-CN"], ""),
+            (["fr-FR"], ""),
+        ] {
+            let defaults = try makeIsolatedDefaults()
+            let updates = UpdateChecker(
+                settings: SettingsStore(defaults: defaults), defaults: defaults,
+                systemLocalization: Bundle.preferredLocalizations(
+                    from: Bundle.main.localizations, forPreferences: preferences
+                ).first)
+            XCTAssertEqual(
+                updates.officialDownloadURL.absoluteString, "https://macease-site.pages.dev/\(path)#download",
+                "\(preferences)")
+        }
+    }
 }

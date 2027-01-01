@@ -74,7 +74,10 @@ final class QuickActionTests: XCTestCase {
         let folder = URL(filePath: "/photos", directoryHint: .isDirectory)
         XCTAssertEqual(rename.matchingInputs(selection + [folder]), [folder])
         XCTAssertFalse(QuickAction.workflow(SavedWorkflow(name: "Large", megabytes: 15)).matches("5mb"))
-        XCTAssertTrue(QuickAction.operation(rename).matches("連番"))
+        for query in ["連番", "重命名", "이름 변경"] {
+            XCTAssertTrue(QuickAction.operation(rename).matches(query), query)
+        }
+        XCTAssertEqual(choices.filter { $0.matches("배경") }, [.operation(background)])
         XCTAssertTrue(QuickAction.operation(mp4).matches("mp4"))
     }
 
@@ -105,6 +108,30 @@ final class QuickActionTests: XCTestCase {
             XCTAssertEqual(
                 OperationPlanner.options(for: entry.op, preset: entry.preset, settings: settings), .document(output))
         }
+    }
+
+    func testEditedPresetNamesReachTheMenuWithOrWithoutASizeLimit() throws {
+        var settings = Settings()
+        func title(_ op: OperationID, _ id: String) -> String { MenuStrings.preset(op, id, settings: settings) }
+        func edit(_ id: String, _ change: (inout PlatformPreset) -> Void) throws {
+            let index = try XCTUnwrap(settings.platformPresets.firstIndex { $0.id == id })
+            change(&settings.platformPresets[index])
+        }
+        XCTAssertEqual(title(.imageCompress, "web"), "Web")
+        XCTAssertEqual(title(.videoCompress, "line"), "LINE")
+        XCTAssertEqual(title(.videoCompress, "instagram"), "Instagram Reels")
+        XCTAssertEqual(title(.imageCompress, "instagram"), "Instagram (8 MB)")
+
+        try edit("instagram") { $0.video?.maxBytes = 50_000_000 }
+        XCTAssertEqual(title(.videoCompress, "instagram"), "Instagram Reels (50 MB)")
+        for id in ["web", "line", "instagram"] { try edit(id) { $0.name.en = "My \(id)" } }
+        XCTAssertEqual(title(.imageCompress, "web"), "My web")
+        XCTAssertEqual(title(.videoCompress, "line"), "My line")
+        XCTAssertEqual(title(.videoCompress, "instagram"), "My instagram (50 MB)")
+        XCTAssertEqual(title(.imageCompress, "instagram"), "My instagram (8 MB)")
+        // Another language's edit leaves this one alone.
+        try edit("discord") { $0.name.ko = "디스코드" }
+        XCTAssertEqual(title(.imageCompress, "discord"), "Discord (20 MB)")
     }
 
     func testEditedSlotMatchesDisplayedResolutionOnly() throws {

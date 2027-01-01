@@ -1,12 +1,12 @@
-# <img src="docs/images/app-icon.png" width="40" height="40" align="center" alt="App icon"> MacEase
+# <img src="docs/images/app-icon.png" width="40" height="40" align="absmiddle" alt="App icon"> MacEase
 
 MacEase is an open-source Mac app for converting, compressing, and editing media and documents, and organizing folders directly from the Finder context menu.
 
 [Install](#install) · [Examples](#examples) · [User guide](docs/guide.md) · [Build from source](#build-from-source) · [Documentation](#documentation)
 
-<img src="docs/images/finder-menu.png" width="460" alt="Finder context menu with the MacEase submenu open in Japanese">
+<img src="docs/images/finder-menu-en.png" width="460" alt="MacEase item at the bottom of the Finder context menu with its image actions open">
 
-Right-click a PNG in Finder and choose **MacEase → Convert → JPEG** to save a JPEG in the same folder. The screenshot above shows the Japanese menu, where **Convert** appears as **変換**; MacEase supports English and Japanese UI.
+Right-click a PNG in Finder and choose **MacEase → Convert → JPEG** to save a JPEG in the same folder. MacEase supports English, Japanese, Simplified Chinese, and Korean UI.
 
 English · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
@@ -70,7 +70,7 @@ Processed images, videos, and audio omit embedded metadata such as location, tit
 
 <p>
 <img src="docs/images/convert-en.png" width="250" alt="Finder MacEase menu with JPEG selected under Convert">
-<img src="docs/images/compress-en.png" width="410" alt="Custom Size compression set to 5 MB for a 13.4 MB image">
+<img src="docs/images/compress-en.png" width="410" alt="Custom Size compression set to 5 MB for an 11.5 MB image">
 </p>
 
 </details>
@@ -99,7 +99,7 @@ Alongside the standard context menu, two right-button gestures open MacEase dire
 | Double right-click | Hold the right button |
 | --- | --- |
 | Opens the MacEase action menu directly. | Wait for the ring to fill, slide to an item, and release to run it. Release in the center to cancel. |
-| <img src="docs/images/finder-double-click.png" width="300" alt="MacEase menu opened directly by double right-clicking in Finder"> | <img src="docs/images/finder-radial.gif" width="300" alt="Radial menu opened by holding the right button in Finder"> |
+| <img src="docs/images/finder-double-click-en.png" width="300" alt="MacEase menu opened directly by double right-clicking in Finder"> | <img src="docs/images/finder-radial-en.gif" width="300" alt="Radial menu opened by holding the right button in Finder"> |
 
 Both gestures are enabled by default and require Accessibility and Finder Automation permissions. If another app uses right-button gestures, disable either gesture or require Option in **Settings → Finder Windows**. Use **Customize and Try…** to assign six radial directions per file kind.
 
@@ -127,7 +127,7 @@ These gestures also work in iCloud Drive folders such as Desktop and Documents w
 
 <p>
 <img src="docs/images/folder-en.png" width="205" alt="MacEase menu for a folder">
-<img src="docs/images/activity-run-en.png" width="420" alt="Activity window converting 41 of 48 images">
+<img src="docs/images/activity-run-en.png" width="420" alt="Activity window converting images with 36 of 48 completed">
 </p>
 
 <img src="docs/images/settings-finder-en.png" width="640" alt="Finder Menu settings for image actions">

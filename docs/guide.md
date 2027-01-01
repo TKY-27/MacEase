@@ -93,6 +93,22 @@ Narrow windows show fewer details and favor the selected size over the count. Th
 
 ---
 
+### Folder Backgrounds
+
+Show an image behind the files in folders you choose. No folder has one until you add it.
+
+1. In **Settings > Finder Windows > Folder Backgrounds**, click **Choose Image…**.
+2. Close the folders' Finder windows and tabs, then click **Add Folders…** and select one or more folders. MacEase needs Automation for Finder.
+3. Wait about 10 seconds while MacEase checks for existing backgrounds, then open a folder in Icon view.
+
+- **Size.** The image keeps its proportions and is cropped from the center. Finder draws it from the top left and never resizes it. **Full screen** leaves no empty area, but a smaller window shows only the upper-left part. **Front Finder window** uses the size of the frontmost Finder window when you choose it, so a larger window shows an empty area.
+- **Readability.** **Frosted glass effect** blurs and lightens the image behind file names.
+- **Limits.** Images appear in Icon view only, and each folder must be added separately. Finder has no separate background setting for its sidebar, which picks up the image's colors in the active window.
+- **Existing backgrounds.** MacEase leaves a folder unchanged when it finds a background or cannot check for one. If you just set a background in Finder, wait a little before adding that folder, because Finder saves it with a delay.
+- **Remove.** **Remove** restores Finder's default look for one folder. **Remove Image and Backgrounds** clears them all and deletes MacEase's copy of the image. Your original image and files stay unchanged. To clear the setting Finder still keeps, choose **View > Show View Options** in Finder and set **Background** to **Default**.
+
+Reopen a folder's window to see any change.
+
 ## Operations by File Kind
 
 ### Finder Commands
@@ -218,7 +234,7 @@ Replace mode.
 
 ### Folders & Automatic Organization
 
-<img src="images/folder-en.png" width="219" alt="MacEase commands for a folder, including Organize, Analyze, and Remove Duplicates">
+<img src="images/folder-en.png" width="219" alt="MacEase commands for a folder, including Compress, Analyze, and Remove Duplicates">
 
 | Operation | Summary |
 | --- | --- |
@@ -275,7 +291,7 @@ Right-click a folder or folder background and choose **yt-dlp…**.
 ## Activity, Undo & Menu Bar
 
 <img src="images/compress-en.png" width="400" alt="Custom Size compression panel"><br>
-<img src="images/activity-run-en.png" width="400" alt="Activity showing 41 of 48 images converted">
+<img src="images/activity-run-en.png" width="400" alt="Activity showing 36 of 48 images converted">
 
 - **Progress.** Choose **Show Activity** from the MacEase menu bar icon to see running jobs. Activity opens automatically only for failures or questions, without taking focus from Finder. Successes disappear immediately, including those with notes. Skips and cancellations alone also disappear.
 - **Results.** Choose **Retry Failed…** for eligible failures. If the selected format cannot preserve all tracks, Activity asks whether to continue. Closing the window clears completed failures, keeps questions pending and leaves jobs running.
@@ -331,9 +347,9 @@ On a new installation or after restoring defaults, enable AI Rename and Organize
 
 <img src="images/settings-finder-en.png" width="600" alt="MacEase Finder Menu Settings">
 
-- **General** — UI language (System, English, Japanese), Open at login, notifications, automatic update checks, **Save as new file** vs **Replace original**, unpreservable-content policy (**Ask** or **Save without it** for new files), menu bar visibility, permanent-deletion opt-in, and Welcome window.
+- **General** — UI language (System, English, Japanese, Simplified Chinese, Korean), Open at login, notifications, automatic update checks, **Save as new file** vs **Replace original**, unpreservable-content policy (**Ask** or **Save without it** for new files), menu bar visibility, permanent-deletion opt-in, and Welcome window.
 - **Finder Menu** — Drag groups between **MacEase Menu**, **More**, **Hidden**, and **Finder Menu** (for commands); toggle individual presets; and customize resize slots, compression targets, platform presets, extra rotation angle, frame rates, loudness targets, Terminal app, and New File templates via **Options…**.
-- **Finder Windows** — Finder Preview, Storage Bar, right-click gestures, Accessibility & Automation status, per-type preview switches, code font/wrapping, font sample text, and Trusted Folders.
+- **Finder Windows** — Finder Preview, Storage Bar, Folder Backgrounds, right-click gestures, Accessibility & Automation status, per-type preview switches, code font/wrapping, font sample text, and Trusted Folders.
 - **Folder Access** — Monitored standard and custom folders, read-access checks, and quick links to macOS Extension, Files & Folders, and Full Disk Access settings.
 - **Images, Video, Audio, Text & PDF, Folders, Text Recognition & AI** — Per-format quality/bitrates, background and SVG defaults, animation settings, duplicate matching & folder exclusion rules, JSON sorting options, Shift_JIS fallback policy, OCR/subtitle languages, and the Apple Intelligence switch.
 - **Organization** — Per-folder automatic organization policies, pause/resume controls, recent moves, search, category corrections, and batch Undo.
@@ -348,7 +364,7 @@ On a new installation or after restoring defaults, enable AI Rename and Organize
 | --- | --- |
 | **Hardware & OS** | Apple Silicon Mac, macOS 26.0 or later |
 | **Finder extension** | Enables the direct right-click menu (**Finder > Services > MacEase…** works even with it off) |
-| **Accessibility & Automation (Finder)** | Used by Finder Preview, the Storage Bar and optional right-click gestures. Menu bar search and repeat use Finder Automation. |
+| **Accessibility & Automation (Finder)** | Used by Finder Preview, the Storage Bar and optional right-click gestures. Menu bar search, repeat and Folder Backgrounds use Finder Automation. |
 | **Apple Intelligence** | Needed *only* for AI Rename and Organize (Upscale Photo and Enhance Audio use bundled models and do not require it) |
 | **Speech & Translation assets** | Needed *only* for on-device subtitle transcription and translation |
 

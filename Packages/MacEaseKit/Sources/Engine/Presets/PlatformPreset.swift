@@ -142,9 +142,31 @@ public struct MediaLimits: Codable, Hashable, Sendable {
 public struct LocalizedName: Codable, Hashable, Sendable {
     public var en: String
     public var ja: String
+    /// Nil in presets saved before these languages.
+    public var zhHans: String?
+    public var ko: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case en, ja, ko
+        case zhHans = "zh-Hans"
+    }
 
     public func localized(languageCode: String?) -> String {
-        languageCode == "ja" ? ja : en
+        switch languageCode {
+        case "ja": ja
+        case "zh-Hans": zhHans ?? en
+        case "ko": ko ?? en
+        default: en
+        }
+    }
+
+    /// Edited English names replace missing ones.
+    func completed(from bundled: LocalizedName) -> LocalizedName {
+        guard en == bundled.en else { return self }
+        var name = self
+        name.zhHans = zhHans ?? bundled.zhHans
+        name.ko = ko ?? bundled.ko
+        return name
     }
 }
 
@@ -185,7 +207,11 @@ public struct PresetLibrary: Sendable {
 
     public func presets() throws -> [PlatformPreset] {
         let edited = Dictionary(try overrides().map { ($0.id, $0) }) { _, last in last }
-        return bundled.map { edited[$0.id] ?? $0 }
+        return bundled.map { original in
+            guard var preset = edited[original.id] else { return original }
+            preset.name = preset.name.completed(from: original.name)
+            return preset
+        }
     }
 
     public func preset(id: String) throws -> PlatformPreset? {

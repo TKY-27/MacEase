@@ -74,8 +74,8 @@ extension MediaEditorModelTests {
         XCTAssertEqual(japanese("Analyze"), "解析")
     }
 
-    /// macOS's own terms (ADR 0106), everywhere.
-    func testJapaneseUsesMacOSTermsForAudioRedactionAndColor() throws {
+    /// Terms follow ADRs 0106 and 0129.
+    func testJapaneseUsesClearTermsForAudioRedactionAndColor() throws {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let catalogURL = root.appending(path: "App/Resources/Localizable.xcstrings")
         let catalog = try XCTUnwrap(
@@ -98,10 +98,12 @@ extension MediaEditorModelTests {
         for (key, text) in texts {
             let unspoken = text.replacing("音声認識", with: "")
             if !speech.contains(key) { XCTAssertFalse(unspoken.contains("音声"), "\(key) → use オーディオ") }
-            XCTAssertFalse(text.contains("マスク"), "\(key) → use 墨消し")
+            for term in ["マスク", "墨消し"] { XCTAssertFalse(text.contains(term), "\(key) → use 隠す, not \(term)") }
             for label in colorLabels { XCTAssertFalse(text.contains(label), "\(key) → use カラー, not \(label)") }
         }
-        XCTAssertEqual(japanese("Redact"), "墨消し")
+        XCTAssertEqual(japanese("Redact"), "一部を隠す")
+        XCTAssertEqual(japanese("Redaction"), "隠す部分")
+        XCTAssertEqual(japanese("Redaction style"), "隠し方")
         XCTAssertEqual(japanese("Audio"), "オーディオ")
         XCTAssertEqual(japanese("Pick Color from Screen"), "画面からカラーを取得")
     }

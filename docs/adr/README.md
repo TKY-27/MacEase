@@ -116,7 +116,7 @@ When a product or engineering decision changes, update **[../SPEC.md](../SPEC.md
 | [0103](0103-masked-output.md) | 2026-12-07 | Masked output | Embedded descriptions superseded by [0118](0118-descriptive-media-tags.md) |
 | [0104](0104-editor-window-conventions.md) | 2026-12-07 | Editor window conventions | |
 | [0105](0105-download-stall-budgets.md) | 2026-12-07 | Inactivity limits for download helpers | |
-| [0106](0106-editing-ux-batch-two.md) | 2026-12-07 | Editing UX, second batch | Preview collapse and focus refined by [0117](0117-finder-focus-exterior-glass-downloads-and-sequential-rename.md) |
+| [0106](0106-editing-ux-batch-two.md) | 2026-12-07 | Editing UX, second batch | Redaction term superseded by [0129](0129-four-interface-languages.md). Preview collapse and focus refined by [0117](0117-finder-focus-exterior-glass-downloads-and-sequential-rename.md) |
 | [0107](0107-photo-render-repeatability.md) | 2026-12-07 | Photo render repeatability | |
 | [0108](0108-tint-direction.md) | 2026-12-07 | Tint direction | |
 | [0109](0109-docx-pictures.md) | 2026-12-07 | Pictures in DOCX to PDF | |
@@ -139,3 +139,4 @@ When a product or engineering decision changes, update **[../SPEC.md](../SPEC.md
 | [0126](0126-bounded-preview-and-media-work.md) | 2026-12-31 | Finder selection, compression and download scheduling | Refines 0120–0122, 0124 and 0125 |
 | [0127](0127-reusing-preview-and-selection-work.md) | 2027-01-01 | Reusing preview and selection work | Refines 0120–0122 and 0124–0126 |
 | [0128](0128-office-exports.md) | 2027-01-01 | Offline Office exports | Extends 0014 and preserves 0109 |
+| [0129](0129-four-interface-languages.md) | 2027-01-01 | Four interface languages and plainer Japanese | Revises the redaction term in 0106 |

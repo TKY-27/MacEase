@@ -15,6 +15,18 @@
             "state": "translated",
             "value": "MacEase…"
           }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacEase…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacEase…"
+          }
         }
       }
     }

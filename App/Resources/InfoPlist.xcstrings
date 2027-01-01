@@ -6,13 +6,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MacEase reads your Finder selection for preview, storage, right-click gestures, Quick Search and repeating operations."
+            "value" : "MacEase reads your Finder selection for preview, storage, right-click gestures, Quick Search and repeating operations, and sets backgrounds for folders you choose."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "プレビュー、ストレージバー、右クリック操作、クイック検索、操作の繰り返しのために、Finderで選択している項目を読み取ります。"
+            "value" : "プレビュー、ストレージバー、右クリック操作、クイック検索、操作の繰り返しのために、Finderで選択している項目を読み取ります。また、指定したフォルダの背景を設定します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "미리보기, 저장 공간 막대, 오른쪽 클릭 제스처, 빠른 검색 및 작업 반복을 위해 Finder에서 선택한 항목을 읽습니다. 또한 사용자가 지정한 폴더의 배경을 설정합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MacEase 会读取你在“访达”中选择的项目，用于预览、存储空间条、右键手势、快速搜索和重复操作，并为你指定的文件夹设置背景。"
           }
         }
       }
@@ -30,6 +42,18 @@
             "state" : "translated",
             "value" : "共有中は、選択したファイルのみをローカルネットワーク上のデバイスと共有します。"
           }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "공유하는 동안 사용자가 선택한 파일만 로컬 네트워크의 기기와 공유합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅在共享期间，MacEase 会将你选择的文件共享给本地网络中的设备。"
+          }
         }
       }
     },
@@ -45,6 +69,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "字幕を作成するために、このMacで音声を書き起こします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자막을 만들기 위해 이 Mac에서 음성을 텍스트로 변환합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MacEase 会在这台 Mac 上转写语音以制作字幕。"
           }
         }
       }

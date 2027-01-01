@@ -258,13 +258,15 @@ enum MenuStrings {
         if op == .imageCompress || op == .videoCompress,
             let platform = settings.platformPresets.first(where: { $0.id == presetID })
         {
+            let language = Bundle.main.preferredLocalizations.first
+            let original = PresetLibrary.bundledPresets.first { $0.id == presetID }?.name
+            let edited = platform.name.localized(languageCode: language)
+            // Unedited names keep menu wording (Instagram Reels).
+            let name = edited == original?.localized(languageCode: language) ? preset(op, presetID) : edited
             let limits = op == .imageCompress ? platform.image : platform.video
-            if let bytes = limits?.maxBytes {
-                let megabytes = (Double(bytes) / bytesPerMegabyte).formatted(.number.grouping(.never))
-                let name = platform.name.localized(languageCode: Bundle.main.preferredLocalizations.first)
-                return String(
-                    localized: "menu.preset.platform-size", defaultValue: "\(name) (\(megabytes) MB)")
-            }
+            guard let bytes = limits?.maxBytes else { return name }
+            let megabytes = (Double(bytes) / bytesPerMegabyte).formatted(.number.grouping(.never))
+            return String(localized: "menu.preset.platform-size", defaultValue: "\(name) (\(megabytes) MB)")
         }
         return preset(op, presetID)
     }

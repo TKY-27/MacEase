@@ -30,15 +30,20 @@ final class UpdateChecker {
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored private let runningVersion: SemanticVersion
     @ObservationIgnored private let session: URLSession
+    @ObservationIgnored private let systemLocalization: String?
     @ObservationIgnored private let logger = Logger(category: "updates")
 
-    init(settings: SettingsStore, defaults: UserDefaults = .standard, session: URLSession = .shared) {
+    init(
+        settings: SettingsStore, defaults: UserDefaults = .standard, session: URLSession = .shared,
+        systemLocalization: String? = Bundle.main.preferredLocalizations.first
+    ) {
         guard let running = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
             let local = SemanticVersion(running)
         else { preconditionFailure("The app version must be semantic") }
         self.defaults = defaults
         self.settings = settings
         self.session = session
+        self.systemLocalization = systemLocalization
         runningVersion = local
         let storedVersion = defaults.string(forKey: Self.availableVersionKey)
         if let storedVersion, let remote = SemanticVersion(storedVersion), remote > local {
@@ -52,7 +57,7 @@ final class UpdateChecker {
     var officialDownloadURL: URL {
         let isJapanese =
             settings.language == .japanese
-            || (settings.language == .system && Locale.preferredLanguages.first?.hasPrefix("ja") == true)
+            || (settings.language == .system && systemLocalization == "ja")
         guard let destination = isJapanese ? Self.japaneseDownloadURL : Self.downloadURL else {
             preconditionFailure("Official download URL is invalid")
         }

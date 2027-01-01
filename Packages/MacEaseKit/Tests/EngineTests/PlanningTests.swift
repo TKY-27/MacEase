@@ -263,6 +263,38 @@ import Testing
         #expect(try library.preset(id: "discord")?.video?.maxBytes == 20_000_000)
     }
 
+    @Test func presetNamesFollowTheLanguageAndOlderEditsFallBackToEnglish() throws {
+        let support = try TestTemporaryFolders.makeFolder()
+        let library = PresetLibrary(supportDirectory: support)
+        let email = try #require(try library.preset(id: "email")).name
+        #expect(["en", "ja", "zh-Hans", "ko", "fr"].map(email.localized) == ["Email", "メール", "邮件", "이메일", "Email"])
+
+        try Data(#"[{"id":"email","name":{"en":"Post","ja":"郵便"}}]"#.utf8)
+            .write(to: support.appending(path: PresetLibrary.fileName))
+        let edited = try #require(try library.preset(id: "email"))
+        #expect(["en", "ja", "zh-Hans", "ko"].map(edited.name.localized) == ["Post", "郵便", "Post", "Post"])
+        try library.save(edited)
+        #expect(try library.overrides() == [edited])
+    }
+
+    @Test func olderEditsToLimitsKeepBundledNamesAndExplicitNamesSurvive() throws {
+        let support = try TestTemporaryFolders.makeFolder()
+        let library = PresetLibrary(supportDirectory: support)
+        let file = support.appending(path: PresetLibrary.fileName)
+        try Data(#"[{"id":"email","name":{"en":"Email","ja":"メール"},"image":{"maxBytes":5000000}}]"#.utf8).write(
+            to: file)
+        let untouched = try Data(contentsOf: file)
+        var email = try #require(try library.preset(id: "email"))
+        #expect(["zh-Hans", "ko"].map(email.name.localized) == ["邮件", "이메일"])
+        #expect(email.image?.maxBytes == 5_000_000)
+        #expect(try Data(contentsOf: file) == untouched)
+
+        email.name.ko = "Email"
+        try library.save(email)
+        #expect(try library.preset(id: "email")?.name.localized(languageCode: "ko") == "Email")
+        #expect(try library.preset(id: "email")?.name.localized(languageCode: "zh-Hans") == "邮件")
+    }
+
     @Test func duplicateUserEntriesDoNotCrash() throws {
         let support = try TestTemporaryFolders.makeFolder()
         let library = PresetLibrary(supportDirectory: support)

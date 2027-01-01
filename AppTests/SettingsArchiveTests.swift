@@ -88,6 +88,13 @@ final class SettingsArchiveTests: XCTestCase {
             edited.name.en = name
             XCTAssertNotNil(PresetValidation.nameProblem(in: edited))
         }
+        for clear in [
+            { $0.en = " " }, { $0.ja = " " }, { $0.zhHans = " " }, { $0.ko = " " },
+        ] as [(inout LocalizedName) -> Void] {
+            var unnamed = original
+            clear(&unnamed.name)
+            XCTAssertNotNil(PresetValidation.nameProblem(in: unnamed))
+        }
         edited.name.en = "SNS/Web"
         try JSONEncoder().encode([edited]).write(to: directory.appending(path: PresetLibrary.fileName))
         XCTAssertThrowsError(try SettingsArchive(store: store, supportDirectory: directory).write(to: url)) { error in

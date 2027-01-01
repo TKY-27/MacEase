@@ -108,6 +108,8 @@ private struct PresetEditor: View {
         Section {
             TextField(text: $preset.name.en) { Text(verbatim: "English") }
             TextField(text: $preset.name.ja) { Text(verbatim: "日本語") }
+            TextField(text: name(\.zhHans)) { Text(verbatim: "简体中文") }
+            TextField(text: name(\.ko)) { Text(verbatim: "한국어") }
         } header: {
             Text("Name")
         } footer: {
@@ -136,6 +138,16 @@ private struct PresetEditor: View {
                             .invalidInput(.unsupportedVideoPreset), file: PresetSettingsView.name(of: preset)))
                 }
             }
+        }
+    }
+
+    /// Unset names follow English until edited.
+    private func name(_ language: WritableKeyPath<LocalizedName, String?>) -> Binding<String> {
+        Binding {
+            preset.name[keyPath: language] ?? preset.name.en
+        } set: {
+            guard $0 != preset.name[keyPath: language] ?? preset.name.en else { return }
+            preset.name[keyPath: language] = $0
         }
     }
 
@@ -333,9 +345,9 @@ enum PresetValidation {
     }
 
     static func nameProblem(in preset: PlatformPreset) -> String? {
-        let names = [preset.name.en, preset.name.ja]
+        let names = [preset.name.en, preset.name.ja, preset.name.zhHans, preset.name.ko].compactMap { $0 }
         if names.contains(where: { $0.trimmingCharacters(in: .whitespaces).isEmpty }) {
-            return String(localized: "Enter a name in both languages.")
+            return String(localized: "Enter a name in every language.")
         }
         guard names.allSatisfy(safeLabel) else {
             return String(localized: "Preset names can’t contain slashes, control characters or URL schemes.")

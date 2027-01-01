@@ -3,6 +3,9 @@
 Date: 2026-12-07
 Status: Accepted
 
+The Japanese term for redaction is superseded by
+[ADR 0129](0129-four-interface-languages.md).
+
 ## Context
 
 ADR 0104 made an open editor promote MacEase to a regular app. The app-hosted

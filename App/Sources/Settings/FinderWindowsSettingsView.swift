@@ -79,10 +79,13 @@ struct FinderWindowsSettingsView: View {
                     open: SystemSettingsPane.accessibility, openLabel: Text("Open Accessibility Settings"))
                 permissionRow(
                     title: Text("Automation"),
-                    detail: Text("Reads your Finder selection for previews, the storage bar and gestures."),
+                    detail: Text(
+                        "Reads your Finder selection for previews, the storage bar and gestures, and sets folder backgrounds."
+                    ),
                     status: automation,
                     open: SystemSettingsPane.automation, openLabel: Text("Open Automation Settings"))
             }
+            FinderBackgroundSettingsSection()
             Section {
                 ForEach(FinderPreviewFileType.allCases) { type in
                     Toggle(type.title, isOn: enabled(type))

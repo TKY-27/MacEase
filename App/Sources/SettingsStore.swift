@@ -37,6 +37,8 @@ final class SettingsStore {
         case system
         case english = "en"
         case japanese = "ja"
+        case simplifiedChinese = "zh-Hans"
+        case korean = "ko"
 
         var id: String { rawValue }
     }
